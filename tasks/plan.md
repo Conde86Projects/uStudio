@@ -22,6 +22,8 @@ O M0 termina com um relatório (`poc/RESULTADOS.md`) com números medidos e as r
 - O código da trilha C já nasce **no lugar definitivo** (`crates/ustudio-core/src/qml_source/`), com testes, porque é o começo do M1. As trilhas A e B são **descartáveis** (`poc/`): scripts e protótipos para medir e aprender.
 - Todo comando usado nas provas é anotado no relatório, porque vira a base do `ustudio doctor`, do `vm-runtime` e do `guest-bridge`.
 - Nada é instalado ou configurado no sistema sem a sua confirmação. Tarefas que exigem `sudo` ou mudar o Windows listam o comando para **você** rodar.
+- **Qt 5 e Lomiri: dois caminhos possíveis, escolhidos na T0.** Verificado em 2026-10-20: o host não tem Qt 5 nem Lomiri instalados, mas o `apt` do 26.10 **oferece os dois** (`qtbase5-dev` 5.15.19 e `qml-module-lomiri-components` 1.3.5908). O `clickable` 8.10 e o `docker` também estão instalados, com as imagens 20.04 já baixadas, e o uDecibel já compilou por eles. Caminho recomendado para o canvas: **instalar no host** (precisa de `sudo`, mas a janela usa a tela e a GPU direto). O container fica como reserva.
+- **O tema Mormacil é um overlay privado.** Os tokens ficam fora de qualquer repositório público (pasta ou repositório privado) e são copiados por cima do tema do app só num build privado. Os testes do M0 que usam o Mormacil rodam sobre cópias. Detalhes em [doc/tema-mormacil.md §12](../doc/tema-mormacil.md#12-propriedade-e-distribuição).
 
 ## Onde o M0 roda
 
@@ -37,8 +39,8 @@ O M0 termina com um relatório (`poc/RESULTADOS.md`) com números medidos e as r
 T0 Ambiente Linux ─┬─► T1 Workspace Rust ─► T2 Ler QML ─► T3 Trocar propriedade ─► T4 Inserir/apagar ─► T5 Corpus real
                    │                              │                │                       │
                    │                              │                └──────────┐            │
-                   ├─► T6 Lomiri no host ─► T7 cxx-qt Qt5 ─► T8 Seleção no canvas ─► T9 Cor pelo painel ─► T10 Arrastar botão
-                   │                                                (usa T2)       (usa T3)             (usa T4)
+                   ├─► T6 Lomiri no host ─► T7 Ponte Rust Qt5 ─► T8 Seleção no canvas ─► T9 Cor pelo painel ─► T10 Arrastar botão
+                   │                                                    (usa T2)       (usa T3)             (usa T4)
                    │
                    └─► T11 Boot da imagem ─► T12 Toque ─► T13 SSH + .click ─► T14 Resolução e escala
                                                                                        │
@@ -62,9 +64,9 @@ T0 Ambiente Linux ─┬─► T1 Workspace Rust ─► T2 Ler QML ─► T3 Tro
 
 ### Fase 2 · Trilha B, canvas
 - [ ] T6: Página QML com Lomiri renderizando no host
-- [ ] T7: cxx-qt com Qt 5.15: objeto Rust visível no QML
-- [ ] T8: Cópia instrumentada + clique mostra `id · Tipo · linha`
-- [ ] T9: Clicar no botão, escolher cor, arquivo muda, canvas recarrega
+- [ ] T7: Ponte Rust ↔ QML com Qt 5.15: objeto Rust visível no QML. Candidatos: **cxx-qt** e **qmetaobject** (este já funciona no uDecibel, versão 0.2.9)
+- [ ] T8: Cópia instrumentada + clique mostra `id · Tipo · linha`. Inclui o `AudioBridge` do uDecibel, que deve aparecer como caixa cinza (premissa 3)
+- [ ] T9: Clicar no botão, escolher cor, arquivo muda, canvas recarrega. Caso real: aplicar os tokens Mormacil numa cópia do uDecibel e conferir o Medidor (número branco, arco na cor da zona, gráfico neutro)
 - [ ] T10: Arrastar Button para uma Column, bloco inserido no arquivo
 
 ### Checkpoint B
@@ -102,8 +104,8 @@ T0 Ambiente Linux ─┬─► T1 Workspace Rust ─► T2 Ler QML ─► T3 Tro
 | A imagem amd64 da ubports-pdk não existe para 24.04 ou não sobe o Lomiri | Alto | T11 testa primeiro. Se só houver focal, o M0 segue com focal e o relatório registra isso |
 | virgl indisponível com a GPU/driver do Ubuntu 26.10 | Médio | Medir com llvmpipe; aceitar desempenho baixo no M0 e anotar |
 | tree-sitter-qmljs não cobre alguma sintaxe usada em apps UT | Alto | T5 mede a cobertura com apps reais; plano B é o `QQmlJS` |
-| **Qt 5 / Lomiri no Ubuntu 26.10:** o host é 26.10 e o Lomiri UI Toolkit do UT é Qt 5. As distros vêm reduzindo o Qt 5, então pode faltar o `qml-module-lomiri-components` (ou o próprio Qt 5) | Alto | T0 confere primeiro (`apt policy`). Plano B, em ordem: (1) rodar o canvas num container **distrobox/toolbox com Ubuntu 24.04 ou Debian 13**, com acesso à tela e à GPU do host; (2) compilar o `lomiri-ui-toolkit`. O emulador (QEMU) não é afetado |
-| cxx-qt com Qt 5.15 dá trabalho para compilar | Médio | T7 isolado e cedo; alternativa: Qt 5 em C++ fino chamando a CLI Rust |
+| **Qt 5 / Lomiri no Ubuntu 26.10:** o host é 26.10 e o Lomiri UI Toolkit do UT é Qt 5. **Conferido em 2026-10-20: não instalados, mas disponíveis no `apt` do 26.10** (Qt 5.15.19, Lomiri Components 1.3.5908) | Médio | Caminho principal: instalar no host (T0). Reserva, em ordem: (1) container (imagem do `clickable`, ou **distrobox/toolbox com Ubuntu 24.04 ou Debian 13**) com acesso à tela e à GPU do host; (2) compilar o `lomiri-ui-toolkit`. Risco restante: o pacote do Debian é um *backport* (`1.3.6000~really1.3.5908`) e pode divergir do toolkit do aparelho; o T6 compara. O emulador (QEMU) não é afetado |
+| cxx-qt com Qt 5.15 dá trabalho para compilar | Médio | T7 isolado e cedo; alternativa já provada: **qmetaobject** (usado pelo uDecibel). Última opção: Qt 5 em C++ fino chamando a CLI Rust |
 | A camada de seleção não acha o item certo (itens sobrepostos, `Loader`, `Repeater`) | Médio | T8 inclui página com Repeater e Loader; registrar os limites |
 | Toque via VNC chega como mouse e o Lomiri se comporta como desktop | Médio | T12 testa `virtio-multitouch` + `input-send-event` via QMP |
 
@@ -118,4 +120,5 @@ T0 Ambiente Linux ─┬─► T1 Workspace Rust ─► T2 Ler QML ─► T3 Tro
    - **T6/T8:** aberto no canvas com o perfil Fairphone 5 e Volla 22, temas Ambiance e SuruDark.
    - **T13/T14:** instalado no emulador no lugar do app de exemplo do template.
    - **Regra:** os testes só leem e editam **cópias**. O projeto original nunca é alterado.
-6. **Caminho ou URL do app do usuário:** falta informar (pasta no Ubuntu ou link do GitLab depois de publicado).
+6. ~~Caminho ou URL do app do usuário~~ → **respondido:** é o **uDecibel**, em `~/Projetos/uDecibel` (decibelímetro, QML + Lomiri com motor em Rust via `qmetaobject`, GPLv3, para a OpenStore). Por ter backend Rust, ele também testa o caso "componente de plugin vira caixa cinza" no T5 e no T8.
+7. ~~Tema no app do usuário~~ → **respondido:** o Mormacil entra no uDecibel só como **overlay privado**, e no projeto a fonte é só a Ubuntu. Ajustes do Medidor e exceções em [doc/tema-mormacil.md §12](../doc/tema-mormacil.md#12-propriedade-e-distribuição).
