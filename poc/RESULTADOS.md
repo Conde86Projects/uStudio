@@ -1,0 +1,63 @@
+# uStudio M0 — Relatório das provas de conceito (`poc/RESULTADOS.md`)
+
+Todo comando usado nas provas é anotado aqui (vira a base do `ustudio doctor`,
+do `vm-runtime` e do `guest-bridge`). Vereditos finais na T15.
+
+## T0 — Ambiente Ubuntu 26.10 (2026-10-21)
+
+Comando: `bash poc/env-check.sh` (só lê o sistema, nada instala). Saída:
+
+```text
+✔ Rust estável (rustc 1.99.1 (58cf8f9c3 2026-10-13))
+✔ git (git version 2.55.0)
+✔ /dev/kvm acessível (crw-rw----+ root kvm)
+✔ QEMU ≥ 9.0 (11.0.3)
+✔ Docker (Docker version 29.7.2, build 29.7.2-0ubuntu1)
+✔ clickable (clickable 8.10.0)
+✔ Qt 5.15 + Lomiri no host (5.15.19+dfsg-2ubuntu2 / Lomiri 1.3.6000~really1.3.5908+dfsg-1build1)
+✔ GPU (virgl ou llvmpipe) (by-path card0 renderD128)
+✔ Espaço em disco (347 GB livres)
+```
+
+Detalhes medidos:
+
+- Usuário nos grupos `kvm`, `docker`, `libvirt` (`id conde`); `/dev/dri` com
+  `card0` + `renderD128`; renderização direta ativa (Mesa 26.2.4, Intel Arc B580).
+- Qt 5.15.19 + `qml-module-lomiri-components` 1.3.5908 instalados no host —
+  caminho principal do canvas confirmado, container fica de reserva.
+  Atenção: o pacote é o backport `1.3.6000~really1.3.5908`; a T6 compara com
+  o toolkit do aparelho.
+- `clickable --version` escreve no stderr (por isso o `2>&1` no script).
+- `qmlscene` abre teste em `poc/canvas-t0-test.qml`:
+  `qmlscene poc/canvas-t0-test.qml` (verificação visual manual pendente).
+- Locales instalados: só `pt_BR.utf8` e `pt_PT.utf8` (outros idiomas não
+  aparecem na tela neste computador — ver lição 4 do uDecibel).
+- Nenhum `sudo` foi usado na T0; nada foi instalado ou mudado no sistema.
+- Conta no GitLab confirmada em 2026-10-21 (usuário `Conde86Projects`).
+
+## T1 — Workspace Rust mínimo (2026-10-21)
+
+Comandos (todos com saída limpa):
+
+```text
+cargo build --workspace
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+./target/debug/ustudio --version   →  ustudio 0.1.0
+```
+
+- `tree-sitter` 0.25.10 + `tree-sitter-qmljs` 0.3.1 (gramática de
+  `github.com/yuja/tree-sitter-qmljs`, convenção nova `LANGUAGE: LanguageFn`
+  via `tree-sitter-language` 0.1; runtime único, sem duplicação).
+- Teste `gramatica_qmljs_carrega` passa: a gramática compila e carrega no parser.
+- Nenhum `unwrap()` fora de testes (`expect` só no teste).
+- `.gitignore` já cobria `/target/` — sem mudança.
+
+## Trilha C — (pendente: T2–T5, checkpoint C)
+
+## Trilha B — (pendente: T6–T10, checkpoint B)
+
+## Trilha A — (pendente: T11–T14, checkpoint A)
+
+## Vereditos (T15, pendente)
