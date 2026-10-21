@@ -54,7 +54,37 @@ cargo fmt --all --check
 - Nenhum `unwrap()` fora de testes (`expect` só no teste).
 - `.gitignore` já cobria `/target/` — sem mudança.
 
-## Trilha C — (pendente: T2–T5, checkpoint C)
+## T2 — Documento QML com trechos (2026-10-21)
+
+Comandos (todos com saída limpa):
+
+```text
+cargo test -p ustudio-core qml_source::parse   # 9 testes passam
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+cargo run -p ustudio-cli -- inspect tests/fixtures/parse/simples.qml
+cargo run -p ustudio-cli -- inspect tests/fixtures/parse/invalido.qml
+# → Error: erro de sintaxe na linha 8, coluna 38 (saída 1)
+```
+
+- `QmlDocument`: imports, objetos em pré-ordem (`id`, tipo, trecho, filhos,
+  recuo), propriedades com valor classificado
+  (Literal/Gu/PaletteRole/Expression) e trecho exato, handlers das duas
+  formas (`onClicked: …` e `function onFoo() …`, Qt 5.15+).
+- Sonda da gramática em `/tmp/qmlprobe` (descartável): valor simples vem em
+  `expression_statement` (às vezes com o comentário junto — vale o primeiro
+  filho); bloco `onClicked: { … }` é `statement_block` direto; `header:` e
+  `delegate:` com objeto são `ui_binding` com valor-objeto (viram filhos).
+- Erro de sintaxe: primeiro nó `ERROR`/`MISSING` em pré-ordem, linha e coluna
+  1-based do deslocamento (conferem com o tree-sitter: 8:38 no fixture).
+- Limites documentados no código: `signal`/`required`/funções comuns e
+  `property` sem valor ignorados; `Theme.cor` conta como expressão;
+  `ui_object_definition_binding` será revisitado no corpus (T5).
+- Desvio da lista de arquivos: `qml_source/parse.rs` (3º arquivo do módulo,
+  ainda tamanho M) para o filtro de verificação `qml_source::parse` casar.
+
+## Trilha C — (pendente: T3–T5, checkpoint C)
 
 ## Trilha B — (pendente: T6–T10, checkpoint B)
 

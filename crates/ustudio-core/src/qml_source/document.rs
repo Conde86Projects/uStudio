@@ -1,0 +1,151 @@
+//! Documento QML: o `.qml` lido com a posição exata de cada objeto,
+//! propriedade e handler.
+//!
+//! Todo trecho (`span`) é um intervalo de bytes no [`QmlDocument::text`];
+//! fatiar o texto pelo trecho devolve exatamente o código original.
+
+use std::ops::Range;
+use std::path::PathBuf;
+
+/// Id de um objeto: o índice dele em [`QmlDocument::objects`].
+pub type ObjectId = usize;
+
+/// Um arquivo `.qml` lido: imports, objetos em pré-ordem e o texto original.
+#[derive(Debug, PartialEq)]
+pub struct QmlDocument {
+    /// Caminho do arquivo no disco (só referência; leitura é de quem chama).
+    pub path: PathBuf,
+    /// Conteúdo exato do arquivo; todos os `span` apontam para cá.
+    pub text: String,
+    /// Imports na ordem do arquivo.
+    pub imports: Vec<Import>,
+    /// Objeto raiz (o `Page { … }` do arquivo).
+    pub root: ObjectId,
+    /// Todos os objetos em pré-ordem; o pai sempre vem antes dos filhos.
+    pub objects: Vec<QmlObject>,
+}
+
+/// Um `Tipo { … }` do arquivo.
+#[derive(Debug, PartialEq)]
+pub struct QmlObject {
+    /// Nome do tipo (`Button`, `Column`, …), como escrito no código.
+    pub type_name: String,
+    /// Valor do `id:` (ausente quando o objeto não tem id).
+    pub id: Option<String>,
+    /// Bytes do bloco inteiro (`Button { … }`), do tipo ao `}` final.
+    pub span: Range<usize>,
+    /// Propriedades (`color: …`), sem o `id:` (que vira [`QmlObject::id`]).
+    pub props: Vec<Property>,
+    /// Handlers (`onClicked: …`, `function onFoo() …`).
+    pub handlers: Vec<Handler>,
+    /// Filhos na ordem do código (objetos aninhados e `prop: Tipo { … }`).
+    pub children: Vec<ObjectId>,
+    /// Recuo da linha do objeto (espaços/tabs), usado nas inserções.
+    pub indent: String,
+}
+
+/// Uma propriedade (`nome: valor` ou `property tipo nome: valor`).
+#[derive(Debug, PartialEq)]
+pub struct Property {
+    /// Nome como escrito (`color`, `anchors.fill`, `title.text`).
+    pub name: String,
+    /// Como o painel do Designer deve tratar o valor.
+    pub kind: ValueKind,
+    /// Texto exato do valor (== `text[span]`, sem comentários ao redor).
+    pub text: String,
+    /// Bytes do valor no arquivo.
+    pub span: Range<usize>,
+}
+
+/// Como o painel do Designer trata um valor ([`designer.md` §2.3](../doc/designer.md)).
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum ValueKind {
+    /// Texto, número, cor hexadecimal, booleano ou nulo (`"Entrar"`, `12`).
+    Literal,
+    /// Medida em grid units (`units.gu(2)`, `units.dp(1)`).
+    Gu,
+    /// Papel do tema ou cor nomeada (`theme.palette.normal.positive`).
+    PaletteRole,
+    /// Qualquer outra expressão (chamada, ternário, acesso): só leitura.
+    Expression,
+}
+
+/// Um handler de sinal (`onClicked: …` ou `function onFoo() …`).
+#[derive(Debug, PartialEq)]
+pub struct Handler {
+    /// Nome do handler (`onClicked`).
+    pub signal: String,
+    /// Código exato (== `text[span]`).
+    pub code: String,
+    /// Bytes do valor (expressão) ou do corpo (bloco `{ … }`).
+    pub span: Range<usize>,
+}
+
+/// Um `import` do arquivo.
+#[derive(Debug, PartialEq)]
+pub struct Import {
+    /// Fonte (`QtQuick`, `Lomiri.Components`, `"StayAwake.js"` sem aspas).
+    pub source: String,
+    /// Versão (`2.15`, `1.3`), quando escrita.
+    pub version: Option<String>,
+    /// Apelido (`as Foo`), quando escrito.
+    pub alias: Option<String>,
+}
+
+/// Erro de leitura, com mensagem pronta para o usuário.
+#[derive(Debug, PartialEq, thiserror::Error)]
+pub enum Error {
+    /// O tree-sitter achou erro; linha e coluna 1-based do primeiro problema.
+    #[error("erro de sintaxe na linha {line}, coluna {column}")]
+    Sintaxe {
+        /// Linha 1-based do primeiro nó com erro.
+        line: usize,
+        /// Coluna 1-based (em caracteres) do primeiro nó com erro.
+        column: usize,
+    },
+    /// O arquivo parseou mas não tem um `Tipo { … }` raiz.
+    #[error("arquivo sem objeto raiz")]
+    SemRaiz,
+    /// A gramática não carregou ou o parser falhou (não é erro no código).
+    #[error("gramática QML indisponível")]
+    GramaticaIndisponivel,
+    /// Trecho interno fora dos limites do texto (não é erro no código).
+    #[error("trecho interno inválido")]
+    TrechoInvalido,
+}
+
+impl QmlDocument {
+    /// Pega um objeto pelo id.
+    #[must_use]
+    pub fn objeto(&self, id: ObjectId) -> &QmlObject {
+        &self.objects[id]
+    }
+
+    /// Pega um objeto pelo id, para editar (uso interno do parser e T3+).
+    pub(crate) fn objeto_mut(&mut self, id: ObjectId) -> &mut QmlObject {
+        &mut self.objects[id]
+    }
+
+    /// Acha um objeto pelo `id:` (o primeiro, que é o único válido em QML).
+    #[must_use]
+    pub fn por_id(&self, id: &str) -> Option<ObjectId> {
+        self.objects
+            .iter()
+            .position(|objeto| objeto.id.as_deref() == Some(id))
+    }
+
+    /// Linha 1-based de um deslocamento em bytes.
+    #[must_use]
+    pub fn linha(&self, desloc: usize) -> usize {
+        linha_coluna(&self.text, desloc).0
+    }
+}
+
+/// Linha e coluna 1-based (coluna em caracteres) de um deslocamento em bytes.
+pub(crate) fn linha_coluna(text: &str, desloc: usize) -> (usize, usize) {
+    let antes = &text[..desloc.min(text.len())];
+    let linha = antes.bytes().filter(|&b| b == b'\n').count() + 1;
+    let inicio = antes.rfind('\n').map_or(0, |pos| pos + 1);
+    let coluna = antes[inicio..].chars().count() + 1;
+    (linha, coluna)
+}
