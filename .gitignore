@@ -1,0 +1,6 @@
+# Imagens de VM, corpus de apps e builds (baixados por script, fora do git)
+/poc/corpus/apps/
+/poc/emulator/images/
+/target/
+*.qcow2
+*.click
