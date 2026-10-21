@@ -15,7 +15,8 @@
 **Critérios de aceite:**
 - [ ] `poc/env-check.sh` imprime ✔/✖ para: Rust estável, git, `/dev/kvm` acessível, QEMU ≥ 9.0, Docker, clickable, Qt 5.15 + módulo QML do Lomiri, GPU (virgl ou llvmpipe)
 - [ ] Todos os itens com ✔, ou cada ✖ anotado como bloqueio de uma tarefa específica
-- [ ] Disponibilidade de Qt 5.15 + `qml-module-lomiri-components` no 26.10 conferida. Se faltar, distrobox com Ubuntu 24.04 ou Debian 13 configurado e testado com o `qmlscene` (plano B do risco no plan.md)
+- [x] Disponibilidade conferida (2026-10-20, `apt policy`): Qt 5.15.19 e `qml-module-lomiri-components` 1.3.5908 disponíveis no 26.10, não instalados
+- [ ] Qt 5.15 + Lomiri instalados no host (comando com `sudo` para o usuário rodar) e testados com o `qmlscene`. Se falhar, container (imagem do `clickable` ou distrobox com Ubuntu 24.04 ou Debian 13) com a janela aparecendo no host
 - [ ] Repositório **privado no GitHub** criado (pelo usuário) e clonado no Ubuntu
 - [ ] Conta no GitLab criada (pelo usuário) para acompanhar e abrir issues nos projetos do UBports
 
@@ -105,7 +106,7 @@
 
 ### T5: Teste de preservação com apps UT reais
 
-**Descrição:** Script que baixa o corpus: **o app do usuário (nº 1)** + 5 apps QML de código aberto da OpenStore (questões 4–6 do plano). Ele roda o parser em todos os `.qml` e aplica operações aleatórias mas reproduzíveis (semente fixa) de troca, inserção e remoção, cada uma seguida do desfazer. O corpus fica fora do git.
+**Descrição:** Script que baixa o corpus: **o app do usuário (nº 1, o uDecibel, copiado de `~/Projetos/uDecibel`)** + 5 apps QML de código aberto da OpenStore (questões 4–6 do plano). Ele roda o parser em todos os `.qml` e aplica operações aleatórias mas reproduzíveis (semente fixa) de troca, inserção e remoção, cada uma seguida do desfazer. O corpus fica fora do git.
 
 **Critérios de aceite:**
 - [ ] Relatório com: nº de arquivos, % lidos sem erro e lista de construções QML que falharam
@@ -131,7 +132,7 @@
 
 ### T6: Página QML com Lomiri renderizando no host
 
-**Descrição:** Provar que o host carrega `Lomiri.Components 1.3` (e, se possível, `Ubuntu.Components 1.3` para focal). Depois da página de exemplo, abrir também as páginas do **app do usuário** (cópia) com os perfis Fairphone 5 e Volla 22. Uma página de exemplo com `MainView`, `Page`, `PageHeader`, `Column`, `TextField` e `Button` renderiza com tema Ambiance e SuruDark, num tamanho de janela igual ao do Fairphone 5 em gu.
+**Descrição:** Provar que o host carrega `Lomiri.Components 1.3` (instalado no T0; no container se o host falhar) (e, se possível, `Ubuntu.Components 1.3` para focal). Depois da página de exemplo, abrir também as páginas do **app do usuário** (cópia) com os perfis Fairphone 5 e Volla 22. Uma página de exemplo com `MainView`, `Page`, `PageHeader`, `Column`, `TextField` e `Button` renderiza com tema Ambiance e SuruDark, num tamanho de janela igual ao do Fairphone 5 em gu.
 
 **Critérios de aceite:**
 - [ ] A página abre com `qmlscene` (ou `qml`) sem erro de import
@@ -146,13 +147,13 @@
 **Arquivos:** `poc/canvas/sample/qml/Main.qml`, `poc/canvas/sample/qml/pages/LoginPage.qml`, `poc/canvas/run-sample.sh`, `poc/RESULTADOS.md`
 **Tamanho:** S
 
-### T7: cxx-qt com Qt 5.15: objeto Rust visível no QML
+### T7: Ponte Rust ↔ QML com Qt 5.15: objeto Rust visível no QML
 
-**Descrição:** Protótipo mínimo de app (futuro `ustudio-app`) com cxx-qt em modo Qt 5: um QObject Rust com uma propriedade, um sinal e um método, usado por uma janela QML que importa `Lomiri.Components`.
+**Descrição:** Protótipo mínimo de app (futuro `ustudio-app`) com cxx-qt em modo Qt 5: um QObject Rust com uma propriedade, um sinal e um método, usado por uma janela QML que importa `Lomiri.Components`. Se o cxx-qt não compilar com Qt 5 em tempo razoável, o mesmo protótipo com **qmetaobject**, que o uDecibel já usa (0.2.9).
 
 **Critérios de aceite:**
 - [ ] `cargo run` abre a janela; um botão Lomiri chama o método Rust e a propriedade atualiza o texto
-- [ ] Versões de cxx-qt e Qt registradas; tempo de compilação limpa anotado
+- [ ] Versões da ponte escolhida (cxx-qt ou qmetaobject) e do Qt registradas; tempo de compilação limpa anotado; motivo da escolha no relatório
 
 **Verificação:**
 - [ ] `cargo build -p ustudio-app-poc`

@@ -223,7 +223,7 @@ Como o tema é **código QML comum dentro do projeto**, o Designer do uStudio ed
 ## 11. Questões em aberto
 
 1. **Nome definitivo** do tema (hoje "Mormacil").
-2. ~~Fonte~~ → **decidido:** mescladas (Quicksand nos destaques, Ubuntu no texto). Validar no M0 a renderização da Quicksand no canvas e no emulador.
+2. ~~Fonte~~ → **decidido:** mescladas (Quicksand nos destaques, Ubuntu no texto) como opção do tema. **No uDecibel, só Ubuntu** (decisão de 2026-10-20), então a Quicksand **não é validada no M0**; fica para o primeiro app que a usar.
 3. **Botão principal:** pílula **branca** (como "Subscribe") ou **laranja**? O ideal é um padrão único no app.
 4. **`roxoClaro`:** escolhido na hora, por app (o Verificador cobra ≥ 3:1 sobre `cartao`).
 5. **Raio do cartão** e **sombra flutuante**: medir no M0 com o app do usuário no canvas e no emulador.
@@ -239,5 +239,11 @@ Como o tema é **código QML comum dentro do projeto**, o Designer do uStudio ed
   1. Aceitar que o visual e o QML ficam visíveis, e proteger pela **licença**: arquivos do tema com aviso de copyright e "todos os direitos reservados", separados da licença livre do resto do app.
   2. Deixar o **repositório do app privado** e publicar só o `.click`. É preciso conferir se as regras da OpenStore aceitam app sem código-fonte público.
   3. Publicar o app aberto **sem** o Mormacil (com SuruDark) e manter o tema só em apps privados.
+- **Decidido para o uDecibel (2026-10-20): caminho 3, como overlay privado.** O repositório público (GPLv3) e o `.click` da OpenStore usam o `SuruTheme` próprio do app. Os tokens Mormacil ficam fora do repositório (pasta ou repositório privado) e um build privado os copia por cima de `qml/theme/` antes de compilar. Nada do Mormacil é comitado no repositório do uDecibel.
+- **Ajustes do Mormacil no uDecibel** (exceções documentadas):
+  - **Medidor:** número em `textoPrimario` (dado herói), arco na cor da zona, gráfico de 60 s em tom neutro. O laranja aparece só como cor da zona de 65–84 dB.
+  - **Verde de zona segura** (< 65 dB) **fica**: é informação de segurança auditiva, não decoração (exceção a "positive = laranja", §3.4).
+  - **Texto secundário** mantém `#D0D4DC` (≥ 10:1), mais claro que o `#A8A8AD` do tema.
+  - **Bordas** dos cartões e chips saem (P3); o âmbar dos chips vira `laranja`.
 - A fonte Quicksand é OFL: pode ir dentro de app proprietário, desde que o arquivo de licença dela vá junto.
 
