@@ -472,8 +472,8 @@ pub mod remove_property {
 /// Insere um bloco no pai, na posição entre os filhos.
 pub mod insert_object {
     use super::{
-        abre_chave, fim_linha, inicio_linha, linha_anterior_vazia, pula_quebra, quebra,
-        unidade_recuo,
+        abre_chave, delete_object, fim_linha, inicio_linha, linha_anterior_vazia, pula_quebra,
+        quebra, unidade_recuo,
     };
     use crate::qml_source::document::Error;
     use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
@@ -529,7 +529,11 @@ pub mod insert_object {
                 (posicao, String::new(), fim.to_string())
             }
         } else if indice == 0 {
-            let posicao = inicio_linha(texto, doc.objeto(objeto.children[0]).span.start);
+            // Comentários grudados descrevem o primeiro filho: entra acima deles.
+            let mut posicao = inicio_linha(texto, doc.objeto(objeto.children[0]).span.start);
+            while let Some(acima) = delete_object::comentario_colado(texto, posicao) {
+                posicao = acima;
+            }
             (posicao, String::new(), format!("{fim}{fim}"))
         } else if indice == objeto.children.len() {
             let ultimo_id = objeto.children.last().ok_or(Error::TrechoInvalido)?;
@@ -555,7 +559,11 @@ pub mod insert_object {
             (posicao, fim.to_string(), sufixo)
         } else {
             let seguinte = doc.objeto(objeto.children[indice]);
-            let posicao = inicio_linha(texto, seguinte.span.start);
+            // Comentários grudados descrevem o seguinte: entra acima deles.
+            let mut posicao = inicio_linha(texto, seguinte.span.start);
+            while let Some(acima) = delete_object::comentario_colado(texto, posicao) {
+                posicao = acima;
+            }
             let prefixo = if linha_anterior_vazia(texto, posicao) {
                 String::new()
             } else {
@@ -613,6 +621,7 @@ pub mod insert_object {
                 "insert-vazia",
                 "insert-crlf",
                 "insert-uma-linha-vazia",
+                "insert-comentario-colado",
             ] {
                 golden(caso);
             }
