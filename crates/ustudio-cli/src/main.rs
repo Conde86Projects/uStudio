@@ -87,6 +87,23 @@ enum Operacao {
         /// Novo `id:` (minúscula ou `_` abrindo, sem espaços nem reservados).
         novo: String,
     },
+    /// Cria `sinal: { … }` ou completa o bloco existente.
+    #[command(name = "set-handler")]
+    SetHandler {
+        /// `id:` do objeto ou caminho (`root/0/1`).
+        alvo: String,
+        /// Sinal (`onClicked`).
+        sinal: String,
+        /// Linha de código a acrescentar.
+        #[arg(long, group = "acao")]
+        codigo: Option<String>,
+        /// Escreve `pageStack.push(Qt.resolvedUrl("<Pagina>.qml"))`.
+        #[arg(long, group = "acao")]
+        navegar_para: Option<String>,
+        /// Escreve `pageStack.pop()`.
+        #[arg(long, group = "acao")]
+        voltar: bool,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -151,6 +168,29 @@ fn editar(arquivo: &Path, operacao: Operacao) -> anyhow::Result<()> {
             obj: ObjectRef::parse(&alvo),
             new_id: novo,
         },
+        Operacao::SetHandler {
+            alvo,
+            sinal,
+            codigo,
+            navegar_para,
+            voltar,
+        } => {
+            let code = if let Some(codigo) = codigo {
+                codigo
+            } else if let Some(pagina) = navegar_para {
+                let pagina = pagina.strip_suffix(".qml").unwrap_or(&pagina);
+                format!("pageStack.push(Qt.resolvedUrl(\"{pagina}.qml\"))")
+            } else if voltar {
+                "pageStack.pop()".to_string()
+            } else {
+                anyhow::bail!("diga --codigo, --navegar-para ou --voltar");
+            };
+            EditOp::SetHandler {
+                obj: ObjectRef::parse(&alvo),
+                signal: sinal,
+                code,
+            }
+        }
     };
     let patch = qml_source::apply(&doc, &op)?;
     let novo = patch.aplicar(&texto)?;

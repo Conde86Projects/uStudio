@@ -60,6 +60,15 @@ pub enum EditOp {
         /// Novo `id:`.
         new_id: String,
     },
+    /// Cria `sinal: { … }` ou completa o bloco existente.
+    SetHandler {
+        /// Objeto alvo.
+        obj: ObjectRef,
+        /// Sinal (`onClicked`).
+        signal: String,
+        /// Linha de código a acrescentar.
+        code: String,
+    },
 }
 
 /// Aponta para um objeto: pelo `id:` ou pelo caminho na árvore.
@@ -146,6 +155,7 @@ pub fn apply(doc: &QmlDocument, op: &EditOp) -> Result<TextPatch, Error> {
             index,
         } => move_object::aplicar(doc, obj, new_parent, *index),
         EditOp::RenameId { obj, new_id } => rename_id::aplicar(doc, obj, new_id),
+        EditOp::SetHandler { obj, signal, code } => set_handler::aplicar(doc, obj, signal, code),
     }?;
     let resultado = patch.aplicar(&doc.text)?;
     match crate::qml_source::parse(&doc.path, &resultado) {
@@ -1191,6 +1201,126 @@ pub mod rename_id {
     }
 }
 
+/// Cria `sinal: { … }` ou completa o bloco existente.
+///
+/// Handler novo entra depois do último membro (propriedade, handler ou
+/// `id:`), em bloco. Bloco existente ganha a linha antes do `}`.
+/// Expressão (`onClicked: print(x)`) vira bloco preservando a linha.
+pub mod set_handler {
+    use crate::qml_source::document::Error;
+    use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
+
+    /// Gera o patch de [`EditOp::SetHandler`][super::EditOp::SetHandler].
+    pub fn aplicar(
+        doc: &QmlDocument,
+        obj: &ObjectRef,
+        signal: &str,
+        code: &str,
+    ) -> Result<TextPatch, Error> {
+        use super::{abre_chave, fim_linha, inicio_linha, quebra, recuo_linha, unidade_recuo};
+        let alvo = obj.resolver(doc)?;
+        let objeto = doc.objeto(alvo);
+        let texto = &doc.text;
+        let fim = quebra(texto);
+        // Handler existe: completa o bloco ou converte a expressão.
+        if let Some(handler) = objeto.handlers.iter().find(|h| h.signal == signal) {
+            let membro = recuo_linha(texto, handler.span.start);
+            let corpo = format!("{membro}{}", unidade_recuo(&membro));
+            if handler.code.trim_start().starts_with('{') {
+                let fecha = handler.span.end - 1;
+                if texto.get(fecha..).is_none_or(|r| !r.starts_with('}')) {
+                    return Err(Error::TrechoInvalido);
+                }
+                let linha = inicio_linha(texto, fecha);
+                // O `}` sozinho na linha já deixa o `\n`; só o `}` grudado
+                // no código precisa da quebra.
+                if texto.get(linha..fecha).is_some_and(|t| t.trim().is_empty()) {
+                    let antigo = texto.get(linha..fecha).unwrap_or("").to_string();
+                    return Ok(TextPatch::substituir(
+                        linha..fecha,
+                        antigo,
+                        format!("{corpo}{code}{fim}{membro}"),
+                    ));
+                }
+                return Ok(TextPatch::substituir(
+                    fecha..fecha,
+                    String::new(),
+                    format!("{fim}{corpo}{code}{fim}{membro}"),
+                ));
+            }
+            return Ok(TextPatch::substituir(
+                handler.span.clone(),
+                handler.code.clone(),
+                format!(
+                    "{{{fim}{corpo}{}{fim}{corpo}{code}{fim}{membro}}}",
+                    handler.code,
+                ),
+            ));
+        }
+        // Handler novo: depois do último membro (propriedade, handler ou `id:`).
+        let ancora = objeto
+            .props
+            .last()
+            .map(|p| p.span.clone())
+            .into_iter()
+            .chain(objeto.handlers.last().map(|h| h.span.clone()))
+            .chain(objeto.id_span.clone())
+            .max_by_key(|t| t.end);
+        let bloco = |recuo: &str| {
+            let corpo = format!("{recuo}{}", unidade_recuo(recuo));
+            format!("{signal}: {{{fim}{corpo}{code}{fim}{recuo}}}")
+        };
+        if let Some(ancora) = ancora {
+            if objeto.span.end <= fim_linha(texto, ancora.end) {
+                return Ok(TextPatch::substituir(
+                    ancora.end..ancora.end,
+                    String::new(),
+                    format!("; {signal}: {{{code}}}"),
+                ));
+            }
+            let recuo = recuo_linha(texto, ancora.start);
+            return Ok(TextPatch::substituir(
+                fim_linha(texto, ancora.end)..fim_linha(texto, ancora.end),
+                String::new(),
+                format!("{fim}{recuo}{}", bloco(&recuo)),
+            ));
+        }
+        // Sem membros: espelha o SetProperty (uma linha vira `;`, vazio expande).
+        let abre = abre_chave(texto, objeto.span.start + objeto.type_name.len())?;
+        if fim_linha(texto, abre) >= objeto.span.end {
+            return Ok(TextPatch::substituir(
+                abre + 1..abre + 1,
+                String::new(),
+                format!(" {signal}: {{{code}}};"),
+            ));
+        }
+        let unidade = unidade_recuo(&objeto.indent);
+        let recuo = objeto
+            .children
+            .first()
+            .map(|filho| doc.objeto(*filho).indent.clone())
+            .unwrap_or_else(|| format!("{}{unidade}", objeto.indent));
+        Ok(TextPatch::substituir(
+            abre + 1..abre + 1,
+            String::new(),
+            format!("{fim}{recuo}{}", bloco(&recuo)),
+        ))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::super::tests::golden;
+
+        /// Golden files `handler-*`: novo, completa e navegar.
+        #[test]
+        fn golden_handler() {
+            for caso in ["handler-novo", "handler-completa", "handler-navegar"] {
+                golden(caso);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{apply, EditOp, ObjectRef};
@@ -1213,6 +1343,21 @@ mod tests {
             ler("op.json"),
             ler("depois.qml"),
         )
+    }
+
+    /// Código da ação: literal, navegar (`push`) ou voltar (`pop`).
+    fn codigo_acao(op: &serde_json::Value) -> String {
+        if let Some(codigo) = op.get("codigo").and_then(|v| v.as_str()) {
+            return codigo.to_string();
+        }
+        if let Some(pagina) = op.get("navegar_para").and_then(|v| v.as_str()) {
+            let pagina = pagina.strip_suffix(".qml").unwrap_or(pagina);
+            return format!("pageStack.push(Qt.resolvedUrl(\"{pagina}.qml\"))");
+        }
+        if op.get("voltar").and_then(|v| v.as_bool()).unwrap_or(false) {
+            return "pageStack.pop()".to_string();
+        }
+        panic!("handler sem codigo, navegar_para ou voltar");
     }
 
     /// Monta o `EditOp` do `op.json` do caso.
@@ -1246,6 +1391,11 @@ mod tests {
             "rename" => EditOp::RenameId {
                 obj: alvo,
                 new_id: op["novo"].as_str().expect("novo é texto").to_string(),
+            },
+            "handler" => EditOp::SetHandler {
+                obj: alvo,
+                signal: op["sinal"].as_str().expect("sinal é texto").to_string(),
+                code: codigo_acao(&op),
             },
             outra => panic!("op desconhecida: {outra}"),
         }
