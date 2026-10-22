@@ -79,6 +79,14 @@ enum Operacao {
         #[arg(long, default_value_t = 0)]
         index: usize,
     },
+    /// Troca o `id:` e as referências a ele no mesmo arquivo.
+    #[command(name = "rename-id")]
+    RenameId {
+        /// `id:` do objeto ou caminho (`root/0/1`).
+        alvo: String,
+        /// Novo `id:` (minúscula ou `_` abrindo, sem espaços nem reservados).
+        novo: String,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -138,6 +146,10 @@ fn editar(arquivo: &Path, operacao: Operacao) -> anyhow::Result<()> {
             obj: ObjectRef::parse(&alvo),
             new_parent: ObjectRef::parse(&pai),
             index,
+        },
+        Operacao::RenameId { alvo, novo } => EditOp::RenameId {
+            obj: ObjectRef::parse(&alvo),
+            new_id: novo,
         },
     };
     let patch = qml_source::apply(&doc, &op)?;

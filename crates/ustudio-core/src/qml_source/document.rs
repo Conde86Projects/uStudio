@@ -143,6 +143,9 @@ pub enum Error {
     /// Componente fora do catálogo (falta o `.toml` ou o molde `insert`).
     #[error("componente fora do catálogo: {0}")]
     Catalogo(String),
+    /// Novo `id:` inválido, duplicado ou reservado.
+    #[error("id inválido: {0}")]
+    IdInvalido(String),
 }
 
 impl QmlDocument {

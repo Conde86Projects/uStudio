@@ -52,6 +52,14 @@ pub enum EditOp {
         /// Posição entre os filhos do novo pai.
         index: usize,
     },
+    /// Troca o `id:` e as referências a ele no mesmo arquivo. Sem id,
+    /// adiciona `id: <novo>`.
+    RenameId {
+        /// Objeto alvo.
+        obj: ObjectRef,
+        /// Novo `id:`.
+        new_id: String,
+    },
 }
 
 /// Aponta para um objeto: pelo `id:` ou pelo caminho na árvore.
@@ -137,6 +145,7 @@ pub fn apply(doc: &QmlDocument, op: &EditOp) -> Result<TextPatch, Error> {
             new_parent,
             index,
         } => move_object::aplicar(doc, obj, new_parent, *index),
+        EditOp::RenameId { obj, new_id } => rename_id::aplicar(doc, obj, new_id),
     }?;
     let resultado = patch.aplicar(&doc.text)?;
     match crate::qml_source::parse(&doc.path, &resultado) {
@@ -914,6 +923,274 @@ pub mod move_object {
     }
 }
 
+/// Troca o `id:` e as referências a ele no mesmo arquivo.
+///
+/// Varre os `identifier` com o nome antigo, exceto: dentro de `string` e
+/// `comment`; chaves de binding (`text:`, `id:`); nomes de tipo, `import`,
+/// propriedade, sinal, função e parâmetro; chamadas nuas (`foo(…)`).
+/// Parâmetro de função com o mesmo nome sombreia: o corpo da função fica
+/// intacto. Sem `id:`, adiciona (igual ao SetProperty).
+pub mod rename_id {
+    use crate::qml_source::document::Error;
+    use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
+
+    /// Gera o patch de [`EditOp::RenameId`][super::EditOp::RenameId].
+    ///
+    /// Sem `id:`, adiciona (igual ao SetProperty). Limite conhecido: não
+    /// faz análise de escopo — parâmetro de `for` ou de sinal com o mesmo
+    /// nome não é detectado (parâmetro de função é).
+    pub fn aplicar(doc: &QmlDocument, obj: &ObjectRef, new_id: &str) -> Result<TextPatch, Error> {
+        validar_novo_id(new_id)?;
+        let alvo = obj.resolver(doc)?;
+        let objeto = doc.objeto(alvo);
+        let Some(antigo) = objeto.id.clone() else {
+            return super::set_property::aplicar(doc, obj, "id", new_id);
+        };
+        if antigo == new_id {
+            let nulo = objeto.span.start;
+            return Ok(TextPatch::substituir(
+                nulo..nulo,
+                String::new(),
+                String::new(),
+            ));
+        }
+        if doc.por_id(new_id).is_some() {
+            return Err(Error::IdInvalido(new_id.to_string()));
+        }
+        let faixas = ocorrencias(&doc.text, &antigo)?;
+        let mut final_ = String::with_capacity(doc.text.len());
+        let mut pos = 0;
+        for faixa in &faixas {
+            final_.push_str(
+                doc.text
+                    .get(pos..faixa.start)
+                    .ok_or(Error::TrechoInvalido)?,
+            );
+            final_.push_str(new_id);
+            pos = faixa.end;
+        }
+        final_.push_str(doc.text.get(pos..).ok_or(Error::TrechoInvalido)?);
+        let comeco = faixas.first().map(|f| f.start).unwrap_or(0);
+        let fim = faixas.last().map(|f| f.end).unwrap_or(0);
+        let desloc = faixas.len() as isize * (new_id.len() as isize - antigo.len() as isize);
+        let fim_novo = (fim as isize + desloc) as usize;
+        Ok(TextPatch::substituir(
+            comeco..fim,
+            doc.text
+                .get(comeco..fim)
+                .ok_or(Error::TrechoInvalido)?
+                .to_string(),
+            final_
+                .get(comeco..fim_novo)
+                .ok_or(Error::TrechoInvalido)?
+                .to_string(),
+        ))
+    }
+
+    /// `id` QML: minúscula ou `_` abrindo, resto alfanumérico; `id` e
+    /// `parent` reservados.
+    fn validar_novo_id(new_id: &str) -> Result<(), Error> {
+        let mut letras = new_id.chars();
+        let abre = matches!(letras.next(), Some(c) if c == '_' || c.is_ascii_lowercase());
+        let resto = letras.all(|c| c == '_' || c.is_ascii_alphanumeric());
+        if !abre || !resto || ["id", "parent"].contains(&new_id) {
+            return Err(Error::IdInvalido(new_id.to_string()));
+        }
+        Ok(())
+    }
+
+    /// Trechos de cada `identifier` == `antigo` que é referência ao id:
+    /// fora de `string`/`comment`, fora de posições que declaram
+    /// (chave de binding, tipo, propriedade, sinal, função, parâmetro,
+    /// chamada nua) e fora de função sombreada pelo parâmetro.
+    fn ocorrencias(texto: &str, antigo: &str) -> Result<Vec<std::ops::Range<usize>>, Error> {
+        use tree_sitter::Parser;
+        let mut parser = Parser::new();
+        parser
+            .set_language(&tree_sitter_qmljs::LANGUAGE.into())
+            .map_err(|_| Error::GramaticaIndisponivel)?;
+        let tree = parser
+            .parse(texto, None)
+            .ok_or(Error::GramaticaIndisponivel)?;
+        let raiz = tree.root_node();
+        let mut sombras = Vec::new();
+        coletar_sombras(raiz, texto, antigo, &mut sombras);
+        let mut faixas = Vec::new();
+        coletar(raiz, texto, antigo, &sombras, &mut faixas)?;
+        Ok(faixas)
+    }
+
+    /// Vãos das `function_declaration` com parâmetro == `antigo`.
+    fn coletar_sombras(
+        no: tree_sitter::Node,
+        texto: &str,
+        antigo: &str,
+        sombras: &mut Vec<std::ops::Range<usize>>,
+    ) {
+        if no.kind() == "function_declaration" && declara_parametro(no, texto, antigo) {
+            sombras.push(no.byte_range());
+            return;
+        }
+        let mut cursor = no.walk();
+        for filho in no.children(&mut cursor) {
+            coletar_sombras(filho, texto, antigo, sombras);
+        }
+    }
+
+    /// A função declara parâmetro com este nome (`formal_parameters`)?
+    fn declara_parametro(no: tree_sitter::Node, texto: &str, antigo: &str) -> bool {
+        let mut pilha = vec![no];
+        while let Some(atual) = pilha.pop() {
+            if atual.kind() == "formal_parameters" {
+                return contem_identificador(atual, texto, antigo);
+            }
+            let mut cursor = atual.walk();
+            pilha.extend(atual.children(&mut cursor));
+        }
+        false
+    }
+
+    /// Algum `identifier` com este texto na subárvore?
+    fn contem_identificador(no: tree_sitter::Node, texto: &str, antigo: &str) -> bool {
+        if no.kind() == "identifier" && texto.get(no.byte_range()) == Some(antigo) {
+            return true;
+        }
+        let mut cursor = no.walk();
+        for filho in no.children(&mut cursor) {
+            if contem_identificador(filho, texto, antigo) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Junta os `identifier` == `antigo` que são referência (pré-ordem).
+    fn coletar(
+        no: tree_sitter::Node,
+        texto: &str,
+        antigo: &str,
+        sombras: &[std::ops::Range<usize>],
+        faixas: &mut Vec<std::ops::Range<usize>>,
+    ) -> Result<(), Error> {
+        if no.kind() == "identifier"
+            && texto.get(no.byte_range()) == Some(antigo)
+            && !sombreado(no, sombras)
+            && !declara(no)
+        {
+            let trecho = no.byte_range();
+            if faixas
+                .last()
+                .is_none_or(|anterior: &std::ops::Range<usize>| anterior.end <= trecho.start)
+            {
+                faixas.push(trecho);
+            }
+        }
+        let mut cursor = no.walk();
+        for filho in no.children(&mut cursor) {
+            coletar(filho, texto, antigo, sombras, faixas)?;
+        }
+        Ok(())
+    }
+
+    /// O nó está dentro de função sombreada pelo parâmetro?
+    fn sombreado(no: tree_sitter::Node, sombras: &[std::ops::Range<usize>]) -> bool {
+        let trecho = no.byte_range();
+        sombras
+            .iter()
+            .any(|s| s.start <= trecho.start && trecho.end <= s.end)
+    }
+
+    /// O `identifier` declara algo (não é referência ao id)?
+    fn declara(no: tree_sitter::Node) -> bool {
+        if dentro_de(no, &["string", "string_fragment", "comment"]) {
+            return true;
+        }
+        let Some(pai) = no.parent() else {
+            return false;
+        };
+        let campo_nome = |tipo: &str, campo: &str| {
+            pai.kind() == tipo
+                && pai
+                    .child_by_field_name(campo)
+                    .is_some_and(|n| n.id() == no.id())
+        };
+        pai.kind() == "ui_binding"
+            && pai
+                .child_by_field_name("name")
+                .is_some_and(|n| n.id() == no.id())
+            || campo_nome("ui_object_definition", "type_name")
+            || campo_nome("function_declaration", "name")
+            || campo_nome("ui_property", "name")
+            || campo_nome("ui_signal", "name")
+            || matches!(
+                pai.kind(),
+                "required_parameter"
+                    | "formal_parameters"
+                    | "ui_signal_parameter"
+                    | "ui_import"
+                    | "nested_identifier"
+            )
+            || pai.kind() == "call_expression"
+                && pai
+                    .child_by_field_name("function")
+                    .is_some_and(|n| n.id() == no.id())
+    }
+
+    /// Algum ancestral tem um destes tipos?
+    fn dentro_de(mut no: tree_sitter::Node, tipos: &[&str]) -> bool {
+        while let Some(pai) = no.parent() {
+            if tipos.contains(&pai.kind()) {
+                return true;
+            }
+            no = pai;
+        }
+        false
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::super::tests::golden;
+
+        /// Golden files `rename-*`: simples, cria-id e sombra de parâmetro.
+        #[test]
+        fn golden_rename() {
+            for caso in ["rename-simples", "rename-cria-id", "rename-sombra"] {
+                golden(caso);
+            }
+        }
+
+        /// Duplicado, inválido e reservado recusam sem gravar.
+        #[test]
+        fn renomear_recusas() {
+            use super::super::tests::operacao;
+            use super::super::{apply, EditOp, ObjectRef};
+            use crate::qml_source::document::Error;
+            use crate::qml_source::parse;
+            use std::path::{Path, PathBuf};
+            let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures/edit/rename-duplicado-recusa");
+            let texto = std::fs::read_to_string(base.join("antes.qml")).expect("antes legível");
+            let op_json = std::fs::read_to_string(base.join("op.json")).expect("op legível");
+            let doc = parse(Path::new("a.qml"), &texto).expect("parseia");
+            let op = operacao(&op_json, &doc);
+            assert_eq!(
+                apply(&doc, &op),
+                Err(Error::IdInvalido("pagina".to_string()))
+            );
+            for novo in ["1abc", "parent", "id", "com espaco"] {
+                let op = EditOp::RenameId {
+                    obj: ObjectRef::parse("entrar"),
+                    new_id: novo.to_string(),
+                };
+                assert!(
+                    matches!(apply(&doc, &op), Err(Error::IdInvalido(_))),
+                    "{novo} recusa"
+                );
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{apply, EditOp, ObjectRef};
@@ -939,7 +1216,7 @@ mod tests {
     }
 
     /// Monta o `EditOp` do `op.json` do caso.
-    fn operacao(op_json: &str, doc: &QmlDocument) -> EditOp {
+    pub(super) fn operacao(op_json: &str, doc: &QmlDocument) -> EditOp {
         let op: serde_json::Value = serde_json::from_str(op_json).expect("op.json é JSON válido");
         let alvo = ObjectRef::parse(op["alvo"].as_str().expect("alvo é texto"));
         match op["op"].as_str().expect("op é texto") {
@@ -965,6 +1242,10 @@ mod tests {
                 obj: alvo,
                 new_parent: ObjectRef::parse(op["pai"].as_str().expect("pai é texto")),
                 index: op["index"].as_u64().expect("index é número") as usize,
+            },
+            "rename" => EditOp::RenameId {
+                obj: alvo,
+                new_id: op["novo"].as_str().expect("novo é texto").to_string(),
             },
             outra => panic!("op desconhecida: {outra}"),
         }
