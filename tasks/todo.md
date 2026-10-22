@@ -204,9 +204,9 @@
 **Descrição:** Paleta mínima com um item "Botão". Arrastar sobre o canvas mostra a linha de inserção e soltar dentro da `Column` aplica `InsertObject` na posição certa entre os irmãos ([doc/fluxos.md §4](../doc/fluxos.md#4-arrastar-um-botão--bloco-inserido-no-código)). Também observa a pasta: editar o arquivo num editor externo recarrega o canvas ([doc/fluxos.md §5](../doc/fluxos.md#5-editei-no-vs-code--o-canvas-atualiza)).
 
 **Critérios de aceite:**
-- [ ] Soltar entre o TextField e o Button insere o bloco exatamente ali, com a indentação dos irmãos
-- [ ] O botão novo aparece no canvas já selecionado, com id `button1`
-- [ ] Salvar o arquivo no VS Code atualiza o canvas em ≤ 1 s
+- [x] Soltar entre o TextField e o Button insere o bloco exatamente ali, com a indentação dos irmãos
+- [x] O botão novo aparece no canvas já selecionado, com id `button1`
+- [x] Salvar o arquivo no VS Code atualiza o canvas em ≤ 1 s
 
 **Verificação:**
 - [ ] Manual com `git diff` igual ao exemplo dos docs

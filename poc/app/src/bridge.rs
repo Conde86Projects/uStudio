@@ -35,6 +35,10 @@ pub mod ponte {
         #[qproperty(QString, teste_cor)]
         /// O auto-teste termina com `desfazer()` (0/1).
         #[qproperty(i32, teste_desfaz)]
+        /// Aviso de sintaxe do observador (`""` = tudo certo).
+        #[qproperty(QString, aviso)]
+        /// Auto-soltar (`<id-pai>,<indice>`, `""` = sem teste).
+        #[qproperty(QString, teste_soltar)]
         type Ponte = super::PonteRust;
 
         /// Emitido a cada clique tratado no Rust.
@@ -57,6 +61,14 @@ pub mod ponte {
         /// Desfaz a última aplicação (texto anterior de volta ao disco).
         #[qinvokable]
         fn desfazer(self: Pin<&mut Self>) -> QString;
+
+        /// Insere um Button do catálogo (`ok|chave|rótulo` ou `erro: …`).
+        #[qinvokable]
+        fn inserir_botao(self: Pin<&mut Self>, pai: QString, indice: i32) -> QString;
+
+        /// Uma passada do observador da pasta (`igual`, `mudou …`, `erro …`).
+        #[qinvokable]
+        fn conferir(self: Pin<&mut Self>) -> QString;
     }
 }
 
@@ -73,11 +85,13 @@ pub struct PonteRust {
     esperado: QString,
     teste_cor: QString,
     teste_desfaz: i32,
+    aviso: QString,
+    teste_soltar: QString,
 }
 
 impl Default for PonteRust {
     fn default() -> Self {
-        let (pagina, versao, rotulo, chave, esperado, teste_cor, teste_desfaz) =
+        let (pagina, versao, rotulo, chave, esperado, teste_cor, teste_desfaz, teste_soltar) =
             match PRONTO.get().and_then(|m| m.lock().ok()) {
                 // Sem pagina_url() aqui: o guarda já está preso (Mutex não
                 // é reentrante; travar de novo no mesmo fio = deadlock).
@@ -93,6 +107,7 @@ impl Default for PonteRust {
                     QString::from(&estado.esperado),
                     QString::from(&estado.teste_cor),
                     if estado.teste_desfaz { 1 } else { 0 },
+                    QString::from(&estado.teste_soltar),
                 ),
                 None => (
                     QString::from(""),
@@ -102,6 +117,7 @@ impl Default for PonteRust {
                     QString::from(""),
                     QString::from(""),
                     0,
+                    QString::from(""),
                 ),
             };
         PonteRust {
@@ -114,6 +130,8 @@ impl Default for PonteRust {
             esperado,
             teste_cor,
             teste_desfaz,
+            aviso: QString::from(""),
+            teste_soltar,
         }
     }
 }
@@ -125,6 +143,39 @@ impl ponte::Ponte {
             Some(rotulo) => QString::from(&rotulo),
             None => QString::from("? · ? · ?:?"),
         }
+    }
+
+    /// Insere o botão, avança a versão e devolve `ok|chave|rótulo`.
+    pub fn inserir_botao(mut self: Pin<&mut Self>, pai: QString, indice: i32) -> QString {
+        if indice < 0 {
+            return QString::from("erro: índice negativo");
+        }
+        match crate::stage::inserir_botao(&String::from(&pai), indice as usize) {
+            Ok((chave, rotulo)) => {
+                self.as_mut()
+                    .set_pagina(QString::from(&crate::stage::pagina_url()));
+                self.as_mut().set_versao(crate::stage::versao_atual());
+                QString::from(&format!("ok|{chave}|{rotulo}"))
+            }
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Uma passada do observador; atualiza o aviso e devolve o veredito.
+    pub fn conferir(mut self: Pin<&mut Self>) -> QString {
+        let r = crate::stage::conferir();
+        let aviso = PRONTO
+            .get()
+            .and_then(|m| m.lock().ok())
+            .and_then(|estado| estado.aviso.clone())
+            .unwrap_or_default();
+        self.as_mut().set_aviso(QString::from(&aviso));
+        if r.starts_with("mudou") {
+            self.as_mut()
+                .set_pagina(QString::from(&crate::stage::pagina_url()));
+            self.as_mut().set_versao(crate::stage::versao_atual());
+        }
+        QString::from(&r)
     }
 
     /// Aplica a cor, avança a versão do staging e devolve `ok <rótulo>`.

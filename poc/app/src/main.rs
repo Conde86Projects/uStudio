@@ -4,11 +4,13 @@
 //! `/tmp/ustudio-canvas`, instrumenta os `.qml` (`objectName`) e gera o
 //! `Host.qml`. Modo por ambiente: `USTUDIO_MODO` (`sample`|`udecibel`),
 //! `USTUDIO_LOADER` (`on`|`off`), `USTUDIO_TEST_CLICK` (`id`, `*` ou vazio),
-//! `USTUDIO_TEST_COR` (`<valor>[,desfaz]`, vazio = sem teste de cor)
+//! `USTUDIO_TEST_COR` (`<valor>[,desfaz]`, vazio = sem teste de cor),
+//! `USTUDIO_TEST_SOLTAR` (`<id-pai>,<indice>`, vazio = sem teste)
 //! e `USTUDIO_TEMA` (`SuruDark`|`Ambiance`).
 
 pub mod bridge;
 mod stage;
+mod watch;
 
 use cxx_qt::casting::Upcast;
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QQmlEngine, QUrl};
@@ -24,7 +26,16 @@ fn main() {
         Some((cor, resto)) => (cor.to_string(), resto.trim() == "desfaz"),
         None => (teste_cor_env, false),
     };
-    if let Err(e) = stage::preparar(&modo, &loader, &teste, &tema, &teste_cor, teste_desfaz) {
+    let teste_soltar = std::env::var("USTUDIO_TEST_SOLTAR").unwrap_or_default();
+    if let Err(e) = stage::preparar(
+        &modo,
+        &loader,
+        &teste,
+        &tema,
+        &teste_cor,
+        teste_desfaz,
+        &teste_soltar,
+    ) {
         eprintln!("staging falhou: {e}");
         std::process::exit(1);
     }

@@ -319,6 +319,40 @@ Comando: `bash poc/corpus/fetch.sh && cargo test -p ustudio-core --features corp
 - Pendente: `Manual com o roteiro acima` (interativo: clique no Entrar,
   escolha a cor no painel, `Ctrl+Z`; anexar `git diff`).
 
+## T10 — Arrastar Button para a Column, bloco inserido no arquivo (2026-10-22)
+
+- Paleta mínima (`Palette.qml`, peça "Botão" com arrasto real + fantasma e
+  linha de inserção laranja) → `SelectionLayer.soltarEm` (contêiner = mais
+  interno marcado do tipo Column/Row ou ancestral marcado, índice pela
+  fronteira dos centros) → `ponte.inserir_botao` → `InsertObject` com o
+  molde de `catalog/Button.toml` (`id` = `proximo_id`, `button1`) → grava,
+  reestagia e seleciona o novo (`ok|chave|rótulo`).
+- Prova (`USTUDIO_TEST_SOLTAR=form,1`, mesmo caminho do gesto real):
+  `SOLTAR: ok|us:LoginPage.qml#5|button1 · Button · LoginPage.qml:27`,
+  `TEST-SOLTAR: PASS` + `RECARREGOU PASS`; `git diff` idêntico ao exemplo
+  do fluxo §4 (bloco `Button/button1/"Botão"` entre TextField e enterButton).
+- Observador da pasta (`watch.rs`, fluxo §5, sem dependências: hash a cada
+  passada do `Timer` de 250 ms): edição externa → `OBSERVAR: mudou
+  LoginPage.qml` + recarrega em **218 ms** (critério: ≤ 1 s); sintaxe
+  quebrada → `OBSERVAR: erro LoginPage.qml:37` (mantém a última versão boa,
+  faixa de aviso, edições travadas, desfazer zerado); conserto → `mudou` +
+  recarrega (prova com processo destacado + `sed`, sem gancho de teste).
+- Achado: o índice do QML conta só irmãos marcados, mas o tree-sitter vê o
+  `anchors { }` agrupado como filho — conversão marcado→real no
+  `inserir_botao` (regra única em `qml_source::marcavel`, nova no core).
+- Comandos (binário em `poc/app/target/debug/ustudio-app-poc`):
+  `USTUDIO_MODO=sample USTUDIO_TEST_SOLTAR=form,1 ./…` (+ `git diff`)
+  edição externa: app destacado + `sed -i 's/Entrar/Acessar/' …` (+ `date`
+  antes/depois), `printf '???' >> …` (erro), `git checkout -- …` (recupera).
+- Core: `snippet_catalogo` (+ `Error::Catalogo`, `toml` virou dependência
+  direta) e `marcavel`, com teste; suite 25 testes, `clippy -D warnings`,
+  `fmt --check` (workspace + `poc/app`) limpos. Regressão T8/T9 refeita
+  (entrar, header, cinza, cor+desfazer PASS).
+- Pendente: `Manual com git diff igual ao exemplo dos docs` (arraste de
+  verdade da paleta; o diff acima já confere). `clickable build` não se
+  aplica: a amostra é um fragmento QML sem `clickable.json` (o canvas
+  carregar a página — compilar o QML — é o portão equivalente).
+
 ## ✅ Checkpoint C — fechado (2026-10-22)
 
 - `cargo test --workspace` (19), `cargo test --features corpus` (1),

@@ -15,7 +15,7 @@ Window {
     Component.onCompleted: {
         print("QML CARREGOU gu1px=" + units.gu(1));
         modoTesteClick = (ponte.chave !== "" && ponte.esperado !== ""
-                          && ponte.teste_cor === "");
+                          && ponte.teste_cor === "" && ponte.teste_soltar === "");
         fonte = ponte.pagina;
     }
 
@@ -71,20 +71,53 @@ Window {
             }
         }
 
+        Rectangle {
+            id: faixaAviso
+            width: parent.width
+            height: ponte.aviso !== "" ? units.gu(6) : 0
+            visible: ponte.aviso !== ""
+            color: "#7a1f1f"
+
+            Text {
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    verticalCenter: parent.verticalCenter
+                    margins: units.gu(1)
+                }
+                text: ponte.aviso
+                color: "white"
+                elide: Text.ElideRight
+            }
+        }
+
         Row {
             width: parent.width
-            height: parent.height - faixa.height
+            height: parent.height - faixa.height - faixaAviso.height
 
-            ColorPanel {
-                id: painelCor
+            Column {
+                id: colunaEsq
                 width: units.gu(20)
                 height: parent.height
-                ponte: ponte
+                spacing: units.gu(1)
+
+                Palette {
+                    id: paleta
+                    width: parent.width
+                    casca: janela
+                }
+
+                ColorPanel {
+                    id: painelCor
+                    width: parent.width
+                    height: parent.height - paleta.height - parent.spacing
+                    ponte: ponte
+                }
             }
 
             Item {
                 id: area
-                width: parent.width - painelCor.width
+                width: parent.width - colunaEsq.width
                 height: parent.height
 
                 Loader {
@@ -99,9 +132,18 @@ Window {
                 Timer {
                     id: esperaLayout
                     interval: 500
+                    onTriggered: passoEspera()
+                }
+
+                // O observador da pasta (fluxo §5): 250 ms, sempre ligado.
+                Timer {
+                    id: vigia
+                    interval: 250
+                    running: true
+                    repeat: true
                     onTriggered: {
-                        if (ponte.teste_cor !== "") passoCor();
-                        else rodarTeste();
+                        var r = ponte.conferir();
+                        if (r !== "igual") print("OBSERVAR: " + r);
                     }
                 }
 
@@ -111,6 +153,22 @@ Window {
                     z: 100
                     alvo: carregador.item
                     ponte: ponte
+                }
+
+                Rectangle {
+                    id: fantasma
+                    visible: false
+                    width: units.gu(16)
+                    height: units.gu(6)
+                    color: "#E95420"
+                    opacity: 0.7
+                    z: 500
+
+                    Label {
+                        anchors.centerIn: parent
+                        text: "Botão"
+                        color: "white"
+                    }
                 }
             }
         }
@@ -154,8 +212,25 @@ Window {
     property int faseCor: -1
     property double t0cor: 0
     property bool modoTesteClick: false
+    // T10: soltar da paleta em fases.
+    property int faseSoltar: -1
+
+    function passoEspera() {
+        if (ponte.teste_soltar !== "") passoSoltar();
+        else if (ponte.teste_cor !== "") passoCor();
+        else rodarTeste();
+    }
 
     function aoCarregar() {
+        if (ponte.teste_soltar !== "") {
+            if (faseSoltar === -1) {
+                faseSoltar = 0;
+                esperaLayout.start();
+            } else {
+                passoSoltar();
+            }
+            return;
+        }
         if (ponte.teste_cor !== "") {
             if (faseCor === -1) {
                 faseCor = 0;
@@ -172,6 +247,71 @@ Window {
         }
         // Interativo: restaura o rótulo da seleção após recarregar.
         if (ponte.chave !== "") ponte.rotulo = ponte.descrever(ponte.chave);
+    }
+
+    // ---- T10: arrasto real e auto-soltar ---------------------------------
+    function iniciarArrasto(origem, x, y) {
+        selecao.arrastando = true;
+        moverArrasto(origem, x, y);
+        fantasma.visible = true;
+    }
+
+    function moverArrasto(origem, x, y) {
+        var p = area.mapFromItem(origem, x, y);
+        fantasma.x = p.x - fantasma.width / 2;
+        fantasma.y = p.y - fantasma.height / 2;
+        selecao.atualizarLinha(p.x, p.y);
+    }
+
+    function terminarArrasto(origem, x, y) {
+        fantasma.visible = false;
+        selecao.arrastando = false;
+        var p = area.mapFromItem(origem, x, y);
+        selecao.soltarEm(p.x, p.y);
+    }
+
+    // Acha o item marcado cujo rótulo começa com "<id> ·".
+    function acharPorRotuloId(item, id) {
+        if (!item) return null;
+        if (item.objectName && item.objectName.indexOf("us:") === 0) {
+            var rot = ponte.descrever(item.objectName);
+            if (rot.indexOf(id + " · ") === 0) return item;
+        }
+        for (var i = 0; i < item.children.length; i++) {
+            var r = acharPorRotuloId(item.children[i], id);
+            if (r) return r;
+        }
+        return null;
+    }
+
+    function passoSoltar() {
+        if (faseSoltar === 0) {
+            var partes = ponte.teste_soltar.split(",");
+            var pai = acharPorRotuloId(carregador.item, partes[0]);
+            if (!pai) {
+                print("TEST-SOLTAR: FAIL pai fora da árvore " + partes[0]);
+                Qt.quit();
+                return;
+            }
+            var gp = selecao.pontoPara(pai, parseInt(partes[1], 10));
+            if (!selecao.soltarEm(gp.x, gp.y)) {
+                print("TEST-SOLTAR: FAIL soltar");
+                Qt.quit();
+                return;
+            }
+            if (ponte.rotulo.indexOf("button1 · Button · ") !== 0) {
+                print("TEST-SOLTAR: FAIL seleção " + ponte.rotulo);
+                Qt.quit();
+                return;
+            }
+            print("TEST-SOLTAR: PASS " + ponte.rotulo);
+            faseSoltar = 1;
+            // O inserir recarregou; a fase 1 chega no onLoaded.
+        } else if (faseSoltar === 1) {
+            var ok = ponte.rotulo.indexOf("button1 · Button · ") === 0;
+            print("TEST-SOLTAR: RECARREGOU " + (ok ? "PASS " : "FAIL ") + ponte.rotulo);
+            Qt.quit();
+        }
     }
 
     function passoCor() {

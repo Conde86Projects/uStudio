@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use ustudio_core::qml_source::{
-    apply, instrumentar, parse, rotulo, EditOp, ItemInstrumentado, ObjectRef,
+    apply, instrumentar, marcavel, parse, proximo_id, rotulo, snippet_catalogo, EditOp,
+    ItemInstrumentado, ObjectRef,
 };
 
 /// Base do staging versionado (`v0`, `v1`, …).
@@ -66,14 +67,25 @@ pub struct EstadoCanvas {
     pub chave: String,
     /// Rótulo esperado do auto-clique.
     pub esperado: String,
+    /// Hash por `.qml` real (o observador compara com o disco).
+    pub visto: HashMap<PathBuf, u64>,
+    /// Aviso de sintaxe (`Erro em Arq.qml:linha`, vazio = tudo certo).
+    pub aviso: Option<String>,
+    /// Arquivo do aviso (edições visuais nele ficam travadas).
+    pub aviso_arquivo: Option<PathBuf>,
     /// Cor do auto-teste (`""` = sem teste de cor).
     pub teste_cor: String,
     /// O auto-teste termina com `desfazer()`.
     pub teste_desfaz: bool,
+    /// Auto-soltar (`<id-pai>,<indice>`, `""` = sem teste).
+    pub teste_soltar: String,
 }
 
 /// Partilha staging → ponte.
 pub static PRONTO: OnceLock<Mutex<EstadoCanvas>> = OnceLock::new();
+
+/// Pasta do catálogo (`catalog/<componente>.toml`).
+const CATALOGO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../catalog");
 
 /// Prepara a versão inicial (`v0`) e publica o estado.
 pub fn preparar(
@@ -83,6 +95,7 @@ pub fn preparar(
     tema: &str,
     teste_cor: &str,
     teste_desfaz: bool,
+    teste_soltar: &str,
 ) -> Result<(), String> {
     let _ = tema; // T8: Host é Item puro (sem theme.name); T9 reavalia.
     let udecibel = std::env::var("UDECIBEL_DIR")
@@ -115,6 +128,10 @@ pub fn preparar(
         esperado: String::new(),
         teste_cor: teste_cor.to_string(),
         teste_desfaz,
+        teste_soltar: teste_soltar.to_string(),
+        visto: HashMap::new(),
+        aviso: None,
+        aviso_arquivo: None,
     };
     let antes = hash_fontes(&estado.origem)?;
     reestagiar(&mut estado)?;
@@ -122,6 +139,7 @@ pub fn preparar(
     if antes != depois {
         return Err("o original mudou durante o staging (recusado)".to_string());
     }
+    estado.visto = crate::watch::instantaneo(&estado.origem)?;
     println!("staging: originais intactos");
 
     let (chave, esperado) = resolver_teste(teste, &estado)?;
@@ -169,6 +187,9 @@ pub fn aplicar_cor(chave: &str, valor: &str) -> Result<String, String> {
         return Err("só a amostra é editável (uDecibel é somente-leitura)".to_string());
     }
     let alvo = estado.alvos.get(chave).ok_or("chave fora do mapa")?.clone();
+    if estado.aviso_arquivo.as_ref() == Some(&alvo.caminho) {
+        return Err("arquivo com erro de sintaxe; corrija fora do Designer".to_string());
+    }
     let texto = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
     let doc = parse(&alvo.caminho, &texto).map_err(|e| format!("parse: {e}"))?;
     let objeto = doc
@@ -178,10 +199,7 @@ pub fn aplicar_cor(chave: &str, valor: &str) -> Result<String, String> {
     if objeto.type_name != alvo.tipo || objeto.id != alvo.id {
         return Err("arquivo mudou desde o staging (chave trocou de dono)".to_string());
     }
-    let referencia = match &alvo.id {
-        Some(id) => ObjectRef::Id(id.clone()),
-        None => ObjectRef::Path(achar_caminho(&doc, alvo.indice).ok_or("objeto fora da árvore")?),
-    };
+    let referencia = referencia_do(&doc, &alvo)?;
     let patch = apply(
         &doc,
         &EditOp::SetProperty {
@@ -196,8 +214,7 @@ pub fn aplicar_cor(chave: &str, valor: &str) -> Result<String, String> {
         caminho: alvo.caminho.clone(),
         texto,
     });
-    std::fs::write(&alvo.caminho, &novo).map_err(|e| format!("gravar: {e}"))?;
-    reestagiar(&mut estado)?;
+    escrever_real(&mut estado, &alvo.caminho, &novo)?;
     estado
         .mapa
         .get(chave)
@@ -205,14 +222,150 @@ pub fn aplicar_cor(chave: &str, valor: &str) -> Result<String, String> {
         .ok_or("chave sumiu no reestaging".to_string())
 }
 
+/// Insere um Button do catálogo no contêiner, na posição entre os irmãos.
+/// Devolve `chave|rótulo` do botão novo (para selecionar).
+pub fn inserir_botao(pai_chave: &str, indice: usize) -> Result<(String, String), String> {
+    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let mut estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    if !estado.editavel {
+        return Err("só a amostra é editável (uDecibel é somente-leitura)".to_string());
+    }
+    let alvo = estado
+        .alvos
+        .get(pai_chave)
+        .ok_or("pai fora do mapa")?
+        .clone();
+    if estado.aviso_arquivo.as_ref() == Some(&alvo.caminho) {
+        return Err("arquivo com erro de sintaxe; corrija fora do Designer".to_string());
+    }
+    let texto = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
+    let doc = parse(&alvo.caminho, &texto).map_err(|e| format!("parse: {e}"))?;
+    let objeto = doc
+        .objects
+        .get(alvo.indice)
+        .ok_or("objeto sumiu do arquivo")?;
+    if objeto.type_name != alvo.tipo || objeto.id != alvo.id {
+        return Err("arquivo mudou desde o staging (chave trocou de dono)".to_string());
+    }
+    let bloco = snippet_catalogo(Path::new(CATALOGO), &doc, "Button")
+        .map_err(|e| format!("catálogo: {e}"))?;
+    let novo_id = proximo_id(&doc, "button");
+    let referencia = referencia_do(&doc, &alvo)?;
+    // O QML conta só irmãos marcados; o índice real pula os nós que o
+    // tree-sitter vê e o canvas não (`anchors { }` agrupado, `Component`).
+    let mut vistos_marcados = 0;
+    let mut indice_real = doc.objeto(alvo.indice).children.len();
+    for (pos, &filho) in doc.objeto(alvo.indice).children.iter().enumerate() {
+        if vistos_marcados >= indice {
+            indice_real = pos;
+            break;
+        }
+        if marcavel(&doc.objeto(filho)) {
+            vistos_marcados += 1;
+        }
+    }
+    let patch = apply(
+        &doc,
+        &EditOp::InsertObject {
+            parent: referencia,
+            index: indice_real,
+            snippet: bloco,
+        },
+    )
+    .map_err(|e| format!("InsertObject: {e}"))?;
+    let novo = patch.aplicar(&texto).map_err(|e| format!("patch: {e}"))?;
+    estado.undo.push(Desfeito {
+        caminho: alvo.caminho.clone(),
+        texto,
+    });
+    escrever_real(&mut estado, &alvo.caminho, &novo)?;
+    // A chave do botão novo: mesmo arquivo, id recém-criado.
+    let alvo_nome = alvo
+        .caminho
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("");
+    let (chave, rotulo) = estado
+        .todos
+        .iter()
+        .filter(|item| item.id.as_deref() == Some(novo_id.as_str()) && item.arquivo == alvo_nome)
+        .map(|item| (item.chave.clone(), rotulo(item)))
+        .next()
+        .ok_or("botão novo sumiu no reestaging".to_string())?;
+    Ok((chave, rotulo))
+}
+
+/// Referência do alvo: pelo `id:` ou pelo caminho na árvore.
+fn referencia_do(
+    doc: &ustudio_core::qml_source::QmlDocument,
+    alvo: &Alvo,
+) -> Result<ObjectRef, String> {
+    match &alvo.id {
+        Some(id) => Ok(ObjectRef::Id(id.clone())),
+        None => Ok(ObjectRef::Path(
+            achar_caminho(doc, alvo.indice).ok_or("objeto fora da árvore")?,
+        )),
+    }
+}
+
+/// Grava o arquivo real, atualiza o visto do observador e reestagia.
+fn escrever_real(estado: &mut EstadoCanvas, caminho: &Path, novo: &str) -> Result<(), String> {
+    std::fs::write(caminho, novo).map_err(|e| format!("gravar: {e}"))?;
+    estado.visto.insert(
+        caminho.to_path_buf(),
+        crate::watch::hash_bytes(novo.as_bytes()),
+    );
+    reestagiar(estado)
+}
+
 /// Desfaz a última aplicação (texto anterior de volta ao disco) e reestagia.
 pub fn desfazer() -> Result<String, String> {
     let guarda = PRONTO.get().ok_or("staging ausente")?;
     let mut estado = guarda.lock().map_err(|_| "ponte ocupada")?;
     let desfeito = estado.undo.pop().ok_or("nada a desfazer")?;
-    std::fs::write(&desfeito.caminho, &desfeito.texto).map_err(|e| format!("gravar: {e}"))?;
-    reestagiar(&mut estado)?;
+    if estado.aviso_arquivo.as_ref() == Some(&desfeito.caminho) {
+        return Err("arquivo com erro de sintaxe; corrija fora do Designer".to_string());
+    }
+    escrever_real(&mut estado, &desfeito.caminho, &desfeito.texto)?;
     Ok("ok".to_string())
+}
+
+/// Uma passada do observador (o QML chama a cada 250 ms).
+pub fn conferir() -> String {
+    let guarda = match PRONTO.get() {
+        Some(g) => g,
+        None => return "erro: staging ausente".to_string(),
+    };
+    let mut estado = match guarda.lock() {
+        Ok(e) => e,
+        Err(_) => return "erro: ponte ocupada".to_string(),
+    };
+    let raiz = estado.origem.clone();
+    let (veredito, atual) = match crate::watch::verificar(&raiz, &estado.visto) {
+        Ok(v) => v,
+        Err(e) => return format!("erro: {e}"),
+    };
+    match veredito {
+        crate::watch::Veredito::Igual => "igual".to_string(),
+        crate::watch::Veredito::Mudou(caminho) => {
+            let nome = nome_arquivo(&caminho).unwrap_or_else(|_| "?".to_string());
+            estado.visto = atual;
+            estado.undo.retain(|d| d.caminho != caminho);
+            estado.aviso = None;
+            estado.aviso_arquivo = None;
+            match reestagiar(&mut estado) {
+                Ok(()) => format!("mudou {nome}"),
+                Err(e) => format!("erro: {e}"),
+            }
+        }
+        crate::watch::Veredito::Quebrou(caminho, onde) => {
+            estado.visto = atual;
+            estado.undo.retain(|d| d.caminho != caminho);
+            estado.aviso = Some(format!("Erro em {onde}"));
+            estado.aviso_arquivo = Some(caminho);
+            format!("erro {onde}")
+        }
+    }
 }
 
 /// Copia os reais para `v<N+1>`, instrumenta, gera o Host e refaz os mapas.
@@ -261,7 +414,6 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<(), String> {
                     },
                 );
             }
-            let _ = nome;
             todos.push(item);
         }
     }
@@ -367,7 +519,7 @@ fn resolver_teste(teste: &str, estado: &EstadoCanvas) -> Result<(String, String)
 }
 
 /// Nome do arquivo para a chave (`LoginPage.qml`, como no critério da T8).
-fn nome_arquivo(caminho: &Path) -> Result<String, String> {
+pub(crate) fn nome_arquivo(caminho: &Path) -> Result<String, String> {
     caminho
         .file_name()
         .and_then(|n| n.to_str())
@@ -376,7 +528,7 @@ fn nome_arquivo(caminho: &Path) -> Result<String, String> {
 }
 
 /// Todos os `.qml` sob a pasta (o resto — `qmldir`, imagens — copia sem tocar).
-fn coletar_qml(raiz: &Path) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn coletar_qml(raiz: &Path) -> Result<Vec<PathBuf>, String> {
     let mut saida = Vec::new();
     let mut pilha = vec![raiz.to_path_buf()];
     while let Some(dir) = pilha.pop() {

@@ -5,6 +5,8 @@
 //! apagar objetos chegam na T4. O patch inverso (desfazer) sai de
 //! [`TextPatch::inverso`].
 
+use std::path::Path;
+
 use crate::qml_source::document::{Error, QmlDocument};
 use crate::qml_source::patch::TextPatch;
 
@@ -133,6 +135,31 @@ pub fn proximo_id(doc: &QmlDocument, base: &str) -> String {
         }
         n += 1;
     }
+}
+
+/// Bloco de inserção do catálogo (`catalog/<componente>.toml`) com o
+/// `${id}` resolvido para o menor `base + n` livre (`button1`, …).
+/// `dir` é a pasta do catálogo (o canvas passa a sua).
+///
+/// # Erros
+///
+/// Devolve [`Error::Catalogo`] quando o arquivo falta ou não tem o molde.
+pub fn snippet_catalogo(dir: &Path, doc: &QmlDocument, componente: &str) -> Result<String, Error> {
+    use std::path::PathBuf;
+    let caminho: PathBuf = dir.join(format!("{componente}.toml"));
+    let texto =
+        std::fs::read_to_string(&caminho).map_err(|_| Error::Catalogo(componente.to_string()))?;
+    let valor: toml::Value =
+        toml::from_str(&texto).map_err(|_| Error::Catalogo(componente.to_string()))?;
+    let tipo = valor
+        .get("type")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| Error::Catalogo(componente.to_string()))?;
+    let molde = valor
+        .get("insert")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| Error::Catalogo(componente.to_string()))?;
+    Ok(molde.replace("${id}", &proximo_id(doc, &tipo.to_lowercase())))
 }
 
 /// Quebra de linha do arquivo (`\r\n` ou `\n`).
@@ -785,6 +812,23 @@ mod tests {
         assert_eq!(
             apply(&doc, &op),
             Err(Error::PropriedadeAusente("text".to_string()))
+        );
+    }
+
+    /// Molde do catálogo com `${id}` resolvido; componente ausente erra.
+    #[test]
+    fn snippet_do_catalogo() {
+        use crate::qml_source::parse;
+        use std::path::PathBuf;
+        let catalogo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog");
+        let texto = "import QtQuick 2.15\n\nColumn {\n}\n";
+        let doc = parse(Path::new("a.qml"), texto).expect("parseia");
+        let bloco = super::snippet_catalogo(&catalogo, &doc, "Button").expect("Button existe");
+        assert!(bloco.contains("id: button1"), "bloco: {bloco}");
+        assert!(bloco.contains("Button {"), "bloco: {bloco}");
+        assert_eq!(
+            super::snippet_catalogo(&catalogo, &doc, "Inexistente"),
+            Err(Error::Catalogo("Inexistente".to_string()))
         );
     }
 
