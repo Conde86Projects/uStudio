@@ -135,6 +135,7 @@ fn construir(doc: &mut QmlDocument, no: Node, text: &str) -> Result<ObjectId, Er
     doc.objects.push(QmlObject {
         type_name: campo(no, "type_name", text)?.to_string(),
         id: None,
+        id_span: None,
         span: no.byte_range(),
         member_span: no.byte_range(),
         props: Vec::new(),
@@ -235,6 +236,7 @@ fn ler_binding(doc: &mut QmlDocument, dono: ObjectId, no: Node, text: &str) -> R
     if nome == "id" && valor.kind() == "identifier" {
         let trecho = valor.byte_range();
         doc.objeto_mut(dono).id = Some(fatiar(text, trecho)?.to_string());
+        doc.objeto_mut(dono).id_span = Some(no.byte_range());
         return Ok(());
     }
     // `onClicked: …` vira handler.

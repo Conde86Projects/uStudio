@@ -177,11 +177,27 @@ fn inicio_linha(texto: &str, desloc: usize) -> usize {
     texto[..ate].rfind('\n').map_or(0, |pos| pos + 1)
 }
 
-/// Fim da linha de um deslocamento (no `\n` ou no fim do texto).
+/// Fim do conteúdo da linha de um deslocamento: no `\r\n`/`\n` ou no fim do texto.
 fn fim_linha(texto: &str, desloc: usize) -> usize {
     let a_partir = texto.floor_char_boundary(desloc.min(texto.len()));
     let resto = &texto[a_partir..];
-    resto.find('\n').map_or(texto.len(), |pos| a_partir + pos)
+    match resto.find('\n') {
+        Some(pos) if pos > 0 && resto.as_bytes()[pos - 1] == b'\r' => a_partir + pos - 1,
+        Some(pos) => a_partir + pos,
+        None => texto.len(),
+    }
+}
+
+/// Atravessa a quebra de linha (`\r\n` ou `\n`) na posição, se houver.
+fn pula_quebra(texto: &str, pos: usize) -> usize {
+    let resto = texto.get(pos..).unwrap_or("");
+    if resto.starts_with("\r\n") {
+        pos + 2
+    } else if resto.starts_with('\n') {
+        pos + 1
+    } else {
+        pos
+    }
 }
 
 /// Recuo da linha (espaços/tabs do início).
@@ -202,14 +218,26 @@ fn unidade_recuo(recuo: &str) -> &'static str {
     }
 }
 
+/// Posição do `{` que abre o inicializador, a partir do fim do tipo.
+fn abre_chave(texto: &str, a_partir: usize) -> Result<usize, Error> {
+    texto[a_partir.min(texto.len())..]
+        .find('{')
+        .map(|pos| a_partir.min(texto.len()) + pos)
+        .ok_or(Error::TrechoInvalido)
+}
+
 /// Só espaços/tabs no trecho.
 fn so_espaco(trecho: &str) -> bool {
     trecho.chars().all(|c| c == ' ' || c == '\t')
 }
 
-/// Nada depois do valor, ou só um comentário `//` ou `/*`.
+/// Nada depois do valor (além de um `;`), ou só um comentário `//` ou `/*`.
 fn comentario_ou_vazio(trecho: &str) -> bool {
     let resto = trecho.trim_start_matches([' ', '\t']);
+    let resto = resto
+        .strip_prefix(';')
+        .unwrap_or(resto)
+        .trim_start_matches([' ', '\t']);
     resto.is_empty() || resto.starts_with("//") || resto.starts_with("/*")
 }
 
@@ -218,12 +246,13 @@ fn linha_anterior_vazia(texto: &str, pos: usize) -> bool {
     let antes = texto[..pos.min(texto.len())]
         .strip_suffix('\n')
         .unwrap_or("");
+    let antes = antes.strip_suffix('\r').unwrap_or(antes);
     antes.ends_with('\n')
 }
 
 /// Troca ou cria uma propriedade.
 pub mod set_property {
-    use super::{fim_linha, quebra, recuo_linha, unidade_recuo};
+    use super::{abre_chave, fim_linha, quebra, recuo_linha, unidade_recuo};
     use crate::qml_source::document::Error;
     use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
 
@@ -245,18 +274,38 @@ pub mod set_property {
                 valor.to_string(),
             ));
         }
-        // Propriedade nova: linha depois da última propriedade, com o recuo dos irmãos.
-        let (posicao, recuo) = if let Some(ultima) = objeto.props.last() {
-            (
-                fim_linha(texto, ultima.span.end),
-                recuo_linha(texto, ultima.span.start),
-            )
+        // Propriedade nova: linha depois da última propriedade (ou do `id:`,
+        // que continua primeiro), com o recuo dos irmãos.
+        let ancora = objeto
+            .props
+            .last()
+            .map(|ultima| ultima.span.clone())
+            .or_else(|| objeto.id_span.clone());
+        let (posicao, recuo) = if let Some(ancora) = ancora {
+            let posicao = fim_linha(texto, ancora.end);
+            // O `}` do objeto na mesma linha (`Label { text: "a" }`): uma
+            // linha nova cairia fora do objeto; entra na linha, após um `;`.
+            if objeto.span.end <= posicao {
+                return Ok(TextPatch::substituir(
+                    ancora.end..ancora.end,
+                    String::new(),
+                    format!("; {nome}: {valor}"),
+                ));
+            }
+            (posicao, recuo_linha(texto, ancora.start))
         } else {
-            // Sem propriedades: depois do `{`, com o recuo dos filhos ou um nível.
-            let abre = objeto.span.start + objeto.type_name.len();
+            // Sem propriedades nem id: depois do `{`, com o recuo dos filhos ou um nível.
+            let abre = abre_chave(texto, objeto.span.start + objeto.type_name.len())?;
+            // `{` e `}` na mesma linha (`Row { Label {} }`): entra logo após o `{`.
+            if fim_linha(texto, abre) >= objeto.span.end {
+                return Ok(TextPatch::substituir(
+                    abre + 1..abre + 1,
+                    String::new(),
+                    format!(" {nome}: {valor};"),
+                ));
+            }
             let unidade = unidade_recuo(&objeto.indent);
-            let recuo = doc
-                .objeto(alvo)
+            let recuo = objeto
                 .children
                 .first()
                 .map(|filho| doc.objeto(*filho).indent.clone())
@@ -284,6 +333,10 @@ pub mod set_property {
                 "set-prop-insercao",
                 "set-prop-sem-id",
                 "set-prop-tab",
+                "set-prop-sem-props",
+                "set-prop-uma-linha",
+                "set-prop-uma-linha-filho",
+                "set-prop-crlf",
             ] {
                 golden(caso);
             }
@@ -305,7 +358,7 @@ pub mod set_property {
 
 /// Remove a linha de uma propriedade.
 pub mod remove_property {
-    use super::{comentario_ou_vazio, fim_linha, inicio_linha, so_espaco};
+    use super::{comentario_ou_vazio, fim_linha, inicio_linha, pula_quebra, so_espaco};
     use crate::qml_source::document::Error;
     use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
 
@@ -329,11 +382,7 @@ pub mod remove_property {
         let depois = &texto[prop.span.end..linha_valor];
         // Linha só da propriedade: some com ela (e o comentário junto).
         if so_espaco(antes) && comentario_ou_vazio(depois) {
-            let fim = if texto.as_bytes().get(linha_valor) == Some(&b'\n') {
-                linha_valor + 1
-            } else {
-                linha_valor
-            };
+            let fim = pula_quebra(texto, linha_valor);
             return Ok(TextPatch::substituir(
                 linha_nome..fim,
                 texto[linha_nome..fim].to_string(),
@@ -386,7 +435,12 @@ pub mod remove_property {
         /// Golden files `remove-prop-*`: simples e com comentário.
         #[test]
         fn golden_remove_prop() {
-            for caso in ["remove-prop-simples", "remove-prop-comentario"] {
+            for caso in [
+                "remove-prop-simples",
+                "remove-prop-comentario",
+                "remove-prop-ponto-virgula",
+                "remove-prop-crlf",
+            ] {
                 golden(caso);
             }
         }
@@ -401,7 +455,10 @@ pub mod remove_property {
 
 /// Insere um bloco no pai, na posição entre os filhos.
 pub mod insert_object {
-    use super::{fim_linha, inicio_linha, linha_anterior_vazia, quebra, unidade_recuo};
+    use super::{
+        abre_chave, fim_linha, inicio_linha, linha_anterior_vazia, pula_quebra, quebra,
+        unidade_recuo,
+    };
     use crate::qml_source::document::Error;
     use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
 
@@ -430,7 +487,7 @@ pub mod insert_object {
             .get(indice.min(objeto.children.len().saturating_sub(1)))
             .map(|filho| doc.objeto(*filho).indent.clone())
             .unwrap_or_else(|| format!("{}{}", objeto.indent, unidade_recuo(&objeto.indent)));
-        let bloco = reindentar(snippet, &recuo);
+        let bloco = reindentar(snippet, &recuo, fim);
         // Contêiner de uma linha só com filhos não dá para expandir sem
         // reformatar: recusa em vez de corromper.
         if !objeto.children.is_empty()
@@ -442,12 +499,14 @@ pub mod insert_object {
         let (posicao, prefixo, sufixo) = if objeto.children.is_empty() {
             let abre = abre_chave(texto, objeto.span.start + objeto.type_name.len())?;
             if fim_linha(texto, abre) == fim_linha(texto, objeto.span.end) {
-                // `QtObject {}` numa linha só: expande com o `}` na sua linha.
-                (
-                    abre + 1,
-                    format!("{fim}{recuo}"),
-                    format!("{fim}{}", objeto.indent),
-                )
+                // Com conteúdo entre as chaves (`Column { id: c }`) não dá
+                // para expandir sem reformatar: recusa em vez de corromper.
+                if !texto[abre + 1..objeto.span.end - 1].trim().is_empty() {
+                    return Err(Error::TrechoInvalido);
+                }
+                // `QtObject {}` numa linha só: expande com o `}` na sua linha
+                // (o bloco já vem com o recuo).
+                (abre + 1, fim.to_string(), format!("{fim}{}", objeto.indent))
             } else {
                 // Bloco novo antes da linha do `}`; o `id:` continua primeiro.
                 let posicao = inicio_linha(texto, objeto.span.end);
@@ -460,10 +519,7 @@ pub mod insert_object {
             let ultimo_id = objeto.children.last().ok_or(Error::TrechoInvalido)?;
             let ultimo = doc.objeto(*ultimo_id);
             // Começo da linha seguinte (ou fim do texto).
-            let mut posicao = fim_linha(texto, ultimo.span.end);
-            if texto.as_bytes().get(posicao) == Some(&b'\n') {
-                posicao += 1;
-            }
+            let posicao = pula_quebra(texto, fim_linha(texto, ultimo.span.end));
             // Antes do `}` de fechamento não há separador depois do bloco.
             let fecha = texto[posicao..]
                 .trim_start_matches([' ', '\t', '\n', '\r'])
@@ -498,16 +554,8 @@ pub mod insert_object {
         ))
     }
 
-    /// Posição do `{` que abre o inicializador, a partir do fim do tipo.
-    fn abre_chave(texto: &str, a_partir: usize) -> Result<usize, Error> {
-        texto[a_partir.min(texto.len())..]
-            .find('{')
-            .map(|pos| a_partir.min(texto.len()) + pos)
-            .ok_or(Error::TrechoInvalido)
-    }
-
     /// Reindenta o bloco para o recuo dos irmãos, mantendo o relevo interno.
-    fn reindentar(snippet: &str, recuo: &str) -> String {
+    fn reindentar(snippet: &str, recuo: &str, fim: &str) -> String {
         let linhas: Vec<&str> = snippet.trim().lines().collect();
         let base = linhas.first().map_or(0, |primeira| contar_recuo(primeira));
         let mut saida = Vec::with_capacity(linhas.len());
@@ -524,7 +572,7 @@ pub mod insert_object {
             let conteudo = linha.trim_start_matches([' ', '\t']);
             saida.push(format!("{recuo}{recuo_origem}{conteudo}"));
         }
-        saida.join("\n")
+        saida.join(fim)
     }
 
     /// Largura do recuo da linha, em caracteres.
@@ -542,7 +590,14 @@ pub mod insert_object {
         /// Golden files `insert-*`: meio (fluxos §4), início, fim e vazia.
         #[test]
         fn golden_insert() {
-            for caso in ["insert-meio", "insert-inicio", "insert-fim", "insert-vazia"] {
+            for caso in [
+                "insert-meio",
+                "insert-inicio",
+                "insert-fim",
+                "insert-vazia",
+                "insert-crlf",
+                "insert-uma-linha-vazia",
+            ] {
                 golden(caso);
             }
         }
@@ -564,6 +619,23 @@ pub mod insert_object {
             assert_eq!(apply(&doc, &op), Err(Error::IndiceInvalido(5)));
         }
 
+        /// Contêiner de uma linha com conteúdo (`Column { id: c }`) é recusado.
+        #[test]
+        fn uma_linha_com_conteudo_recusa() {
+            use super::super::{apply, EditOp, ObjectRef};
+            use crate::qml_source::document::Error;
+            use crate::qml_source::parse;
+            use std::path::Path;
+            let texto = "import QtQuick 2.15\n\nItem {\n    Column { id: c }\n}\n";
+            let doc = parse(Path::new("a.qml"), texto).expect("parseia");
+            let op = EditOp::InsertObject {
+                parent: ObjectRef::parse("c"),
+                index: 0,
+                snippet: "Button {}".to_string(),
+            };
+            assert_eq!(apply(&doc, &op), Err(Error::TrechoInvalido));
+        }
+
         /// `button1` ocupado pula para o `button2`; vazio começa no 1.
         #[test]
         fn proximo_id_livre() {
@@ -581,7 +653,9 @@ pub mod insert_object {
 
 /// Apaga um objeto e os comentários `//` colados acima dele.
 pub mod delete_object {
-    use super::{comentario_ou_vazio, fim_linha, inicio_linha, linha_anterior_vazia, so_espaco};
+    use super::{
+        comentario_ou_vazio, fim_linha, inicio_linha, linha_anterior_vazia, pula_quebra, so_espaco,
+    };
     use crate::qml_source::document::Error;
     use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
 
@@ -606,14 +680,7 @@ pub mod delete_object {
             while let Some(acima) = comentario_colado(texto, inicio) {
                 inicio = acima;
             }
-            let mut fim = {
-                let quebra = texto.as_bytes().get(linha_fim) == Some(&b'\n');
-                if quebra {
-                    linha_fim + 1
-                } else {
-                    linha_fim
-                }
-            };
+            let mut fim = pula_quebra(texto, linha_fim);
             // Em branco dos dois lados: come uma linha para não duplicar.
             if linha_anterior_vazia(texto, inicio) && proxima_linha_vazia(texto, fim) {
                 fim = fim_proxima_linha(texto, fim);
@@ -652,12 +719,7 @@ pub mod delete_object {
 
     /// Fim da próxima linha, com a quebra.
     fn fim_proxima_linha(texto: &str, pos: usize) -> usize {
-        let fim = fim_linha(texto, pos);
-        if texto.as_bytes().get(fim) == Some(&b'\n') {
-            fim + 1
-        } else {
-            fim
-        }
+        pula_quebra(texto, fim_linha(texto, pos))
     }
 
     #[cfg(test)]
@@ -667,7 +729,12 @@ pub mod delete_object {
         /// Golden files `delete-*`: meio, comentário colado e binding.
         #[test]
         fn golden_delete() {
-            for caso in ["delete-meio", "delete-comentario", "delete-binding"] {
+            for caso in [
+                "delete-meio",
+                "delete-comentario",
+                "delete-binding",
+                "delete-crlf",
+            ] {
                 golden(caso);
             }
         }

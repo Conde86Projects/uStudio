@@ -1,0 +1,2 @@
+# Fixtures CRLF: bytes exatos (sem normalizar a quebra).
+tests/fixtures/edit/*-crlf/*.qml -text

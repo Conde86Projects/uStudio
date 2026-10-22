@@ -578,6 +578,47 @@ mecanismo quebrado — mesa focal também sem plataforma mir, provado nos
 - Host (T0): `qtbase5-dev` 5.15.19, `qml-module-lomiri-components`
   1.3.5908, `qmlscene` (via qtchooser) — nomes confirmados.
 
-## Trilha A — (pendente: T12–T14, checkpoint A)
+## Revisão de bugs pós-M0 (2026-10-22)
 
-## Vereditos (T15, pendente)
+Revisão do núcleo e do POC, cada bug com um caso que falha antes do fix
+(golden em `tests/fixtures/edit/` via `apply`; `watch::verificar` com pasta
+temporária no POC).
+
+- **SetProperty em objeto sem propriedades** (só `id:`, ou nada): a linha
+  entrava ANTES do `{` (`tipo + 1` assumia `Tipo{` sem espaço) e o arquivo
+  não relia — é o fluxo da T9 pintando objeto sem `color`. O corpus da T5
+  não pegou porque só troca propriedades existentes. Agora entra logo abaixo
+  do `id:` (`QmlObject::id_span`, novo) ou depois do `{` real.
+  Caso: `set-prop-sem-props`.
+- **SetProperty em objeto de uma linha** (`Label { text: "a" }`): a
+  propriedade caía no PAI, sem erro. Agora entra na linha após `;`
+  (`set-prop-uma-linha`, `set-prop-uma-linha-filho`).
+- **RemoveProperty com `;` no fim** (`width: 10;`): sobrava linha de
+  espaços (`remove-prop-ponto-virgula`).
+- **CRLF**: set-prop gerava `\r\r\n`, insert misturava `\n`, remove e delete
+  deixavam linha de espaços. `fim_linha` agora para antes do `\r\n`
+  (`*-crlf`; `.gitattributes` guarda os bytes).
+- **Insert em contêiner vazio de uma linha** (`Column {}`): primeira linha
+  com recuo dobrado (`insert-uma-linha-vazia`). Com conteúdo
+  (`Column { id: c }`) agora recusa (`TrechoInvalido`) em vez de formatar
+  torto.
+- **Observador (POC)**: só o primeiro arquivo mudado da passada era
+  validado e um arquivo que seguia quebrado perdia o aviso quando outro
+  mudava; agora qualquer `.qml` quebrado vence. Arquivo apagado não era
+  percebido; agora conta como mudança.
+- **Trava do canvas (POC)**: com um `.qml` quebrado, editar OUTRO arquivo
+  gravava no disco e o reestaging falhava no quebrado. Agora qualquer aviso
+  trava cor, inserir e desfazer em todos os arquivos (o desfazer confere
+  antes de tirar da pilha). Sem teste automático: `stage` vive em estado
+  global; conferir na revisão ao vivo.
+
+Corpus depois da revisão: **521 arquivos, 521 parse ok, 4158 ops com
+invariante+desfazer, 10 recusas, 0 falhas** — as 10 recusas são inserções
+sorteadas em pai de uma linha com conteúdo, que antes passavam deixando o
+texto torto.
+
+Limites anotados (sem correção nesta revisão):
+
+- Inserir entre um comentário `//` e o objeto que ele descreve separa os
+  dois (o arquivo relê; cosmético).
+- O corpus não cria propriedades novas (só troca/remove existentes).

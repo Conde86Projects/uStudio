@@ -32,6 +32,8 @@ pub struct QmlObject {
     pub type_name: String,
     /// Valor do `id:` (ausente quando o objeto não tem id).
     pub id: Option<String>,
+    /// Bytes do membro `id: nome` (ausente sem id); âncora das propriedades novas.
+    pub id_span: Option<Range<usize>>,
     /// Bytes do bloco inteiro (`Button { … }`), do tipo ao `}` final.
     pub span: Range<usize>,
     /// Trecho do membro que introduziu o objeto: a definição direta ou o

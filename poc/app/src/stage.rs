@@ -71,7 +71,8 @@ pub struct EstadoCanvas {
     pub visto: HashMap<PathBuf, u64>,
     /// Aviso de sintaxe (`Erro em Arq.qml:linha`, vazio = tudo certo).
     pub aviso: Option<String>,
-    /// Arquivo do aviso (edições visuais nele ficam travadas).
+    /// Arquivo do aviso (com ele, toda edição visual fica travada: o
+    /// reestaging relê todos os arquivos e falharia no quebrado).
     pub aviso_arquivo: Option<PathBuf>,
     /// Cor do auto-teste (`""` = sem teste de cor).
     pub teste_cor: String,
@@ -187,9 +188,7 @@ pub fn aplicar_cor(chave: &str, valor: &str) -> Result<String, String> {
         return Err("só a amostra é editável (uDecibel é somente-leitura)".to_string());
     }
     let alvo = estado.alvos.get(chave).ok_or("chave fora do mapa")?.clone();
-    if estado.aviso_arquivo.as_ref() == Some(&alvo.caminho) {
-        return Err("arquivo com erro de sintaxe; corrija fora do Designer".to_string());
-    }
+    travado(&estado)?;
     let texto = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
     let doc = parse(&alvo.caminho, &texto).map_err(|e| format!("parse: {e}"))?;
     let objeto = doc
@@ -235,9 +234,7 @@ pub fn inserir_botao(pai_chave: &str, indice: usize) -> Result<(String, String),
         .get(pai_chave)
         .ok_or("pai fora do mapa")?
         .clone();
-    if estado.aviso_arquivo.as_ref() == Some(&alvo.caminho) {
-        return Err("arquivo com erro de sintaxe; corrija fora do Designer".to_string());
-    }
+    travado(&estado)?;
     let texto = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
     let doc = parse(&alvo.caminho, &texto).map_err(|e| format!("parse: {e}"))?;
     let objeto = doc
@@ -322,12 +319,22 @@ fn escrever_real(estado: &mut EstadoCanvas, caminho: &Path, novo: &str) -> Resul
 pub fn desfazer() -> Result<String, String> {
     let guarda = PRONTO.get().ok_or("staging ausente")?;
     let mut estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    // Antes do `pop`: recusado, o passo continua na pilha.
+    travado(&estado)?;
     let desfeito = estado.undo.pop().ok_or("nada a desfazer")?;
-    if estado.aviso_arquivo.as_ref() == Some(&desfeito.caminho) {
-        return Err("arquivo com erro de sintaxe; corrija fora do Designer".to_string());
-    }
     escrever_real(&mut estado, &desfeito.caminho, &desfeito.texto)?;
     Ok("ok".to_string())
+}
+
+/// Recusa edição visual enquanto algum `.qml` da pasta está quebrado.
+fn travado(estado: &EstadoCanvas) -> Result<(), String> {
+    match &estado.aviso_arquivo {
+        Some(caminho) => Err(format!(
+            "{} com erro de sintaxe; corrija fora do Designer",
+            nome_arquivo(caminho)?
+        )),
+        None => Ok(()),
+    }
 }
 
 /// Uma passada do observador (o QML chama a cada 250 ms).
