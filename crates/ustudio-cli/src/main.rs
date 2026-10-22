@@ -68,6 +68,17 @@ enum Operacao {
         /// `id:` do objeto ou caminho (`root/0/1`).
         alvo: String,
     },
+    /// Move o bloco (com os comentários colados) para outro pai/posição.
+    #[command(name = "move")]
+    Move {
+        /// `id:` do objeto ou caminho (`root/0/1`).
+        alvo: String,
+        /// `id:` do novo pai ou caminho.
+        pai: String,
+        /// Posição entre os filhos do novo pai (sem contar o próprio objeto).
+        #[arg(long, default_value_t = 0)]
+        index: usize,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -122,6 +133,11 @@ fn editar(arquivo: &Path, operacao: Operacao) -> anyhow::Result<()> {
         }
         Operacao::Delete { alvo } => EditOp::DeleteObject {
             obj: ObjectRef::parse(&alvo),
+        },
+        Operacao::Move { alvo, pai, index } => EditOp::MoveObject {
+            obj: ObjectRef::parse(&alvo),
+            new_parent: ObjectRef::parse(&pai),
+            index,
         },
     };
     let patch = qml_source::apply(&doc, &op)?;

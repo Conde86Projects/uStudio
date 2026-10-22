@@ -41,13 +41,24 @@ pub enum EditOp {
         /// Objeto alvo.
         obj: ObjectRef,
     },
+    /// Move o bloco (com os comentários `//` colados acima) para o
+    /// (pai, índice), reindentando. No mesmo pai, o índice conta sem o
+    /// próprio objeto.
+    MoveObject {
+        /// Objeto alvo.
+        obj: ObjectRef,
+        /// Novo pai (o contêiner).
+        new_parent: ObjectRef,
+        /// Posição entre os filhos do novo pai.
+        index: usize,
+    },
 }
 
 /// Aponta para um objeto: pelo `id:` ou pelo caminho na árvore.
 ///
 /// O caminho parte da raiz (`root`, `root/0`, `root/0/1`), com um índice de
 /// filho por nível, na ordem do código.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ObjectRef {
     /// Pelo `id:` (`enterButton`).
     Id(String),
@@ -121,6 +132,11 @@ pub fn apply(doc: &QmlDocument, op: &EditOp) -> Result<TextPatch, Error> {
             snippet,
         } => insert_object::aplicar(doc, parent, *index, snippet),
         EditOp::DeleteObject { obj } => delete_object::aplicar(doc, obj),
+        EditOp::MoveObject {
+            obj,
+            new_parent,
+            index,
+        } => move_object::aplicar(doc, obj, new_parent, *index),
     }?;
     let resultado = patch.aplicar(&doc.text)?;
     match crate::qml_source::parse(&doc.path, &resultado) {
@@ -681,7 +697,7 @@ pub mod delete_object {
     }
 
     /// Início da linha de comentário `//` (ou `/* … */` simples) colada acima.
-    fn comentario_colado(texto: &str, inicio_linha_atual: usize) -> Option<usize> {
+    pub(super) fn comentario_colado(texto: &str, inicio_linha_atual: usize) -> Option<usize> {
         if inicio_linha_atual == 0 {
             return None;
         }
@@ -716,6 +732,182 @@ pub mod delete_object {
                 "delete-binding",
                 "delete-crlf",
             ] {
+                golden(caso);
+            }
+        }
+    }
+}
+
+/// Move um objeto para outro (pai, índice), com os comentários colados.
+///
+/// Recorta o bloco inteiro (como o Delete) e insere no destino (como o
+/// Insert, reindentado). Devolve um patch só, cobrindo origem e destino:
+/// um gesto = um desfazer.
+pub mod move_object {
+    use super::{delete_object, fim_linha, inicio_linha, insert_object};
+    use crate::qml_source::document::Error;
+    use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
+
+    /// Gera o patch de [`EditOp::MoveObject`][super::EditOp::MoveObject].
+    ///
+    /// O índice conta sem o próprio objeto (vale para o mesmo pai e para
+    /// outro pai). Membro com rótulo (`header: X`) não muda de lugar:
+    /// o rótulo só vale onde está.
+    pub fn aplicar(
+        doc: &QmlDocument,
+        obj: &ObjectRef,
+        new_parent: &ObjectRef,
+        index: usize,
+    ) -> Result<TextPatch, Error> {
+        let alvo = obj.resolver(doc)?;
+        if alvo == doc.root {
+            return Err(Error::TrechoInvalido);
+        }
+        let objeto = doc.objeto(alvo);
+        if objeto.member_span != objeto.span {
+            return Err(Error::TrechoInvalido);
+        }
+        let destino = new_parent.resolver(doc)?;
+        if destino == alvo
+            || (doc.objeto(destino).span.start >= objeto.span.start
+                && doc.objeto(destino).span.end <= objeto.span.end)
+        {
+            return Err(Error::IndiceInvalido(index));
+        }
+        // Posição do objeto no pai atual (para o índice e o ajuste de caminho).
+        let caminho = caminho_ate(doc, alvo);
+        let (prefixo_pai, posicao) = match caminho.split_last() {
+            Some((pos, prefixo)) => (prefixo.to_vec(), *pos),
+            None => return Err(Error::TrechoInvalido),
+        };
+        let pai_atual = {
+            let mut id = doc.root;
+            for i in &prefixo_pai {
+                id = doc.objeto(id).children[*i];
+            }
+            id
+        };
+        if destino == pai_atual && index == posicao {
+            let nulo = objeto.span.start;
+            return Ok(TextPatch::substituir(
+                nulo..nulo,
+                String::new(),
+                String::new(),
+            ));
+        }
+        // Bloco que viaja: comentários colados + membro, sem a quebra final
+        // e com o recuo relativo (o Insert reindenta a partir da coluna 0;
+        // também normaliza o `\r` interno para o CRLF não duplicar).
+        // Os separadores do destino vêm da lógica do Insert.
+        let texto = &doc.text;
+        let mut inicio = inicio_linha(texto, objeto.member_span.start);
+        while let Some(acima) = delete_object::comentario_colado(texto, inicio) {
+            inicio = acima;
+        }
+        let recuo_base: String = texto[inicio..]
+            .chars()
+            .take_while(|c| *c == ' ' || *c == '\t')
+            .collect();
+        let bloco = texto[inicio..fim_linha(texto, objeto.span.end)]
+            .split('\n')
+            .map(|linha| {
+                linha
+                    .strip_suffix('\r')
+                    .unwrap_or(linha)
+                    .strip_prefix(recuo_base.as_str())
+                    .unwrap_or(linha)
+                    .to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        // Recorta (lógica do Delete, com o acerto de linhas em branco).
+        let recorte = delete_object::aplicar(doc, obj)?;
+        let texto1 = recorte.aplicar(texto)?;
+        let doc1 = crate::qml_source::parse(&doc.path, &texto1)?;
+        // O recorte desloca os irmãos depois da posição: ajusta o caminho.
+        let pai1: ObjectRef = match new_parent {
+            ObjectRef::Id(_) => (*new_parent).clone(),
+            ObjectRef::Path(niveis) => {
+                let mut ajustado = niveis.clone();
+                if ajustado.len() > prefixo_pai.len()
+                    && ajustado[..prefixo_pai.len()] == prefixo_pai
+                    && ajustado[prefixo_pai.len()] > posicao
+                {
+                    ajustado[prefixo_pai.len()] -= 1;
+                }
+                ObjectRef::Path(ajustado)
+            }
+        };
+        // Insere no destino (lógica do Insert, já no texto sem o objeto).
+        let insercao = insert_object::aplicar(&doc1, &pai1, index, &bloco)?;
+        let texto2 = insercao.aplicar(&texto1)?;
+        // Um patch só, da origem ao destino (coordenadas do texto original).
+        // O vão cobre a inserção inteira, então o começo mapeia para o
+        // lado pré-inserção e o fim para o pós-inserção, sem ambiguidade.
+        let removidos = recorte.trecho.end - recorte.trecho.start;
+        let para_origem = |p: usize| {
+            if p <= recorte.trecho.start {
+                p
+            } else {
+                p + removidos
+            }
+        };
+        let comeco = recorte.trecho.start.min(para_origem(insercao.trecho.start));
+        let fim = recorte.trecho.end.max(para_origem(insercao.trecho.end));
+        let para_intermediario = |p: usize| {
+            if p <= recorte.trecho.start {
+                p
+            } else {
+                p - removidos
+            }
+        };
+        let comeco_novo = para_intermediario(comeco);
+        let fim_novo = para_intermediario(fim) - (insercao.trecho.end - insercao.trecho.start)
+            + insercao.novo.len();
+        Ok(TextPatch::substituir(
+            comeco..fim,
+            texto[comeco..fim].to_string(),
+            texto2[comeco_novo..fim_novo].to_string(),
+        ))
+    }
+
+    /// Caminho da raiz até o objeto (índices, sem a raiz).
+    fn caminho_ate(doc: &QmlDocument, id: usize) -> Vec<usize> {
+        let mut rev = vec![id];
+        loop {
+            let atual = *rev.last().expect("não vazio");
+            if atual == doc.root {
+                break;
+            }
+            let pai = (0..doc.objects.len())
+                .find(|p| doc.objeto(*p).children.contains(&atual))
+                .expect("todo objeto tem pai");
+            rev.push(pai);
+        }
+        rev.pop();
+        let mut indices = Vec::new();
+        let mut pai = doc.root;
+        for filho in rev.iter().rev() {
+            let pos = doc
+                .objeto(pai)
+                .children
+                .iter()
+                .position(|c| c == filho)
+                .expect("filho do pai");
+            indices.push(pos);
+            pai = *filho;
+        }
+        indices
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::super::tests::golden;
+
+        /// Golden files `move-*`: mesmo pai, outro pai, comentário colado.
+        #[test]
+        fn golden_move() {
+            for caso in ["move-mesmo-pai", "move-outro-pai", "move-comentario"] {
                 golden(caso);
             }
         }
@@ -769,6 +961,11 @@ mod tests {
                 ),
             },
             "delete" => EditOp::DeleteObject { obj: alvo },
+            "move" => EditOp::MoveObject {
+                obj: alvo,
+                new_parent: ObjectRef::parse(op["pai"].as_str().expect("pai é texto")),
+                index: op["index"].as_u64().expect("index é número") as usize,
+            },
             outra => panic!("op desconhecida: {outra}"),
         }
     }
