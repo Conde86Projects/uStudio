@@ -112,6 +112,7 @@ Window {
                     width: parent.width
                     height: parent.height - paleta.height - parent.spacing
                     ponte: ponte
+                    onEditou: janela.editouAgora = true
                 }
             }
 
@@ -153,6 +154,7 @@ Window {
                     z: 100
                     alvo: carregador.item
                     ponte: ponte
+                    onEditou: janela.editouAgora = true
                 }
 
                 Rectangle {
@@ -212,6 +214,11 @@ Window {
     property int faseCor: -1
     property double t0cor: 0
     property bool modoTesteClick: false
+    // A recarga em curso veio de uma edição do canvas (cor ou soltar): se a
+    // página não montar com ela, desfaz sozinho.
+    property bool editouAgora: false
+    // Mensagem para a faixa depois do desfazer automático.
+    property string recusa: ""
     // T10: soltar da paleta em fases.
     property int faseSoltar: -1
 
@@ -222,6 +229,20 @@ Window {
     }
 
     function aoCarregar() {
+        // A página não montou (ex.: propriedade que o tipo não tem).
+        if (carregador.item && carregador.item.paginaOk === false) {
+            if (editouAgora) {
+                editouAgora = false;
+                var d = ponte.desfazer();
+                recusa = "Desfeito: com essa edição a página não monta (veja o terminal)";
+                print("RECUSADA: a página não montou; desfazer: " + d);
+            } else {
+                ponte.rotulo = "A página não montou (veja o terminal)";
+                print("PAGINA: não montou");
+            }
+            return;
+        }
+        editouAgora = false;
         if (ponte.teste_soltar !== "") {
             if (faseSoltar === -1) {
                 faseSoltar = 0;
@@ -243,6 +264,11 @@ Window {
         if (modoTesteClick) {
             modoTesteClick = false;
             esperaLayout.start();
+            return;
+        }
+        if (recusa !== "") {
+            ponte.rotulo = recusa;
+            recusa = "";
             return;
         }
         // Interativo: restaura o rótulo da seleção após recarregar.
@@ -267,7 +293,21 @@ Window {
         fantasma.visible = false;
         selecao.arrastando = false;
         var p = area.mapFromItem(origem, x, y);
-        selecao.soltarEm(p.x, p.y);
+        print("ARRASTO: ponto na página " + Math.round(p.x) + "," + Math.round(p.y)
+              + " (página " + Math.round(area.width) + "x" + Math.round(area.height) + ")");
+        if (p.x < 0 || p.y < 0 || p.x > area.width || p.y > area.height) {
+            cancelarArrasto("Soltou fora da página: arraste até uma Column ou Row");
+            return false;
+        }
+        return selecao.soltarEm(p.x, p.y);
+    }
+
+    function cancelarArrasto(motivo) {
+        fantasma.visible = false;
+        selecao.arrastando = false;
+        selecao.esconderLinha();
+        ponte.rotulo = motivo;
+        print("ARRASTO: cancelado — " + motivo);
     }
 
     // Acha o item marcado cujo rótulo começa com "<id> ·".
@@ -294,7 +334,19 @@ Window {
                 return;
             }
             var gp = selecao.pontoPara(pai, parseInt(partes[1], 10));
-            if (!selecao.soltarEm(gp.x, gp.y)) {
+            // `<pai>,<índice>,mouse`: o mesmo caminho do arrasto real, com
+            // as coordenadas na peça da paleta (como o MouseArea entrega).
+            var solto;
+            if (partes[2] === "mouse") {
+                var peca = paleta.peca;
+                var q = peca.mapFromItem(selecao, gp.x, gp.y);
+                iniciarArrasto(peca, peca.width / 2, peca.height / 2);
+                moverArrasto(peca, q.x, q.y);
+                solto = terminarArrasto(peca, q.x, q.y);
+            } else {
+                solto = selecao.soltarEm(gp.x, gp.y);
+            }
+            if (!solto) {
                 print("TEST-SOLTAR: FAIL soltar");
                 Qt.quit();
                 return;
@@ -333,6 +385,7 @@ Window {
                 Qt.quit();
                 return;
             }
+            editouAgora = true;
             faseCor = 1;
             // O onPaginaChanged recarrega; a fase 1 chega no onLoaded.
         } else if (faseCor === 1) {

@@ -132,6 +132,14 @@ pub enum Error {
     /// Posição de inserção fora da faixa de filhos do pai.
     #[error("posição inválida: {0}")]
     IndiceInvalido(usize),
+    /// A edição deixaria o arquivo sem reler (valor inválido, por exemplo).
+    #[error("a edição deixaria o arquivo inválido na linha {line}, coluna {column}")]
+    EdicaoInvalida {
+        /// Linha 1-based do primeiro problema no resultado.
+        line: usize,
+        /// Coluna 1-based (em caracteres) do primeiro problema no resultado.
+        column: usize,
+    },
     /// Componente fora do catálogo (falta o `.toml` ou o molde `insert`).
     #[error("componente fora do catálogo: {0}")]
     Catalogo(String),

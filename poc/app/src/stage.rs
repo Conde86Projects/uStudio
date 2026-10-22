@@ -177,6 +177,34 @@ pub fn descrever_chave(chave: &str) -> Option<String> {
         .and_then(|estado| estado.mapa.get(chave).cloned())
 }
 
+/// Tipos que têm a propriedade `color` (o painel só oferece cor a eles; o
+/// M1 tira isso do catálogo). `Page`, `Column` & cia. não têm: gravar
+/// `color` neles relê, mas a página não monta.
+const TIPOS_COM_COR: &[&str] = &[
+    "Button",
+    "Label",
+    "Text",
+    "TextField",
+    "TextArea",
+    "Rectangle",
+    "Icon",
+];
+
+/// A chave aponta para um objeto cujo tipo tem `color`.
+pub fn aceita_cor(chave: &str) -> bool {
+    PRONTO
+        .get()
+        .and_then(|m| m.lock().ok())
+        .and_then(|estado| estado.alvos.get(chave).map(|alvo| tem_cor(&alvo.tipo)))
+        .unwrap_or(false)
+}
+
+/// O tipo (sem qualificador, `QQC2.Button` → `Button`) tem `color`.
+fn tem_cor(tipo: &str) -> bool {
+    let nome = tipo.rsplit('.').next().unwrap_or(tipo);
+    TIPOS_COM_COR.contains(&nome)
+}
+
 /// Aplica `SetProperty(color)` no arquivo real e reestagia. Devolve o rótulo.
 pub fn aplicar_cor(chave: &str, valor: &str) -> Result<String, String> {
     if valor.trim().is_empty() {
@@ -189,6 +217,9 @@ pub fn aplicar_cor(chave: &str, valor: &str) -> Result<String, String> {
     }
     let alvo = estado.alvos.get(chave).ok_or("chave fora do mapa")?.clone();
     travado(&estado)?;
+    if !tem_cor(&alvo.tipo) {
+        return Err(format!("{} não tem a propriedade color", alvo.tipo));
+    }
     let texto = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
     let doc = parse(&alvo.caminho, &texto).map_err(|e| format!("parse: {e}"))?;
     let objeto = doc
@@ -376,9 +407,10 @@ pub fn conferir() -> String {
 }
 
 /// Copia os reais para `v<N+1>`, instrumenta, gera o Host e refaz os mapas.
+/// Atômico: se falhar no meio, versão e mapas continuam os da última boa.
 fn reestagiar(estado: &mut EstadoCanvas) -> Result<(), String> {
-    estado.versao += 1;
-    let versao_dir = Path::new(DESTINO).join(format!("v{}", estado.versao));
+    let versao = estado.versao + 1;
+    let versao_dir = Path::new(DESTINO).join(format!("v{versao}"));
     if versao_dir.exists() {
         std::fs::remove_dir_all(&versao_dir).map_err(|e| format!("limpar: {e}"))?;
     }
@@ -389,9 +421,8 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<(), String> {
 
     let mut arquivos = coletar_qml(&versao_qml)?;
     arquivos.sort();
-    estado.mapa.clear();
-    estado.todos.clear();
-    estado.alvos.clear();
+    let mut mapa: HashMap<String, String> = HashMap::new();
+    let mut alvos: HashMap<String, Alvo> = HashMap::new();
     let mut todos: Vec<ItemInstrumentado> = Vec::new();
     for caminho in &arquivos {
         let texto = std::fs::read_to_string(caminho).map_err(|e| format!("ler: {e}"))?;
@@ -406,12 +437,12 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<(), String> {
             .to_string_lossy()
             .into_owned();
         for item in inst.itens {
-            if estado.mapa.contains_key(&item.chave) {
+            if mapa.contains_key(&item.chave) {
                 return Err(format!("chave duplicada: {}", item.chave));
             }
-            estado.mapa.insert(item.chave.clone(), rotulo(&item));
+            mapa.insert(item.chave.clone(), rotulo(&item));
             if editavel {
-                estado.alvos.insert(
+                alvos.insert(
                     item.chave.clone(),
                     Alvo {
                         caminho: estado.origem.join(&relativo),
@@ -425,11 +456,9 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<(), String> {
         }
     }
     println!(
-        "staging: v{} com {} .qml instrumentados",
-        estado.versao,
+        "staging: v{versao} com {} .qml instrumentados",
         arquivos.len()
     );
-    estado.todos = todos;
 
     let eh_app = pagina.contains("MeterPage");
     if eh_app {
@@ -449,8 +478,12 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<(), String> {
         &versao_dir,
         &pagina,
         eh_app && estado.loader == "on",
-        &estado.todos,
+        &todos,
     )?;
+    estado.versao = versao;
+    estado.mapa = mapa;
+    estado.alvos = alvos;
+    estado.todos = todos;
     Ok(())
 }
 
@@ -600,11 +633,16 @@ import Lomiri.Components 1.3
 Item {{
     id: raiz
     anchors.fill: parent
+    // A página montou? (`currentPage` fica null quando o QML dela não monta.)
+    property bool paginaOk: false
 
     PageStack {{
         id: pilha
         anchors.fill: parent
-        Component.onCompleted: pilha.push(Qt.resolvedUrl(\"{pagina}\"))
+        Component.onCompleted: {{
+            pilha.push(Qt.resolvedUrl(\"{pagina}\"));
+            raiz.paginaOk = pilha.currentPage !== null;
+        }}
     }}
 }}
 "
@@ -618,6 +656,8 @@ import AudioBridge 1.0
 Item {{
     id: raiz
     anchors.fill: parent
+    // A página montou? (`currentPage` fica null quando o QML dela não monta.)
+    property bool paginaOk: false
 
     AudioBridge {{
         id: audioBridge
@@ -633,8 +673,11 @@ Item {{
     PageStack {{
         id: pilha
         anchors.fill: parent
-        Component.onCompleted: pilha.push(Qt.resolvedUrl(\"{pagina}\"),
-                                          {{ bridge: audioBridge, stack: pilha }})
+        Component.onCompleted: {{
+            pilha.push(Qt.resolvedUrl(\"{pagina}\"),
+                       {{ bridge: audioBridge, stack: pilha }});
+            raiz.paginaOk = pilha.currentPage !== null;
+        }}
     }}
 }}
 "
@@ -688,12 +731,17 @@ import Lomiri.Components 1.3
 Item {{
     id: raiz
     anchors.fill: parent
+    // A página montou? (`currentPage` fica null quando o QML dela não monta.)
+    property bool paginaOk: false
 
     PageStack {{
         id: pilha
         anchors.fill: parent
-        Component.onCompleted: pilha.push(Qt.resolvedUrl(\"{pagina}\"),
-                                          {{ bridge: null, stack: pilha }})
+        Component.onCompleted: {{
+            pilha.push(Qt.resolvedUrl(\"{pagina}\"),
+                       {{ bridge: null, stack: pilha }});
+            raiz.paginaOk = pilha.currentPage !== null;
+        }}
     }}
 
     CaixaCinza {{

@@ -13,7 +13,7 @@ Page {
         anchors {
             left: parent.left
             right: parent.right
-            top: parent.top
+            top: loginPage.header.bottom
             margins: units.gu(2)
         }
         spacing: units.gu(2)

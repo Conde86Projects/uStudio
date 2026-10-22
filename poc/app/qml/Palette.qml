@@ -6,6 +6,8 @@ import Lomiri.Components 1.3
 Column {
     id: paleta
     property var casca: null
+    // A peça arrastável (o auto-teste do arrasto parte dela).
+    property alias peca: peca
     spacing: units.gu(1)
 
     Label {
@@ -44,9 +46,24 @@ Column {
 
         MouseArea {
             anchors.fill: parent
-            onPressed: casca.iniciarArrasto(peca, mouse.x, mouse.y)
+            // Quanto o mouse andou desde o clique (diagnóstico do arrasto).
+            property real x0: 0
+            property real y0: 0
+            onPressed: {
+                x0 = mouse.x;
+                y0 = mouse.y;
+                casca.iniciarArrasto(peca, mouse.x, mouse.y);
+            }
             onPositionChanged: casca.moverArrasto(peca, mouse.x, mouse.y)
-            onReleased: casca.terminarArrasto(peca, mouse.x, mouse.y)
+            onReleased: {
+                var andou = Math.round(Math.abs(mouse.x - x0) + Math.abs(mouse.y - y0));
+                print("ARRASTO: soltou após andar " + andou + " px");
+                if (andou < units.gu(1)) {
+                    casca.cancelarArrasto("Segure a peça e arraste até a página (só clicar não insere)");
+                    return;
+                }
+                casca.terminarArrasto(peca, mouse.x, mouse.y);
+            }
         }
     }
 }

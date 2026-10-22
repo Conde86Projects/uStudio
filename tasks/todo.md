@@ -217,9 +217,10 @@
 **Tamanho:** M
 
 ## ✅ Checkpoint B (depois de T6–T10)
-- [ ] Os fluxos 3, 4 e 5 dos docs funcionam no protótipo
-- [ ] Decisão anotada: **canvas com Lomiri real segue** ou alternativa
-- [ ] Revisão com você (demonstração ao vivo)
+- [x] Os fluxos 3, 4 e 5 dos docs funcionam no protótipo
+- [x] Decisão anotada: **canvas com Lomiri real segue** ou alternativa
+- [x] Revisão com você (demonstração ao vivo) — 3 rodadas em 2026-10-22,
+  ver `poc/RESULTADOS.md` §Checkpoint B
 
 ---
 

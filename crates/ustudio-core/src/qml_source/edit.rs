@@ -110,9 +110,11 @@ impl ObjectRef {
 /// # Erros
 ///
 /// Devolve [`Error::ObjetoNaoAchado`] ou [`Error::PropriedadeAusente`]
-/// quando o alvo não existe; nunca edita fora do trecho alvo.
+/// quando o alvo não existe e [`Error::EdicaoInvalida`] quando o resultado
+/// não relê (nunca devolve patch que quebra o arquivo); nunca edita fora do
+/// trecho alvo.
 pub fn apply(doc: &QmlDocument, op: &EditOp) -> Result<TextPatch, Error> {
-    match op {
+    let patch = match op {
         EditOp::SetProperty { obj, name, value } => set_property::aplicar(doc, obj, name, value),
         EditOp::RemoveProperty { obj, name } => remove_property::aplicar(doc, obj, name),
         EditOp::InsertObject {
@@ -121,6 +123,12 @@ pub fn apply(doc: &QmlDocument, op: &EditOp) -> Result<TextPatch, Error> {
             snippet,
         } => insert_object::aplicar(doc, parent, *index, snippet),
         EditOp::DeleteObject { obj } => delete_object::aplicar(doc, obj),
+    }?;
+    let resultado = patch.aplicar(&doc.text)?;
+    match crate::qml_source::parse(&doc.path, &resultado) {
+        Ok(_) => Ok(patch),
+        Err(Error::Sintaxe { line, column }) => Err(Error::EdicaoInvalida { line, column }),
+        Err(outro) => Err(outro),
     }
 }
 
@@ -896,6 +904,23 @@ mod tests {
         assert_eq!(
             super::snippet_catalogo(&catalogo, &doc, "Inexistente"),
             Err(Error::Catalogo("Inexistente".to_string()))
+        );
+    }
+
+    /// Valor que deixaria o arquivo inválido (`#E95420` sem aspas) é recusado.
+    #[test]
+    fn edicao_que_nao_rele_recusa() {
+        let texto = "import QtQuick 2.15\n\nItem {\n    id: a\n    color: \"red\"\n}\n";
+        let doc = parse(Path::new("a.qml"), texto).expect("parseia");
+        let op = EditOp::SetProperty {
+            obj: ObjectRef::parse("a"),
+            name: "color".to_string(),
+            value: "#E95420".to_string(),
+        };
+        assert!(
+            matches!(apply(&doc, &op), Err(Error::EdicaoInvalida { line: 5, .. })),
+            "{:?}",
+            apply(&doc, &op)
         );
     }
 

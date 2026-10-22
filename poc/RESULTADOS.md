@@ -566,8 +566,8 @@ mecanismo quebrado — mesa focal também sem plataforma mir, provado nos
   4168 ops com invariante+desfazer, 0 falhas (semente fixa). Plano B
   (QQmlJS) arquivado.
 - **Aposta B (canvas Lomiri real no host): SEGUIR.** T7–T10 entregues
-  (ponte cxx-qt, clique-inspeção, cor, arrastar); pendentes os testes
-  manuais do usuário e a revisão ao vivo (Checkpoint B).
+  (ponte cxx-qt, clique-inspeção, cor, arrastar); Checkpoint B aprovado
+  ao vivo em 2026-10-22 (3 rodadas, ver §Checkpoint B).
 - **Aposta A (emulador PDK): SEGUIR COM ESCOPO AJUSTADO** (ver Checkpoint A).
 - Qt no UT 24.04: **5.15.18** no convidado (Qt 6.10 presente mas Lomiri
   Components é Qt 5, 1.3.5909) — sem migração Qt 6 no M1.
@@ -622,3 +622,68 @@ Limites anotados (sem correção nesta revisão):
 - Inserir entre um comentário `//` e o objeto que ele descreve separa os
   dois (o arquivo relê; cosmético).
 - O corpus não cria propriedades novas (só troca/remove existentes).
+
+## Checkpoint B — demonstração ao vivo, 1ª rodada (2026-10-22)
+
+Roteiro: `tasks/roteiro-checkpoint-b.md`. Falhou em dois pontos que os
+auto-testes não cobriam (T9 só testou papéis do tema; T10 calcula o ponto
+de soltar):
+
+- **Cor Laranja quebrou o arquivo**: o painel gravava `color: #E95420`
+  (hex sem aspas); o reestaging falhou no meio e apagou o mapa de chaves
+  (`chave fora do mapa`, `? · ? · ?:?`). Correções: o painel grava
+  `"#E95420"` (e pinta a amostra com a cor real, não com o código);
+  `apply` recusa todo patch cujo resultado não relê
+  (`Error::EdicaoInvalida`, teste `edicao_que_nao_rele_recusa`; corpus
+  igual); o reestaging é atômico (falhou = mapas da última versão boa).
+- **E-mail invisível e soltar "sem contêiner"**: o `Column` da amostra
+  ancorava em `parent.top` e ficava atrás do `PageHeader`; o ponto de
+  soltar caía no cabeçalho. Agora `top: loginPage.header.bottom`.
+
+Auto-testes depois: clique no `emailField` PASS, cor `"#E95420"` PASS
+(seleção mantida, 9 ms), `#E95420` sem aspas recusado sem gravar, soltar em
+`form,1` PASS. Falta a 2ª rodada ao vivo.
+
+## Checkpoint B — 2ª rodada (2026-10-22)
+
+Cor no botão e no campo: 9 aplicações ok, seleção mantida. Duas falhas:
+
+- **Cor na `Page` sumiu com a página**: o `Page` do Lomiri não tem
+  `color`; o arquivo relê, mas o `PageStack` não monta a página
+  (`currentPage` fica `null`). Correções: o painel de cor só se acende
+  para tipos com `color` (lista no `stage`, o M1 tira do catálogo) e o
+  `aplicar_cor` recusa os outros; o `Host.qml` expõe `paginaOk` e, se uma
+  edição do canvas derruba a página, a casca desfaz sozinha e avisa na
+  faixa.
+- **Arrastar seguiu "sem contêiner"** com o mouse real, mas o auto-teste
+  pelo mesmo caminho do mouse (`form,1,mouse`) passa. Diagnóstico ligado:
+  o terminal imprime quanto o mouse andou, o ponto solto e o que estava
+  embaixo; clique sem arrastar e soltar fora da página viram aviso na faixa.
+
+Auto-testes depois: clique, cor hex, recusa na `Page`, desfazer automático
+(`"naoecor"` → página não monta → desfeito, arquivo intacto), soltar direto
+e pelo caminho do mouse — todos PASS. Falta a 3ª rodada ao vivo.
+
+## Checkpoint B — 3ª rodada e decisão (2026-10-22)
+
+Roteiro `tasks/roteiro-checkpoint-b.md` passou ao vivo com o usuário:
+clique → rótulo, cor (incluindo propriedade nova), painel apagado na
+`Page`, arrastar (bloco `button1` inserido e selecionado), desfazer,
+edição externa e a trava.
+
+O diagnóstico explicou o "sem contêiner" das rodadas anteriores: o ponto
+solto caía **abaixo** do `Column` (`125,148`, sob o mouse
+`loginPage · Page`). O `Column` só ocupa a altura dos filhos; o vazio
+abaixo do formulário é da `Page`. Soltando dentro, inseriu.
+
+**Decisão: canvas com Lomiri real SEGUE.** Itens para o M1, vindos da
+demonstração:
+
+- Propriedades por tipo a partir do catálogo (no POC, lista fixa de tipos
+  com `color`).
+- Área de soltar tolerante: soltar logo abaixo/acima de um `Column`/`Row`
+  conta como fim/início dele (hoje só dentro da caixa dos filhos).
+- Desfazer automático quando a página não monta, com o motivo do Qt na
+  faixa (hoje: "veja o terminal").
+- Aviso de "solte aqui" visível durante todo o arrasto, não só a linha.
+

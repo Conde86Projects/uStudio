@@ -58,6 +58,10 @@ pub mod ponte {
         #[qinvokable]
         fn aplicar_cor(self: Pin<&mut Self>, chave: QString, valor: QString) -> QString;
 
+        /// O objeto da chave aceita cor (o painel se apaga quando não).
+        #[qinvokable]
+        fn aceita_cor(self: Pin<&mut Self>, chave: QString) -> bool;
+
         /// Desfaz a última aplicação (texto anterior de volta ao disco).
         #[qinvokable]
         fn desfazer(self: Pin<&mut Self>) -> QString;
@@ -143,6 +147,11 @@ impl ponte::Ponte {
             Some(rotulo) => QString::from(&rotulo),
             None => QString::from("? · ? · ?:?"),
         }
+    }
+
+    /// O tipo do objeto da chave tem `color`.
+    pub fn aceita_cor(self: Pin<&mut Self>, chave: QString) -> bool {
+        crate::stage::aceita_cor(&String::from(&chave))
     }
 
     /// Insere o botão, avança a versão e devolve `ok|chave|rótulo`.

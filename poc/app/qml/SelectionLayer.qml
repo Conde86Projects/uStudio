@@ -7,6 +7,8 @@ MouseArea {
     id: selecao
     property var alvo: null
     property var ponte: null
+    // Gravou no disco (a casca vigia a recarga).
+    signal editou()
 
     function temMarca(item) {
         return item && item.objectName && item.objectName.indexOf("us:") === 0;
@@ -158,16 +160,24 @@ MouseArea {
         return pos;
     }
 
+    function esconderLinha() {
+        linhaIns.visible = false;
+    }
+
     function soltarEm(x, y) {
         var pos = atualizarLinha(x, y);
         linhaIns.visible = false;
         if (!pos) {
-            print("SOLTAR: sem contêiner");
+            var sob = escolher(alvo, x, y);
+            var nome = sob ? ponte.descrever(sob.objectName) : "nada marcado";
+            print("SOLTAR: sem contêiner em " + Math.round(x) + "," + Math.round(y) + " — sob o mouse: " + nome);
+            ponte.rotulo = "Solte dentro de uma Column ou Row (sob o mouse: " + nome + ")";
             return false;
         }
         var r = ponte.inserir_botao(pos.pai.objectName, pos.indice);
         print("SOLTAR: " + r);
         if (r.indexOf("ok|") !== 0) return false;
+        editou();
         var partes = r.split("|");
         ponte.chave = partes[1];
         ponte.rotulo = partes[2];
