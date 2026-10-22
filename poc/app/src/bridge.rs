@@ -23,12 +23,18 @@ pub mod ponte {
         #[qproperty(i32, contador)]
         /// URL `file://` do `Host.qml` instrumentado (o `Loader` carrega).
         #[qproperty(QString, pagina)]
+        /// Versão do staging (`v<N>`); a casca recarrega quando muda.
+        #[qproperty(i32, versao)]
         /// Rótulo da seleção (`id · Tipo · arquivo:linha`).
         #[qproperty(QString, rotulo)]
         /// Chave do auto-clique (`""` = sem teste).
         #[qproperty(QString, chave)]
         /// Rótulo esperado do auto-clique.
         #[qproperty(QString, esperado)]
+        /// Cor do auto-teste (`""` = sem teste de cor).
+        #[qproperty(QString, teste_cor)]
+        /// O auto-teste termina com `desfazer()` (0/1).
+        #[qproperty(i32, teste_desfaz)]
         type Ponte = super::PonteRust;
 
         /// Emitido a cada clique tratado no Rust.
@@ -42,6 +48,15 @@ pub mod ponte {
         /// Resolve a chave `us:Arq.qml#n` no mapa do staging.
         #[qinvokable]
         fn descrever(self: Pin<&mut Self>, chave: QString) -> QString;
+
+        /// Aplica `SetProperty(color)` no arquivo real e reestagia.
+        /// Devolve `ok <rótulo>` ou `erro: …`.
+        #[qinvokable]
+        fn aplicar_cor(self: Pin<&mut Self>, chave: QString, valor: QString) -> QString;
+
+        /// Desfaz a última aplicação (texto anterior de volta ao disco).
+        #[qinvokable]
+        fn desfazer(self: Pin<&mut Self>) -> QString;
     }
 }
 
@@ -52,34 +67,53 @@ pub struct PonteRust {
     contador: i32,
     texto: QString,
     pagina: QString,
+    versao: i32,
     rotulo: QString,
     chave: QString,
     esperado: QString,
+    teste_cor: QString,
+    teste_desfaz: i32,
 }
 
 impl Default for PonteRust {
     fn default() -> Self {
-        let (pagina, rotulo, chave, esperado) = match PRONTO.get() {
-            Some(pronto) => (
-                QString::from(&format!("file://{}/Host.qml", crate::stage::DESTINO)),
-                QString::from(""),
-                QString::from(&pronto.chave),
-                QString::from(&pronto.esperado),
-            ),
-            None => (
-                QString::from(""),
-                QString::from(""),
-                QString::from(""),
-                QString::from(""),
-            ),
-        };
+        let (pagina, versao, rotulo, chave, esperado, teste_cor, teste_desfaz) =
+            match PRONTO.get().and_then(|m| m.lock().ok()) {
+                // Sem pagina_url() aqui: o guarda já está preso (Mutex não
+                // é reentrante; travar de novo no mesmo fio = deadlock).
+                Some(estado) => (
+                    QString::from(&format!(
+                        "file://{}/v{}/Host.qml",
+                        crate::stage::DESTINO,
+                        estado.versao
+                    )),
+                    estado.versao as i32,
+                    QString::from(""),
+                    QString::from(&estado.chave),
+                    QString::from(&estado.esperado),
+                    QString::from(&estado.teste_cor),
+                    if estado.teste_desfaz { 1 } else { 0 },
+                ),
+                None => (
+                    QString::from(""),
+                    0,
+                    QString::from(""),
+                    QString::from(""),
+                    QString::from(""),
+                    QString::from(""),
+                    0,
+                ),
+            };
         PonteRust {
             contador: 0,
             texto: QString::from(""),
             pagina,
+            versao,
             rotulo,
             chave,
             esperado,
+            teste_cor,
+            teste_desfaz,
         }
     }
 }
@@ -87,12 +121,35 @@ impl Default for PonteRust {
 impl ponte::Ponte {
     /// Rótulo da chave no mapa do staging (`"? · ? · ?:?"` se falhar).
     pub fn descrever(self: Pin<&mut Self>, chave: QString) -> QString {
-        let achado = PRONTO
-            .get()
-            .and_then(|pronto| pronto.mapa.get(&String::from(&chave)));
-        match achado {
-            Some(rotulo) => QString::from(rotulo),
+        match crate::stage::descrever_chave(&String::from(&chave)) {
+            Some(rotulo) => QString::from(&rotulo),
             None => QString::from("? · ? · ?:?"),
+        }
+    }
+
+    /// Aplica a cor, avança a versão do staging e devolve `ok <rótulo>`.
+    pub fn aplicar_cor(mut self: Pin<&mut Self>, chave: QString, valor: QString) -> QString {
+        match crate::stage::aplicar_cor(&String::from(&chave), &String::from(&valor)) {
+            Ok(rotulo) => {
+                self.as_mut()
+                    .set_pagina(QString::from(&crate::stage::pagina_url()));
+                self.as_mut().set_versao(crate::stage::versao_atual());
+                QString::from(&format!("ok {rotulo}"))
+            }
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Desfaz no disco, reestagia e devolve `ok` (ou o motivo).
+    pub fn desfazer(mut self: Pin<&mut Self>) -> QString {
+        match crate::stage::desfazer() {
+            Ok(rotulo) => {
+                self.as_mut()
+                    .set_pagina(QString::from(&crate::stage::pagina_url()));
+                self.as_mut().set_versao(crate::stage::versao_atual());
+                QString::from(&rotulo)
+            }
+            Err(e) => QString::from(&format!("erro: {e}")),
         }
     }
 

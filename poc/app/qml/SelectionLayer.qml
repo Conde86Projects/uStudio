@@ -32,6 +32,8 @@ MouseArea {
         if (!alvo || !ponte) return;
         var obj = escolher(alvo, x, y);
         if (obj) {
+            // A chave guia o painel de cor e sobrevive ao recarregar.
+            ponte.chave = obj.objectName;
             ponte.rotulo = ponte.descrever(obj.objectName);
             print("CLIQUE: " + ponte.rotulo);
         } else {

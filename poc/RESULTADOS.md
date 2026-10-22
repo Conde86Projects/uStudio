@@ -284,6 +284,41 @@ Comando: `bash poc/corpus/fetch.sh && cargo test -p ustudio-core --features corp
 - Pendente: `Manual: clicar em 5 objetos` (janela interativa: rode sem
   `USTUDIO_TEST_CLICK` e clique à vontade).
 
+## T9 — Clicar no botão, escolher cor, arquivo muda, canvas recarrega (2026-10-22)
+
+- Fatia vertical do fluxo §3: `ColorPanel.qml` (Positiva/Negativa/Foco +
+  hex) → `ponte.aplicar_cor(chave, valor)` → `SetProperty(color)` no
+  arquivo real → reestaging versionado (`v0`, `v1`, …; URL nova = parse
+  novo, sem `clearComponentCache`, ausente no cxx-qt 0.10) → `Loader`
+  recarrega pela mudança de `pagina` → seleção restaurada pela chave
+  (estável: `SetProperty` não muda a ordem dos objetos). `Ctrl+Z`
+  (e o auto-teste) chama `ponte.desfazer()` (texto anterior de volta).
+- Só a amostra é editável: `aplicar_cor` recusa uDecibel
+  (`erro: só a amostra é editável (uDecibel é somente-leitura)`).
+- Provas (auto-teste `USTUDIO_TEST_COR=<valor>[,desfaz]`, mesmo caminho dos
+  cliques/teclas, `Qt.quit()` no fim):
+  `APLICADA ok enterButton · Button · LoginPage.qml:27`;
+  `SELECAO-MANTIDA PASS … em 8ms` (critério: ≤ 1 s, mesmo objeto);
+  `git diff` de **uma linha** (`positive` → `negative`);
+  `DESFEITA ok` + sha `ce5548e6…` idêntico ao original, árvore limpa.
+- Achados (anotados no código): (1) `Mutex` do staging não é reentrante —
+  `Default` travava chamando `pagina_url()` com o guarda preso (deadlock
+  silencioso, achado com `eprintln`, removido depois); (2) cxx-qt 0.10 não
+  converte `snake_case` para o QML — `teste_cor`/`teste_desfaz` (e os
+  invokables) se chamam pelo nome exato; (3) `?v=` na URL do `Loader`
+  invalida o arquivo (não recarrega) — versão vai no caminho;
+  (4) `bool` em `#[qproperty]` não passou no binding (virou `i32` 0/1).
+- Comandos (binário em `poc/app/target/debug/ustudio-app-poc`):
+  `USTUDIO_MODO=sample USTUDIO_TEST_CLICK=enterButton USTUDIO_TEST_COR=theme.palette.normal.negative ./…`
+  (+ `git diff -- poc/canvas/sample/`)
+  `… USTUDIO_TEST_COR=theme.palette.normal.negative,desfaz ./…`
+  (+ `git status` limpo e sha igual)
+- Regressão T8 refeita após o reestaging versionado: entrar/header/cinza
+  PASS; guarda uDecibel provada (`erro: só a amostra…`). Suite: 24 testes,
+  `clippy -D warnings`, `fmt --check` (workspace + `poc/app`) limpos.
+- Pendente: `Manual com o roteiro acima` (interativo: clique no Entrar,
+  escolha a cor no painel, `Ctrl+Z`; anexar `git diff`).
+
 ## ✅ Checkpoint C — fechado (2026-10-22)
 
 - `cargo test --workspace` (19), `cargo test --features corpus` (1),

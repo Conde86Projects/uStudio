@@ -188,9 +188,9 @@
 **Descrição:** A fatia vertical do seu pedido ([doc/fluxos.md §3](../doc/fluxos.md#3-trocar-a-cor-de-um-botão--linha-do-código-muda)). Painel lateral simples com 4 opções de cor (papéis `positive`, `negative`, `focus` e um hex). Escolher uma opção aplica `SetProperty`, grava o arquivo real, refaz a cópia instrumentada e recarrega a página mantendo a seleção. `Ctrl+Z` desfaz no disco.
 
 **Critérios de aceite:**
-- [ ] Depois de escolher a cor, `git diff` do arquivo de exemplo mostra **uma linha** alterada
-- [ ] O canvas mostra a cor nova em ≤ 1 s, com o mesmo objeto ainda selecionado
-- [ ] `Ctrl+Z` devolve o arquivo idêntico ao original
+- [x] Depois de escolher a cor, `git diff` do arquivo de exemplo mostra **uma linha** alterada
+- [x] O canvas mostra a cor nova em ≤ 1 s, com o mesmo objeto ainda selecionado
+- [x] `Ctrl+Z` devolve o arquivo idêntico ao original
 
 **Verificação:**
 - [ ] Manual com o roteiro acima, `git diff` anexado ao relatório
