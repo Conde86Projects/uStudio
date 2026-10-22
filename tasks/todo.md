@@ -355,7 +355,7 @@ número-herói exigem tela; formato de tema respondido).
 
 # M1 · Motor de edição completo + CLI `ustudio edit`
 
-> Status: detalhado em 2026-10-22, **aguardando revisão antes de codar.**
+> Status: implementado em 2026-10-22 no branch `m1-motor-edicao`, **aguardando revisão.**
 > Regras do M0 continuam valendo: teste antes do código nos mesmos seams (goldens em `tests/fixtures/edit/<caso>/` via `apply`), antes de cada commit `cargo fmt --all`, `cargo clippy --workspace --all-targets`, `cargo test --workspace` (corpus: `bash poc/corpus/fetch.sh && cargo test -p ustudio-core --features corpus -- --ignored`), commits em branch próprio, sem push sem OK.
 > Garantias que não quebram: `apply` recusa patch que não relê (`EdicaoInvalida`); CRLF preservado (fixtures `*-crlf`); contêiner de uma linha com conteúdo recusado (`TrechoInvalido`).
 > Escopo: núcleo + CLI. A fiação no canvas (tolerância no SelectionLayer, auto-desfazer com motivo do Qt, painel filtrado por tipo) vai no M2; o M1 entrega as peças testáveis e o contrato.
@@ -368,13 +368,13 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Criar `crates/ustudio-core/src/catalog.rs`: lê `catalog/<Tipo>.toml` e responde `propriedades_de(tipo)`, `aceita_filhos(tipo)`, `sinais_de(tipo)` e `suportado_em(tipo, framework)`. Tipo fora do catálogo devolve vazio sem erro — o motor nunca recusa propriedade desconhecida (a regra "+ propriedade aceita qualquer nome" de [doc/designer.md](../doc/designer.md) continua valendo; quem filtra ofertas é o painel, no M2). Migrar `snippet_catalogo` e `marcavel` para o módulo. O `set-prop` com par (tipo, prop) fora do catálogo avisa no stderr mas aplica.
 
 **Critérios de aceite:**
-- [ ] `propriedades_de("Button")` lista `text` e `color`; `propriedades_de("Page")` não lista `color`
-- [ ] `insert --component` inexistente continua recusando (`Error::Catalogo`)
-- [ ] Esquema validado em teste: todo TOML tem `type`/`label`/`group`/`insert`, e o bloco `insert` relê sem erro
+- [x] `propriedades_de("Button")` lista `text` e `color`; `propriedades_de("Page")` não lista `color`
+- [x] `insert --component` inexistente continua recusando (`Error::Catalogo`)
+- [x] Esquema validado em teste: todo TOML tem `type`/`label`/`group`/`insert`, e o bloco `insert` relê sem erro
 
 **Verificação:**
-- [ ] `cargo test -p ustudio-core catalog`
-- [ ] CLI em cópia `/tmp`: `edit set-prop` com prop fora do catálogo avisa e grava
+- [x] `cargo test -p ustudio-core catalog`
+- [x] CLI em cópia `/tmp`: `edit set-prop` com prop fora do catálogo avisa e grava
 
 **Dependências:** T4
 **Arquivos:** `crates/ustudio-core/src/catalog.rs`, `.../lib.rs`, `.../qml_source/edit.rs`, `crates/ustudio-cli/src/main.rs`
@@ -385,11 +385,11 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Criar `catalog/{Page,PageHeader,Column,Row,Item}.toml` no formato do `Button.toml` (tipo, rótulo em português, grupo, propriedades conhecidas, sinais, se aceita filhos, versões do UT, modelo `insert`).
 
 **Critérios de aceite:**
-- [ ] Os 5 TOMLs passam no teste de esquema da T16
-- [ ] `Page` não declara `color` (o painel do M2 não vai oferecê-la; ver item 1 do M1)
+- [x] Os 5 TOMLs passam no teste de esquema da T16
+- [x] `Page` não declara `color` (o painel do M2 não vai oferecê-la; ver item 1 do M1)
 
 **Verificação:**
-- [ ] `cargo test -p ustudio-core catalog::esquema`
+- [x] `cargo test -p ustudio-core catalog::esquema`
 
 **Dependências:** T16
 **Arquivos:** `catalog/{Page,PageHeader,Column,Row,Item}.toml`
@@ -400,11 +400,11 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Completar `catalog/Button.toml` (propriedades, sinais) e criar `catalog/{Label,TextField,TextArea,CheckBox}.toml` no mesmo formato da T17.
 
 **Critérios de aceite:**
-- [ ] Os 5 TOMLs passam no teste de esquema da T16
-- [ ] `Button` declara `color`, `TextField` não
+- [x] Os 5 TOMLs passam no teste de esquema da T16
+- [x] `Button` declara `color`, `TextField` não
 
 **Verificação:**
-- [ ] `cargo test -p ustudio-core catalog::esquema`
+- [x] `cargo test -p ustudio-core catalog::esquema`
 
 **Dependências:** T16
 **Arquivos:** `catalog/{Button,Label,TextField,TextArea,CheckBox}.toml`
@@ -417,13 +417,13 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Implementar `EditOp::MoveObject { obj, new_parent, index }`: recorta o bloco inteiro (com os `//` colados acima, como o Delete) e insere no (pai, índice), reindentando. No mesmo pai, o índice conta sem o próprio objeto. Comando `ustudio edit <arquivo> move <alvo> <pai> --index N`.
 
 **Critérios de aceite:**
-- [ ] Mover dentro do mesmo pai e entre pais gera só o bloco deslocado no `git diff`
-- [ ] Mover e depois desfazer devolve o arquivo idêntico, byte a byte
-- [ ] Resultado relido sem erro pelo parser
+- [x] Mover dentro do mesmo pai e entre pais gera só o bloco deslocado no `git diff`
+- [x] Mover e depois desfazer devolve o arquivo idêntico, byte a byte
+- [x] Resultado relido sem erro pelo parser
 
 **Verificação:**
-- [ ] Goldens `tests/fixtures/edit/move-*/{antes.qml,op.json,depois.qml}` (mesmo pai, outro pai, com comentário colado)
-- [ ] `cargo test -p ustudio-core qml_source::edit::move`
+- [x] Goldens `tests/fixtures/edit/move-*/{antes.qml,op.json,depois.qml}` (mesmo pai, outro pai, com comentário colado)
+- [x] `cargo test -p ustudio-core qml_source::edit::move`
 
 **Dependências:** T4
 **Arquivos:** `crates/ustudio-core/src/qml_source/edit.rs`, `crates/ustudio-cli/src/main.rs`, `tests/fixtures/edit/move-*`
@@ -434,13 +434,13 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Implementar `EditOp::RenameId { obj, new_id }`: troca o `id:` e todas as referências a ele **no mesmo arquivo**. Sem id existente, adiciona `id: <novo>` ("Dar nome…"). Recusa nome inválido em QML, id já existente e nome reservado. Comando `ustudio edit <arquivo> rename-id <alvo> <novo-id>`.
 
 **Critérios de aceite:**
-- [ ] Renomear atualiza o `id:` e cada uso dele, sem tocar em propriedade ou string coincidente de outro objeto
-- [ ] Duplicado, nome inválido e reservado recusam sem gravar
-- [ ] Desfazer devolve o original byte a byte
+- [x] Renomear atualiza o `id:` e cada uso dele, sem tocar em propriedade ou string coincidente de outro objeto
+- [x] Duplicado, nome inválido e reservado recusam sem gravar
+- [x] Desfazer devolve o original byte a byte
 
 **Verificação:**
-- [ ] Goldens `tests/fixtures/edit/rename-*/` (simples, cria-id, duplicado-recusa)
-- [ ] `cargo test -p ustudio-core qml_source::edit::rename`
+- [x] Goldens `tests/fixtures/edit/rename-*/` (simples, cria-id, duplicado-recusa)
+- [x] `cargo test -p ustudio-core qml_source::edit::rename`
 
 **Dependências:** T2
 **Arquivos:** `crates/ustudio-core/src/qml_source/edit.rs`, `crates/ustudio-cli/src/main.rs`, `tests/fixtures/edit/rename-*`
@@ -451,13 +451,13 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Implementar `EditOp::SetHandler { obj, signal, code }`: cria `onClicked: { … }` com a indentação dos irmãos, ou completa o bloco existente sem duplicar. Atalhos de storyboards: `--navegar-para <Pagina>` escreve `pageStack.push(Qt.resolvedUrl("<Pagina>.qml"))`, `--voltar` escreve `pageStack.pop()`. Comando `ustudio edit <arquivo> set-handler <alvo> <sinal> (--codigo … | --navegar-para … | --voltar)`.
 
 **Critérios de aceite:**
-- [ ] Handler novo entra depois da última propriedade; existente é completado sem duplicar a linha
-- [ ] `push`/`pop` gerados são os mesmos que o storyboard lê (fluxo 6)
-- [ ] Desfazer devolve o original byte a byte
+- [x] Handler novo entra depois da última propriedade; existente é completado sem duplicar a linha
+- [x] `push`/`pop` gerados são os mesmos que o storyboard lê (fluxo 6)
+- [x] Desfazer devolve o original byte a byte
 
 **Verificação:**
-- [ ] Goldens `tests/fixtures/edit/handler-*/` (novo, completa, navegar)
-- [ ] `cargo test -p ustudio-core qml_source::edit::handler`
+- [x] Goldens `tests/fixtures/edit/handler-*/` (novo, completa, navegar)
+- [x] `cargo test -p ustudio-core qml_source::edit::handler`
 
 **Dependências:** T2
 **Arquivos:** `crates/ustudio-core/src/qml_source/edit.rs`, `crates/ustudio-cli/src/main.rs`, `tests/fixtures/edit/handler-*`
@@ -470,11 +470,11 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Criar `qml_source::historico::Historico`: `aplicar(doc, op)` empilha o texto anterior, `desfazer()` volta um passo, `desfazer_tudo()` volta ao original, `zerar()` em mudança externa (regra do fluxo 5). É o motor do auto-desfazer do item 3 — o canvas do M2 chama `desfazer` quando a página não monta, passando o motivo do Qt para a faixa.
 
 **Critérios de aceite:**
-- [ ] 20 edições aleatórias + `desfazer_tudo` devolvem o original byte a byte (critério de [doc/designer.md](../doc/designer.md#10-critérios-de-sucesso))
-- [ ] `zerar` após mudança externa impede desfazer por cima dela
+- [x] 20 edições aleatórias + `desfazer_tudo` devolvem o original byte a byte (critério de [doc/designer.md](../doc/designer.md#10-critérios-de-sucesso))
+- [x] `zerar` após mudança externa impede desfazer por cima dela
 
 **Verificação:**
-- [ ] `cargo test -p ustudio-core qml_source::historico` (teste das 20 edições inline)
+- [x] `cargo test -p ustudio-core qml_source::historico` (teste das 20 edições inline)
 
 **Dependências:** T3, T4
 **Arquivos:** `crates/ustudio-core/src/qml_source/historico.rs`, `.../mod.rs`
@@ -485,12 +485,12 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Ao inserir no índice i, o bloco entra **antes** dos comentários `//` grudados no objeto que era o i-ésimo, sem separar o comentário do objeto que ele descreve. (O Delete já leva os colados.)
 
 **Critérios de aceite:**
-- [ ] Inserir entre `// E-mail` e o TextField mantém o comentário grudado no TextField
-- [ ] Arquivo resultante relê sem erro
+- [x] Inserir entre `// E-mail` e o TextField mantém o comentário grudado no TextField
+- [x] Arquivo resultante relê sem erro
 
 **Verificação:**
-- [ ] Golden `tests/fixtures/edit/insert-comentario-colado/`
-- [ ] `cargo test -p ustudio-core qml_source::edit::insert`
+- [x] Golden `tests/fixtures/edit/insert-comentario-colado/`
+- [x] `cargo test -p ustudio-core qml_source::edit::insert`
 
 **Dependências:** T4
 **Arquivos:** `crates/ustudio-core/src/qml_source/edit.rs`, `tests/fixtures/edit/insert-comentario-colado/`
@@ -501,11 +501,11 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Criar `qml_source::soltar::indice(caixas, ponto, tol)`: função pura sobre coordenadas y — ponto até `tol` abaixo do último filho conta como fim, até `tol` acima do primeiro conta como início, fora disso é "fora do contêiner". É a regra testável da tolerância; a adoção no SelectionLayer fica para o M2.
 
 **Critérios de aceite:**
-- [ ] Soltar logo abaixo do último filho (dentro da tolerância) devolve fim; logo acima do primeiro, início
-- [ ] Soltar longe devolve fora (a faixa do roteiro explica o motivo)
+- [x] Soltar logo abaixo do último filho (dentro da tolerância) devolve fim; logo acima do primeiro, início
+- [x] Soltar longe devolve fora (a faixa do roteiro explica o motivo)
 
 **Verificação:**
-- [ ] `cargo test -p ustudio-core qml_source::soltar` (caixas simuladas, sem Qt)
+- [x] `cargo test -p ustudio-core qml_source::soltar` (caixas simuladas, sem Qt)
 
 **Dependências:** nenhuma
 **Arquivos:** `crates/ustudio-core/src/qml_source/soltar.rs`, `.../mod.rs`
@@ -516,11 +516,11 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Estender `tests/corpus.rs`: o sorteio passa a incluir `SetProperty` com nome **ausente** no objeto (ex.: `propriedadeNova<n>`), além de trocar/remover existentes. Atualizar os números da T5 em `poc/RESULTADOS.md` com os novos totais (total de ops, recusas, falhas).
 
 **Critérios de aceite:**
-- [ ] Corpus verde com criação de propriedades novas ligada
-- [ ] Números novos da T5 anotados em `poc/RESULTADOS.md` (substituem os do M0)
+- [x] Corpus verde com criação de propriedades novas ligada
+- [x] Números novos da T5 anotados em `poc/RESULTADOS.md` (substituem os do M0)
 
 **Verificação:**
-- [ ] `bash poc/corpus/fetch.sh && cargo test -p ustudio-core --features corpus -- --ignored`
+- [x] `bash poc/corpus/fetch.sh && cargo test -p ustudio-core --features corpus -- --ignored`
 
 **Dependências:** T5
 **Arquivos:** `crates/ustudio-core/tests/corpus.rs`, `poc/RESULTADOS.md`
@@ -533,8 +533,8 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Consolidar os números novos do corpus em `poc/RESULTADOS.md`, conferir que `ustudio edit --help` cobre as 7 operações, rodar a bateria completa (`fmt`, `clippy`, `test --workspace`, corpus) e revisar com o usuário. Veredito: seguir para o M2 (canvas real) ou ajustar.
 
 **Critérios de aceite:**
-- [ ] Números do corpus atualizados; sem regressão nos números do M0 além da esperada (T25)
-- [ ] Bateria completa verde
+- [x] Números do corpus atualizados; sem regressão nos números do M0 além da esperada (T25)
+- [x] Bateria completa verde
 
 **Verificação:**
 - [ ] Revisão do relatório com você
