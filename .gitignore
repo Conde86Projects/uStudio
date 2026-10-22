@@ -1,6 +1,9 @@
 # Imagens de VM, corpus de apps e builds (baixados por script, fora do git)
 /poc/corpus/apps/
 /poc/emulator/images/
+/poc/emulator/keys/
+/poc/emulator/qemu.log
+poc/emulator/capturas/*.ppm
 /target/
 /poc/app/target/
 *.qcow2

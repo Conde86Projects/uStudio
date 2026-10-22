@@ -381,6 +381,78 @@ Comando: `bash poc/corpus/fetch.sh && cargo test -p ustudio-core --features corp
 
 ## Trilha B — (pendente: T6–T10, checkpoint B)
 
-## Trilha A — (pendente: T11–T14, checkpoint A)
+## Trilha A — T11 emulador PDK (parcial, 2026-10-22)
+
+Imagem: `ubuntu-touch-pdk-img-amd64-noble.raw.xz` (3980075696 bytes,
+build 525 do CI, ramo `main` de
+`https://ci.ubports.com/job/ubuntu-touch-rootfs/`), íntegra (`unxz -t`),
+extraída para `.raw` de 25 GB. Base somente leitura + overlay
+`poc/emulator/images/t11-overlay.qcow2` (restaurar = apagar o overlay).
+
+Boot (linha da spec, virgl): kernel+initrd extraídos da própria imagem via
+`debugfs` (`vmlinuz-7.0.0-38-generic` 17320328 bytes,
+`initrd.img-7.0.0-38-generic` 76028385 bytes — `/tmp` do host tem quota e
+`/dev/loop` sem permissão, então `dump` direto no arquivo).
+`boot.sh`: `-device virtio-vga-gl,xres=1224,yres=2700 -display egl-headless`
++ VNC `127.0.0.1:5901` + SSH `127.0.0.1:2222`. Exige
+`qemu-system-modules-opengl` no host (instalado via
+`sudo apt install qemu-system-modules-opengl` pelo usuário em 2026-10-22;
+sem ele o QEMU nem abre `egl-headless`).
+`T11_DISPLAY=none T11_VGA=virtio-vga` continua como fallback llvmpipe.
+Root via chave ed25519 `poc/emulator/keys/t11` instalada com
+`init=/bin/bash` (recovery) + `sync`; `quit` limpo no lugar de `stop` bruto.
+`boot-recovery.sh` + `ttyexec.py` (serial unix socket) funcionam.
+
+Tempos medidos (boot frio, kernel direto): QMP `running` ~1 s após `start`;
+SSH root `ubuntu-phablet` ~15 s. VNC serve `1232x2160 32bpp`.
+
+O que FUNCIONA (provado):
+- virgl no convidado: `virtio_gpu` com `cap set 1` (virgl), `/dev/dri`
+  com `card0`+`renderD128`, e o compositor externo registra
+  `GL renderer: virgl (Mesa Intel(R) Arc(tm) B580 Graphics (BMG G21))`
+  (EGL 1.5, GLES 3.2, Mesa 26.0.8) — `unity-system-compositor` rodando,
+  `/run/mir_socket` existe, saída `Virtual-1 connected, used`.
+- `eglinfo -B` com `__EGL_VENDOR_LIBRARY_FILENAMES=50_mesa.json`:
+  `OpenGL core profile renderer: virgl (Mesa Intel Arc B580)`.
+
+O que NÃO funciona (gap upstream, não é erro de setup):
+- Lomiri invisível: VNC mostra 36 cores, ~98% `(1,1,0)` (tela apagada);
+  `seat0-greeter.log` repete em loop
+  `Nested Mir Display Error: Failed to fetch EGL display` e o lightdm
+  reinicia o greeter (~60 s); autologin `phablet` nunca acontece.
+- Causa raiz (código-fonte Mir 1.8.0 lido + strace + `nm`/`strings`):
+  o mirclient (plataforma `mir1-client-platform-mesa5`, única instalada)
+  emite `MirMesaEGLNativeDisplay`; o glvnd tenta o vendor hybris primeiro
+  (`10_libhybris.json` antes de `50_mesa.json`) e a hybris procura blobs
+  Android em `/system|/odm|/vendor|/apex/lib64` (ausentes no amd64 —
+  sem `/system`, sem Halium); o Mesa (26.0.8 no noble, 21.2.6 e 20.0.4 no
+  focal — três `.deb` conferidos, zero símbolos `mir`) não tem mais a
+  plataforma `mir`, então `eglGetDisplay` devolve `EGL_NO_DISPLAY`.
+- Tentativas que NÃO resolveram (todas revertidas no overlay):
+  fixar vendor Mesa via `/etc/environment` (só ajuda `eglinfo`; o cliente
+  aninhado precisa da hybris, que entende o display Mir);
+  symlinks `libEGL.so`/`libGLESv2.so` sem versão.
+- Referências: o launcher oficial (`github.com/ubports/ubports-pdk`,
+  `scripts/images.sh`) usa o mesmo virgl no convidado
+  (`virtio-gpu-gl-pci` + `gtk,gl=on` — diferença só no backend de exibição
+  do host, irrelevante para o EGL do convidado); moderador no fórum:
+  o PDK "is not a good way to show Ubuntu Touch in normal usage"
+  (`forums.ubports.com` tópico 9452).
+- Unidades com falha (sem impacto no quadro): `isc-dhcp-server{,6}`,
+  `lomiri-location-service`, `ubports-pdk-mount` (drive de settings ausente
+  no boot manual).
+
+Estado do overlay (descartável): pacotes de debug `mesa-utils`, `strace`;
+chave root instalada; NENHUM hack de EGL restante (tudo revertido).
+
+Comandos usados (além dos usuais `boot.sh {start|stop|status}`, `qmp.sh`,
+`vnccap.py`): `unxz -t/-k`, `debugfs -R 'dump ...'`,
+`eglinfo -B [-p surfaceless|gbm]`, `ldd`, `strace -f -e trace=openat`,
+`strings`/`nm -D` no `libEGL_mesa`, `loginctl`, `apt-get install`
+(só no overlay). Capturas: `t11-virgl.png`, `t11-mesa.png` (tela apagada).
+
+Disposição da T11 (Lomiri visível) pendente de decisão do usuário.
+
+## Trilha A — (pendente: T12–T14, checkpoint A)
 
 ## Vereditos (T15, pendente)

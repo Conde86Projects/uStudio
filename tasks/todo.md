@@ -242,6 +242,11 @@
 **Arquivos:** `poc/emulator/{fetch-image.sh,boot.sh,qmp.sh}`, `poc/RESULTADOS.md`
 **Tamanho:** M
 
+**Status (2026-10-22):** parcial — boot + QMP + SSH + virgl + compositor
+externo provados ([detalhes](../poc/RESULTADOS.md)); Lomiri visível
+bloqueado por gap upstream (EGL aninhado sem backend no amd64 PDK).
+Decisão: seguir a trilha A pela parte sem tela (adb/clickable/SSH/logs).
+
 ### T12: Toque funcionando (clique abre um app)
 
 **Descrição:** Provar que o clique do mouse chega ao Lomiri como **toque** (não como ponteiro de desktop). Testar `virtio-multitouch-pci` com o ponteiro do VNC; se não funcionar, mandar eventos pelo QMP (`input-send-event`).
