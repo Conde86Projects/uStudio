@@ -84,7 +84,37 @@ cargo run -p ustudio-cli -- inspect tests/fixtures/parse/invalido.qml
 - Desvio da lista de arquivos: `qml_source/parse.rs` (3º arquivo do módulo,
   ainda tamanho M) para o filtro de verificação `qml_source::parse` casar.
 
-## Trilha C — (pendente: T3–T5, checkpoint C)
+## T3 — Set/remove-property com patch mínimo (2026-10-21)
+
+Comandos (todos com saída limpa):
+
+```text
+cargo test -p ustudio-core qml_source::edit::set_property   # 3 passam
+cargo test -p ustudio-core qml_source::edit                # 6 passam
+cargo test --workspace                                      # 15 passam
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+```
+
+- `EditOp::SetProperty/RemoveProperty` → `TextPatch` (troca, trecho antigo,
+  novo); `aplicar` recusa texto divergente; `inverso` desfaz byte a byte.
+- Set em existente troca só o valor (comentário fica); ausente insere linha
+  depois da última propriedade com o recuo dos irmãos (tabs respeitadas);
+  objeto sem props insere depois do `{`.
+- Remove apaga a linha com o comentário junto, sem deixar linha em branco;
+  linha com outro código junto cai no recorte mínimo (sem pânico).
+- 7 goldens em `tests/fixtures/edit/set-prop-*/remove-prop-*/{antes.qml,
+  op.json,depois.qml}`: troca, comentário, inserção, sem id (`root/0/1`),
+  tab, remove simples e com comentário. Invariante (nada muda fora do trecho)
+  e desfazer conferidos em todos.
+- CLI em cópias `/tmp`: `edit set-prop` gera o golden byte a byte;
+  `edit remove-prop` limpa a linha. Fixtures nunca alteradas.
+- Correção no caminho: `Property` ganhou `name_span` (o recorte de linha
+  precisa do início do nome, não do valor).
+- Desvio da lista: goldens cobrem os dois ops num único harness em
+  `edit::tests` (filtros `qml_source::edit::set_property` e `::remove_property`).
+
+## Trilha C — (pendente: T4–T5, checkpoint C)
 
 ## Trilha B — (pendente: T6–T10, checkpoint B)
 

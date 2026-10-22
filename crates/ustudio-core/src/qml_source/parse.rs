@@ -196,8 +196,13 @@ fn ler_declaracao(
     };
     let valor = normalizar(valor_no);
     let trecho = valor.byte_range();
+    let nome_no = no
+        .child_by_field_name("name")
+        .ok_or(Error::TrechoInvalido)?;
+    let nome_trecho = nome_no.byte_range();
     doc.objeto_mut(dono).props.push(Property {
-        name: campo(no, "name", text)?.to_string(),
+        name: fatiar(text, nome_trecho.clone())?.to_string(),
+        name_span: nome_trecho,
         kind: classificar(valor, text),
         text: fatiar(text, trecho.clone())?.to_string(),
         span: trecho,
@@ -207,7 +212,11 @@ fn ler_declaracao(
 
 /// `ui_binding` (`nome: valor`): `id`, objeto-filho, handler ou propriedade.
 fn ler_binding(doc: &mut QmlDocument, dono: ObjectId, no: Node, text: &str) -> Result<(), Error> {
-    let nome = campo(no, "name", text)?.to_string();
+    let nome_no = no
+        .child_by_field_name("name")
+        .ok_or(Error::TrechoInvalido)?;
+    let nome_trecho = nome_no.byte_range();
+    let nome = fatiar(text, nome_trecho.clone())?.to_string();
     let valor_no = no
         .child_by_field_name("value")
         .ok_or(Error::TrechoInvalido)?;
@@ -238,6 +247,7 @@ fn ler_binding(doc: &mut QmlDocument, dono: ObjectId, no: Node, text: &str) -> R
     let trecho = valor.byte_range();
     doc.objeto_mut(dono).props.push(Property {
         name: nome,
+        name_span: nome_trecho,
         kind: classificar(valor, text),
         text: fatiar(text, trecho.clone())?.to_string(),
         span: trecho,

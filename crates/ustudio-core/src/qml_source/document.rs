@@ -49,6 +49,8 @@ pub struct QmlObject {
 pub struct Property {
     /// Nome como escrito (`color`, `anchors.fill`, `title.text`).
     pub name: String,
+    /// Bytes do nome no arquivo (para operações na linha inteira, T3+).
+    pub name_span: Range<usize>,
     /// Como o painel do Designer deve tratar o valor.
     pub kind: ValueKind,
     /// Texto exato do valor (== `text[span]`, sem comentários ao redor).
@@ -112,6 +114,15 @@ pub enum Error {
     /// Trecho interno fora dos limites do texto (não é erro no código).
     #[error("trecho interno inválido")]
     TrechoInvalido,
+    /// O `id:` ou caminho não aponta para nenhum objeto.
+    #[error("objeto não achado: {0}")]
+    ObjetoNaoAchado(String),
+    /// Remover ou trocar o quê, se a propriedade não existe no objeto.
+    #[error("propriedade ausente: {0}")]
+    PropriedadeAusente(String),
+    /// O texto mudou desde a leitura; o patch não confere mais.
+    #[error("o arquivo mudou durante a edição")]
+    TextoDivergiu,
 }
 
 impl QmlDocument {
