@@ -1,3 +1,4 @@
 [workspace]
 members = ["crates/ustudio-core", "crates/ustudio-cli"]
+exclude = ["poc/app"]
 resolver = "2"

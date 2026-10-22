@@ -192,6 +192,28 @@ Comando: `bash poc/corpus/fetch.sh && cargo test -p ustudio-core --features corp
   variantes em `poc/canvas/capturas/` + conferência visual do tamanho com
   `--gu 18`.
 
+## T7 — Ponte Rust↔QML (cxx-qt, modo Qt 5) (2026-10-22)
+
+- Protótipo em `poc/app/` (fora do workspace: `exclude` no `Cargo.toml` raiz):
+  `Ponte` com `texto`/`contador` (`#[qproperty]`), sinal `tocada`
+  (`#[qsignal]`, emite chamando o método) e `atualizar()` (`#[qinvokable]`);
+  QML com MainView + Lomiri + `import com.ustudio.ponte 1.0`.
+- **cxx-qt 0.10 compila com Qt 5.15.19 do host** (`qmake` → 5.15.19, `moc` e
+  `qmlcachegen` presentes). Compilação limpa: **37 s** (paralela).
+  Curvas de aprendizado anotadas: signal declara `Pin<&mut T>` com `Pin` nu
+  (`use` fora do bridge; `core::pin::Pin` no receiver não casa); `use` dentro
+  do bridge é proibido; `#[qproperty]` exige campo homônimo no struct Rust;
+  signal emite chamando (`self.as_mut().tocada()`); estado Rust via
+  propriedades (`rust()`/`rust_mut()` não existem na 0.10).
+- Janela abre sem erro de import; **clique confirmado pelo log**: `sinal
+  tocada do Rust` após `ponte.atualizar()` trocar `texto` (binding atualiza
+  o Label). Diagnóstico no caminho: `QQmlApplicationEngine` não exibe raiz
+  `Item` (qmlscene/QmlEngine embrulham) — protótipo envolve num `Window`
+  visível; o app real (M2) fará o show no bootstrap.
+- Decisão parcial: cxx-qt serve (compila rápido e roda no Qt 5 do host);
+  qmetaobject (0.2.10, o do uDecibel) fica de reserva se o M1 pedir o que o
+  cxx-qt não der.
+
 ## ✅ Checkpoint C — fechado (2026-10-22)
 
 - `cargo test --workspace` (19), `cargo test --features corpus` (1),
