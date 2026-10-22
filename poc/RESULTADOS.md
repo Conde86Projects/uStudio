@@ -451,7 +451,60 @@ Comandos usados (além dos usuais `boot.sh {start|stop|status}`, `qmp.sh`,
 `strings`/`nm -D` no `libEGL_mesa`, `loginctl`, `apt-get install`
 (só no overlay). Capturas: `t11-virgl.png`, `t11-mesa.png` (tela apagada).
 
-Disposição da T11 (Lomiri visível) pendente de decisão do usuário.
+Disposição da T11 (2026-10-22, usuário): parcial aceita — segue a trilha A
+pela parte sem tela (adb/clickable/SSH/logs).
+
+## Trilha A — T12/T13 sem tela (início, 2026-10-22)
+
+- `boot.sh` agora encaminha também `127.0.0.1:5555` (adb, igual ao PDK
+  oficial) além de `2222` (SSH).
+- adb do host (1.0.41) conecta, mas o `adbd-approver` do convidado deixava
+  como `unauthorized`. Fix sem tela: `~/.android/adbkey.pub` do host
+  anexado a `/data/misc/adb/adb_keys` via SSH (overlay) → `adb connect`
+  resulta em `127.0.0.1:5555 device`.
+- Prova: `adb -s 127.0.0.1:5555 shell hostname` → `ubuntu-phablet`
+  (usuário `phablet`, `Ubuntu 26.04.1 LTS`).
+
+## Trilha A — T13 ciclo click sem tela (2026-10-22)
+
+Cópia de teste em `/tmp/udecibel-t13` (rsync sem `target/`, `build/`,
+`.git` — o original nunca é tocado). Marcador de prova
+`USTUDIO-T13-MARKER` adicionado SÓ na cópia
+(`qml/Main.qml`, `Component.onCompleted`).
+
+- Build: `clickable build --arch amd64` na cópia → 201 s (primeiro, Rust
+  release), 9 s (incremental); `udecibel.conde86projects_0.1.1_amd64.click`
+  802426 bytes, `review: pass` (warnings Qt `-Wdeprecated-copy` são do app).
+- Instalação (<1 s): `adb push` (0,002 s) +
+  `click install --user=phablet --allow-unauthenticated` (rc=0; warning de
+  assinatura esperado). `click list` registra 0.1.1; perfil AppArmor
+  `udecibel..._0.1.1` carregado/enforçado — as negações abaixo provam.
+- Abertura via `lomiri-app-launch`: IMPOSSÍVEL sem tela — não há sessão do
+  phablet (sem user bus: `Unable to connect to user bus`, rc=134). É o
+  mesmo bloqueio da T11, documentado, não erro de comando.
+- `console.log` ≤ 2 s: PROVADO offscreen, confinado como a sessão faria:
+  `aa-exec-click -p udecibel... -- udecibel` com `APP_DIR` + 
+  `QT_QPA_PLATFORM=offscreen` → `qml: USTUDIO-T13-MARKER arranque` em
+  **0,335 s** (timestamp por linha). Caminho QML→stderr idêntico ao on-screen;
+  só o plugin de plataforma difere.
+- Tentativa no socket externo (`MIR_SOCKET=/run/mir_socket`): falha correta —
+  `apparmor DENIED connect ... name="/run/mir_socket"`. Apps nunca usam o
+  socket externo e sim o da sessão (inexistente sem Lomiri); o confinamento
+  está funcionando como desenhado. Outras negações benignas: `/sys/.../node`
+  (leitura) e `lttng-ust` no shm.
+- Bônus p/ o Verificador (lição 7 ao vivo): `MeterPage.qml:44` usa
+  `Connections` com `onFoo` implícito — warning no Qt 5.15 do PDK, mas
+  OBRIGATÓRIO no Qt 5.12 do UT 20.04 (sem `function onFoo`).
+- Áudio (mic do uDecibel): `boot.sh` agora tem
+  `-audiodev none,id=snd0 -device AC97,audiodev=snd0` (igual ao PDK, que usa
+  AC97). `pipewire` segfaulta o QEMU neste sandbox (sem áudio no host) e o
+  build não traz `sdl`/`pa` — `-audiodev help` lista `none|alsa|dbus|oss|wav`.
+  Convidado vê `card 0: Intel 82801AA-ICH` com `MIC ADC`; `arecord -D
+  plughw:0,1 -f S16_LE -r 44100 -c 1 -d 2` grava 88200 amostras com pico 0
+  (silêncio — backend nulo, caminho de dispositivo provado). Mic de verdade
+  exige passthrough do áudio do host (fora do sandbox).
+- Tempos: build 201 s / rebuild 9 s; push ~0 s; install <1 s;
+  exec→`console.log` 0,335 s.
 
 ## Trilha A — (pendente: T12–T14, checkpoint A)
 

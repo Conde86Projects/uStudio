@@ -263,6 +263,10 @@ Decisão: seguir a trilha A pela parte sem tela (adb/clickable/SSH/logs).
 **Arquivos:** `poc/emulator/{boot.sh,touch.sh}`, `poc/RESULTADOS.md`
 **Tamanho:** S
 
+**Status (2026-10-22):** toque/CLI de entrada bloqueados (exigem Lomiri
+visível — mesmo gap da T11). Parte sem tela feita: adb `device` via
+`127.0.0.1:5555` (chave do host em `/data/misc/adb/adb_keys`).
+
 ### T13: SSH, instalar, abrir e ver logs de um `.click` QML
 
 **Descrição:** Habilitar ou descobrir o acesso SSH na imagem (porta encaminhada para 127.0.0.1), gerar o `.click` **do app do usuário** (cópia; template do clickable como reserva) e rodar o ciclo instalar → abrir → seguir logs → fechar. Isso responde aos ⚠ de [doc/emulador.md](../doc/emulador.md) sobre credenciais, comando de abrir/fechar e onde ficam os logs.
@@ -280,6 +284,12 @@ Decisão: seguir a trilha A pela parte sem tela (adb/clickable/SSH/logs).
 **Dependências:** T12
 **Arquivos:** `poc/emulator/{ssh-setup.sh,deploy.sh}`, `poc/sample-app/` (template do clickable, só se o app do usuário não estiver disponível), `poc/RESULTADOS.md`
 **Tamanho:** M
+
+**Status (2026-10-22):** ciclo sem tela feito com cópia do uDecibel
+([detalhes](../poc/RESULTADOS.md)): build 201 s, install <1 s, `console.log`
+em 0,335 s (offscreen confinado, ≤2 s OK), AppArmor negando o socket externo
+como desenhado, AC97+MIC ADC visíveis com captura silenciosa. Abertura
+on-screen e `lomiri-app-launch` aguardam sessão phablet (T11).
 
 ### T14: Resolução e escala do perfil Fairphone 5
 

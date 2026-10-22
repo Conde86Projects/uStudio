@@ -46,7 +46,8 @@ case "${1:-}" in
             -vnc 127.0.0.1:1 \
             -device virtio-multitouch-pci \
             -drive "file=$OVERLAY,if=virtio,format=qcow2" \
-            -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=n0 \
+            -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:5555-:5555 -device virtio-net-pci,netdev=n0 \
+            -audiodev none,id=snd0 -device AC97,audiodev=snd0 \
             -qmp "unix:$SOCK,server=on,wait=off" \
             </dev/null >>"$LOG" 2>&1
         echo "qemu destacado, log $LOG"
