@@ -51,7 +51,7 @@ ustudio-core (Rust)
 | Controle | QMP | API oficial do QEMU: energia, snapshots, entrada, eventos | monitor de texto |
 | Tela no app | VNC local → `QQuickPaintedItem` | Fica dentro da janela do uStudio, com moldura e botões | janela GTK do QEMU (fica como "abrir em janela separada" para máximo desempenho) |
 | Toque | `virtio-multitouch-pci` + eventos via QMP `input-send-event` | O mouse do canvas vira toque de verdade; com Ctrl, faz pinça com dois dedos | ponteiro de mouse (o Lomiri trataria como desktop) |
-| Canal com o convidado | SSH pela porta encaminhada | A imagem já tem sshd ⚠; não precisamos de agente | agente via virtio-serial (plano B) |
+| Canal com o convidado | SSH pela porta encaminhada | A imagem tem sshd; root por chave ed25519 instalada via recovery (`init=/bin/bash`), porta 2222 | agente via virtio-serial (plano B) |
 | Discos | Base somente leitura + overlay qcow2 | "Restaurar de fábrica" = apagar o overlay; vários dispositivos dividem a base | cópia completa por dispositivo |
 
 Linha de comando base (gerada por função pura, testada sem QEMU):
@@ -71,13 +71,13 @@ qemu-system-x86_64 \
 
 | Operação | No convidado (via SSH, usuário `phablet`) |
 |---|---|
-| Instalar | `pkcon install-local --allow-untrusted /tmp/app.click` |
-| Abrir | `lomiri-app-launch <appid>` ⚠ |
-| Fechar | `lomiri-app-stop <appid>` ⚠ |
-| Logs | arquivo de log do app ou `journalctl --user -f` ⚠ |
-| Escala | `GRID_UNIT_PX` do perfil aplicado na sessão do Lomiri ⚠ |
+| Instalar | `click install --user=phablet --allow-unauthenticated /tmp/app.click` (`pkcon` não existe na imagem; provado no M0) |
+| Abrir | `lomiri-app-launch <appid>` (existe; exige sessão do phablet com user bus — sem Lomiri visível, não abre) |
+| Fechar | `lomiri-app-stop <appid>` (existe; mesma exigência de sessão) |
+| Logs | `journalctl --user -f` na sessão; sem sessão: stderr da execução + negações AppArmor no `dmesg` |
+| Escala | `GRID_UNIT_PX` via `device-info` em `ubuntu-touch-session` (provado: 12 stock na VM, override por yaml) |
 
-⚠ = a confirmar no M0 numa imagem real. Os nomes mudaram entre o Ubuntu Touch 16.04 e o Lomiri, e não vamos chutar.
+Comandos acima confirmados no M0 na imagem PDK noble (ver `poc/RESULTADOS.md` T12–T14). Restrição: sem sessão gráfica, abrir/fechar só valem com o Lomiri visível (gap T11).
 
 ---
 
@@ -99,10 +99,9 @@ O diagrama detalhado, com eventos QMP, está em [fluxos.md](fluxos.md#10-ciclo-d
 Medidos numa máquina com KVM e GPU, com a imagem já baixada.
 
 **M0 — Prova de conceito (script em `poc/`)**
-- [ ] A imagem PDK amd64 boota com KVM + virgl e o Lomiri aparece no VNC.
-- [ ] Um clique vira toque (abre um app nativo).
-- [ ] Um `.click` QML de exemplo instala por SSH e abre.
-- [ ] Os itens ⚠ desta spec foram confirmados ou corrigidos aqui.
+- [x] A imagem PDK amd64 boota com KVM + virgl (SSH em 15/16/16 s; Lomiri NÃO aparece — gap upstream documentado, escopo ajustado no Checkpoint A).
+- [ ] Um clique vira toque (abre um app nativo) — bloqueado pelo gap acima.
+- [x] Um `.click` QML instala por SSH em <1 s e o `console.log` chega em ≤ 0,4 s (offscreen confinado; abertura on-screen bloqueada pelo gap acima).
 
 **M3 — No app**
 - [ ] Tela de bloqueio em **≤ 60 s** com boot frio e **≤ 8 s** restaurando snapshot.

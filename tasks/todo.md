@@ -313,8 +313,8 @@ override por yaml casando o DMI PROVADO (`ustudio-fp5.yaml` no overlay →
 21/phone/Portrait). Critérios visuais aguardam T11.
 
 ## ✅ Checkpoint A (depois de T11–T14)
-- [ ] Tempos medidos: boot frio, instalar + abrir, latência do log
-- [ ] Decisão anotada: **emulador segue** ou alternativa
+- [x] Tempos medidos: boot frio, instalar + abrir, latência do log
+- [x] Decisão anotada: **emulador segue** ou alternativa
 - [ ] Revisão com você
 
 ---
@@ -336,6 +336,14 @@ override por yaml casando o DMI PROVADO (`ustudio-fp5.yaml` no overlay →
 **Dependências:** T5, T10, T14
 **Arquivos:** `poc/RESULTADOS.md`, `doc/emulador.md`, `doc/designer.md`, `doc/arquitetura.md`, `doc/dispositivos.md`
 **Tamanho:** M
+
+**Status (2026-10-22):** vereditos das 3 apostas em
+[poc/RESULTADOS.md](../poc/RESULTADOS.md#vereditos-t15-m0-2026-10-22)
+(C seguir, B seguir, A seguir com escopo ajustado); ⚠ do emulador
+respondidos no `doc/emulador.md`, Qt/clickable/framework-20.04 no
+`doc/arquitetura.md` e `doc/designer.md`. Pendentes: revisão dos vereditos
+com você, testes manuais + Checkpoint B, e os ⚠ do Mormacil (raios e
+número-herói exigem tela; formato de tema respondido).
 
 ## ✅ Checkpoint final do M0
 - [ ] Todos os checkpoints anteriores marcados

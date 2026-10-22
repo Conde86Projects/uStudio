@@ -538,6 +538,46 @@ Cadeia completa da escala (lida no fonte + provada no convidado):
 - Critérios visuais da T14 (proporção/coerência na tela) seguem bloqueados
   pela T11; captura nova dispensada (tela inalterada, já registrada).
 
+## Checkpoint A — decisão (2026-10-22)
+
+Tempos medidos (3× cada, VM virgl):
+
+| Medida | Valores | Critério |
+|---|---|---|
+| Boot frio → SSH root | 15 s, 16 s, 16 s | — (base p/ M3) |
+| `adb push` 802 KB | ~0,002 s | — |
+| `click install` | <1 s, <1 s | parte de `install+launch ≤ 10 s` (M3): install OK |
+| Exec → `console.log` QML | 0,335 s; 0,227 s; 0,187 s | `≤ 2 s` (M3): OK com folga, confinado |
+| Build `.click` (clickable) | 201 s (limpo), 9 s (incremental) | — (base p/ M3) |
+
+Não medidos: boot com llvmpipe (fallback existe, não testado); `launch`
+on-screen (bloqueado); tela de bloqueio ≤ 60 s (bloqueada).
+
+**Decisão: emulador SEGUE com escopo ajustado.** Como bancada sem tela ele
+já entrega SSH, adb, install, logs, escala e caminho de áudio; o display
+(Lomiri visível, toque, `lomiri-app-launch`) aguarda correção upstream do
+EGL aninhado no PDK amd64. Alternativas descartadas: imagem focal (mesmo
+mecanismo quebrado — mesa focal também sem plataforma mir, provado nos
+`.deb` 20.0.4/21.2.6), Weston Frankenstein (não é Ubuntu Touch).
+
+## Vereditos T15 (M0, 2026-10-22)
+
+- **Aposta C (núcleo/tree-sitter): SEGUIR.** T5: 521/521 arquivos parse ok,
+  4168 ops com invariante+desfazer, 0 falhas (semente fixa). Plano B
+  (QQmlJS) arquivado.
+- **Aposta B (canvas Lomiri real no host): SEGUIR.** T7–T10 entregues
+  (ponte cxx-qt, clique-inspeção, cor, arrastar); pendentes os testes
+  manuais do usuário e a revisão ao vivo (Checkpoint B).
+- **Aposta A (emulador PDK): SEGUIR COM ESCOPO AJUSTADO** (ver Checkpoint A).
+- Qt no UT 24.04: **5.15.18** no convidado (Qt 6.10 presente mas Lomiri
+  Components é Qt 5, 1.3.5909) — sem migração Qt 6 no M1.
+- Clickable do host: `~/.local/bin/clickable` 8.10.0 (instalação por
+  usuário, estilo pipx). Framework 20.04 = `ubuntu-sdk-20.04.1` (build,
+  install e execução provados na imagem noble). Framework 24.04
+  (`ubuntu-touch-24.04-1.x`) NÃO testado — segue ⚠.
+- Host (T0): `qtbase5-dev` 5.15.19, `qml-module-lomiri-components`
+  1.3.5908, `qmlscene` (via qtchooser) — nomes confirmados.
+
 ## Trilha A — (pendente: T12–T14, checkpoint A)
 
 ## Vereditos (T15, pendente)

@@ -111,17 +111,17 @@ O estado `disabled` usa `textoApagado` no texto e mantém as superfícies. `sele
 
 | Elemento | Forma | Valor proposto |
 |---|---|---|
-| Cartão | Squircle (`LomiriShape`) | `radius: "large"` ⚠ (medir; meta ≈ 3 gu num celular) |
+| Cartão | Squircle (`LomiriShape`) | `radius: "large"` (medir com tela no M1; meta ≈ 3 gu num celular) |
 | Item dentro de cartão | Squircle | um degrau menor (`"medium"`) |
 | Botão principal | **Pílula** (raio = metade da altura) | fundo `branco` com texto `fundo`, **ou** fundo `laranja` com texto `branco` (escolher um por app) |
 | Ação circular (play, +) | **Círculo** | fundo `branco` + ícone `laranja` (como na referência) |
 | Toggle | Pílula | trilho `elevado` desligado / `laranja` ligado; bolinha `branco` |
 | Slider | Trilho fino | parte preenchida `laranja`, resto `elevado`, bolinha `laranja` |
 | Chip / etiqueta | Pílula | fundo `cartaoInterno`, texto `textoSecundario` |
-| Sombra | Uma só, curta e difusa | `rgba(0,0,0,0.35)`, deslocamento ~0,5 gu para baixo, desfoque ~2 gu ⚠. Só em cartões que flutuam (popover, bottom edge). **Cartões do fluxo normal não têm sombra**, só a diferença de tom |
+| Sombra | Uma só, curta e difusa | `rgba(0,0,0,0.35)`, deslocamento ~0,5 gu para baixo, desfoque ~2 gu (confirmar com tela no M1). Só em cartões que flutuam (popover, bottom edge). **Cartões do fluxo normal não têm sombra**, só a diferença de tom |
 | Bordas | — | **Nenhuma** |
 
-⚠ Os raios oficiais `small/medium/large` não têm medida publicada ([padroes-ut.md §11](padroes-ut.md#11-lacunas-da-documentação-oficial)). Se `"large"` ficar pequeno demais, o Mormacil usa `relativeRadius` no cartão. A medida final sai do M0.
+Os raios oficiais `small/medium/large` não têm medida publicada ([padroes-ut.md §11](padroes-ut.md#11-lacunas-da-documentação-oficial)) — confirmado no M0: resolvem no C++ do toolkit, sem valor em gu nos arquivos. Vale o `relativeRadius` até medição com tela no M1.
 
 **Desempenho:** sombras com efeito em tempo real (`DropShadow`) custam GPU no celular. A sombra do Mormacil é desenhada como **imagem pré-renderizada (9-patch, `BorderImage`)**, a mesma para todos os cartões flutuantes.
 
@@ -131,7 +131,7 @@ O estado `disabled` usa `textoApagado` no texto e mantém as superfícies. `sele
 
 | Uso | Tamanho (`textSize`) | Peso | Cor |
 |---|---|---|---|
-| **Número-herói** (80, 20, 6:20) | maior que `XLarge`: `units.gu(8)` a `units.gu(12)` ⚠ | **Light** | `textoPrimario` |
+| **Número-herói** (80, 20, 6:20) | maior que `XLarge`: `units.gu(8)` a `units.gu(12)` (faixa a validar com tela no M1) | **Light** | `textoPrimario` |
 | Unidade ao lado do número (hrs, times, PM) | `Medium` | Light | `textoTerciario` |
 | Título de cartão | `Medium` | Medium | `textoPrimario` |
 | Título de página | `Large` | Light | `textoPrimario` |
@@ -139,7 +139,7 @@ O estado `disabled` usa `textoApagado` no texto e mantém as superfícies. `sele
 | Legenda | `XSmall` | Regular | `textoTerciario` |
 | **Rótulo em caixa alta** (MUSIC, WORLD) | `XSmall` | Medium, espaçamento de letras +10% | `textoTerciario` (ou `laranja` se ativo) |
 
-⚠ O número-herói passa do maior tamanho oficial (`XLarge`). É a única exceção de tamanho do tema, e o Verificador tem uma regra que aceita "número-herói" como caso permitido.
+O número-herói passa do maior tamanho oficial (`XLarge`). É a única exceção de tamanho do tema, e o Verificador tem uma regra que aceita "número-herói" como caso permitido (faixa de gu a validar com tela no M1).
 
 **Fonte: mescladas (decidido).**
 - **Arredondada** nos **números-herói, títulos de página e rótulos em caixa alta**, onde a marca aparece. Proposta: **Quicksand** (geométrica de terminais arredondados, como a da referência 1; mantida e atualizada, com versão variável de pesos 300–700; licença livre OFL, que permite embutir no app). Alternativa: **Comfortaa**, mais "redonda" e decorativa, que cansa mais em títulos longos.
@@ -199,7 +199,7 @@ Componentes QML que o tema traz prontos. No uStudio, eles aparecem na paleta do 
 
 ## 9. Como o tema é entregue no Ubuntu Touch
 
-1. **Tema do Lomiri** herdando do SuruDark: a paleta da §3.4 mais os estilos de `Switch`, `Slider` e `Button`. Os componentes nativos vestem o Mormacil automaticamente quando o app define o tema. ⚠ Confirmar no M0 o formato atual de tema personalizado do Lomiri UI Toolkit (pasta com a paleta e os estilos, e o arquivo que indica o tema pai).
+1. **Tema do Lomiri** herdando do SuruDark: a paleta da §3.4 mais os estilos de `Switch`, `Slider` e `Button`. Os componentes nativos vestem o Mormacil automaticamente quando o app define o tema. Formato confirmado no M0 (toolkit 1.3.5909): pasta do tema com `Palette`/`PaletteValues` + estilos versionados (`1.2/`, `1.3/`), e o arquivo `parent_theme` indicando o pai (SuruDark aponta `Lomiri.Components.Themes.Ambiance`). Raios nomeados (`small/medium/large`) resolvem no C++ (não há medida em gu publicada nos arquivos) — vale o `relativeRadius` da §4 até medição com tela.
 2. **Componentes `Mormacil*`** (§8) num módulo QML que vai dentro do app (`qml/Mormacil/`).
 3. **Tokens** num `qml/Mormacil/Tokens.qml` (singleton) com as cores da §3.1 e as medidas da §4. É o único lugar com hex.
 
@@ -235,7 +235,7 @@ Como o tema é **código QML comum dentro do projeto**, o Designer do uStudio ed
 ## 12. Propriedade e distribuição
 
 - O Mormacil é **do usuário**. O código do tema (`qml/Mormacil/`, tokens, estilos, sombras, fontes configuradas) **não vai para o GitLab** nem para qualquer repositório público, e **não é distribuído junto com o uStudio**. No uStudio, ele é só um tema de projeto que o Designer reconhece (o recurso de "temas personalizados" é genérico).
-- ⚠ **Atenção ao publicar apps com o tema:** um `.click` é um pacote que qualquer pessoa pode baixar e abrir, e o QML vai dentro dele como texto. Ou seja, **todo app publicado na OpenStore com o Mormacil expõe o código do tema**, mesmo que o repositório seja privado. Caminhos possíveis (decidir antes de publicar o primeiro app com o tema):
+- **Atenção ao publicar apps com o tema (decidir antes do primeiro publish, fora do M0):** um `.click` é um pacote que qualquer pessoa pode baixar e abrir, e o QML vai dentro dele como texto. Ou seja, **todo app publicado na OpenStore com o Mormacil expõe o código do tema**, mesmo que o repositório seja privado. Caminhos possíveis (decidir antes de publicar o primeiro app com o tema):
   1. Aceitar que o visual e o QML ficam visíveis, e proteger pela **licença**: arquivos do tema com aviso de copyright e "todos os direitos reservados", separados da licença livre do resto do app.
   2. Deixar o **repositório do app privado** e publicar só o `.click`. É preciso conferir se as regras da OpenStore aceitam app sem código-fonte público.
   3. Publicar o app aberto **sem** o Mormacil (com SuruDark) e manter o tema só em apps privados.

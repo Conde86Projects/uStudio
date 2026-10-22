@@ -141,11 +141,9 @@ A versão vale para **projetos novos** (modelos e imports) e para a validação 
 
 | Alvo | Status no devices.ubuntu-touch.io | Imports | `framework` do clickable |
 |---|---|---|---|
-| **24.04 noble** (padrão) | Estável atual (24.04-1.4; 1.5 em RC) | `Lomiri.Components 1.3` (confirmado na API atual) | `ubuntu-touch-24.04-1.x` ⚠ |
-| **20.04 focal** | "Outdated", mas é a única dos Volla | `Ubuntu.Components 1.3` ⚠ | `ubuntu-sdk-20.04` ⚠ |
+| **24.04 noble** (padrão) | Estável atual (24.04-1.4; 1.5 em RC) | `Lomiri.Components 1.3` (confirmado na API atual) | `ubuntu-touch-24.04-1.x` (não testado no M0; clicks 20.04 funcionam na imagem noble) |
+| **20.04 focal** | "Outdated", mas é a única dos Volla | `Lomiri.Components 1.3` (uDecibel usa no framework 20.04); `Ubuntu.Components 1.3` só legado | `ubuntu-sdk-20.04.1` (build, install e execução provados no M0) |
 | 16.04 xenial | Obsoleta | não suportada | — |
-
-⚠ = a confirmar no M0 nos templates atuais do clickable.
 
 Se você arrastar um componente que não existe na versão do projeto, ele não aparece na paleta. Num projeto aberto que já usa algum assim, o Verificador avisa.
 

@@ -11,9 +11,9 @@ A pergunta é qual toolkit de interface usar, tanto para **os apps que o uStudio
 | **QML + Lomiri UI Toolkit** (Qt 5.15) | É o toolkit oficial do UT: o que o clickable gera nos templates, o que a OpenStore espera e o que segue o tema Suru, o confinamento e a convergência | Roda no Linux com os pacotes do Lomiri e permite que o canvas mostre **os componentes reais** | ✅ **Escolhido para os dois** |
 | Flutter | Não há embedding oficial para o UT; depende de port da comunidade e fica fora do tema e da convergência | Seria reaproveitar o Dart do FlutterLow, mas o canvas só imitaria o Lomiri | ❌ |
 | GTK / web (Morph webapp) | Funciona, mas não parece nativo e não tem os componentes do UT | — | ❌ como padrão |
-| QML com Qt 6 | O UT ainda é Qt 5 ⚠ | Não carregaria os componentes Lomiri (que são Qt 5) no canvas | ❌ por enquanto |
+| QML com Qt 6 | O UT 24.04 é Qt 5.15 (5.15.18 no PDK; Qt 6.10 presente mas os componentes Lomiri são Qt 5) | Não carregaria os componentes Lomiri no canvas | ❌ por enquanto |
 
-⚠ A versão do Qt no UT 24.04 precisa ser confirmada no M0. Se o UT migrar para Qt 6, o uStudio migra junto, e o cxx-qt suporta os dois.
+Qt confirmado no M0 (guest noble). Se o UT migrar para Qt 6, o uStudio migra junto, e o cxx-qt suporta os dois.
 
 **Backend: Rust.** Ele cuida de tudo que não é desenho: leitura e edição do QML, verificador de padrões, processos (QEMU, clickable), sockets (QMP, SSH, VNC), downloads e verificação. É ligado ao QML pelo **cxx-qt** (KDAB), que expõe structs Rust como objetos QML com propriedades, sinais e métodos. Bônus: o mesmo cxx-qt permite que, no M5, os apps tenham lógica em Rust (o clickable já tem builder para Rust).
 
@@ -118,13 +118,13 @@ pub fn apply(doc: &QmlDocument, op: &EditOp) -> Result<TextPatch, EditError>;
 | Tela da VM | cliente VNC em Rust (`vnc-rs`) → imagem num `QQuickPaintedItem` |
 | Erros e logs | `thiserror` (core), `anyhow` (CLI e app), `tracing` |
 
-Pacotes do host (Ubuntu 24.04 / Debian 13, nomes ⚠ a confirmar no M0):
+Pacotes do host (nomes confirmados no M0 no Ubuntu 26.10):
 
 ```bash
 sudo apt install qemu-system-x86 qtdeclarative5-dev qml-module-lomiri-components docker.io
 ```
 
-Mais o clickable (via `pipx install clickable-ut` ⚠ ou o método atual da documentação) e o usuário no grupo `kvm`. O comando `ustudio doctor` confere tudo isso e diz o que falta. **Ele não instala nada sozinho.**
+Mais o clickable (`pipx install clickable-ut`, confirmado: venv `clickable-ut` 8.10.0 em `~/.local/bin`) e o usuário no grupo `kvm`. O comando `ustudio doctor` confere tudo isso e diz o que falta. **Ele não instala nada sozinho.**
 
 ## 5. Comandos de desenvolvimento
 
