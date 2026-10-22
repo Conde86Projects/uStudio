@@ -2,5 +2,6 @@
 /poc/corpus/apps/
 /poc/emulator/images/
 /target/
+/poc/app/target/
 *.qcow2
 *.click

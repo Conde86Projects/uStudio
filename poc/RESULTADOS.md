@@ -214,6 +214,37 @@ Comando: `bash poc/corpus/fetch.sh && cargo test -p ustudio-core --features corp
   qmetaobject (0.2.10, o do uDecibel) fica de reserva se o M1 pedir o que o
   cxx-qt não der.
 
+## T8 — Cópia instrumentada do uDecibel com AudioBridge (2026-10-22)
+
+- Harness em `poc/canvas/run-instrumented.sh` (`--loader on|off`, `--tema`,
+  `--gu`): copia `qml/` do uDecibel para `/tmp/ustudio-instrumented`
+  (original nunca alterado), gera o `Host.qml` na cópia e abre no qmlscene.
+- **Loader on:** stub QML em `poc/canvas/bridge/AudioBridge/` (`qmldir` +
+  `AudioBridge.qml`, mesma superfície usada pelo app: 11 propriedades,
+  12 métodos, `last_errorChanged` via sinal automático da propriedade —
+  declarar de novo dá `Duplicate signal name` e quebra o import).
+  Fiação replicada do `Main.qml` real: objeto `AudioBridge` + `Timer` 50 ms
+  (`tick()`). Página abre sem erro de import/método; medidor parado em
+  -80 dB; botões chamam o stub (sem `is not a function`).
+- **Loader off:** sem `-I`, página com `bridge: null` (fallbacks, como na T6)
+  + `poc/canvas/placeholder/Placeholder.qml` (caixa cinza genérica,
+  `typeName: "AudioBridge"`, `z: 100`). Log mostra os fallbacks esperados
+  (`Cannot assign to non-existent property "onLast_errorChanged"`,
+  `Unable to assign [undefined] to QObject*`) — benignos, página renderiza.
+- Selecionáveis mapeados com `ustudio inspect` na cópia: `page · Page`,
+  `header · PageHeader`, `content · ColumnLayout`, `gauge · ArcGauge`,
+  `Button (sem id)` etc. em pré-ordem; no `Main.qml`:
+  `audioBridge · AudioBridge · Main.qml:30` (é este o objeto que o Designer
+  vai mostrar como caixa cinza com o loader off).
+- Janela 25 s em cada modo (`timeout`, exit 124 = ficou aberta; visível no
+  Wayland para conferência). Único aviso nos dois logs: `Connections`
+  com `onFoo` antigo (código real do app, deprecation do Qt 5.15 — lição 7:
+  no UT 20.04/Qt 5.12 o `function onFoo()` nem existiria).
+- Comandos:
+  `bash poc/canvas/run-instrumented.sh --loader on --tema surudark`
+  `bash poc/canvas/run-instrumented.sh --loader off --tema surudark`
+  `cargo run -q -p ustudio-cli -- inspect /tmp/ustudio-instrumented/qml/Main.qml`
+
 ## ✅ Checkpoint C — fechado (2026-10-22)
 
 - `cargo test --workspace` (19), `cargo test --features corpus` (1),
