@@ -1,0 +1,9 @@
+type = "Button"
+label = "Botão"
+group = "Básicos"
+insert = '''
+Button {
+    id: ${id}
+    text: i18n.tr("Botão")
+}
+'''

@@ -49,6 +49,24 @@ enum Operacao {
         /// Nome da propriedade.
         nome: String,
     },
+    /// Insere o bloco do catálogo no pai, na posição entre os filhos.
+    #[command(name = "insert")]
+    Insert {
+        /// `id:` do pai ou caminho (`root/0/1`).
+        alvo: String,
+        /// Posição entre os filhos (0 = antes do primeiro).
+        #[arg(long, default_value_t = 0)]
+        index: usize,
+        /// Componente do catálogo (`catalog/<nome>.toml` no diretório atual).
+        #[arg(long)]
+        component: String,
+    },
+    /// Apaga o bloco do objeto (com os comentários colados acima).
+    #[command(name = "delete")]
+    Delete {
+        /// `id:` do objeto ou caminho (`root/0/1`).
+        alvo: String,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -83,12 +101,47 @@ fn editar(arquivo: &Path, operacao: Operacao) -> anyhow::Result<()> {
             obj: ObjectRef::parse(&alvo),
             name: nome,
         },
+        Operacao::Insert {
+            alvo,
+            index,
+            component,
+        } => {
+            let molde = ler_catalogo(&component)?;
+            let base = molde.0.to_lowercase();
+            let id = qml_source::proximo_id(&doc, &base);
+            EditOp::InsertObject {
+                parent: ObjectRef::parse(&alvo),
+                index,
+                snippet: molde.1.replace("${id}", &id),
+            }
+        }
+        Operacao::Delete { alvo } => EditOp::DeleteObject {
+            obj: ObjectRef::parse(&alvo),
+        },
     };
     let patch = qml_source::apply(&doc, &op)?;
     let novo = patch.aplicar(&texto)?;
     std::fs::write(arquivo, novo).with_context(|| format!("não gravei {}", arquivo.display()))?;
     println!("{}:{}", arquivo.display(), doc.linha(patch.trecho.start));
     Ok(())
+}
+
+/// Lê `catalog/<componente>.toml` (tipo + bloco `insert`) do diretório atual.
+fn ler_catalogo(componente: &str) -> anyhow::Result<(String, String)> {
+    let caminho = PathBuf::from("catalog").join(format!("{componente}.toml"));
+    let texto = std::fs::read_to_string(&caminho)
+        .with_context(|| format!("não abri {}", caminho.display()))?;
+    let valor: toml::Value = toml::from_str(&texto)
+        .with_context(|| format!("{} não é TOML válido", caminho.display()))?;
+    let tipo = valor
+        .get("type")
+        .and_then(|v| v.as_str())
+        .with_context(|| format!("{caminho} sem type", caminho = caminho.display()))?;
+    let molde = valor
+        .get("insert")
+        .and_then(|v| v.as_str())
+        .with_context(|| format!("{caminho} sem insert", caminho = caminho.display()))?;
+    Ok((tipo.to_string(), molde.to_string()))
 }
 
 /// Uma linha por objeto: `id · Tipo · arquivo:linha`, com recuo por nível.

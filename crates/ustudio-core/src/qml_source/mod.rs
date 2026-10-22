@@ -8,6 +8,6 @@ mod parse;
 mod patch;
 
 pub use document::{Error, Handler, Import, ObjectId, Property, QmlDocument, QmlObject, ValueKind};
-pub use edit::{apply, EditOp, ObjectRef};
+pub use edit::{apply, proximo_id, EditOp, ObjectRef};
 pub use parse::parse;
 pub use patch::TextPatch;

@@ -27,6 +27,20 @@ pub enum EditOp {
         /// Nome da propriedade.
         name: String,
     },
+    /// Insere o bloco no pai, na posição entre os filhos.
+    InsertObject {
+        /// Objeto pai (o contêiner).
+        parent: ObjectRef,
+        /// Posição entre os filhos (0 = antes do primeiro).
+        index: usize,
+        /// Bloco QML com `${id}` já resolvido (vem do catálogo, via CLI).
+        snippet: String,
+    },
+    /// Apaga o bloco (com os comentários `//` colados acima).
+    DeleteObject {
+        /// Objeto alvo.
+        obj: ObjectRef,
+    },
 }
 
 /// Aponta para um objeto: pelo `id:` ou pelo caminho na árvore.
@@ -99,6 +113,25 @@ pub fn apply(doc: &QmlDocument, op: &EditOp) -> Result<TextPatch, Error> {
     match op {
         EditOp::SetProperty { obj, name, value } => set_property::aplicar(doc, obj, name, value),
         EditOp::RemoveProperty { obj, name } => remove_property::aplicar(doc, obj, name),
+        EditOp::InsertObject {
+            parent,
+            index,
+            snippet,
+        } => insert_object::aplicar(doc, parent, *index, snippet),
+        EditOp::DeleteObject { obj } => delete_object::aplicar(doc, obj),
+    }
+}
+
+/// Menor `base + n` (n ≥ 1) livre no arquivo (`button1`, `button2`, …).
+#[must_use]
+pub fn proximo_id(doc: &QmlDocument, base: &str) -> String {
+    let mut n = 1;
+    loop {
+        let candidato = format!("{base}{n}");
+        if doc.por_id(&candidato).is_none() {
+            return candidato;
+        }
+        n += 1;
     }
 }
 
@@ -111,19 +144,17 @@ fn quebra(texto: &str) -> &'static str {
     }
 }
 
-/// Início da linha de um deslocamento.
+/// Início da linha de um deslocamento (sem pânico em UTF-8).
 fn inicio_linha(texto: &str, desloc: usize) -> usize {
-    texto[..desloc.min(texto.len())]
-        .rfind('\n')
-        .map_or(0, |pos| pos + 1)
+    let ate = texto.floor_char_boundary(desloc.min(texto.len()));
+    texto[..ate].rfind('\n').map_or(0, |pos| pos + 1)
 }
 
 /// Fim da linha de um deslocamento (no `\n` ou no fim do texto).
 fn fim_linha(texto: &str, desloc: usize) -> usize {
-    let resto = &texto[desloc.min(texto.len())..];
-    resto
-        .find('\n')
-        .map_or(texto.len(), |pos| desloc.min(texto.len()) + pos)
+    let a_partir = texto.floor_char_boundary(desloc.min(texto.len()));
+    let resto = &texto[a_partir..];
+    resto.find('\n').map_or(texto.len(), |pos| a_partir + pos)
 }
 
 /// Recuo da linha (espaços/tabs do início).
@@ -135,9 +166,37 @@ fn recuo_linha(texto: &str, desloc: usize) -> String {
         .collect()
 }
 
+/// Um nível de recuo: tab se o recuo usa tab, senão 4 espaços.
+fn unidade_recuo(recuo: &str) -> &'static str {
+    if recuo.contains('\t') {
+        "\t"
+    } else {
+        "    "
+    }
+}
+
+/// Só espaços/tabs no trecho.
+fn so_espaco(trecho: &str) -> bool {
+    trecho.chars().all(|c| c == ' ' || c == '\t')
+}
+
+/// Nada depois do valor, ou só um comentário `//` ou `/*`.
+fn comentario_ou_vazio(trecho: &str) -> bool {
+    let resto = trecho.trim_start_matches([' ', '\t']);
+    resto.is_empty() || resto.starts_with("//") || resto.starts_with("/*")
+}
+
+/// A linha anterior à posição é em branco (colada: sem ela no meio).
+fn linha_anterior_vazia(texto: &str, pos: usize) -> bool {
+    let antes = texto[..pos.min(texto.len())]
+        .strip_suffix('\n')
+        .unwrap_or("");
+    antes.ends_with('\n')
+}
+
 /// Troca ou cria uma propriedade.
 pub mod set_property {
-    use super::{fim_linha, quebra, recuo_linha};
+    use super::{fim_linha, quebra, recuo_linha, unidade_recuo};
     use crate::qml_source::document::Error;
     use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
 
@@ -185,15 +244,6 @@ pub mod set_property {
         ))
     }
 
-    /// Um nível de recuo: tab se o objeto usa tab, senão 4 espaços.
-    fn unidade_recuo(recuo: &str) -> &'static str {
-        if recuo.contains('\t') {
-            "\t"
-        } else {
-            "    "
-        }
-    }
-
     #[cfg(test)]
     mod tests {
         use super::super::tests::{alvo_inexistente_erro, golden, ref_parse};
@@ -228,7 +278,7 @@ pub mod set_property {
 
 /// Remove a linha de uma propriedade.
 pub mod remove_property {
-    use super::{fim_linha, inicio_linha};
+    use super::{comentario_ou_vazio, fim_linha, inicio_linha, so_espaco};
     use crate::qml_source::document::Error;
     use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
 
@@ -271,17 +321,6 @@ pub mod remove_property {
         ))
     }
 
-    /// Só espaços/tabs antes do nome na linha.
-    fn so_espaco(trecho: &str) -> bool {
-        trecho.chars().all(|c| c == ' ' || c == '\t')
-    }
-
-    /// Nada depois do valor, ou só um comentário `//` ou `/*`.
-    fn comentario_ou_vazio(trecho: &str) -> bool {
-        let resto = trecho.trim_start_matches([' ', '\t']);
-        resto.is_empty() || resto.starts_with("//") || resto.starts_with("/*")
-    }
-
     #[cfg(test)]
     mod tests {
         use super::super::tests::{golden, propriedade_ausente_erro};
@@ -302,11 +341,276 @@ pub mod remove_property {
     }
 }
 
+/// Insere um bloco no pai, na posição entre os filhos.
+pub mod insert_object {
+    use super::{fim_linha, inicio_linha, linha_anterior_vazia, quebra, unidade_recuo};
+    use crate::qml_source::document::Error;
+    use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
+
+    /// Gera o patch de [`EditOp::InsertObject`][super::EditOp::InsertObject].
+    ///
+    /// O bloco entra reindentado no nível dos irmãos, com uma linha em branco
+    /// de cada lado (a que já existe vale; depois do `{` e antes do `}` não
+    /// há separador). Preserva as linhas em branco do arquivo.
+    pub fn aplicar(
+        doc: &QmlDocument,
+        pai: &ObjectRef,
+        indice: usize,
+        snippet: &str,
+    ) -> Result<TextPatch, Error> {
+        let alvo = pai.resolver(doc)?;
+        let objeto = doc.objeto(alvo);
+        if indice > objeto.children.len() {
+            return Err(Error::IndiceInvalido(indice));
+        }
+        let texto = &doc.text;
+        let fim = quebra(texto);
+        // Recuo dos irmãos; sem filhos, um nível abaixo do pai.
+        let recuo = doc
+            .objeto(alvo)
+            .children
+            .get(indice.min(objeto.children.len().saturating_sub(1)))
+            .map(|filho| doc.objeto(*filho).indent.clone())
+            .unwrap_or_else(|| format!("{}{}", objeto.indent, unidade_recuo(&objeto.indent)));
+        let bloco = reindentar(snippet, &recuo);
+        // Posição e separadores conforme o ponto de inserção.
+        let (posicao, prefixo, sufixo) = if objeto.children.is_empty() {
+            let abre = abre_chave(texto, objeto.span.start + objeto.type_name.len())?;
+            if fim_linha(texto, abre) == fim_linha(texto, objeto.span.end) {
+                // `Column {}` numa linha só: abre depois do `{` (degenerado,
+                // mas dentro das chaves).
+                (abre + 1, format!("{fim}{recuo}"), String::new())
+            } else {
+                // Bloco novo antes da linha do `}`; o `id:` continua primeiro.
+                let posicao = inicio_linha(texto, objeto.span.end);
+                (posicao, String::new(), fim.to_string())
+            }
+        } else if indice == 0 {
+            let posicao = inicio_linha(texto, doc.objeto(objeto.children[0]).span.start);
+            (posicao, String::new(), format!("{fim}{fim}"))
+        } else if indice == objeto.children.len() {
+            let ultimo_id = objeto.children.last().ok_or(Error::TrechoInvalido)?;
+            let ultimo = doc.objeto(*ultimo_id);
+            // Começo da linha seguinte (ou fim do texto).
+            let mut posicao = fim_linha(texto, ultimo.span.end);
+            if texto.as_bytes().get(posicao) == Some(&b'\n') {
+                posicao += 1;
+            }
+            // Antes do `}` de fechamento não há separador depois do bloco.
+            let fecha = texto[posicao..]
+                .trim_start_matches([' ', '\t', '\n', '\r'])
+                .starts_with('}');
+            // Linha em branco a seguir vira o separador antes do bloco novo.
+            if texto[posicao..].starts_with(fim) {
+                let trecho = posicao..posicao + fim.len();
+                let antigo = texto[trecho.clone()].to_string();
+                let patch = TextPatch::substituir(trecho, antigo, format!("{fim}{bloco}{fim}"));
+                return Ok(patch);
+            }
+            let sufixo = if fecha {
+                fim.to_string()
+            } else {
+                format!("{fim}{fim}")
+            };
+            (posicao, fim.to_string(), sufixo)
+        } else {
+            let seguinte = doc.objeto(objeto.children[indice]);
+            let posicao = inicio_linha(texto, seguinte.span.start);
+            let prefixo = if linha_anterior_vazia(texto, posicao) {
+                String::new()
+            } else {
+                fim.to_string()
+            };
+            (posicao, prefixo, format!("{fim}{fim}"))
+        };
+        Ok(TextPatch::substituir(
+            posicao..posicao,
+            String::new(),
+            format!("{prefixo}{bloco}{sufixo}"),
+        ))
+    }
+
+    /// Posição do `{` que abre o inicializador, a partir do fim do tipo.
+    fn abre_chave(texto: &str, a_partir: usize) -> Result<usize, Error> {
+        texto[a_partir.min(texto.len())..]
+            .find('{')
+            .map(|pos| a_partir.min(texto.len()) + pos)
+            .ok_or(Error::TrechoInvalido)
+    }
+
+    /// Reindenta o bloco para o recuo dos irmãos, mantendo o relevo interno.
+    fn reindentar(snippet: &str, recuo: &str) -> String {
+        let linhas: Vec<&str> = snippet.trim().lines().collect();
+        let base = linhas.first().map_or(0, |primeira| contar_recuo(primeira));
+        let mut saida = Vec::with_capacity(linhas.len());
+        for linha in linhas {
+            if linha.trim().is_empty() {
+                saida.push(String::new());
+                continue;
+            }
+            let recuo_origem: String = linha
+                .chars()
+                .take_while(|c| *c == ' ' || *c == '\t')
+                .skip(base)
+                .collect();
+            let conteudo = linha.trim_start_matches([' ', '\t']);
+            saida.push(format!("{recuo}{recuo_origem}{conteudo}"));
+        }
+        saida.join("\n")
+    }
+
+    /// Largura do recuo da linha, em caracteres.
+    fn contar_recuo(linha: &str) -> usize {
+        linha
+            .chars()
+            .take_while(|c| *c == ' ' || *c == '\t')
+            .count()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::super::tests::golden;
+
+        /// Golden files `insert-*`: meio (fluxos §4), início, fim e vazia.
+        #[test]
+        fn golden_insert() {
+            for caso in ["insert-meio", "insert-inicio", "insert-fim", "insert-vazia"] {
+                golden(caso);
+            }
+        }
+
+        /// Posição fora da faixa é erro.
+        #[test]
+        fn indice_invalido() {
+            use super::super::{apply, EditOp, ObjectRef};
+            use crate::qml_source::document::Error;
+            use crate::qml_source::parse;
+            use std::path::Path;
+            let texto = "import Lomiri.Components 1.3\n\nPage {\n    Column {\n    }\n}\n";
+            let doc = parse(Path::new("a.qml"), texto).expect("parseia");
+            let op = EditOp::InsertObject {
+                parent: ObjectRef::parse("root/0"),
+                index: 5,
+                snippet: "Button {}".to_string(),
+            };
+            assert_eq!(apply(&doc, &op), Err(Error::IndiceInvalido(5)));
+        }
+
+        /// `button1` ocupado pula para o `button2`; vazio começa no 1.
+        #[test]
+        fn proximo_id_livre() {
+            use crate::qml_source::{parse, proximo_id};
+            use std::path::Path;
+            let texto = "import Lomiri.Components 1.3\n\nPage {\n    Button {\n        id: button1\n    }\n    Button {\n        id: button3\n    }\n}\n";
+            let doc = parse(Path::new("a.qml"), texto).expect("parseia");
+            assert_eq!(proximo_id(&doc, "button"), "button2");
+            let vazio = "import Lomiri.Components 1.3\n\nPage {\n}\n";
+            let doc_vazio = parse(Path::new("b.qml"), vazio).expect("parseia");
+            assert_eq!(proximo_id(&doc_vazio, "button"), "button1");
+        }
+    }
+}
+
+/// Apaga um objeto e os comentários `//` colados acima dele.
+pub mod delete_object {
+    use super::{comentario_ou_vazio, fim_linha, inicio_linha, linha_anterior_vazia, so_espaco};
+    use crate::qml_source::document::Error;
+    use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
+
+    /// Gera o patch de [`EditOp::DeleteObject`][super::EditOp::DeleteObject].
+    ///
+    /// Remove o membro inteiro (`header: PageHeader { … }` sai com o binding)
+    /// com os comentários de linha colados acima, sem deixar linha em branco
+    /// duplicada. Quando o objeto divide a linha com outro código, remove só
+    /// o bloco.
+    pub fn aplicar(doc: &QmlDocument, obj: &ObjectRef) -> Result<TextPatch, Error> {
+        let alvo = obj.resolver(doc)?;
+        let objeto = doc.objeto(alvo);
+        let texto = &doc.text;
+        let membro = objeto.member_span.clone();
+        let linha_membro = inicio_linha(texto, membro.start);
+        let linha_fim = fim_linha(texto, objeto.span.end);
+        let prefixo = &texto[linha_membro..membro.start];
+        let sufixo = &texto[objeto.span.end..linha_fim];
+        // Membro sozinho na linha: some com ela (e o comentário junto).
+        if so_espaco(prefixo) && comentario_ou_vazio(sufixo) {
+            let mut inicio = linha_membro;
+            while let Some(acima) = comentario_colado(texto, inicio) {
+                inicio = acima;
+            }
+            let mut fim = {
+                let quebra = texto.as_bytes().get(linha_fim) == Some(&b'\n');
+                if quebra {
+                    linha_fim + 1
+                } else {
+                    linha_fim
+                }
+            };
+            // Em branco dos dois lados: come uma linha para não duplicar.
+            if linha_anterior_vazia(texto, inicio) && proxima_linha_vazia(texto, fim) {
+                fim = fim_proxima_linha(texto, fim);
+            }
+            return Ok(TextPatch::substituir(
+                inicio..fim,
+                texto[inicio..fim].to_string(),
+                String::new(),
+            ));
+        }
+        // Linha dividida com outro código: remove só o bloco.
+        Ok(TextPatch::substituir(
+            objeto.span.clone(),
+            texto[objeto.span.clone()].to_string(),
+            String::new(),
+        ))
+    }
+
+    /// Início da linha de comentário `//` (ou `/* … */` simples) colada acima.
+    fn comentario_colado(texto: &str, inicio_linha_atual: usize) -> Option<usize> {
+        if inicio_linha_atual == 0 {
+            return None;
+        }
+        let fim_anterior = inicio_linha_atual - 1;
+        let inicio_anterior = inicio_linha(texto, fim_anterior);
+        let linha = texto[inicio_anterior..fim_anterior].trim();
+        let colado = linha.starts_with("//") || (linha.starts_with("/*") && linha.ends_with("*/"));
+        colado.then_some(inicio_anterior)
+    }
+
+    /// A próxima linha a partir da posição é em branco.
+    fn proxima_linha_vazia(texto: &str, pos: usize) -> bool {
+        let fim = fim_linha(texto, pos);
+        texto[pos.min(texto.len())..fim].trim().is_empty()
+    }
+
+    /// Fim da próxima linha, com a quebra.
+    fn fim_proxima_linha(texto: &str, pos: usize) -> usize {
+        let fim = fim_linha(texto, pos);
+        if texto.as_bytes().get(fim) == Some(&b'\n') {
+            fim + 1
+        } else {
+            fim
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::super::tests::golden;
+
+        /// Golden files `delete-*`: meio, comentário colado e binding.
+        #[test]
+        fn golden_delete() {
+            for caso in ["delete-meio", "delete-comentario", "delete-binding"] {
+                golden(caso);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{apply, EditOp, ObjectRef};
     use crate::qml_source::document::Error;
-    use crate::qml_source::parse;
+    use crate::qml_source::{parse, QmlDocument};
     use std::path::{Path, PathBuf};
 
     /// Lê um caso golden `tests/fixtures/edit/<caso>/`.
@@ -327,33 +631,62 @@ mod tests {
     }
 
     /// Monta o `EditOp` do `op.json` do caso.
-    fn operacao(op_json: &str) -> EditOp {
+    fn operacao(op_json: &str, doc: &QmlDocument) -> EditOp {
         let op: serde_json::Value = serde_json::from_str(op_json).expect("op.json é JSON válido");
         let alvo = ObjectRef::parse(op["alvo"].as_str().expect("alvo é texto"));
-        let nome = op["nome"].as_str().expect("nome é texto").to_string();
         match op["op"].as_str().expect("op é texto") {
             "set-prop" => EditOp::SetProperty {
                 obj: alvo,
-                name: nome,
+                name: op["nome"].as_str().expect("nome é texto").to_string(),
                 value: op["valor"].as_str().expect("valor é texto").to_string(),
             },
             "remove-prop" => EditOp::RemoveProperty {
                 obj: alvo,
-                name: nome,
+                name: op["nome"].as_str().expect("nome é texto").to_string(),
             },
+            "insert" => EditOp::InsertObject {
+                parent: alvo,
+                index: op["index"].as_u64().expect("index é número") as usize,
+                snippet: snippet_componente(
+                    doc,
+                    op["component"].as_str().expect("component é texto"),
+                ),
+            },
+            "delete" => EditOp::DeleteObject { obj: alvo },
             outra => panic!("op desconhecida: {outra}"),
         }
     }
 
-    /// Roda um caso golden: aplica, confere byte a byte, desfaz e confere o
-    /// invariante (nada muda fora do trecho).
+    /// Carrega o bloco do catálogo (`catalog/<componente>.toml`, na raiz do
+    /// repositório) e resolve `${id}` (igual à CLI).
+    fn snippet_componente(doc: &QmlDocument, componente: &str) -> String {
+        use crate::qml_source::proximo_id;
+        let caminho = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../catalog")
+            .join(format!("{componente}.toml"));
+        let texto = std::fs::read_to_string(&caminho).expect("catalog/<componente>.toml legível");
+        let valor: toml::Value = toml::from_str(&texto).expect("catálogo é TOML válido");
+        let tipo = valor
+            .get("type")
+            .and_then(|v| v.as_str())
+            .expect("catálogo tem type");
+        let molde = valor
+            .get("insert")
+            .and_then(|v| v.as_str())
+            .expect("catálogo tem insert");
+        molde.replace("${id}", &proximo_id(doc, &tipo.to_lowercase()))
+    }
+
+    /// Roda um caso golden: aplica, confere byte a byte, desfaz, confere o
+    /// invariante (nada muda fora do trecho) e relê o resultado.
     pub(super) fn golden(caso_nome: &str) {
         let (caminho, antes, op_json, depois_esperado) = caso(caso_nome);
         let doc = parse(&caminho, &antes).expect("antes.qml parseia");
-        let op = operacao(&op_json);
+        let op = operacao(&op_json, &doc);
         let patch = apply(&doc, &op).expect("operação aplica");
         let depois = patch.aplicar(&antes).expect("patch aplica");
         assert_eq!(depois, depois_esperado, "{caso_nome}: depois byte a byte");
+        parse(&caminho, &depois).expect("resultado relê sem erro");
         // Invariante: fora do trecho, nada muda.
         assert_eq!(&antes[..patch.trecho.start], &depois[..patch.trecho.start]);
         assert_eq!(

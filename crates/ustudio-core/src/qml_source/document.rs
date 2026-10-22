@@ -34,6 +34,9 @@ pub struct QmlObject {
     pub id: Option<String>,
     /// Bytes do bloco inteiro (`Button { … }`), do tipo ao `}` final.
     pub span: Range<usize>,
+    /// Trecho do membro que introduziu o objeto: a definição direta ou o
+    /// binding inteiro (`header: PageHeader { … }`); para apagar (T4).
+    pub member_span: Range<usize>,
     /// Propriedades (`color: …`), sem o `id:` (que vira [`QmlObject::id`]).
     pub props: Vec<Property>,
     /// Handlers (`onClicked: …`, `function onFoo() …`).
@@ -123,6 +126,9 @@ pub enum Error {
     /// O texto mudou desde a leitura; o patch não confere mais.
     #[error("o arquivo mudou durante a edição")]
     TextoDivergiu,
+    /// Posição de inserção fora da faixa de filhos do pai.
+    #[error("posição inválida: {0}")]
+    IndiceInvalido(usize),
 }
 
 impl QmlDocument {
@@ -154,7 +160,8 @@ impl QmlDocument {
 
 /// Linha e coluna 1-based (coluna em caracteres) de um deslocamento em bytes.
 pub(crate) fn linha_coluna(text: &str, desloc: usize) -> (usize, usize) {
-    let antes = &text[..desloc.min(text.len())];
+    let ate = text.floor_char_boundary(desloc.min(text.len()));
+    let antes = &text[..ate];
     let linha = antes.bytes().filter(|&b| b == b'\n').count() + 1;
     let inicio = antes.rfind('\n').map_or(0, |pos| pos + 1);
     let coluna = antes[inicio..].chars().count() + 1;

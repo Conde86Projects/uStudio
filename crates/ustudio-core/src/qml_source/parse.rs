@@ -95,9 +95,8 @@ fn campo<'a>(no: Node, campo: &str, text: &'a str) -> Result<&'a str, Error> {
 
 /// Recuo da linha onde o objeto começa (espaços/tabs do início da linha).
 fn indentacao(text: &str, inicio: usize) -> String {
-    let inicio_linha = text[..inicio.min(text.len())]
-        .rfind('\n')
-        .map_or(0, |pos| pos + 1);
+    let ate = text.floor_char_boundary(inicio.min(text.len()));
+    let inicio_linha = text[..ate].rfind('\n').map_or(0, |pos| pos + 1);
     text[inicio_linha..]
         .chars()
         .take_while(|c| *c == ' ' || *c == '\t')
@@ -137,6 +136,7 @@ fn construir(doc: &mut QmlDocument, no: Node, text: &str) -> Result<ObjectId, Er
         type_name: campo(no, "type_name", text)?.to_string(),
         id: None,
         span: no.byte_range(),
+        member_span: no.byte_range(),
         props: Vec::new(),
         handlers: Vec::new(),
         children: Vec::new(),
@@ -225,6 +225,8 @@ fn ler_binding(doc: &mut QmlDocument, dono: ObjectId, no: Node, text: &str) -> R
     // Objeto como valor (`header: PageHeader { … }`, `delegate: …`) vira filho.
     if valor.kind() == "ui_object_definition" {
         let filho = construir(doc, valor, text)?;
+        // O membro é o binding inteiro (`header: …`), para apagar (T4).
+        doc.objeto_mut(filho).member_span = no.byte_range();
         doc.objeto_mut(dono).children.push(filho);
         return Ok(());
     }

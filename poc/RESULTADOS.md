@@ -114,7 +114,54 @@ cargo fmt --all --check
 - Desvio da lista: goldens cobrem os dois ops num único harness em
   `edit::tests` (filtros `qml_source::edit::set_property` e `::remove_property`).
 
-## Trilha C — (pendente: T4–T5, checkpoint C)
+## T4 — Insert/delete-object com catálogo (2026-10-21)
+
+Comandos (todos com saída limpa):
+
+```text
+cargo test -p ustudio-core qml_source::edit::insert     # 3 passam
+cargo test -p ustudio-core qml_source::edit::delete     # 1 passa
+cargo test --workspace                                  # 19 passam
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+```
+
+- `EditOp::InsertObject/DeleteObject` → `TextPatch`, com inverso que devolve
+  o original byte a byte e invariante (nada fora do trecho muda).
+- Insert: bloco reindentado no nível dos irmãos, em branco de cada lado (o
+  que já existe vale; depois do `{` e antes do `}` não há separador); id único
+  via `proximo_id` (`button1`, `button2`, … — menor livre).
+- `catalog/Button.toml` mínimo (tipo + bloco `insert` com `${id}`); a CLI lê
+  da pasta atual e o harness golden carrega o mesmo arquivo.
+- Delete: remove o membro inteiro (`header: X` sai com o binding, via
+  `member_span` novo no `QmlObject`) com os `//` colados acima; sem em branco
+  duplicada; linha dividida cai no recorte mínimo.
+- 7 goldens (`insert-*` início/meio/fim/vazia, `delete-*` meio/comentário/
+  binding): resultado relido sem erro pelo parser em todos.
+- CLI em cópias `/tmp` (`insert --index 1 --component Button`, `delete`):
+  gera os goldens byte a byte. Fixtures intactas.
+- Correções no caminho: recorte de linha usa o início do nome (T3); posição
+  de fim vai para a linha seguinte; vazio insere antes do `}` (`id:` fica
+  primeiro).
+
+## ✅ Checkpoint C — revisão intermediária T2–T4 (2026-10-21)
+
+- Suite verde: 19 testes, `clippy -D warnings`, `fmt --check`; nenhum
+  `unwrap`/`expect` fora de testes (auditoria por grep).
+- Sonda somente-leitura (cópias em `/tmp`, originais intactos): 18/18 `.qml`
+  de `qml/` do uDecibel parseiam; trocar cor, inserir botão e apagar passam
+  com diff mínimo e o resultado relê sem erro. `target/com-tema/` ignorado
+  (é saída de build, não fonte — vale para o corpus da T5).
+- Correções aplicadas na revisão: `expect` fora de teste virado em erro;
+  `floor_char_boundary` nos recortes de linha (sem pânico em UTF-8).
+- Decisão parcial: **tree-sitter-qmljs serve** (nenhum `ERROR` no app real);
+  plano B (QQmlJS) segue de reserva até o corpus da T5 confirmar.
+- Limites conhecidos (T5/M1/M2): `anchors { }` agrupado conta como filho
+  (inserir Button lá dentro seria inválido — sem validação na T4);
+  `Theme.*` conta como expressão; `signal`/`required`/`inline`/propriedade
+  sem valor ignorados; `ui_object_definition_binding` será revisitado;
+  catálogo da CLI é relativo ao CWD; contêiner de uma linha é degenerado.
+- Formalidades do checkpoint (cobertura no corpus) fecham na T5.
 
 ## Trilha B — (pendente: T6–T10, checkpoint B)
 
