@@ -1,0 +1,27 @@
+type = "CheckBox"
+label = "Caixa de opção"
+group = "Entrada"
+aceita_filhos = false
+sinais = ["clicked"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+CheckBox {
+    id: ${id}
+    text: i18n.tr("Opção")
+}
+'''
+
+[[propriedades]]
+nome = "text"
+rotulo = "Texto"
+tipo = "texto"
+
+[[propriedades]]
+nome = "checked"
+rotulo = "Marcado"
+tipo = "bool"
+
+[[propriedades]]
+nome = "enabled"
+rotulo = "Ativo"
+tipo = "bool"

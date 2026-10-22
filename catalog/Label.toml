@@ -1,0 +1,27 @@
+type = "Label"
+label = "Rótulo"
+group = "Básicos"
+aceita_filhos = false
+sinais = ["linkActivated"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Label {
+    id: ${id}
+    text: i18n.tr("Rótulo")
+}
+'''
+
+[[propriedades]]
+nome = "text"
+rotulo = "Texto"
+tipo = "texto"
+
+[[propriedades]]
+nome = "color"
+rotulo = "Cor"
+tipo = "cor"
+
+[[propriedades]]
+nome = "textSize"
+rotulo = "Tamanho do texto"
+tipo = "texto"

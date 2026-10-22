@@ -1,6 +1,9 @@
 type = "Button"
 label = "Botão"
 group = "Básicos"
+aceita_filhos = false
+sinais = ["clicked"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
 insert = '''
 Button {
     id: ${id}
@@ -17,3 +20,8 @@ tipo = "texto"
 nome = "color"
 rotulo = "Cor"
 tipo = "cor"
+
+[[propriedades]]
+nome = "enabled"
+rotulo = "Ativo"
+tipo = "bool"

@@ -1,0 +1,27 @@
+type = "TextField"
+label = "Campo de texto"
+group = "Entrada"
+aceita_filhos = false
+sinais = ["accepted"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+TextField {
+    id: ${id}
+    placeholderText: i18n.tr("Texto")
+}
+'''
+
+[[propriedades]]
+nome = "text"
+rotulo = "Texto"
+tipo = "texto"
+
+[[propriedades]]
+nome = "placeholderText"
+rotulo = "Texto de ajuda"
+tipo = "texto"
+
+[[propriedades]]
+nome = "readOnly"
+rotulo = "Somente leitura"
+tipo = "bool"
