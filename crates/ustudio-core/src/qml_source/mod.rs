@@ -8,8 +8,9 @@ mod instrument;
 mod parse;
 mod patch;
 
+pub use crate::catalog::{marcavel, snippet_catalogo};
 pub use document::{Error, Handler, Import, ObjectId, Property, QmlDocument, QmlObject, ValueKind};
-pub use edit::{apply, proximo_id, snippet_catalogo, EditOp, ObjectRef};
-pub use instrument::{instrumentar, marcavel, rotulo, Instrumentado, ItemInstrumentado};
+pub use edit::{apply, proximo_id, EditOp, ObjectRef};
+pub use instrument::{instrumentar, rotulo, Instrumentado, ItemInstrumentado};
 pub use parse::parse;
 pub use patch::TextPatch;

@@ -62,24 +62,6 @@ pub fn rotulo(item: &ItemInstrumentado) -> String {
     format!("{} · {} · {}:{}", quem, item.tipo, item.arquivo, item.linha)
 }
 
-/// Diz se o objeto ganha `objectName` (e entra no mapa): tipo com
-/// maiúscula (não é propriedade agrupada como `anchors`), não é
-/// `Component` (o QML só aceita `id` nele) e ainda não tem `objectName`.
-///
-/// O canvas usa a mesma regra para contar irmãos (QML enxerga só os
-/// marcados; o índice marcado vira índice real aqui no `stage` da T10).
-#[must_use]
-pub fn marcavel(objeto: &crate::qml_source::QmlObject) -> bool {
-    let eh_objeto = objeto
-        .type_name
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_uppercase());
-    let proibido = objeto.type_name == "Component";
-    let ja_tem = objeto.props.iter().any(|p| p.name == "objectName");
-    eh_objeto && !proibido && !ja_tem
-}
-
 /// Instrumenta o documento: injeta o `objectName` e devolve texto + mapa.
 ///
 /// # Erros
@@ -90,7 +72,7 @@ pub fn instrumentar(doc: &QmlDocument, arquivo: &str) -> Result<Instrumentado, E
     let mut insercoes: Vec<(usize, String)> = Vec::new();
     let mut itens = Vec::new();
     for (n, objeto) in doc.objects.iter().enumerate() {
-        if !marcavel(objeto) {
+        if !crate::catalog::marcavel(objeto) {
             continue;
         }
         let apos_tipo = doc

@@ -2,4 +2,5 @@
 //!
 //! Trilha C (T2+): [`qml_source`] lê o `.qml` para o Documento QML.
 
+pub mod catalog;
 pub mod qml_source;

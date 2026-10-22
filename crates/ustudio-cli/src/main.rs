@@ -3,6 +3,7 @@
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 use std::path::{Path, PathBuf};
+use ustudio_core::catalog::Catalogo;
 use ustudio_core::qml_source::{self, EditOp, ObjectId, ObjectRef, QmlDocument};
 
 /// Estúdio de apps para Ubuntu Touch.
@@ -92,11 +93,15 @@ fn editar(arquivo: &Path, operacao: Operacao) -> anyhow::Result<()> {
         .with_context(|| format!("não abri {}", arquivo.display()))?;
     let doc = qml_source::parse(arquivo, &texto)?;
     let op = match operacao {
-        Operacao::SetProp { alvo, nome, valor } => EditOp::SetProperty {
-            obj: ObjectRef::parse(&alvo),
-            name: nome,
-            value: valor,
-        },
+        Operacao::SetProp { alvo, nome, valor } => {
+            let obj = ObjectRef::parse(&alvo);
+            avisar_prop_fora_do_catalogo(&doc, &obj, &nome);
+            EditOp::SetProperty {
+                obj,
+                name: nome,
+                value: valor,
+            }
+        }
         Operacao::RemoveProp { alvo, nome } => EditOp::RemoveProperty {
             obj: ObjectRef::parse(&alvo),
             name: nome,
@@ -124,6 +129,34 @@ fn editar(arquivo: &Path, operacao: Operacao) -> anyhow::Result<()> {
     std::fs::write(arquivo, novo).with_context(|| format!("não gravei {}", arquivo.display()))?;
     println!("{}:{}", arquivo.display(), doc.linha(patch.trecho.start));
     Ok(())
+}
+
+/// Avisa quando o par (tipo, prop) não está no catálogo; aplica mesmo assim
+/// (a regra "+ propriedade aceita qualquer nome" continua valendo).
+fn avisar_prop_fora_do_catalogo(doc: &QmlDocument, obj: &ObjectRef, nome: &str) {
+    let Ok(cat) = Catalogo::carregar(Path::new("catalog")) else {
+        return;
+    };
+    let Some(tipo) = tipo_do_alvo(doc, obj) else {
+        return;
+    };
+    if !cat.propriedades_de(&tipo).iter().any(|p| p == nome) {
+        eprintln!("aviso: {tipo} não declara {nome} no catálogo; gravando como digitado");
+    }
+}
+
+/// Tipo QML do alvo (`Button`), pelo `id:` ou pelo caminho.
+fn tipo_do_alvo(doc: &QmlDocument, obj: &ObjectRef) -> Option<String> {
+    match obj {
+        ObjectRef::Id(id) => doc.por_id(id).map(|i| doc.objeto(i).type_name.clone()),
+        ObjectRef::Path(indices) => {
+            let mut id = doc.root;
+            for i in indices {
+                id = *doc.objeto(id).children.get(*i)?;
+            }
+            Some(doc.objeto(id).type_name.clone())
+        }
+    }
 }
 
 /// Lê `catalog/<componente>.toml` (tipo + bloco `insert`) do diretório atual.

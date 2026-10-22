@@ -1,0 +1,307 @@
+//! Catálogo de componentes (`catalog/<Tipo>.toml`): o que cada tipo aceita.
+//!
+//! O motor nunca recusa propriedade desconhecida (a regra "+ propriedade
+//! aceita qualquer nome" do Designer continua valendo); quem filtra ofertas
+//! é o painel. Aqui moram a consulta por tipo, o molde de inserção e a
+//! regra de instrumentação (`marcavel`).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use crate::qml_source::{proximo_id, Error, QmlDocument, QmlObject};
+
+/// Entrada `[[propriedades]]` de um `.toml`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Propriedade {
+    /// Nome QML (`text`, `color`).
+    pub nome: String,
+    /// Rótulo em português para o painel.
+    pub rotulo: String,
+    /// Tipo do valor (`texto`, `cor`, `numero`, `bool`).
+    pub tipo: String,
+    /// Valor padrão do modelo de inserção, se houver.
+    pub padrao: Option<String>,
+}
+
+/// Um `<Tipo>.toml` lido.
+#[derive(Debug, Clone)]
+pub struct Tipo {
+    /// Nome QML (`Button`).
+    pub nome: String,
+    /// Rótulo em português (`Botão`).
+    pub rotulo: String,
+    /// Grupo da paleta (`Básicos`).
+    pub grupo: String,
+    /// Propriedades conhecidas (o painel oferece só estas).
+    pub propriedades: Vec<Propriedade>,
+    /// Sinais (`clicked`, …).
+    pub sinais: Vec<String>,
+    /// Se o tipo aceita filhos (contêiner).
+    pub aceita_filhos: bool,
+    /// Frameworks clickable suportados; vazio = todos.
+    pub frameworks: Vec<String>,
+    /// Bloco `insert` com `${id}` por resolver.
+    pub molde: String,
+}
+
+/// Catálogo carregado de uma pasta (`catalog/`), por nome de arquivo.
+#[derive(Debug, Default)]
+pub struct Catalogo {
+    tipos: HashMap<String, Tipo>,
+}
+
+impl Catalogo {
+    /// Lê todos os `*.toml` da pasta.
+    ///
+    /// # Erros
+    ///
+    /// Devolve [`Error::Catalogo`] quando algum arquivo não é TOML válido
+    /// ou não tem o esquema (`type`/`label`/`group`/`insert`).
+    pub fn carregar(dir: &Path) -> Result<Self, Error> {
+        let mut tipos = HashMap::new();
+        let entradas =
+            std::fs::read_dir(dir).map_err(|_| Error::Catalogo(dir.display().to_string()))?;
+        let mut caminhos: Vec<PathBuf> =
+            entradas.filter_map(|e| e.ok().map(|e| e.path())).collect();
+        caminhos.sort();
+        for caminho in caminhos {
+            if caminho.extension().and_then(|e| e.to_str()) != Some("toml") {
+                continue;
+            }
+            if std::fs::symlink_metadata(&caminho).is_ok_and(|m| m.file_type().is_symlink()) {
+                continue;
+            }
+            let Some(componente) = caminho
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .map(str::to_string)
+            else {
+                continue;
+            };
+            tipos.insert(componente, ler_tipo(&caminho)?);
+        }
+        Ok(Self { tipos })
+    }
+
+    /// Nomes das propriedades conhecidas do tipo (vazio se fora do catálogo).
+    #[must_use]
+    pub fn propriedades_de(&self, tipo: &str) -> Vec<String> {
+        self.por_nome(tipo)
+            .map(|t| t.propriedades.iter().map(|p| p.nome.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    /// Se o tipo aceita filhos; fora do catálogo ou sem a chave, sim.
+    #[must_use]
+    pub fn aceita_filhos(&self, tipo: &str) -> bool {
+        self.por_nome(tipo).is_none_or(|t| t.aceita_filhos)
+    }
+
+    /// Sinais do tipo (vazio se fora do catálogo).
+    #[must_use]
+    pub fn sinais_de(&self, tipo: &str) -> Vec<String> {
+        self.por_nome(tipo)
+            .map(|t| t.sinais.clone())
+            .unwrap_or_default()
+    }
+
+    /// Se o tipo existe na versão do UT (`frameworks` vazio = todos).
+    #[must_use]
+    pub fn suportado_em(&self, tipo: &str, framework: &str) -> bool {
+        self.por_nome(tipo)
+            .is_none_or(|t| t.frameworks.is_empty() || t.frameworks.iter().any(|f| f == framework))
+    }
+
+    /// Bloco de inserção com `${id}` resolvido para o menor livre.
+    ///
+    /// # Erros
+    ///
+    /// Devolve [`Error::Catalogo`] quando o componente falta no catálogo.
+    pub fn molde(&self, doc: &QmlDocument, componente: &str) -> Result<String, Error> {
+        let tipo = self
+            .tipos
+            .get(componente)
+            .ok_or_else(|| Error::Catalogo(componente.to_string()))?;
+        Ok(tipo
+            .molde
+            .replace("${id}", &proximo_id(doc, &tipo.nome.to_lowercase())))
+    }
+
+    /// Tipo pelo nome QML (`Button`), se algum TOML o declara.
+    fn por_nome(&self, tipo: &str) -> Option<&Tipo> {
+        self.tipos.values().find(|t| t.nome == tipo)
+    }
+}
+
+/// Lê um `<Tipo>.toml` com o esquema do catálogo.
+fn ler_tipo(caminho: &Path) -> Result<Tipo, Error> {
+    let nome_arq = caminho.display().to_string();
+    let falha = || Error::Catalogo(nome_arq.clone());
+    let texto = std::fs::read_to_string(caminho).map_err(|_| falha())?;
+    let valor: toml::Value = toml::from_str(&texto).map_err(|_| falha())?;
+    let texto_req = |chave: &str| {
+        valor
+            .get(chave)
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+            .ok_or_else(falha)
+    };
+    let mut propriedades = Vec::new();
+    if let Some(lista) = valor.get("propriedades").and_then(|v| v.as_array()) {
+        for item in lista {
+            let nome = item
+                .get("nome")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+                .ok_or_else(falha)?;
+            let rotulo = item
+                .get("rotulo")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+                .unwrap_or_else(|| nome.clone());
+            let tipo_prop = item
+                .get("tipo")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+                .unwrap_or_else(|| "texto".to_string());
+            let padrao = item
+                .get("padrao")
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            propriedades.push(Propriedade {
+                nome,
+                rotulo,
+                tipo: tipo_prop,
+                padrao,
+            });
+        }
+    }
+    let mut sinais = Vec::new();
+    if let Some(lista) = valor.get("sinais").and_then(|v| v.as_array()) {
+        for item in lista {
+            sinais.push(item.as_str().map(str::to_string).ok_or_else(falha)?);
+        }
+    }
+    let aceita_filhos = match valor.get("aceita_filhos") {
+        None => true,
+        Some(v) => v.as_bool().ok_or_else(falha)?,
+    };
+    let mut frameworks = Vec::new();
+    if let Some(lista) = valor.get("frameworks").and_then(|v| v.as_array()) {
+        for item in lista {
+            frameworks.push(item.as_str().map(str::to_string).ok_or_else(falha)?);
+        }
+    }
+    Ok(Tipo {
+        nome: texto_req("type")?,
+        rotulo: texto_req("label")?,
+        grupo: texto_req("group")?,
+        propriedades,
+        sinais,
+        aceita_filhos,
+        frameworks,
+        molde: texto_req("insert")?,
+    })
+}
+
+/// Bloco de inserção do catálogo (`catalog/<componente>.toml`) com o
+/// `${id}` resolvido para o menor `base + n` livre (`button1`, …).
+/// `dir` é a pasta do catálogo (o canvas passa a sua).
+///
+/// # Erros
+///
+/// Devolve [`Error::Catalogo`] quando o arquivo falta ou não tem o molde.
+pub fn snippet_catalogo(dir: &Path, doc: &QmlDocument, componente: &str) -> Result<String, Error> {
+    Catalogo::carregar(dir)?.molde(doc, componente)
+}
+
+/// Diz se o objeto ganha `objectName` (e entra no mapa): tipo com
+/// maiúscula (não é propriedade agrupada como `anchors`), não é
+/// `Component` (o QML só aceita `id` nele) e ainda não tem `objectName`.
+///
+/// O canvas usa a mesma regra para contar irmãos (QML enxerga só os
+/// marcados; o índice marcado vira índice real aqui no `stage` da T10).
+#[must_use]
+pub fn marcavel(objeto: &QmlObject) -> bool {
+    let eh_objeto = objeto
+        .type_name
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_uppercase());
+    let proibido = objeto.type_name == "Component";
+    let ja_tem = objeto.props.iter().any(|p| p.name == "objectName");
+    eh_objeto && !proibido && !ja_tem
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn catalogo_repo() -> Catalogo {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog");
+        Catalogo::carregar(&dir).expect("catálogo do repo carrega")
+    }
+
+    /// T16: `Button` declara `text` e `color` para o painel oferecer.
+    #[test]
+    fn button_tem_text_e_color() {
+        let cat = catalogo_repo();
+        let props = cat.propriedades_de("Button");
+        assert!(props.contains(&"text".to_string()), "props: {props:?}");
+        assert!(props.contains(&"color".to_string()), "props: {props:?}");
+    }
+
+    /// T16: `Page` não tem `color` (o painel do M2 não vai oferecê-la).
+    #[test]
+    fn page_nao_tem_color() {
+        let cat = catalogo_repo();
+        assert!(
+            !cat.propriedades_de("Page").contains(&"color".to_string()),
+            "Page não tem color"
+        );
+    }
+
+    /// T16: tipo fora do catálogo devolve vazio sem erro.
+    #[test]
+    fn tipo_fora_devolve_vazio() {
+        let cat = catalogo_repo();
+        assert!(cat.propriedades_de("MedidorXyz").is_empty());
+        assert!(cat.sinais_de("MedidorXyz").is_empty());
+        assert!(cat.aceita_filhos("MedidorXyz"));
+        assert!(cat.suportado_em("MedidorXyz", "ubuntu-sdk-20.04.1"));
+    }
+
+    /// T16: todo `.toml` tem o esquema e o molde relê sem erro.
+    #[test]
+    fn esquema() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog");
+        let cat = Catalogo::carregar(&dir).expect("catálogo do repo carrega");
+        assert!(!cat.tipos.is_empty(), "catálogo não vazio");
+        for (nome, tipo) in &cat.tipos {
+            assert!(!tipo.rotulo.is_empty(), "{nome}: sem rotulo");
+            assert!(!tipo.grupo.is_empty(), "{nome}: sem grupo");
+            assert!(!tipo.molde.is_empty(), "{nome}: sem molde");
+            let bloco = tipo.molde.replace("${id}", "x1");
+            let texto = format!("Item {{\n{bloco}\n}}\n");
+            crate::qml_source::parse(Path::new("molde.qml"), &texto)
+                .expect("{nome}: molde relê sem erro");
+        }
+    }
+
+    /// T16: molde com `${id}` resolvido; componente ausente erra.
+    #[test]
+    fn molde_resolve_id() {
+        use crate::qml_source::parse;
+        let cat = catalogo_repo();
+        let texto = "import QtQuick 2.15\n\nColumn {\n}\n";
+        let doc = parse(Path::new("a.qml"), texto).expect("parseia");
+        let bloco = cat.molde(&doc, "Button").expect("Button existe");
+        assert!(bloco.contains("id: button1"), "bloco: {bloco}");
+        assert!(bloco.contains("Button {"), "bloco: {bloco}");
+        assert_eq!(
+            cat.molde(&doc, "Inexistente"),
+            Err(Error::Catalogo("Inexistente".to_string()))
+        );
+    }
+}

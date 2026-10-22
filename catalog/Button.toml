@@ -7,3 +7,13 @@ Button {
     text: i18n.tr("Botão")
 }
 '''
+
+[[propriedades]]
+nome = "text"
+rotulo = "Texto"
+tipo = "texto"
+
+[[propriedades]]
+nome = "color"
+rotulo = "Cor"
+tipo = "cor"
