@@ -168,13 +168,15 @@
 **Descrição:** O protótipo do T7 abre a pasta de exemplo. O Rust (`qml_source`) gera a **cópia instrumentada** numa pasta temporária (`objectName: "us:<arquivo>#<n>"` em cada objeto) e o QML carrega a página num `Loader`. Uma camada transparente por cima intercepta o clique, acha o item mais interno instrumentado e mostra `id · Tipo · arquivo:linha`.
 
 **Critérios de aceite:**
-- [ ] Clicar no botão "Entrar" mostra `enterButton · Button · LoginPage.qml:N` (N correto) e o botão **não** dispara o `onClicked`
-- [ ] Objetos sem id aparecem como `Button (sem id)`
-- [ ] O arquivo original continua sem `objectName` (checado com hash antes e depois)
-- [ ] Limites anotados: o que acontece com `Repeater`, `Loader` e itens sobrepostos
+- [x] Clicar no botão "Entrar" mostra `enterButton · Button · LoginPage.qml:N` (N correto) e o botão **não** dispara o `onClicked`
+- [x] Objetos sem id aparecem como `Button (sem id)`
+- [x] O arquivo original continua sem `objectName` (checado com hash antes e depois)
+- [x] Limites anotados: o que acontece com `Repeater`, `Loader` e itens sobrepostos
+- [x] Uma página do uDecibel (cópia) abre no canvas; o AudioBridge (tipo registrado em Rust via qmetaobject) aparece como caixa cinza com o nome do tipo, e o resto da página renderiza normalmente
+- [x] Clicar na caixa cinza mostra `AudioBridge · <arquivo>:<linha>`, como qualquer outro objeto
 
 **Verificação:**
-- [ ] `cargo test -p ustudio-core qml_source::instrument` (a cópia instrumentada é relida sem erro e tem um `objectName` por objeto)
+- [x] `cargo test -p ustudio-core qml_source::instrument` (a cópia instrumentada é relida sem erro e tem um `objectName` por objeto)
 - [ ] Manual: clicar em 5 objetos diferentes da página de exemplo
 
 **Dependências:** T2, T7

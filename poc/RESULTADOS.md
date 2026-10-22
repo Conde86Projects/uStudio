@@ -245,6 +245,45 @@ Comando: `bash poc/corpus/fetch.sh && cargo test -p ustudio-core --features corp
   `bash poc/canvas/run-instrumented.sh --loader off --tema surudark`
   `cargo run -q -p ustudio-cli -- inspect /tmp/ustudio-instrumented/qml/Main.qml`
 
+## T8 (parte 2) — clique-inspeção com objectName no canvas (2026-10-22)
+
+- Core: `crates/ustudio-core/src/qml_source/instrument.rs` + goldens em
+  `tests/fixtures/instrument/` (simples, agrupado, uma-linha, tab,
+  componente). Suite: **24 testes** (`cargo test --workspace`), `clippy -D
+  warnings` e `fmt --check` limpos.
+- Regras: `objectName: "us:<arquivo>#<n>"` (n = pré-ordem) como primeira
+  declaração do corpo; pula tipo minúsculo (`anchors`), `objectName`
+  pré-existente e `Component` (o QML proíbe: `may not contain properties
+  other than id` — achado instrumentando o uDecibel real).
+- Canvas: `poc/app` vira a casca de seleção — staging em `src/stage.rs`
+  (copia → instrumenta → gera `Host.qml`; hash dos originais antes/depois,
+  `originais intactos`), `Ponte` com `pagina`/`rotulo`/`chave`/`esperado` +
+  `descrever()`, `qml/SelectionLayer.qml` (MouseArea que aceita o clique; o
+  botão embaixo nunca dispara) e faixa com o rótulo.
+- Auto-clique de prova (`USTUDIO_TEST_CLICK`, mesmo caminho do clique real,
+  `Qt.quit()` no fim; o log é o veredito):
+  `enterButton → enterButton · Button · LoginPage.qml:27` **PASS** (sem
+  `entrar:` no log = `onClicked` não disparou);
+  `* → PageHeader (sem id) · PageHeader · LoginPage.qml:7` **PASS**;
+  udecibel on `header → header · PageHeader · MeterPage.qml:58` **PASS**
+  (zero erros no log, página real renderiza);
+  udecibel off `audioBridge → audioBridge · AudioBridge · Main.qml:30`
+  **PASS** (caixa cinza clicável; o aviso `Cannot assign
+  onLast_errorChanged` é o fallback esperado com bridge nulo).
+- Achados empíricos (anotados no código): (1) `MainView` aninhado via
+  `Loader` colapsa (0×-64) — o Host gerado é `Item` com `anchors.fill`;
+  (2) no `Loader.onLoaded` o layout ainda não resolveu (larguras negativas)
+  — o auto-teste espera 500 ms; (3) centro do gauge cai no Label do
+  mostrador (mais interno vence — comportamento correto); alvos estáveis
+  são componentes do toolkit (filhos internos sem marca).
+- Comandos (binário em `poc/app/target/debug/ustudio-app-poc`):
+  `USTUDIO_MODO=sample USTUDIO_TEST_CLICK=enterButton ./poc/app/target/debug/ustudio-app-poc`
+  `USTUDIO_MODO=sample USTUDIO_TEST_CLICK='*' ./poc/app/target/debug/ustudio-app-poc`
+  `USTUDIO_MODO=udecibel USTUDIO_LOADER=on USTUDIO_TEST_CLICK=header ./poc/app/target/debug/ustudio-app-poc`
+  `USTUDIO_MODO=udecibel USTUDIO_LOADER=off USTUDIO_TEST_CLICK=audioBridge ./poc/app/target/debug/ustudio-app-poc`
+- Pendente: `Manual: clicar em 5 objetos` (janela interativa: rode sem
+  `USTUDIO_TEST_CLICK` e clique à vontade).
+
 ## ✅ Checkpoint C — fechado (2026-10-22)
 
 - `cargo test --workspace` (19), `cargo test --features corpus` (1),
