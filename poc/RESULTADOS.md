@@ -144,7 +144,35 @@ cargo fmt --all --check
   de fim vai para a linha seguinte; vazio insere antes do `}` (`id:` fica
   primeiro).
 
-## ✅ Checkpoint C — revisão intermediária T2–T4 (2026-10-21)
+## T5 — Teste de preservação no corpus real (2026-10-22)
+
+Comando: `bash poc/corpus/fetch.sh && cargo test -p ustudio-core --features corpus -- --ignored`
+
+- Corpus (`poc/corpus/apps/`, fora do git): uDecibel nº 1 (exportado do HEAD
+  `70da582`, sem build) + morph-browser, messaging-app, address-book-app,
+  calendar-app e dialer-app (`poc/corpus/apps.txt`, clones `--depth 1`).
+- Resultado: **521 arquivos, 521 parse ok (100%), 4168 ops com invariante e
+  desfazer, 0 recusas, 0 falhas.** Links simbólicos (10 `.qml`) ignorados.
+- Cada arquivo passa por 8 ops aleatórias (semente fixa `20261021`): troca,
+  remoção, inserção com `${id}` do catálogo e deleção — cada uma com
+  invariante (nada fora do trecho) e inverso byte a byte, e o resultado relido.
+- Falhas achadas e corrigidas no caminho: remover `property alias` deixava
+  declaração sem valor (inválida — agora remove a linha inteira);
+  `GradientStop { position: 0.2; color: … }` numa linha só largava `color: `
+  (agora leva o `;` vizinho); inserir em `QtObject { }` colava `}}` (agora
+  expande com o `}` na sua linha); contêiner de uma linha com filhos é
+  recusado com erro em vez de corromper (0 recusas no corpus).
+- Construções vistas no corpus e cobertas: `Behavior on X`, `function onFoo`
+  em `Connections`, `anchors { }` agrupado, `QtObject`, componentes próprios.
+
+## ✅ Checkpoint C — fechado (2026-10-22)
+
+- `cargo test --workspace` (19), `cargo test --features corpus` (1),
+  `clippy --workspace --all-targets --features corpus -- -D warnings` e
+  `fmt --check` limpos.
+- **Decisão: tree-sitter-qmljs serve (seguir).** 100% dos 521 `.qml` reais
+  parseiam; plano B (QQmlJS) arquivado salvo regressão futura.
+- Revisão da trilha C feita com você (sonda no uDecibel: 18/18, diffs mínimos).
 
 - Suite verde: 19 testes, `clippy -D warnings`, `fmt --check`; nenhum
   `unwrap`/`expect` fora de testes (auditoria por grep).

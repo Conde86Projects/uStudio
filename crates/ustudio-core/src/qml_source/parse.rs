@@ -202,7 +202,8 @@ fn ler_declaracao(
     let nome_trecho = nome_no.byte_range();
     doc.objeto_mut(dono).props.push(Property {
         name: fatiar(text, nome_trecho.clone())?.to_string(),
-        name_span: nome_trecho,
+        // Referência de linha: a declaração inteira (`property …`).
+        name_span: no.byte_range(),
         kind: classificar(valor, text),
         text: fatiar(text, trecho.clone())?.to_string(),
         span: trecho,

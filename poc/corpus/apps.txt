@@ -1,0 +1,8 @@
+# Corpus da T5: 5 apps QML de código aberto da OpenStore (Ubports).
+# Formato: <pasta> <git-url>. O fetch.sh clona com --depth 1 (só leitura).
+# O app nº 1 (uDecibel, cópia local) o fetch.sh trata em separado.
+morph-browser https://github.com/ubports/morph-browser.git
+messaging-app https://github.com/ubports/messaging-app.git
+address-book-app https://github.com/ubports/address-book-app.git
+calendar-app https://github.com/ubports/calendar-app.git
+dialer-app https://github.com/ubports/dialer-app.git

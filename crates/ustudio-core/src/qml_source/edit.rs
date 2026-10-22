@@ -313,12 +313,43 @@ pub mod remove_property {
                 String::new(),
             ));
         }
-        // Linha dividida com outro código: remove só o trecho mínimo.
+        // Linha dividida com outro código (`a: 1; b: 2`): remove o segmento
+        // `nome: valor` levando o `;` vizinho, para não largar resto.
+        let mut seg_inicio = prop.name_span.start;
+        let antes_linha = &texto[linha_nome..prop.name_span.start];
+        if let Some(pos_pv) = antes_linha.rfind(';') {
+            if so_espaco(&antes_linha[pos_pv + 1..]) {
+                seg_inicio = linha_nome + pos_pv;
+            }
+        }
+        let mut seg_fim = prop.span.end;
+        if seg_inicio == prop.name_span.start {
+            // Sem `;` antes: come o `;` de depois (e um espaço).
+            seg_fim = fim_segmento(texto, prop.span.end, linha_valor);
+        }
         Ok(TextPatch::substituir(
-            prop.span.start..prop.span.end,
-            prop.text.clone(),
+            seg_inicio..seg_fim,
+            texto[seg_inicio..seg_fim].to_string(),
             String::new(),
         ))
+    }
+
+    /// Fim do segmento: valor, espaços, `;` eventual e um espaço depois.
+    fn fim_segmento(texto: &str, mut fim: usize, linha_valor: usize) -> usize {
+        fim += texto[fim..linha_valor].len().saturating_sub(
+            texto[fim..linha_valor]
+                .trim_start_matches([' ', '\t'])
+                .len(),
+        );
+        if texto[fim..].starts_with(';') {
+            fim += 1;
+            fim += texto[fim..linha_valor].len().saturating_sub(
+                texto[fim..linha_valor]
+                    .trim_start_matches([' ', '\t'])
+                    .len(),
+            );
+        }
+        fim
     }
 
     #[cfg(test)]
@@ -373,13 +404,23 @@ pub mod insert_object {
             .map(|filho| doc.objeto(*filho).indent.clone())
             .unwrap_or_else(|| format!("{}{}", objeto.indent, unidade_recuo(&objeto.indent)));
         let bloco = reindentar(snippet, &recuo);
+        // Contêiner de uma linha só com filhos não dá para expandir sem
+        // reformatar: recusa em vez de corromper.
+        if !objeto.children.is_empty()
+            && fim_linha(texto, objeto.span.start) == fim_linha(texto, objeto.span.end)
+        {
+            return Err(Error::TrechoInvalido);
+        }
         // Posição e separadores conforme o ponto de inserção.
         let (posicao, prefixo, sufixo) = if objeto.children.is_empty() {
             let abre = abre_chave(texto, objeto.span.start + objeto.type_name.len())?;
             if fim_linha(texto, abre) == fim_linha(texto, objeto.span.end) {
-                // `Column {}` numa linha só: abre depois do `{` (degenerado,
-                // mas dentro das chaves).
-                (abre + 1, format!("{fim}{recuo}"), String::new())
+                // `QtObject {}` numa linha só: expande com o `}` na sua linha.
+                (
+                    abre + 1,
+                    format!("{fim}{recuo}"),
+                    format!("{fim}{}", objeto.indent),
+                )
             } else {
                 // Bloco novo antes da linha do `}`; o `id:` continua primeiro.
                 let posicao = inicio_linha(texto, objeto.span.end);

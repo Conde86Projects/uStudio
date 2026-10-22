@@ -52,7 +52,8 @@ pub struct QmlObject {
 pub struct Property {
     /// Nome como escrito (`color`, `anchors.fill`, `title.text`).
     pub name: String,
-    /// Bytes do nome no arquivo (para operações na linha inteira, T3+).
+    /// Trecho de referência na linha: o nome (`cor:`) ou a declaração inteira
+    /// (`property alias cor: …`); para operações de linha (T3+).
     pub name_span: Range<usize>,
     /// Como o painel do Designer deve tratar o valor.
     pub kind: ValueKind,
