@@ -306,6 +306,12 @@ on-screen e `lomiri-app-launch` aguardam sessão phablet (T11).
 **Arquivos:** `poc/emulator/{boot.sh,scale.sh}`, `poc/RESULTADOS.md`
 **Tamanho:** S
 
+**Status (2026-10-22):** mecanismo sem tela FECHADO ([detalhes](../poc/RESULTADOS.md)):
+escala = `device-info` → `GRID_UNIT_PX` via `ubuntu-touch-session`
+(defaults 18/2.0/portrait); VM stock usa perfil compilado (12/1.0/landscape);
+override por yaml casando o DMI PROVADO (`ustudio-fp5.yaml` no overlay →
+21/phone/Portrait). Critérios visuais aguardam T11.
+
 ## ✅ Checkpoint A (depois de T11–T14)
 - [ ] Tempos medidos: boot frio, instalar + abrir, latência do log
 - [ ] Decisão anotada: **emulador segue** ou alternativa

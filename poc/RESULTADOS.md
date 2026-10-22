@@ -506,6 +506,38 @@ Cópia de teste em `/tmp/udecibel-t13` (rsync sem `target/`, `build/`,
 - Tempos: build 201 s / rebuild 9 s; push ~0 s; install <1 s;
   exec→`console.log` 0,335 s.
 
+## Trilha A — T14 escala sem tela (2026-10-22)
+
+Cadeia completa da escala (lida no fonte + provada no convidado):
+
+- `ubuntu-touch-session` (roda no greeter E na sessão): `GRID_UNIT_PX=$(device-info
+  get GridUnit)`, `QTWEBKIT_DPR=$(device-info get WebkitDpr)`,
+  `NATIVE_ORIENTATION=$(device-info get PrimaryOrientation)`; defaults 18 /
+  2.0 / portrait; exporta p/ o env da sessão systemd. Quem consome:
+  `libqpa-ubuntumirclient.so` e `/usr/bin/lomiri` (refs a `GRID_UNIT_PX` nos
+  binários) → `units.gu()` no QML. Sem escala por saída no Mir (nada sobre
+  `scale` no log do compositor).
+- Na VM stock: DMI `Standard PC (Q35 + ICH9, 2009)` não casa nenhum yaml →
+  perfil compilado do libdeviceinfo 0.2.4: `GridUnit: 12`, `WebkitDpr: 1.0`,
+  `landscape`, `FORM_FACTOR: vm`. ATENÇÃO: 12 ≠ 8 do `desktop` em
+  `/etc/deviceinfo/default.yaml` (o binário instalado difere do fonte
+  antigo no GitHub); `FORM_FACTOR`/12 vêm do código, não de yaml.
+- Configs: `/etc/deviceinfo/default.yaml` (seções `default` 8 / `halium`,
+  `phone` e `tablet` 21 / `desktop` 8) + `/etc/deviceinfo/devices/*.yaml`
+  com match por `Names:` (DMI `product_name`, provado via strace).
+- Override PROVADO (no overlay, descartável):
+  `/etc/deviceinfo/devices/ustudio-fp5.yaml` casando o DMI da VM →
+  `GridUnit: 21`, `phone`, `Portrait`; o pipeline do wrapper reproduzido
+  devolve `GRID_UNIT_PX=21 QTWEBKIT_DPR=2 NATIVE_ORIENTATION=Portrait`.
+  O valor exato do Fairphone 5 real precisa de leitura no aparelho (21 é o
+  default phone, plausível). Resolução VNC 1232x2160 já ≈ FP5 via
+  `xres/yres` da spec.
+- `ubports-pdk-mount.service` falho EXPLICADO (sem impacto em tela/escala):
+  tenta virtiofs e depois partição com label `PDKSETTINGS` (ausente no boot
+  manual) — é mount do workspace do host, não config de aparelho.
+- Critérios visuais da T14 (proporção/coerência na tela) seguem bloqueados
+  pela T11; captura nova dispensada (tela inalterada, já registrada).
+
 ## Trilha A — (pendente: T12–T14, checkpoint A)
 
 ## Vereditos (T15, pendente)
