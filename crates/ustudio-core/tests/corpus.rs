@@ -149,13 +149,23 @@ fn preservacao_no_corpus() {
                 .filter(|id| *id != doc.root)
                 .collect();
 
-            let op = match rng.abaixo(4) {
+            let op = match rng.abaixo(5) {
                 0 if !com_props.is_empty() => {
                     let (id, p) = com_props[rng.abaixo(com_props.len())];
                     let alvo = id_para_ref(&doc, id);
                     EditOp::SetProperty {
                         obj: alvo,
                         name: doc.objeto(id).props[p].name.clone(),
+                        value: VALORES[rng.abaixo(VALORES.len())].to_string(),
+                    }
+                }
+                2 if !doc.objects.is_empty() => {
+                    // T25: cria propriedade nova (nome ausente no objeto).
+                    let id = rng.abaixo(doc.objects.len());
+                    let alvo = id_para_ref(&doc, id);
+                    EditOp::SetProperty {
+                        obj: alvo,
+                        name: format!("propriedadeNova{}", rng.abaixo(100)),
                         value: VALORES[rng.abaixo(VALORES.len())].to_string(),
                     }
                 }

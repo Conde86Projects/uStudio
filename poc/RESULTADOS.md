@@ -617,6 +617,17 @@ invariante+desfazer, 10 recusas, 0 falhas** — as 10 recusas são inserções
 sorteadas em pai de uma linha com conteúdo, que antes passavam deixando o
 texto torto.
 
+## Corpus no M1 — T25 (2026-10-22)
+
+O sorteio passou a incluir `SetProperty` com nome ausente no objeto
+(`propriedadeNova<n>`), cobrindo a lacuna que escondeu o pior bug do M0:
+**521 arquivos, 521 parse ok, 4160 ops com invariante+desfazer, 8 recusas,
+0 falhas**. Os totais mudam porque o sorteio mudou (5 braços em vez de 4);
+as recusas seguem sendo inserção em pai de uma linha com conteúdo.
+
+Limites do M0 fechados no M1: inserir respeita `//` colado (T23) e o
+corpus cria propriedades novas (T25).
+
 Limites anotados (sem correção nesta revisão):
 
 - Inserir entre um comentário `//` e o objeto que ele descreve separa os
