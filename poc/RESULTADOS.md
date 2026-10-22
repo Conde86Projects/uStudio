@@ -165,6 +165,33 @@ Comando: `bash poc/corpus/fetch.sh && cargo test -p ustudio-core --features corp
 - Construções vistas no corpus e cobertas: `Behavior on X`, `function onFoo`
   em `Connections`, `anchors { }` agrupado, `QtObject`, componentes próprios.
 
+## T6 — Página Lomiri no host (2026-10-22)
+
+- Sample em `poc/canvas/sample/qml/` (`Main.qml` + `pages/LoginPage.qml`:
+  MainView, Page, PageHeader, Column, TextField, Button), janela 47×104 gu
+  (proporção do Fairphone 5 em largura de N5; o FP5 real a 18 px/gu daria
+  68×150 gu — maior que este monitor em 1:1, o canvas do Designer reduzirá).
+- `bash poc/canvas/run-sample.sh [--tema ambiance|surudark] [--gu N]`:
+  copia para `/tmp`, troca o tema por sed e abre no `qmlscene
+  --resize-to-root`. Sem erro de import nos dois temas (só o aviso
+  inofensivo `QSocketNotifier`); o `onClicked` do Entrar disparou na janela
+  (log `qml: entrar:`).
+- Escala provada por medição (`/tmp/gu-probe.qml`, `units.gu(1)` em px):
+  padrão 8 px/gu; `GRID_UNIT_PX=10` → 10; `GRID_UNIT_PX=18` → 18
+  (18 px/gu = celular HD de 4", como na doc do Suru).
+- App real: `bash poc/canvas/run-udecibel.sh` abre a MeterPage (cópia) nos
+  dois temas, sem erro de import (log em `poc/canvas/udecibel-meterpage.log`).
+  Avisos reais e esperados: `Connections` com `on<Prop>` implícito é
+  obsoleto no Qt 5.15 (use `function onFoo()` — lição 7 do uDecibel, regra
+  futura do Verificador) e `target: bridge` nulo no qmlscene.
+- Pacotes do host: `qtbase5-dev 5.15.19+dfsg-2ubuntu2`,
+  `qml-module-lomiri-components 1.3.6000~really1.3.5908+dfsg-1build1`
+  (backport Debian; divergências eventuais vs. aparelho ficam para o emulador). Temas
+  `Lomiri.Components.Themes.Ambiance/SuruDark` via `theme.name` (igual ao app).
+- Falta (manual, sem ferramenta de captura instalada): capturas das duas
+  variantes em `poc/canvas/capturas/` + conferência visual do tamanho com
+  `--gu 18`.
+
 ## ✅ Checkpoint C — fechado (2026-10-22)
 
 - `cargo test --workspace` (19), `cargo test --features corpus` (1),

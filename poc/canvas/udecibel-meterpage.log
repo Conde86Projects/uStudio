@@ -1,0 +1,5 @@
+pagina=pages/MeterPage.qml tema=SuruDark GRID_UNIT_PX=padrão
+QSocketNotifier: Can only be used with threads started with QThread
+file:///tmp/ustudio-udecibel/qml/pages/MeterPage.qml:44:5: QML Connections: Implicitly defined onFoo properties in Connections are deprecated. Use this syntax instead: function onFoo(<arguments>) { ... }
+file:///tmp/ustudio-udecibel/qml/pages/MeterPage.qml:44:5: QML Connections: Cannot assign to non-existent property "onLast_errorChanged"
+file:///tmp/ustudio-udecibel/qml/pages/MeterPage.qml:45:9: Unable to assign [undefined] to QObject*
