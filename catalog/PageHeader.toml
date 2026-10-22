@@ -1,0 +1,21 @@
+type = "PageHeader"
+label = "Cabeçalho"
+group = "Estrutura"
+aceita_filhos = false
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+PageHeader {
+    id: ${id}
+    title: i18n.tr("Título")
+}
+'''
+
+[[propriedades]]
+nome = "title"
+rotulo = "Título"
+tipo = "texto"
+
+[[propriedades]]
+nome = "subtitle"
+rotulo = "Subtítulo"
+tipo = "texto"

@@ -1,0 +1,16 @@
+type = "Column"
+label = "Coluna"
+group = "Layout"
+aceita_filhos = true
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Column {
+    id: ${id}
+    spacing: units.gu(2)
+}
+'''
+
+[[propriedades]]
+nome = "spacing"
+rotulo = "Espaçamento"
+tipo = "numero"

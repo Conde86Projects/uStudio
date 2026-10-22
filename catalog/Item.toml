@@ -1,0 +1,25 @@
+type = "Item"
+label = "Item"
+group = "Layout"
+aceita_filhos = true
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Item {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "width"
+rotulo = "Largura"
+tipo = "numero"
+
+[[propriedades]]
+nome = "height"
+rotulo = "Altura"
+tipo = "numero"
+
+[[propriedades]]
+nome = "visible"
+rotulo = "Visível"
+tipo = "bool"
