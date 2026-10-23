@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import QtQuick.Controls 2.15 as QQC
 import Lomiri.Components 1.3
 
 // Editor de código (T37): texto da página aberta, salva no disco (o
@@ -9,6 +10,10 @@ Column {
     id: codigo
     spacing: 4
 
+    // Dentro de uma Secao o cabeçalho dela faz as vezes do título.
+    property bool comTitulo: true
+    // Painel aberto ao lado do canvas (o `</>` alterna; ir para o código abre).
+    property bool aberto: true
     property var ponte: null
     property var camada: null
     property string base: ""
@@ -18,6 +23,7 @@ Column {
     property string pagina: ""
 
     Text {
+        visible: comTitulo
         text: "Código"
         font.bold: true
         color: "white"
@@ -55,12 +61,16 @@ Column {
             id: vista
             anchors.fill: parent
             clip: true
-        contentWidth: texto.paintedWidth
+        contentWidth: texto.width
         contentHeight: texto.paintedHeight
-        flickableDirection: Flickable.VerticalFlick
+        // Linha longa rola para o lado em vez de ser cortada.
+        flickableDirection: Flickable.AutoFlickIfNeeded
+        QQC.ScrollBar.horizontal: QQC.ScrollBar { policy: QQC.ScrollBar.AlwaysOn }
+        QQC.ScrollBar.vertical: QQC.ScrollBar { policy: QQC.ScrollBar.AlwaysOn }
         TextEdit {
             id: texto
-            width: vista.width
+            // Largura natural do texto (não depende da própria largura).
+            width: Math.max(vista.width, implicitWidth)
             wrapMode: TextEdit.NoWrap
             font.family: "monospace"
             color: "white"
@@ -199,6 +209,7 @@ Column {
     // `</>`: abre a página (sempre a aberta) na linha do objeto.
     function ir_para(chave) {
         if (!ponte) return;
+        aberto = true;
         if (!ler()) return;
         var linha = ponte.codigo_linha(chave);
         print("CÓDIGO: ir para " + chave + " linha " + linha);

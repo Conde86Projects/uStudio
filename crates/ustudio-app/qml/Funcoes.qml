@@ -8,35 +8,44 @@ Column {
     id: funcoes
     spacing: 4
 
+    // Dentro de uma Secao o cabeçalho dela faz as vezes do título.
+    property bool comTitulo: true
+    // Com a barra de cima tendo Desfazer, o botão daqui some.
+    property bool comDesfazer: true
     property var ponte: null
     property var camada: null
     // Painel Propriedades: o Desfazer grava o que estiver digitado antes.
     property var propriedades: null
 
     Text {
+        visible: comTitulo
         text: "Funções"
         font.bold: true
         color: "white"
     }
 
     Button {
+        visible: comDesfazer
         width: funcoes.width
         height: 30
         color: "#3a3a3a"
         text: "Desfazer"
-        onClicked: {
-            // O que está digitado e não gravou entra antes de desfazer.
-            if (propriedades) propriedades.gravarPendentes();
-            var r = ponte.desfazer();
-            print("DESFAZER: " + r);
-            if (r.indexOf("ok|") !== 0) {
-                camada.mensagem = r;
-                return;
-            }
-            // Reseleciona após recarregar (o objeto pode ter sumido).
-            camada.pendente = camada.chaveSel;
-            camada.mensagem = "Desfeito em " + r.split("|")[1] + ".";
+        onClicked: funcoes.desfazer()
+    }
+
+    // Desfaz a última edição (o botão daqui e o da barra de cima).
+    function desfazer() {
+        // O que está digitado e não gravou entra antes de desfazer.
+        if (propriedades) propriedades.gravarPendentes();
+        var r = ponte.desfazer();
+        print("DESFAZER: " + r);
+        if (r.indexOf("ok|") !== 0) {
+            camada.mensagem = r;
+            return;
         }
+        // Reseleciona após recarregar (o objeto pode ter sumido).
+        camada.pendente = camada.chaveSel;
+        camada.mensagem = "Desfeito em " + r.split("|")[1] + ".";
     }
 
     Text {

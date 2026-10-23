@@ -17,7 +17,13 @@ use ustudio_core::qml_source::{
 };
 
 /// Base do staging versionado (`v1`, `v2`, …).
-pub const DESTINO: &str = "/tmp/ustudio-canvas";
+pub fn destino() -> &'static str {
+    // `USTUDIO_STAGING` muda a pasta (duas instâncias não se atropelam).
+    static DESTINO: OnceLock<String> = OnceLock::new();
+    DESTINO.get_or_init(|| {
+        std::env::var("USTUDIO_STAGING").unwrap_or_else(|_| "/tmp/ustudio-canvas".to_string())
+    })
+}
 
 /// Alvo editável: onde está o objeto no arquivo real.
 /// Lido a partir da T29 (árvore e edições).
@@ -57,9 +63,9 @@ pub static PRONTO: OnceLock<Mutex<EstadoCanvas>> = OnceLock::new();
 
 /// Prepara a versão inicial (`v1`) e publica o estado.
 pub fn preparar(origem: &Path, pagina: &str) -> Result<(), String> {
-    let destino = Path::new(DESTINO);
-    if destino.exists() {
-        std::fs::remove_dir_all(destino).map_err(|e| format!("limpar {DESTINO}: {e}"))?;
+    let pasta = Path::new(destino());
+    if pasta.exists() {
+        std::fs::remove_dir_all(pasta).map_err(|e| format!("limpar {}: {e}", pasta.display()))?;
     }
     let mut estado = EstadoCanvas {
         versao: 0,
@@ -85,14 +91,14 @@ pub fn preparar(origem: &Path, pagina: &str) -> Result<(), String> {
 /// URL `file://` da versão atual (o `Loader` carrega).
 pub fn pagina_url() -> String {
     match PRONTO.get().and_then(|m| m.lock().ok()) {
-        Some(estado) => format!("file://{}/v{}/Host.qml", DESTINO, estado.versao),
+        Some(estado) => format!("file://{}/v{}/Host.qml", destino(), estado.versao),
         None => String::new(),
     }
 }
 
 /// URL do `Main.qml` do staging para o Modo Teste (T41).
 pub fn teste_fonte_em(estado: &EstadoCanvas) -> String {
-    let main = Path::new(DESTINO).join(format!("v{}/qml/Main.qml", estado.versao));
+    let main = Path::new(destino()).join(format!("v{}/qml/Main.qml", estado.versao));
     if !main.is_file() {
         return "erro: sem Main.qml".to_string();
     }
@@ -762,7 +768,7 @@ pub fn descrever_chave(chave: &str) -> Option<String> {
 /// Atômico: se falhar no meio, versão e mapas continuam os da última boa.
 fn reestagiar(estado: &mut EstadoCanvas) -> Result<(), String> {
     let versao = estado.versao + 1;
-    let versao_dir = Path::new(DESTINO).join(format!("v{versao}"));
+    let versao_dir = Path::new(destino()).join(format!("v{versao}"));
     if versao_dir.exists() {
         std::fs::remove_dir_all(&versao_dir).map_err(|e| format!("limpar: {e}"))?;
     }
@@ -965,7 +971,7 @@ fn marcados_no_staging(
     pai: usize,
 ) -> Result<Vec<bool>, String> {
     // O staging copia a origem para `vN/qml/` (o relativo sai dessa raiz).
-    let staged = Path::new(DESTINO)
+    let staged = Path::new(destino())
         .join(format!("v{}", estado.versao))
         .join("qml")
         .join(relativo);
@@ -1793,7 +1799,7 @@ pub fn mover(chave_obj: &str, chave_pai: &str, indice_visual: usize) -> String {
 pub(crate) mod tests {
     use super::*;
 
-    /// Serializa os testes que mexem em `DESTINO`/`PRONTO`.
+    /// Serializa os testes que mexem em `destino()`/`PRONTO`.
     pub(crate) static SERIE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 
@@ -1839,7 +1845,7 @@ pub(crate) mod tests {
             .and_then(|m| m.lock().ok())
             .map(|estado| estado.versao)
             .unwrap_or(0);
-        let host = Path::new(DESTINO).join(format!("v{versao}/Host.qml"));
+        let host = Path::new(destino()).join(format!("v{versao}/Host.qml"));
         assert!(host.is_file(), "Host.qml existe: {}", host.display());
         assert!(
             pagina_url().ends_with(&format!("v{versao}/Host.qml")),

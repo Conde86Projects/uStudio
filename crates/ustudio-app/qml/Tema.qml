@@ -8,11 +8,14 @@ Column {
     id: tema
     spacing: 4
 
+    // Dentro de uma Secao o cabeçalho dela faz as vezes do título.
+    property bool comTitulo: true
     property var ponte: null
     property var busca: null
     property string erro: ""
 
     Text {
+        visible: comTitulo
         text: "Tema"
         font.bold: true
         color: "white"

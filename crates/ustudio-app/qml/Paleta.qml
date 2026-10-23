@@ -12,8 +12,11 @@ Column {
     property var ponte: null
     property var janela: null
     property bool aberto: true
+    // Dentro de uma Secao, ela dobra; o botão próprio some.
+    property bool comTitulo: true
 
     Button {
+        visible: comTitulo
         width: paleta.width
         text: (aberto ? "▾ " : "▸ ") + "Paleta"
         font.bold: true

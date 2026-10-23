@@ -8,11 +8,14 @@ Column {
     width: 220
     spacing: 4
 
+    // Dentro de uma Secao o cabeçalho dela faz as vezes do título.
+    property bool comTitulo: true
     property var ponte
     property string atual: ""
     property string erro: ""
 
     Text {
+        visible: comTitulo
         text: "Páginas"
         font.bold: true
         color: "white"

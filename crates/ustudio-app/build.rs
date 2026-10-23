@@ -20,7 +20,8 @@ fn main() {
             .qml_file("qml/Dispositivos.qml")
             .qml_file("qml/Emulador.qml")
             .qml_file("qml/Console.qml")
-            .qml_file("qml/Configuracoes.qml"),
+            .qml_file("qml/Configuracoes.qml")
+            .qml_file("qml/Secao.qml"),
     )
     .files(["src/bridge.rs", "src/ponte_disp.rs", "src/ponte_cons.rs", "src/ponte_conf.rs"])
     .build();

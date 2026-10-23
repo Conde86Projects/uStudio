@@ -214,7 +214,7 @@ impl Default for PonteRust {
                 Some(estado) => {
                     let pagina = format!(
                         "file://{}/v{}/Host.qml",
-                        crate::stage::DESTINO,
+                        crate::stage::destino(),
                         estado.versao
                     );
                     let atual = estado

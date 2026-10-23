@@ -16,11 +16,14 @@ Column {
     property var ponte: null
     property var camada: null
     property var codigo: null
+    // Dentro de uma Secao o cabeçalho dela faz as vezes do título.
+    property bool comTitulo: true
 
     Row {
         width: parent.width
         spacing: 8
         Text {
+            visible: painel.comTitulo
             text: "Propriedades"
             font.bold: true
             color: "white"

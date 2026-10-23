@@ -8,12 +8,15 @@ Column {
     id: padroes
     spacing: 4
 
+    // Dentro de uma Secao o cabeçalho dela faz as vezes do título.
+    property bool comTitulo: true
     property var ponte: null
     property var camada: null
     property int giro: 0
 
 
     Text {
+        visible: comTitulo
         text: "Padrões"
         font.bold: true
         color: "white"
