@@ -548,3 +548,174 @@ número-herói exigem tela; formato de tema respondido).
 - [x] Catálogo consultável por tipo; painel filtrando fica para o M2
 - [x] 20 desfazeres devolvem o original; corpus com propriedades novas verde e números novos anotados
 - [x] Revisão com você em 2026-10-22 (aprovado; `caminho_ate` sem `expect`); veredito: seguir para o M2
+
+---
+
+# M2 · Canvas real (app Designer)
+
+> Status: detalhado em 2026-10-23, **aguardando revisão antes de codar.**
+> Regras do M0/M1 continuam valendo: teste antes do código nos mesmos seams, `cargo fmt --all`, `cargo clippy --workspace --all-targets`, `cargo test --workspace` antes de cada commit, commits em branch próprio, sem push sem OK. Fluxo de tela só fecha com demonstração ao vivo combinada (lição do M0/M1: auto-teste não basta para interface).
+> Escopo: a vertical real do canvas ([doc/telas.md](doc/telas.md) T3.1–T3.6, fluxos 3, 4, 5 e 7) como app de verdade (`ustudio-app`, cxx-qt, reaproveitando `stage`/`watch`/ponte do POC). A fiação do M1 que ficou pendente entra aqui (tolerância, auto-desfazer com motivo Qt, painel por tipo, `templates`).
+> Fora do escopo: T3.8 editor de código, T3.9 busca global, T3.7 edição de cores do projeto, Modo Teste, ▶ Rodar no app e Verificador de padrões (vão em M3+).
+
+## Fase 9 · App e projeto
+
+### T27: `ustudio-app` abre a amostra no canvas
+
+**Descrição:** Criar `crates/ustudio-app` (binário cxx-qt): janela, ponte `Ponte` mínima, staging em `/tmp` e abertura da página de amostra com os Lomiri reais — o `main`/`stage` do POC, sem os modos de teste por ambiente (`USTUDIO_TEST_*` ficam no POC).
+
+**Critérios de aceite:**
+- [ ] `cargo run -p ustudio-app` abre a LoginPage da amostra no canvas
+- [ ] Sem `unwrap`/`expect` fora de testes; sem variável `USTUDIO_TEST_*`
+
+**Verificação:**
+- [ ] Abertura ao vivo com você
+
+**Dependências:** T8 (técnica provada no POC)
+**Arquivos:** `crates/ustudio-app/{Cargo.toml,src/main.rs,src/bridge.rs,src/stage.rs,qml/main.qml}`
+**Tamanho:** M
+
+### T28: Abrir projeto e lista de páginas (T3.1)
+
+**Descrição:** Detectar `clickable.yaml` na pasta, ler o framework e listar `qml/pages/*.qml` (+ `qml/components/`); clicar abre a página no canvas; `⌂` marca a inicial (`Main.qml`).
+
+**Critérios de aceite:**
+- [ ] Abrir a pasta da amostra e do uDecibel lista as páginas reais
+- [ ] Pasta sem `clickable.yaml` recusa com faixa explicando
+
+**Verificação:**
+- [ ] Abertura das duas pastas ao vivo com você
+
+**Dependências:** T27
+**Arquivos:** `crates/ustudio-app/src/projeto.rs`, `crates/ustudio-app/qml/Paginas.qml`
+**Tamanho:** M
+
+## Fase 10 · Canvas e painéis
+
+### T29: Canvas real com tolerância (T3.6 + item 2 do M1)
+
+**Descrição:** `Loader` + instrumentação do núcleo, camada de seleção por cima (clique seleciona, etiqueta `id · Tipo`), arrastar move/reordena e soltar da paleta adiciona — com a tolerância de `soltar::indice` (logo abaixo/acima do contêiner conta como fim/início; fora mostra a faixa).
+
+**Critérios de aceite:**
+- [ ] Soltar logo abaixo do último filho entra como fim; longe, a faixa explica
+- [ ] Índice visual (marcados) bate com o índice real do `apply`
+
+**Verificação:**
+- [ ] Demonstração ao vivo com você (clique, arrasto, solta dentro/fora da tol)
+
+**Dependências:** T28, T24
+**Arquivos:** `crates/ustudio-app/qml/{Canvas.qml,SelectionLayer.qml}`, `crates/ustudio-app/src/stage.rs`
+**Tamanho:** M
+
+### T30: Árvore (T3.2: ver, renomear, apagar)
+
+**Descrição:** Lista `id · Tipo` (sem id aparece `Tipo (sem id)`), seleciona, duplo clique renomeia via `RenameId` (ou "Dar nome…" quando sem id), menu Apagar via `DeleteObject`. Arrastar linha para reordenar fica para o M3.
+
+**Critérios de aceite:**
+- [ ] Renomear na árvore atualiza as referências do arquivo
+- [ ] Apagar com comentário colado leva o comentário junto
+
+**Verificação:**
+- [ ] Uso ao vivo com você
+
+**Dependências:** T29, T20
+**Arquivos:** `crates/ustudio-app/qml/Arvore.qml`, `crates/ustudio-app/src/arvore.rs`
+**Tamanho:** M
+
+### T31: Paleta por catálogo (T3.3 + item 1 do M1)
+
+**Descrição:** Grupos do catálogo (Estrutura, Layout, Básicos, Entrada), busca por nome/tipo/sinônimo, ficha do componente e arrastar para o canvas/árvore (insere o bloco do TOML com `proximo_id`).
+
+**Critérios de aceite:**
+- [ ] Buscar "btn" acha o Button; a ficha mostra rótulo e grupo
+- [ ] Arrastar para o canvas insere no contêiner e na posição soltada
+
+**Verificação:**
+- [ ] Uso ao vivo com você
+
+**Dependências:** T29, T16–T18
+**Arquivos:** `crates/ustudio-app/qml/Paleta.qml`, `crates/ustudio-app/src/paleta.rs`
+**Tamanho:** M
+
+### T32: Propriedades por tipo (T3.4 + item 1 do M1)
+
+**Descrição:** Para o selecionado: id editável, `Tipo · arquivo:linha`, só as propriedades do tipo no catálogo (rótulo + nome QML), cor pela ordem (papéis do tema, `LomiriColors`, cores do projeto, hex), expressão `{ }` somente leitura, "+ propriedade" livre.
+
+**Critérios de aceite:**
+- [ ] `Page` não oferece `color`; `Button` oferece `text` e `color`
+- [ ] Trocar a cor grava só o valor da linha `color:`
+
+**Verificação:**
+- [ ] Uso ao vivo com você (pintar botão, página e campo como no roteiro B)
+
+**Dependências:** T29, T16–T18
+**Arquivos:** `crates/ustudio-app/qml/Propriedades.qml`, `crates/ustudio-app/src/painel.rs`
+**Tamanho:** M
+
+### T33: Ações + Storyboard (T3.5 + fluxo 6)
+
+**Descrição:** Sinais do tipo vindos do catálogo (mapeando `clicked` ↔ `onClicked`); + ação Navegar/Voltar via `SetHandler`; Storyboard lê o fluxo 6 (miniaturas, setas, alertas de inalcançável/sem saída/destino quebrado) somente leitura — arrastar miniatura fica para o M3.
+
+**Critérios de aceite:**
+- [ ] Navegar cria a seta; destino quebrado aparece no alerta
+- [ ] `onClicked` existente é completado sem duplicar
+
+**Verificação:**
+- [ ] Uso ao vivo com você
+
+**Dependências:** T29, T21
+**Arquivos:** `crates/ustudio-app/qml/{Acoes.qml,Storyboard.qml}`, `crates/ustudio-core/src/qml_source/storyboard.rs`
+**Tamanho:** M
+
+## Fase 11 · Robustez e saída
+
+### T34: Observador, trava e auto-desfazer (item 3 do M1)
+
+**Descrição:** Trazer `watch` do POC (`faixa` de erro, trava de edição, `zerar` em mudança externa), ligando o `Historico` do núcleo: página que não monta desfaz sozinha e mostra o motivo do Qt na faixa.
+
+**Critérios de aceite:**
+- [ ] Cor inexistente numa Page desfaz e mostra o motivo na faixa (não "veja o terminal")
+- [ ] Editar o arquivo fora trava o canvas até recarregar
+
+**Verificação:**
+- [ ] Demonstração ao vivo com você (quebrar de propósito)
+
+**Dependências:** T29, T22
+**Arquivos:** `crates/ustudio-app/src/{watch.rs,faixa.rs}`, `crates/ustudio-app/qml/Faixa.qml`
+**Tamanho:** M
+
+### T35: Criar, renomear e apagar página (T3.1 + `templates`)
+
+**Descrição:** Criar `templates/` (modelo de página honrando coesão de 90%): "+ página" valida o nome (`NovaPage`) e cria o arquivo; menu renomeia (atualiza "Navegar para"), duplica e apaga (avisa quem navega para ela).
+
+**Critérios de aceite:**
+- [ ] Criar `SobrePage` abre a página nova vazia no canvas
+- [ ] Renomear atualiza o `push` de quem navegava para ela
+
+**Verificação:**
+- [ ] Uso ao vivo com você
+
+**Dependências:** T28, T20
+**Arquivos:** `templates/pagina.qml`, `crates/ustudio-app/src/paginas.rs`
+**Tamanho:** M
+
+### T36: Relatório e revisão do M2
+
+**Descrição:** Consolidar tempos e achados em `poc/RESULTADOS.md`, conferir o roteiro ao vivo (clique, arrasto, solta, pinta, navega, quebra-e-desfaz) e revisar com o usuário. Veredito: seguir para o M3 (▶ Rodar no app).
+
+**Critérios de aceite:**
+- [ ] Roteiro ao vivo executado sem travar
+- [ ] Relatório atualizado
+
+**Verificação:**
+- [ ] Revisão do relatório com você
+
+**Dependências:** T27–T35
+**Arquivos:** `poc/RESULTADOS.md`, `tasks/todo.md`
+**Tamanho:** S
+
+## ✅ Checkpoint M2
+- [ ] App abre projeto real; canvas seleciona, move e insere com tolerância
+- [ ] Painéis por tipo (propriedades, ações) e Storyboard lendo o fluxo 6
+- [ ] Quebra desfaz sozinha com o motivo na faixa; criar/renomear/apagar página
+- [ ] Revisão com você antes do M3
