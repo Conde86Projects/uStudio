@@ -115,45 +115,53 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 **Para que serve:** montar o app. É a tela mais usada.
 
 ```
-┌──┬──────────────────────────────────────────────────────────────────────────────┐
-│  │ MeuApp ▾ │ 24.04 ▾ │ Fairphone 5 ▾ │ ☀ ☾ │ 🔍 Ctrl+K │ </> Código │ ▶ Rodar ▾ │  ← barra superior
-│  ├───────────────┬──────────────────────────────────────────┬──────────────────┤
-│  │ Páginas    T3.1│   [Canvas] [Storyboard] [Modo Teste]     │ Propriedades T3.4│
-│  │  LoginPage ⌂  │                                           │ enterButton      │
-│  │  HomePage     │          ┌───────────────┐                │ Button · Lomiri  │
-│  │  + página     │          │ Entrar        │                │ Texto · text     │
-│  │ Árvore     T3.2│          │ [E-mail     ] │                │ [Entrar       ]  │
-│  │  ▾ form       │          │ [  Entrar   ]◄┼─ selecionado   │ Cor · color      │
-│  │    emailField │          │               │                │ [● Primária ▾]   │
-│  │    enterButton│          └───────────────┘                │ Funções        T3.5│
-│  │ Paleta     T3.3│                  T3.6                     │ onClicked:       │
-│  │  🔎 buscar     │                                           │  Navegar → Home  │
-│  │  Layout ▸     │                                           │ Tema         T3.7│
-│  │  Básicos ▸    │                                           │                  │
-│  ├───────────────┴──────────────────────────────────────────┴──────────────────┤
-│  │ Console T6:  $ clickable build --arch all … ⏳                                       │
-└──┴──────────────────────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ LoginPage.qml ▾  🔍 Buscar (Ctrl+K)  ↶ Desfazer              </> Código  ▶ Rodar │ ← barra superior
+├────────────────┬───────────────────────────────────────┬───────────────────────┤
+│ ▾ Páginas  T3.1│ Canvas  Mapa  Teste      Fairphone 5 ▾ │ ▾ Propriedades   T3.4 │
+│ [nova página]+ │ ‾‾‾‾‾‾                                 │ enterButton · Button  │
+│ LoginPage ⌂ ×  │        ╭───────────────╮               │ Texto · text          │
+│ ▾ Árvore   T3.2│        │ Entrar        │               │ Cor · color           │
+│ loginPage · Page        │ [E-mail     ] │               │ ▾ Funções        T3.5 │
+│   form · Column│        │ [  Entrar   ]◄┼─ selecionado  │ onClicked → Navegar   │
+│     emailField │        │               │               │ ▸ Tema           T3.7 │
+│     enterButton│        ╰───────────────╯               │ ▸ Padrões    2  T3.10 │
+│ ▾ Paleta   T3.3│   Fairphone 5 · tamanho estimado  T3.6 │                       │
+│ [buscar peça…] │                                        │                       │
+│ ▾ Básicos      │                                        │                       │
+├────────────────┴────────────────────────────────────────┴───────────────────────┤
+│ Console T6 (Ctrl+J)                                                              │
+│ mensagem da seleção / da última ação                                             │ ← barra inferior
+└──────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+A janela abre com 85% da tela (mínimo 960 × 600) e se adapta ao tamanho:
+
+- **Três colunas com divisórias que se arrastam.** À esquerda, o que se usa para montar (Páginas, Árvore, Paleta); no centro, o canvas; à direita, o que se ajusta no objeto selecionado (Propriedades, Funções, Tema, Padrões). Cada coluna rola sozinha quando o conteúdo não cabe.
+- **Seções que dobram** (▾ aberta, ▸ dobrada). Tema e Padrões começam dobradas; Padrões mostra no título quantos avisos tem.
+- **Código opcional** (T3.8): abre ao lado do canvas pelo `</> Código`, com divisória própria.
+- **Acabamento plano**: botões de texto com realce ao passar o mouse, linhas finas entre as seções, fundo escuro. A interface do uStudio é sempre escura; o tema do app aparece só dentro do canvas (T3.6).
 
 ### Barra superior
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
-| MeuApp ▾ | Menu do projeto: Configurações do app (edita `manifest.json.in`, `.desktop.in` e `.apparmor`), Abrir pasta, Abrir no editor externo, Fechar. **Não existe "Salvar" nem "Exportar"**: cada edição já está gravada no seu arquivo | T1 ao fechar |
-| 24.04 ▾ | Troca a versão do UT; antes, mostra a lista de componentes incompatíveis | — |
-| Fairphone 5 ▾ | Troca o perfil do canvas (tamanho, escala, moldura) | — |
-| ☀ ☾ | Alterna Ambiance/SuruDark **só na visualização** (o tema do projeto fica em T3.7) | — |
-| 🔍 Ctrl+K | Busca global (T3.9) | elemento, página ou cor encontrada |
-| </> Código | Editor do código real (T3.8) | T3.8 |
-| ▶ Rodar | Compila os arquivos do disco, instala e abre no dispositivo selecionado; o ▾ escolhe o dispositivo | T5 + T6 (veja o [fluxo ▶ Rodar](fluxos.md#2-rodar-do-designer-ao-emulador)) |
+| LoginPage.qml ▾ | Mostra a página aberta. O menu leva a + Novo projeto, Dispositivos, Emulador, Console (Ctrl+J) e Configurações. **Não existe "Salvar" nem "Exportar"**: cada edição já está gravada no seu arquivo | T2, T4, T5, T6, T7 |
+| 🔍 Buscar (Ctrl+K) | Busca global (T3.9) | elemento, página ou cor encontrada |
+| ↶ Desfazer | Desfaz a última edição, em qualquer arquivo; o que estiver digitado em Propriedades é gravado antes | — |
+| </> Código | Abre e fecha o painel do código real ao lado do canvas (T3.8) | T3.8 |
+| ▶ Rodar | Compila os arquivos do disco, instala e abre no dispositivo selecionado | T5 + T6 (veja o [fluxo ▶ Rodar](fluxos.md#2-rodar-do-designer-ao-emulador)) |
+
+Planejados e ainda não implementados: o seletor de versão do UT (`24.04 ▾`) e o ☀/☾ que troca o tema **só na visualização**. Hoje o tema muda pelo painel Tema (T3.7), que grava no `Main.qml`.
 
 ### T3.1 Páginas
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
-| Nome da página | Abre a página no canvas | T3.6 |
-| ⌂ | Marca a página inicial (`initialPage`) | — |
-| + página | Cria página com nome válido de arquivo QML (`NovaPage`) | T3.6 com a página nova |
+| Nome da página | Abre a página no canvas; a aberta aparece em azul | T3.6 |
+| ⌂ | Marca a página inicial (`initialPage`). Ainda não há indicação de qual é a inicial na lista | — |
+| [nova página] + | Cria página com nome válido de arquivo QML (`NovaPage`) | T3.6 com a página nova |
+| × | Apaga a página (não apaga a última) | — |
 | Menu ⋮ | Renomear (atualiza todas as funções "Navegar para"), Duplicar, Apagar (avisa quem navega para ela) | — |
 | Aba Componentes | Mesma lista, para componentes reutilizáveis (`qml/components/*.qml`) | — |
 
@@ -161,7 +169,7 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
-| Linha `id · Tipo` | Seleciona o elemento; mostra **o id que está no código** e o tipo Lomiri. Objetos sem id aparecem como `Tipo (sem id)` | T3.4 |
+| Linha `id · Tipo` | Seleciona o elemento; mostra **o id que está no código** e o tipo Lomiri, recuada pelo nível. Objetos sem id aparecem como `Tipo (sem id)`; o selecionado fica em azul | T3.4 |
 | Arrastar linha | Reordena ou muda de pai (só para tipos que aceitam filhos) | — |
 | Duplo clique | Renomeia o id no arquivo, com as referências do mesmo arquivo; em objeto sem id, oferece "Dar nome…" | — |
 | Menu ⋮ | Copiar id · Copiar caminho · Copiar QML · Ver no código · Envolver em Column/Row · Apagar | T3.8 em "Ver no código" |
@@ -170,8 +178,8 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
-| 🔎 buscar | Filtra por nome em português, tipo QML ou sinônimo ("botão", "Button", "btn") | — |
-| Grupos | Estrutura, Layout, Básicos, Entrada, Listas, Feedback, Navegação ([designer.md §4](designer.md#4-catálogo-de-componentes-mvp)) | — |
+| buscar peça… | Filtra por nome em português ou tipo QML ("botão", "Button"); com texto, mostra as peças de todos os grupos | — |
+| Grupos | Os `group` do catálogo, cada um dobra (▾/▸); Básicos começa aberto. Hoje: Básicos, Entrada, Estrutura, Layout ([designer.md §4](designer.md#4-catálogo-de-componentes-mvp)) | — |
 | Item | Arrastar para o canvas ou para a Árvore: o bloco do catálogo (`Button { id: button1 … }`) é **inserido no seu `.qml`** dentro do contêiner e na posição em que você soltou, com a indentação dos irmãos | T3.4 com o novo elemento |
 | Passar o mouse | Ficha do componente: o que faz, propriedades principais e link para a doc | — |
 
@@ -179,7 +187,8 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
-| Cabeçalho `enterButton` / `Button · LoginPage.qml:12` | Id editável, tipo e a linha no arquivo | — |
+| Cabeçalho `enterButton · Button` | O objeto em edição, em destaque; troca junto com a seleção | — |
+| Campo de texto ou número | Grava sozinho: 1 s depois de parar de digitar, no Enter, ao trocar a seleção e antes do Desfazer. Gravações seguidas da mesma propriedade são um passo só do desfazer | — |
 | Campo "Rótulo · `nomeQml`" | Cada propriedade mostra o rótulo em português **e o nome real no QML** | — |
 | Valor com `gu` | Medidas em grid units (`units.gu`), `dp` para menos de 1 gu; px só via "+ propriedade" (o Verificador avisa) | — |
 | Valor `{ }` (expressão) | Expressão escrita à mão (`pressed ? … : …`): mostrada somente leitura, com "Editar no código" ou "Substituir por valor fixo" | T3.8 |
@@ -200,9 +209,11 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 
 | Aba | O que mostra | Interações | Leva para |
 |---|---|---|---|
-| **Canvas** | A página atual **renderizada com os componentes Lomiri reais**, dentro da moldura do perfil | Clique seleciona (camada de seleção por cima); arrastar move ou reordena; soltar da paleta adiciona; etiqueta `id · Tipo` ao passar o mouse | T3.4 |
+| **Canvas** | A página atual **renderizada com os componentes Lomiri reais e com o tema do projeto** (o `theme.name` do `Main.qml`: SuruDark escuro, Ambiance claro, com cabeçalho, campos, letras e fundo pelos papéis do tema), dentro da moldura do aparelho | Clique seleciona (camada de seleção por cima); arrastar move ou reordena; soltar da paleta adiciona; etiqueta `id · Tipo` ao passar o mouse | T3.4 |
 | **Storyboard** | Todas as páginas em miniatura, com setas calculadas das funções; alertas de página inalcançável, sem saída ou destino quebrado | Arrastar pelo título move; clicar na miniatura abre a página; clicar no botão da seta seleciona o botão que navega | Canvas da página / T3.4 do botão |
 | **Modo Teste** | O app rodando no próprio uStudio (QML real, sem VM), começando na página inicial | Usar como no celular; navegação real (`pageStack`); `Esc` volta ao Canvas | — |
+
+**Moldura do aparelho.** O seletor `Fairphone 5 ▾`, à direita das abas, troca a moldura a qualquer momento (o código não muda): Fairphone 5, Fairphone 4, OnePlus Nord N100, Volla Phone 22, Volla Tablet (deitado) e Livre (sem moldura, a página ocupa a área). A tela tem a proporção real do perfil e encolhe para caber; o tamanho lógico é estimado pelo tamanho físico da tela até o `gridUnitPx` de cada aparelho ser medido, e a legenda diz "tamanho estimado" ([dispositivos.md](dispositivos.md#como-o-perfil-é-usado)). O Mapa ocupa a área toda, sem moldura.
 
 ### T3.7 Tema
 
@@ -214,7 +225,7 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 
 ### T3.8 Código
 
-O **seu arquivo de verdade**, editável. É o mesmo arquivo que o Designer altera; não é uma prévia.
+O **seu arquivo de verdade**, editável. É o mesmo arquivo que o Designer altera; não é uma prévia. Fica num painel opcional ao lado do canvas: abre e fecha pelo `</> Código` da barra superior, abre sozinho ao pedir "ver no código" ou quando ▶ Rodar acha erro de sintaxe, e rola para os dois lados (linha longa não é cortada).
 
 ```
 ┌ Arquivos ──────────┬─ qml/pages/LoginPage.qml ─────────────── ● salvo  [Copiar] ┐

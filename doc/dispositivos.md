@@ -51,9 +51,11 @@ Um arquivo por perfil em `profiles/<id>.json`:
 
 | Onde | Uso |
 |---|---|
-| Canvas do Designer | Tamanho lógico da tela (px ÷ escala), moldura e notch |
+| Canvas do Designer | Proporção da tela e tamanho lógico na moldura (notch ainda não desenhado) |
 | Emulador | Resolução do `virtio-gpu`, `GRID_UNIT_PX` no convidado, RAM/CPU da VM |
 | Gerador | Nenhum: o código gerado não depende do aparelho (layout em gu) |
+
+**Estimativa do canvas enquanto não há `gridUnitPx`:** a largura lógica da tela sai do tamanho físico, largura em polegadas × 18 gu (largura em px × 18 × diagonal ÷ diagonal em px). Os celulares dão perto de 48 gu e o Volla Tablet perto de 190 gu, então os tamanhos ficam proporcionais entre si; a moldura encolhe para caber e a legenda diz "tamanho estimado". Perfil sem polegadas usa 50 gu; perfil sem tela não aparece no seletor do canvas. "Livre" tira a moldura.
 
 ## Perfil personalizado
 

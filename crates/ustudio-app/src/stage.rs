@@ -815,7 +815,9 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<(), String> {
         arquivos.len()
     );
 
-    gerar_host(&versao_dir, &pagina)?;
+    // Tema base do projeto (vazio = padrão do Lomiri, Ambiance).
+    let base = base_ver_em(estado).unwrap_or_default();
+    gerar_host(&versao_dir, &pagina, &base)?;
     estado.versao = versao;
     estado.mapa = mapa;
     estado.alvos = alvos;
@@ -893,16 +895,31 @@ fn hash_fontes(raiz: &Path) -> Result<u64, String> {
 ///
 /// O Host é um `Item` com `anchors.fill`, NUNCA um `MainView`: MainView
 /// aninhado via Loader colapsa (0x-64, sondado na T8).
-fn gerar_host(destino: &Path, pagina: &str) -> Result<(), String> {
+fn gerar_host(destino: &Path, pagina: &str, base: &str) -> Result<(), String> {
+    // Tema do projeto (`theme.name` do Main.qml): sem ele, o Lomiri cai no
+    // Ambiance e a página fica com cabeçalho e campos claros mesmo num app
+    // SuruDark. StyledItem + ThemeSettings dá o tema sem MainView (MainView
+    // aninhado num Loader colapsa).
+    let tema = if base.is_empty() {
+        String::new()
+    } else {
+        format!("    theme: ThemeSettings {{ name: \"Lomiri.Components.Themes.{base}\" }}\n")
+    };
     let host = format!(
         "import QtQuick 2.12
 import Lomiri.Components 1.3
 
-Item {{
+StyledItem {{
     id: raiz
     anchors.fill: parent
-    // A página montou? (`currentPage` fica null quando o QML dela não monta.)
+{tema}    // A página montou? (`currentPage` fica null quando o QML dela não monta.)
     property bool paginaOk: false
+
+    // Fundo pelo papel do tema (o MainView do app faria o mesmo).
+    Rectangle {{
+        anchors.fill: parent
+        color: theme.palette.normal.background
+    }}
 
     PageStack {{
         id: pilha
@@ -2234,6 +2251,33 @@ pub(crate) mod tests {
         assert_eq!(std::fs::read_to_string(&login).expect("lê"), original);
         let e = super::desfazer_em(&mut estado).expect_err("um passo para va+vai");
         assert!(e.contains("nada a desfazer"), "erro: {e}");
+    }
+
+    /// O canvas usa o tema do projeto (`theme.name` do `Main.qml`) e pinta o
+    /// fundo pelo papel do tema; trocar a base regera o Host com o tema novo.
+    #[test]
+    fn host_aplica_o_tema_do_projeto() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("tema");
+        let mut estado = estado_local(origem);
+        let host = |estado: &EstadoCanvas| {
+            std::fs::read_to_string(
+                Path::new(destino()).join(format!("v{}/Host.qml", estado.versao)),
+            )
+            .expect("lê Host")
+        };
+        let escuro = host(&estado);
+        assert!(
+            escuro.contains("name: \"Lomiri.Components.Themes.SuruDark\""),
+            "{escuro}"
+        );
+        assert!(escuro.contains("theme.palette.normal.background"), "{escuro}");
+        super::base_definir_em(&mut estado, "Ambiance").expect("troca a base");
+        let claro = host(&estado);
+        assert!(
+            claro.contains("name: \"Lomiri.Components.Themes.Ambiance\""),
+            "{claro}"
+        );
     }
 
     /// Roteiro da Sessão de edição pelas funções que os botões chamam:
