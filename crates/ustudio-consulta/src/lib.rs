@@ -1,7 +1,7 @@
-//! PROTÓTIPO DESCARTÁVEL (#10): dados da consulta para a página QML.
+//! Dados da consulta para a página QML (#10 prototipou, #11 oficializou).
 //!
-//! Responde à pergunta de interação: a consulta retorna um hexagrama e
-//! uma página o exibe. Nada daqui vira produto sem ticket próprio.
+//! A consulta retorna um hexagrama e uma página o exibe; páginas,
+//! botões e funções só exibem, interagem e navegam (D4 do mapa).
 //! Pertence ao contexto do app de consulta (D1/D4), fora do motor.
 
 use std::path::Path;

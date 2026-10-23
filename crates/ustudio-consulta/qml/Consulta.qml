@@ -1,11 +1,10 @@
 import QtQuick 2.15
 import Lomiri.Components 1.3
 
-// PROTÓTIPO DESCARTÁVEL (#10): página de consulta. A ponte (`ponte`,
-// pato como as dos painéis do Designer) devolve "ok|nome|original|
-// julgamento|yin,yang,…" (linhas da base ao topo) ou "erro: …".
-// Pronta para `pageStack.push(Qt.resolvedUrl("Consulta.qml"))`.
-// Nada daqui vira produto sem ticket próprio.
+// Página de consulta (#10 prototipou, #11 oficializou). A ponte
+// (`ponte`, pato como as dos painéis do Designer) devolve
+// "ok|nome|original|julgamento|yin,yang,…" (linhas da base ao topo)
+// ou "erro: …". Pronta para `pageStack.push(Qt.resolvedUrl("Consulta.qml"))`.
 Page {
     id: consulta
     title: "Consulta"

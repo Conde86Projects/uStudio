@@ -1,8 +1,8 @@
-//! PROTÓTIPO DESCARTÁVEL (#10): ponte Rust↔QML da consulta.
+//! Ponte Rust↔QML da consulta (#10 prototipou, #11 oficializou).
 //!
 //! Expõe `PonteConsulta` com `consultar(numero)`: `"ok|nome|original|
 //! julgamento|yin,yang,…"` (linhas da base ao topo) ou `"erro: …"`.
-//! Nada daqui vira produto sem ticket próprio.
+//! O formato em pipe é detalhe interno da ponte, não vocabulário.
 
 #[cxx_qt::bridge]
 pub mod ponte_consulta {
@@ -24,7 +24,7 @@ pub mod ponte_consulta {
     }
 }
 
-/// Caminho do dataset no checkout (protótipo: lê do disco a cada chamada).
+/// Caminho do dataset no checkout (lê do disco a cada chamada).
 pub const ARQUIVO: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../consulta/hexagramas.toml"
