@@ -92,6 +92,10 @@ pub mod ponte {
         #[qinvokable]
         fn ignorar_padrao(self: Pin<&mut Self>, chave: QString, regra: QString) -> QString;
 
+        /// URL do `Main.qml` do staging (`"file://…"` ou `"erro: …"`).
+        #[qinvokable]
+        fn teste_fonte(self: Pin<&mut Self>) -> QString;
+
         /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).
         #[qinvokable]
         fn componentes(self: Pin<&mut Self>) -> QString;
@@ -515,6 +519,11 @@ impl ponte::Ponte {
             recarregar(self.as_mut());
         }
         QString::from(&r)
+    }
+
+    /// URL do `Main.qml` para o Modo Teste (T41).
+    pub fn teste_fonte(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::teste_fonte())
     }
 
     /// Ignora o aviso aqui (T40).

@@ -99,6 +99,24 @@ pub fn pagina_url() -> String {
     }
 }
 
+/// URL do `Main.qml` do staging para o Modo Teste (T41).
+pub fn teste_fonte_em(estado: &EstadoCanvas) -> String {
+    let main = Path::new(DESTINO).join(format!("v{}/qml/Main.qml", estado.versao));
+    if !main.is_file() {
+        return "erro: sem Main.qml".to_string();
+    }
+    format!("file://{}", main.display())
+}
+
+/// URL pelo `PRONTO` (`"file://…/vN/Main.qml"` ou `"erro: …"`).
+pub fn teste_fonte() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    teste_fonte_em(&guarda)
+}
+
 /// Troca a página carregada e reestagia (a versão nova recarrega o `Loader`).
 pub fn abrir_pagina(pagina: &str) -> Result<(), String> {
     let guarda = PRONTO.get().ok_or("staging ausente")?;
@@ -2291,5 +2309,20 @@ mod tests {
         let pagina =
             std::fs::read_to_string(estado.origem.join("pages/Ruim.qml")).expect("página3");
         assert!(pagina.contains("width: 120"), "código intacto: {pagina}");
+    }
+
+    /// T41: a fonte do Modo Teste é o `Main.qml` da versão atual.
+    #[test]
+    fn teste_fonte_aponta_main() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("teste-fonte");
+        let estado = estado_local(origem);
+        let fonte = super::teste_fonte_em(&estado);
+        assert!(
+            fonte.ends_with("/Main.qml") && fonte.starts_with("file://"),
+            "{fonte}"
+        );
+        let caminho = fonte.strip_prefix("file://").expect("tira file://");
+        assert!(std::path::Path::new(caminho).is_file(), "{fonte}");
     }
 }

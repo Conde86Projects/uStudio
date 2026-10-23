@@ -33,6 +33,11 @@ Window {
     }
 
     function iniciarArrasto(tipo, x, y) {
+        if (modo !== "canvas") {
+            camada.mensagem = "Modo Teste: só usa.";
+            print("TESTE: arrasto travado");
+            return;
+        }
         arrastoTipo = tipo;
         fantasma.x = x - 60;
         fantasma.y = y - 15;
@@ -58,6 +63,19 @@ Window {
     // A URL muda a cada versão (v1, v2, …): recarrega do disco sem
     // depender de limpar o cache do motor (ausente no cxx-qt 0.10).
     property string fonte: ""
+
+    // Modo do centro: `canvas` edita, `teste` só usa (T41).
+    property string modo: "canvas"
+
+    function entrarTeste() {
+        var r = teste.entrar();
+        if (r === "ok") {
+            modo = "teste";
+        } else {
+            camada.mensagem = r;
+        }
+    }
+
     Component.onCompleted: {
         fonte = ponte.pagina;
     }
@@ -150,6 +168,28 @@ Window {
                 spacing: 8
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
+                    text: "Canvas"
+                    color: "white"
+                    font.bold: modo === "canvas"
+                    opacity: modo === "canvas" ? 1.0 : 0.5
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: modo = "canvas"
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Teste"
+                    color: "white"
+                    font.bold: modo === "teste"
+                    opacity: modo === "teste" ? 1.0 : 0.5
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: entrarTeste()
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
                     text: "🔍 Buscar (Ctrl+K)"
                     color: "white"
                     MouseArea {
@@ -167,6 +207,7 @@ Window {
                 Loader {
                     id: carregador
                     anchors.fill: parent
+                    visible: modo === "canvas"
                     source: fonte
                     onLoaded: {
                         camada.alvo = carregador.item;
@@ -180,6 +221,14 @@ Window {
                 SelectionLayer {
                     id: camada
                     anchors.fill: parent
+                    visible: modo === "canvas"
+                    ponte: ponte
+                }
+
+                ModoTeste {
+                    id: teste
+                    anchors.fill: parent
+                    visible: modo === "teste"
                     ponte: ponte
                 }
             }
@@ -242,6 +291,12 @@ Window {
         sequence: "Escape"
         enabled: busca.visible
         onActivated: busca.fechar()
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: modo === "teste" && !busca.visible
+        onActivated: modo = "canvas"
     }
 
     Busca {

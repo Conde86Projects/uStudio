@@ -13,7 +13,8 @@ fn main() {
             .qml_file("qml/Codigo.qml")
             .qml_file("qml/Busca.qml")
             .qml_file("qml/Tema.qml")
-            .qml_file("qml/Padroes.qml"),
+            .qml_file("qml/Padroes.qml")
+            .qml_file("qml/ModoTeste.qml"),
     )
     .files(["src/bridge.rs"])
     .build();
