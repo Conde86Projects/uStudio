@@ -1,0 +1,306 @@
+import QtQuick 2.15
+
+// Camada de seleção do canvas (T29): cobre a página, clica para selecionar
+// e arrasta o item para reordenar dentro do contêiner, com tolerância:
+//
+// - o clique resolve o marcado mais interno (`objectName` "us:");
+// - o arrasto mostra a linha laranja na fronteira de soltura;
+// - até TOL px fora do contêiner ainda conta como dentro (grampo);
+// - além disso, soltar recusa e explica (fora, sem contêiner).
+// A paleta (arrasto de fora) chega na T31.
+MouseArea {
+    id: selecao
+    property var alvo: null
+    property var ponte: null
+    property string mensagem: "Clique num item para selecionar; arraste para mover."
+    // Tolerância de soltura (px): o critério da T29.
+    property real tol: 12
+
+    property var escolhido: null
+    property var arrastado: null
+    property bool movendo: false
+    property real apertouX: 0
+    property real apertouY: 0
+
+    Rectangle {
+        id: moldura
+        visible: false
+        color: "transparent"
+        border.color: "#E95420"
+        border.width: 2
+        z: 100
+    }
+
+    Rectangle {
+        id: linhaIns
+        visible: false
+        height: 4
+        color: "#E95420"
+        z: 200
+    }
+
+    function temMarca(item) {
+        return item && item.objectName && item.objectName.indexOf("us:") === 0;
+    }
+
+    // Item instrumentado mais interno que contém o ponto (pré-ordem reversa:
+    // último filho = topo). Limite anotado: itens sobrepostos resolvem pelo
+    // primeiro filho que contém o ponto, sem garantia de `z`.
+    function escolher(item, x, y) {
+        for (var i = item.children.length - 1; i >= 0; i--) {
+            var f = item.children[i];
+            if (!f || !f.visible) continue;
+            var p = item.mapToItem(f, x, y);
+            if (p.x >= 0 && p.y >= 0 && p.x <= f.width && p.y <= f.height) {
+                var r = escolher(f, p.x, p.y);
+                if (r) return r;
+            }
+        }
+        return temMarca(item) ? item : null;
+    }
+
+    // Todos os contêineres marcados sob a raiz (Column/Row instrumentados).
+    function conteineresEm(item, lista) {
+        for (var i = 0; i < item.children.length; i++) {
+            var f = item.children[i];
+            if (!f || !f.visible) continue;
+            if (temMarca(f) && ehContem(tipoDe(f))) lista.push(f);
+            conteineresEm(f, lista);
+        }
+    }
+
+    function tipoDe(item) {
+        if (!temMarca(item)) return "";
+        var rot = ponte.descrever(item.objectName);
+        var partes = rot.split(" · ");
+        return partes.length > 1 ? partes[1] : "";
+    }
+
+    function ehContem(tipo) {
+        return tipo === "Column" || tipo === "ColumnLayout"
+            || tipo === "Row" || tipo === "RowLayout";
+    }
+
+    function horizontalDe(pai) {
+        return tipoDe(pai).indexOf("Row") === 0;
+    }
+
+    // Marcados visíveis com tamanho (os que o `mover` conta).
+    function marcadosDe(pai) {
+        var lista = [];
+        for (var i = 0; i < pai.children.length; i++) {
+            var f = pai.children[i];
+            if (f.visible && temMarca(f) && f.width > 0 && f.height > 0) lista.push(f);
+        }
+        return lista;
+    }
+
+    // Caixas `"topo,base;…"` no eixo do contêiner, para o `indice_soltar`.
+    function caixasDe(pai) {
+        var horizontal = horizontalDe(pai);
+        var partes = [];
+        var marcados = marcadosDe(pai);
+        for (var i = 0; i < marcados.length; i++) {
+            var f = marcados[i];
+            partes.push(horizontal ? (f.x + "," + (f.x + f.width))
+                                   : (f.y + "," + (f.y + f.height)));
+        }
+        return partes.join(";");
+    }
+
+    // Contêiner sob o ponto: o marcado mais interno do tipo certo; senão o
+    // vizinho mais próximo dentro da tolerância (ponto grampeado na borda).
+    function posicaoSoltar(x, y) {
+        var obj = escolher(alvo, x, y);
+        var p = obj;
+        while (p) {
+            if (temMarca(p) && ehContem(tipoDe(p))) {
+                return { pai: p };
+            }
+            p = p.parent;
+        }
+        var conts = [];
+        conteineresEm(alvo, conts);
+        var melhor = null;
+        var melhorD = tol + 1;
+        for (var i = 0; i < conts.length; i++) {
+            var c = conts[i];
+            var q = c.mapFromItem(selecao, x, y);
+            var dx = q.x < 0 ? -q.x : (q.x > c.width ? q.x - c.width : 0);
+            var dy = q.y < 0 ? -q.y : (q.y > c.height ? q.y - c.height : 0);
+            var d = Math.max(dx, dy);
+            if (d <= tol && d < melhorD) {
+                melhorD = d;
+                melhor = c;
+            }
+        }
+        if (melhor) return { pai: melhor };
+        return null;
+    }
+
+    function indicePara(pai, q) {
+        // Vazio aceita no início (o núcleo recusa sem caixas: sem caixas, fora).
+        if (marcadosDe(pai).length === 0) return 0;
+        var horizontal = horizontalDe(pai);
+        var ponto = horizontal ? Math.min(Math.max(q.x, 0), pai.width)
+                               : Math.min(Math.max(q.y, 0), pai.height);
+        return ponte.indice_soltar(caixasDe(pai), ponto, tol);
+    }
+
+    // Ponto da fronteira do índice, em coordenadas da seleção.
+    function pontoPara(pai, indice) {
+        var marcados = marcadosDe(pai);
+        var horizontal = horizontalDe(pai);
+        var lx, ly;
+        if (marcados.length === 0) {
+            lx = pai.width / 2;
+            ly = 4;
+        } else if (indice <= 0) {
+            var p0 = marcados[0];
+            lx = horizontal ? p0.x - 2 : p0.x + p0.width / 2;
+            ly = horizontal ? p0.y + p0.height / 2 : p0.y - 2;
+        } else if (indice >= marcados.length) {
+            var u = marcados[marcados.length - 1];
+            lx = horizontal ? u.x + u.width + 2 : u.x + u.width / 2;
+            ly = horizontal ? u.y + u.height / 2 : u.y + u.height + 2;
+        } else {
+            var a = marcados[indice - 1];
+            var b = marcados[indice];
+            lx = horizontal ? (a.x + a.width + b.x) / 2 : (a.x + a.width / 2 + b.x + b.width / 2) / 2;
+            ly = horizontal ? (a.y + a.height / 2 + b.y + b.height / 2) / 2 : (a.y + a.height + b.y) / 2;
+        }
+        return selecao.mapFromItem(pai, lx, ly);
+    }
+
+    function atualizarLinha(x, y) {
+        var pos = posicaoSoltar(x, y);
+        if (!pos) {
+            linhaIns.visible = false;
+            return null;
+        }
+        var q = pos.pai.mapFromItem(selecao, x, y);
+        var indice = indicePara(pos.pai, q);
+        if (indice < 0) {
+            linhaIns.visible = false;
+            return null;
+        }
+        pos.indice = indice;
+        var horizontal = horizontalDe(pos.pai);
+        var gp = pontoPara(pos.pai, indice);
+        var top = selecao.mapFromItem(pos.pai, 0, 0);
+        if (horizontal) {
+            linhaIns.width = 4;
+            linhaIns.height = pos.pai.height;
+            linhaIns.x = gp.x;
+            linhaIns.y = top.y;
+        } else {
+            linhaIns.width = pos.pai.width;
+            linhaIns.height = 4;
+            linhaIns.x = top.x;
+            linhaIns.y = gp.y;
+        }
+        linhaIns.visible = true;
+        return pos;
+    }
+
+    function esconderLinha() {
+        linhaIns.visible = false;
+    }
+
+    function mostrarEscolhido(item) {
+        escolhido = item;
+        if (!item) {
+            moldura.visible = false;
+            return;
+        }
+        var t = item.mapToItem(selecao, 0, 0);
+        moldura.x = t.x;
+        moldura.y = t.y;
+        moldura.width = item.width;
+        moldura.height = item.height;
+        moldura.visible = true;
+    }
+
+    function cliqueEm(x, y) {
+        if (!alvo || !ponte) return;
+        var obj = escolher(alvo, x, y);
+        if (obj) {
+            var rot = ponte.descrever(obj.objectName);
+            mostrarEscolhido(obj);
+            mensagem = rot;
+            print("CLIQUE: " + rot);
+        } else {
+            mostrarEscolhido(null);
+            mensagem = "Nada marcado aqui.";
+            print("CLIQUE: (vazio)");
+        }
+    }
+
+    function visualAtualDe(obj) {
+        var marcados = marcadosDe(obj.parent);
+        for (var i = 0; i < marcados.length; i++) {
+            if (marcados[i] === obj) return i;
+        }
+        return -1;
+    }
+
+    function soltarMover(x, y) {
+        var pos = atualizarLinha(x, y);
+        linhaIns.visible = false;
+        if (!pos) {
+            var sob = escolher(alvo, x, y);
+            var nome = sob ? ponte.descrever(sob.objectName) : "nada marcado";
+            mensagem = "Solte dentro de uma Column ou Row (sob o mouse: " + nome + ").";
+            print("SOLTAR: fora — " + mensagem);
+            return false;
+        }
+        var obj = arrastado;
+        if (pos.pai === obj.parent) {
+            var agora = visualAtualDe(obj);
+            if (pos.indice === agora || pos.indice === agora + 1) {
+                mensagem = "Sem mudança: já está aí.";
+                print("SOLTAR: sem mudança");
+                return true;
+            }
+        }
+        var r = ponte.mover(obj.objectName, pos.pai.objectName, pos.indice);
+        print("SOLTAR: " + r);
+        if (r.indexOf("ok|") !== 0) {
+            mensagem = r;
+            return false;
+        }
+        var partes = r.split("|");
+        mostrarEscolhido(null);
+        mensagem = partes[2] + " (movido)";
+        return true;
+    }
+
+    onPressed: {
+        apertouX = mouse.x;
+        apertouY = mouse.y;
+        arrastado = (alvo && ponte) ? escolher(alvo, mouse.x, mouse.y) : null;
+        movendo = false;
+    }
+
+    onPositionChanged: {
+        if (!arrastado) return;
+        if (!movendo) {
+            var dx = mouse.x - apertouX;
+            var dy = mouse.y - apertouY;
+            if (Math.sqrt(dx * dx + dy * dy) < 8) return;
+            movendo = true;
+        }
+        atualizarLinha(mouse.x, mouse.y);
+    }
+
+    onReleased: {
+        if (movendo) {
+            soltarMover(mouse.x, mouse.y);
+        } else {
+            cliqueEm(mouse.x, mouse.y);
+        }
+        arrastado = null;
+        movendo = false;
+        esconderLinha();
+    }
+}

@@ -4,7 +4,8 @@ fn main() {
     CxxQtBuilder::new_qml_module(
         QmlModule::new("com.ustudio.app")
             .qml_file("qml/main.qml")
-            .qml_file("qml/Paginas.qml"),
+            .qml_file("qml/Paginas.qml")
+            .qml_file("qml/SelectionLayer.qml"),
     )
     .files(["src/bridge.rs"])
     .build();

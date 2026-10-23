@@ -168,6 +168,41 @@ impl QmlDocument {
             .position(|objeto| objeto.id.as_deref() == Some(id))
     }
 
+    /// Referência ao objeto: `Id` quando tem `id:`, senão o caminho.
+    #[must_use]
+    pub fn referencia(&self, id: ObjectId) -> crate::qml_source::ObjectRef {
+        use crate::qml_source::ObjectRef;
+        if let Some(nome) = self.objeto(id).id.clone() {
+            return ObjectRef::Id(nome);
+        }
+        let mut rev = vec![id];
+        loop {
+            let Some(atual) = rev.last().copied() else {
+                return ObjectRef::Path(vec![]);
+            };
+            if atual == self.root {
+                break;
+            }
+            match (0..self.objects.len()).find(|p| self.objeto(*p).children.contains(&atual)) {
+                Some(pai) => rev.push(pai),
+                None => return ObjectRef::Path(vec![]),
+            }
+        }
+        rev.pop();
+        let mut indices = Vec::new();
+        let mut pai = self.root;
+        for filho in rev.iter().rev() {
+            match self.objeto(pai).children.iter().position(|c| c == filho) {
+                Some(pos) => {
+                    indices.push(pos);
+                    pai = *filho;
+                }
+                None => return ObjectRef::Path(vec![]),
+            }
+        }
+        ObjectRef::Path(indices)
+    }
+
     /// Linha 1-based de um deslocamento em bytes.
     #[must_use]
     pub fn linha(&self, desloc: usize) -> usize {

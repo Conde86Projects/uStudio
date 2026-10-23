@@ -1,6 +1,7 @@
 //! Ponte Rust↔QML do Designer (M2): `Ponte` com a página e a versão.
 //!
-//! T27: só o necessário para abrir a amostra (seleção chega na T29).
+//! T28: páginas. T29: seleção e mover com tolerância (o inserir da paleta
+//! chega na T31, mas o protocolo `"ok|chave|rotulo"` já vale aqui).
 
 #[cxx_qt::bridge]
 pub mod ponte {
@@ -33,6 +34,23 @@ pub mod ponte {
         /// Marca a página inicial (`"ok"` ou `"erro: …"`).
         #[qinvokable]
         fn marcar_inicial(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Rótulo da chave (`""` se a chave é ruína).
+        #[qinvokable]
+        fn descrever(self: Pin<&mut Self>, chave: QString) -> QString;
+
+        /// Insere o componente no (pai, índice visual): `"ok|chave|rotulo"`.
+        #[qinvokable]
+        fn inserir(self: Pin<&mut Self>, pai: QString, indice: i32, componente: QString)
+            -> QString;
+
+        /// Move o objeto para o (pai, índice visual): mesmo protocolo.
+        #[qinvokable]
+        fn mover(self: Pin<&mut Self>, objeto: QString, pai: QString, indice: i32) -> QString;
+
+        /// Índice visual de soltar (`-1` = fora da tolerância).
+        #[qinvokable]
+        fn indice_soltar(self: Pin<&mut Self>, caixas: QString, ponto: f64, margem: f64) -> i32;
     }
 }
 
@@ -158,4 +176,57 @@ impl ponte::Ponte {
             Err(e) => QString::from(&format!("erro: {e}")),
         }
     }
+
+    /// Rótulo da chave (`""` se a chave é ruína).
+    pub fn descrever(self: Pin<&mut Self>, chave: QString) -> QString {
+        let chave = String::from(&chave);
+        match crate::stage::descrever_chave(&chave) {
+            Some(rotulo) => QString::from(&rotulo),
+            None => QString::from(""),
+        }
+    }
+
+    /// Insere o componente no (pai, índice visual): `"ok|chave|rotulo"`.
+    pub fn inserir(
+        mut self: Pin<&mut Self>,
+        pai: QString,
+        indice: i32,
+        componente: QString,
+    ) -> QString {
+        let r = crate::stage::inserir(
+            &String::from(&pai),
+            indice.max(0) as usize,
+            &String::from(&componente),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Move o objeto para o (pai, índice visual): mesmo protocolo.
+    pub fn mover(mut self: Pin<&mut Self>, objeto: QString, pai: QString, indice: i32) -> QString {
+        let r = crate::stage::mover(
+            &String::from(&objeto),
+            &String::from(&pai),
+            indice.max(0) as usize,
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Índice visual de soltar (`-1` = fora da tolerância).
+    pub fn indice_soltar(self: Pin<&mut Self>, caixas: QString, ponto: f64, margem: f64) -> i32 {
+        crate::stage::indice_soltar(&String::from(&caixas), ponto, margem)
+    }
+}
+
+/// Aponta a casca para a versão nova (o `Loader` recarrega pelo `onPaginaChanged`).
+fn recarregar(mut ponte: Pin<&mut ponte::Ponte>) {
+    ponte
+        .as_mut()
+        .set_pagina(QString::from(&crate::stage::pagina_url()));
+    ponte.as_mut().set_versao(crate::stage::versao_atual());
 }

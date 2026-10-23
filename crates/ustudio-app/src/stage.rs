@@ -10,7 +10,9 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-use ustudio_core::qml_source::{instrumentar, parse, rotulo, ItemInstrumentado};
+use ustudio_core::qml_source::{
+    instrumentar, marcavel, parse, rotulo, ItemInstrumentado, QmlDocument,
+};
 
 /// Base do staging versionado (`v1`, `v2`, …).
 pub const DESTINO: &str = "/tmp/ustudio-canvas";
@@ -101,8 +103,7 @@ pub fn versao_atual() -> i32 {
 }
 
 /// Rótulo da chave no mapa (`None` se a chave é ruína).
-/// Usado pelo painel de seleção na T29 (e pelo teste da T27).
-#[allow(dead_code)]
+/// Usado pela ponte (`descrever`, T29).
 pub fn descrever_chave(chave: &str) -> Option<String> {
     PRONTO
         .get()
@@ -265,13 +266,262 @@ Item {{
     Ok(())
 }
 
+/// Catálogo de componentes do repo.
+pub const CATALOGO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../catalog");
+
+/// Resolve a chave e confere tipo+id no arquivo atual (protege de ruína).
+fn alvo_por_chave(
+    estado: &EstadoCanvas,
+    chave: &str,
+) -> Result<(Alvo, QmlDocument, usize), String> {
+    let alvo = estado
+        .alvos
+        .get(chave)
+        .cloned()
+        .ok_or_else(|| format!("chave fora do mapa: {chave}"))?;
+    let texto = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
+    let doc = parse(&alvo.caminho, &texto).map_err(|e| format!("parse: {e}"))?;
+    if alvo.indice >= doc.objects.len() {
+        return Err(format!("chave ruína: {chave}"));
+    }
+    let objeto = doc.objeto(alvo.indice);
+    if objeto.type_name != alvo.tipo || objeto.id != alvo.id {
+        return Err(format!("chave ruína: {chave}"));
+    }
+    let indice = alvo.indice;
+    Ok((alvo, doc, indice))
+}
+
+/// Índice real entre todos os filhos a partir do visual (só marcados).
+///
+/// Visual 0 = antes do primeiro marcado; visual ≥ total = depois do último.
+fn indice_real(filhos: &[usize], marcados: &[bool], visual: usize) -> usize {
+    let posicoes: Vec<usize> = filhos
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| marcados[*i])
+        .map(|(i, _)| i)
+        .collect();
+    if visual == 0 {
+        return posicoes.first().copied().unwrap_or(0);
+    }
+    if visual >= posicoes.len() {
+        return filhos.len();
+    }
+    posicoes[visual - 1] + 1
+}
+
+/// Marcados no staging: quem o `SelectionLayer` marca (regra do `marcavel`).
+fn marcados_no_staging(
+    estado: &EstadoCanvas,
+    relativo: &std::path::Path,
+    pai: usize,
+) -> Result<Vec<bool>, String> {
+    // O staging copia a origem para `vN/qml/` (o relativo sai dessa raiz).
+    let staged = Path::new(DESTINO)
+        .join(format!("v{}", estado.versao))
+        .join("qml")
+        .join(relativo);
+    let texto = std::fs::read_to_string(&staged).map_err(|e| format!("ler staged: {e}"))?;
+    let doc = parse(&staged, &texto).map_err(|e| format!("parse staged: {e}"))?;
+    if pai >= doc.objects.len() {
+        return Err("pai fora do staged".to_string());
+    }
+    Ok(doc
+        .objeto(pai)
+        .children
+        .iter()
+        .map(|c| marcavel(doc.objeto(*c)))
+        .collect())
+}
+
+/// Insere o componente no (pai, índice visual) e reestagia.
+///
+/// Devolve a chave e o rótulo do inserido. O índice visual conta só os
+/// marcados; a conversão para o índice real está aqui.
+pub fn inserir_em(
+    estado: &mut EstadoCanvas,
+    chave_pai: &str,
+    indice_visual: usize,
+    componente: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::catalog::Catalogo;
+    use ustudio_core::qml_source::{apply, EditOp};
+    let (_alvo, doc, pai) = alvo_por_chave(estado, chave_pai)?;
+    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    // Mesma base do `molde` (`nome.to_lowercase()`): o id nasce do componente.
+    let id_novo = ustudio_core::qml_source::proximo_id(&doc, &componente.to_lowercase());
+    let snippet = cat
+        .molde(&doc, componente)
+        .map_err(|e| format!("molde: {e}"))?;
+    let relativo: PathBuf = _alvo
+        .caminho
+        .strip_prefix(&estado.origem)
+        .map_err(|_| "fora da origem".to_string())?
+        .to_path_buf();
+    let marcados = marcados_no_staging(estado, &relativo, pai)?;
+    let filhos: Vec<usize> = doc.objeto(pai).children.clone();
+    let real = indice_real(&filhos, &marcados, indice_visual);
+    let op = EditOp::InsertObject {
+        parent: doc.referencia(pai),
+        index: real,
+        snippet,
+    };
+    let patch = apply(&doc, &op).map_err(|e| format!("inserir: {e}"))?;
+    let texto = std::fs::read_to_string(&_alvo.caminho).map_err(|e| format!("ler: {e}"))?;
+    let novo = patch.aplicar(&texto).map_err(|e| format!("patch: {e}"))?;
+    std::fs::write(&_alvo.caminho, novo).map_err(|e| format!("gravar: {e}"))?;
+    reestagiar(estado)?;
+    let chave = estado
+        .todos
+        .iter()
+        .find(|i| i.id.as_deref() == Some(&id_novo))
+        .map(|i| i.chave.clone())
+        .ok_or("inserido sumiu do mapa")?;
+    let rotulo = estado
+        .mapa
+        .get(&chave)
+        .cloned()
+        .ok_or("inserido sem rótulo")?;
+    Ok((chave, rotulo))
+}
+
+/// Move o bloco para o (pai, índice visual) e reestagia.
+///
+/// Mesmo pai: o visual conta com o próprio objeto; o ajuste (−1 depois
+/// dele) está aqui. Devolve a chave nova e o rótulo.
+pub fn mover_em(
+    estado: &mut EstadoCanvas,
+    chave_obj: &str,
+    chave_pai: &str,
+    indice_visual: usize,
+) -> Result<(String, String), String> {
+    use ustudio_core::qml_source::{apply, EditOp};
+    let (alvo_obj, doc, obj) = alvo_por_chave(estado, chave_obj)?;
+    let (_alvo_pai, _, pai) = alvo_por_chave(estado, chave_pai)?;
+    let relativo: PathBuf = alvo_obj
+        .caminho
+        .strip_prefix(&estado.origem)
+        .map_err(|_| "fora da origem".to_string())?
+        .to_path_buf();
+    if alvo_obj.caminho != _alvo_pai.caminho {
+        return Err("mover entre arquivos fica para o M3".to_string());
+    }
+    let marcados = marcados_no_staging(estado, &relativo, pai)?;
+    let filhos: Vec<usize> = doc.objeto(pai).children.clone();
+    let mut real = indice_real(&filhos, &marcados, indice_visual);
+    let pai_do_obj = (0..doc.objects.len()).find(|p| doc.objeto(*p).children.contains(&obj));
+    if pai_do_obj == Some(pai) {
+        let pos = filhos.iter().position(|c| *c == obj).unwrap_or(0);
+        if real > pos {
+            real -= 1;
+        }
+    }
+    let op = EditOp::MoveObject {
+        obj: doc.referencia(obj),
+        new_parent: doc.referencia(pai),
+        index: real,
+    };
+    let patch = apply(&doc, &op).map_err(|e| format!("mover: {e}"))?;
+    let texto = std::fs::read_to_string(&alvo_obj.caminho).map_err(|e| format!("ler: {e}"))?;
+    let novo = patch.aplicar(&texto).map_err(|e| format!("patch: {e}"))?;
+    std::fs::write(&alvo_obj.caminho, novo).map_err(|e| format!("gravar: {e}"))?;
+    reestagiar(estado)?;
+    let chave = match alvo_obj.id.clone() {
+        Some(id) => estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some(&id))
+            .map(|i| i.chave.clone())
+            .ok_or("movido sumiu do mapa")?,
+        None => chave_obj.to_string(),
+    };
+    let rotulo = estado
+        .mapa
+        .get(&chave)
+        .cloned()
+        .ok_or("movido sem rótulo")?;
+    Ok((chave, rotulo))
+}
+
+/// Índice de soltar para caixas `"topo,base;…"` (`-1` = fora).
+#[must_use]
+pub fn indice_soltar(caixas: &str, ponto: f64, tol: f64) -> i32 {
+    let mut lista = Vec::new();
+    for par in caixas.split(';') {
+        let mut nums = par.split(',');
+        let (Some(a), Some(b)) = (nums.next(), nums.next()) else {
+            return -1;
+        };
+        let (Ok(topo), Ok(base)) = (a.trim().parse::<f64>(), b.trim().parse::<f64>()) else {
+            return -1;
+        };
+        lista.push((topo, base));
+    }
+    match ustudio_core::qml_source::indice(&lista, ponto, tol) {
+        ustudio_core::qml_source::Alvo::Indice(n) => n as i32,
+        ustudio_core::qml_source::Alvo::Fora => -1,
+    }
+}
+
+/// Insere pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"` — protocolo do QML).
+pub fn inserir(chave_pai: &str, indice_visual: usize, componente: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match inserir_em(&mut guarda, chave_pai, indice_visual, componente) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Move pelo `PRONTO` (mesmo protocolo do inserir).
+pub fn mover(chave_obj: &str, chave_pai: &str, indice_visual: usize) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match mover_em(&mut guarda, chave_obj, chave_pai, indice_visual) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Serializa os testes que mexem em `DESTINO`/`PRONTO`.
+    static SERIE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Copia a amostra para pasta temporária (o teste grava nela).
+    fn copia_amostra(nome: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(format!("ustudio-t29-{nome}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let fonte = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample");
+        copiar_dir(&fonte, &base).expect("copia a amostra");
+        base.join("qml")
+    }
+
+    /// Estado local sobre a cópia (sem tocar no `PRONTO` do processo).
+    fn estado_local(origem: PathBuf) -> EstadoCanvas {
+        let mut estado = EstadoCanvas {
+            versao: 0,
+            origem,
+            pagina: "qml/pages/LoginPage.qml".to_string(),
+            mapa: HashMap::new(),
+            todos: Vec::new(),
+            alvos: HashMap::new(),
+        };
+        reestagiar(&mut estado).expect("estagia a cópia");
+        estado
+    }
+
     /// T27: preparar a amostra gera `v1/Host.qml` e publica página + mapa.
     #[test]
     fn preparar_amostra_gera_host() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
         let origem = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample/qml");
         preparar(&origem, "qml/pages/LoginPage.qml").expect("prepara a amostra");
         let host = Path::new(DESTINO).join("v1/Host.qml");
@@ -287,5 +537,67 @@ mod tests {
                 .is_empty(),
             "mapa tem a raiz"
         );
+    }
+
+    /// T29: inserir `Button` no fim devolve chave+rótulo e grava `button1`.
+    #[test]
+    fn inserir_botao_no_fim() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("inserir");
+        let mut estado = estado_local(origem);
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave, rotulo) = inserir_em(&mut estado, &chave_form, 99, "Button").expect("insere");
+        assert!(chave.starts_with("us:LoginPage.qml#"), "chave: {chave}");
+        assert!(rotulo.contains("Button"), "rótulo: {rotulo}");
+        let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
+        assert!(texto.contains("id: button1"), "gravou button1");
+        let (chave2, _) =
+            inserir_em(&mut estado, &chave_form, 99, "Button").expect("insere de novo");
+        assert_ne!(chave, chave2, "ids sequenciais");
+        let texto2 =
+            std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê");
+        assert!(texto2.contains("id: button2"), "gravou button2");
+    }
+
+    /// T29: o índice visual sai das caixas (`-1` = fora da tolerância).
+    #[test]
+    fn indice_soltar_puro() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let caixas = "10,30;40,60;70,90";
+        assert_eq!(super::indice_soltar(caixas, 5.0, 10.0), 0);
+        assert_eq!(super::indice_soltar(caixas, 45.0, 10.0), 1);
+        assert_eq!(super::indice_soltar(caixas, 95.0, 10.0), 3);
+        assert_eq!(super::indice_soltar(caixas, 500.0, 10.0), -1);
+        assert_eq!(super::indice_soltar("", 45.0, 10.0), -1);
+        assert_eq!(super::indice_soltar("10;40,60", 45.0, 10.0), -1);
+        assert_eq!(super::indice_soltar("a,b;40,60", 45.0, 10.0), -1);
+    }
+
+    /// T29: mover o `button1` para o início reordena o arquivo.
+    #[test]
+    fn mover_botao_para_o_inicio() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("mover");
+        let mut estado = estado_local(origem);
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave1, _) = inserir_em(&mut estado, &chave_form, 99, "Button").expect("insere");
+        let (_chave2, rotulo2) = mover_em(&mut estado, &chave1, &chave_form, 0).expect("move");
+        assert!(rotulo2.contains("button1"), "mesmo objeto: {rotulo2}");
+        let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
+        let pos_botao = texto.find("id: button1").expect("tem botão");
+        let pos_entrar = texto.find("id: enterButton").expect("tem entrar");
+        assert!(pos_botao < pos_entrar, "button1 antes do entrar");
     }
 }

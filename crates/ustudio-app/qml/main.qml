@@ -49,11 +49,37 @@ Window {
             ponte: ponte
         }
 
-        Loader {
-            id: carregador
+        Column {
             width: parent.width - lista.width
             height: parent.height
-            source: fonte
+
+            Item {
+                id: area
+                width: parent.width
+                height: parent.height - faixa.height
+
+                Loader {
+                    id: carregador
+                    anchors.fill: parent
+                    source: fonte
+                    onLoaded: {
+                        camada.alvo = carregador.item;
+                    }
+                }
+
+                SelectionLayer {
+                    id: camada
+                    anchors.fill: parent
+                    ponte: ponte
+                }
+            }
+
+            Text {
+                id: faixa
+                width: parent.width
+                text: camada.mensagem
+                elide: Text.ElideRight
+            }
         }
     }
 }
