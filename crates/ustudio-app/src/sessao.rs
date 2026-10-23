@@ -56,6 +56,8 @@ pub struct SessaoEdicao {
     ordem: Vec<PathBuf>,
     visto: HashMap<PathBuf, u64>,
     trava: Option<String>,
+    /// Arquivo e chave da última edição mesclável (a próxima igual funde).
+    ultima_mescla: Option<(PathBuf, String)>,
 }
 
 impl SessaoEdicao {
@@ -71,6 +73,7 @@ impl SessaoEdicao {
             ordem: Vec::new(),
             visto: crate::observar::instantaneo(raiz).map_err(ErroSessao::Disco)?,
             trava: None,
+            ultima_mescla: None,
         })
     }
 
@@ -85,18 +88,7 @@ impl SessaoEdicao {
     where
         F: FnOnce(&QmlDocument) -> Result<EditOp, String>,
     {
-        self.travada()?;
-        let atual = ler(arquivo)?;
-        let doc = ustudio_core::qml_source::parse(arquivo, &atual)
-            .map_err(|e| ErroSessao::Edicao(format!("parse: {e}")))?;
-        let op = montar(&doc).map_err(ErroSessao::Edicao)?;
-        let hist = self.historico(arquivo, atual);
-        hist.aplicar(&doc, &op)
-            .map_err(|e| ErroSessao::Edicao(format!("editar: {e}")))?;
-        let novo = hist.atual().to_string();
-        self.gravar(arquivo, &novo)?;
-        self.ordem.push(arquivo.to_path_buf());
-        Ok(arquivo.to_path_buf())
+        self.editar_com(arquivo, None, montar)
     }
 
     /// Troca o texto inteiro (editor de código, troca de tema).
@@ -111,6 +103,7 @@ impl SessaoEdicao {
             .map_err(|e| ErroSessao::Edicao(format!("código: {e}")))?;
         let atual = ler(arquivo)?;
         self.historico(arquivo, atual).substituir(texto.to_string());
+        self.ultima_mescla = None;
         self.gravar(arquivo, texto)?;
         self.ordem.push(arquivo.to_path_buf());
         Ok(arquivo.to_path_buf())
@@ -136,6 +129,7 @@ impl SessaoEdicao {
             std::fs::create_dir_all(pai).map_err(|e| ErroSessao::Disco(format!("criar: {e}")))?;
         }
         self.gravar(arquivo, texto)?;
+        self.ultima_mescla = None;
         Ok(arquivo.to_path_buf())
     }
 
@@ -150,7 +144,58 @@ impl SessaoEdicao {
         self.visto.remove(arquivo);
         self.historicos.remove(arquivo);
         self.ordem.retain(|c| c != arquivo);
+        self.ultima_mescla = None;
         Ok(())
+    }
+
+    /// Como [`SessaoEdicao::editar`], mas junta com a edição anterior quando
+    /// ela foi no mesmo arquivo com a mesma `mescla` (a mesma propriedade
+    /// digitada em pausas): um desfazer volta às duas.
+    ///
+    /// # Erros
+    ///
+    /// Os mesmos de [`SessaoEdicao::editar`].
+    pub fn editar_mesclando<F>(
+        &mut self,
+        arquivo: &Path,
+        mescla: &str,
+        montar: F,
+    ) -> Result<PathBuf, ErroSessao>
+    where
+        F: FnOnce(&QmlDocument) -> Result<EditOp, String>,
+    {
+        self.editar_com(arquivo, Some(mescla), montar)
+    }
+
+    fn editar_com<F>(
+        &mut self,
+        arquivo: &Path,
+        mescla: Option<&str>,
+        montar: F,
+    ) -> Result<PathBuf, ErroSessao>
+    where
+        F: FnOnce(&QmlDocument) -> Result<EditOp, String>,
+    {
+        self.travada()?;
+        let atual = ler(arquivo)?;
+        let doc = ustudio_core::qml_source::parse(arquivo, &atual)
+            .map_err(|e| ErroSessao::Edicao(format!("parse: {e}")))?;
+        let op = montar(&doc).map_err(ErroSessao::Edicao)?;
+        let continua = mescla.is_some_and(|m| {
+            self.ultima_mescla.as_ref() == Some(&(arquivo.to_path_buf(), m.to_string()))
+                && self.ordem.last().map(PathBuf::as_path) == Some(arquivo)
+        });
+        let hist = self.historico(arquivo, atual);
+        hist.aplicar(&doc, &op)
+            .map_err(|e| ErroSessao::Edicao(format!("editar: {e}")))?;
+        let fundiu = continua && hist.fundir();
+        let novo = hist.atual().to_string();
+        self.gravar(arquivo, &novo)?;
+        if !fundiu {
+            self.ordem.push(arquivo.to_path_buf());
+        }
+        self.ultima_mescla = mescla.map(|m| (arquivo.to_path_buf(), m.to_string()));
+        Ok(arquivo.to_path_buf())
     }
 
     /// Desfaz a última gravação da sessão, em qualquer arquivo.
@@ -173,6 +218,7 @@ impl SessaoEdicao {
             .ok_or(ErroSessao::NadaADesfazer)?;
         // Só sai da ordem quando desfez de verdade.
         self.ordem.pop();
+        self.ultima_mescla = None;
         self.gravar(&arquivo, &texto)?;
         Ok(arquivo)
     }
@@ -208,6 +254,7 @@ impl SessaoEdicao {
                 self.ordem.retain(|c| c != &arquivo);
                 self.visto = atual;
                 self.trava = None;
+                self.ultima_mescla = None;
                 Ok(Observado::Mudou(arquivo))
             }
             // O visto não avança: a passada seguinte confere de novo.
@@ -451,5 +498,46 @@ mod tests {
         assert!(!c.exists());
         assert_eq!(sessao.observar(), Ok(Observado::Igual));
         assert_eq!(sessao.desfazer(), Err(ErroSessao::NadaADesfazer));
+    }
+
+    /// A mesma propriedade gravada em pausas é um passo só do desfazer.
+    #[test]
+    fn mesma_propriedade_em_pausas_e_um_passo() {
+        let dir = pasta("mescla", &[("A.qml", A)]);
+        let mut sessao = SessaoEdicao::abrir(&dir).expect("abre");
+        let a = dir.join("A.qml");
+        sessao
+            .editar_mesclando(&a, "a|width", largura("a", "2"))
+            .expect("2");
+        sessao
+            .editar_mesclando(&a, "a|width", largura("a", "20"))
+            .expect("20");
+        assert!(ler(&dir, "A.qml").contains("width: 20"));
+        assert_eq!(sessao.desfazer(), Ok(a.clone()));
+        assert_eq!(ler(&dir, "A.qml"), A);
+        assert_eq!(sessao.desfazer(), Err(ErroSessao::NadaADesfazer));
+    }
+
+    /// Outra gravação no meio (o editor de código, no mesmo arquivo) corta
+    /// a mescla: a digitação seguinte é um passo próprio.
+    #[test]
+    fn outra_gravacao_no_meio_corta_a_mescla() {
+        let dir = pasta("corta", &[("A.qml", A)]);
+        let mut sessao = SessaoEdicao::abrir(&dir).expect("abre");
+        let a = dir.join("A.qml");
+        sessao
+            .editar_mesclando(&a, "a|width", largura("a", "2"))
+            .expect("2");
+        let codigo = ler(&dir, "A.qml").replace("id: a", "id: a\n    height: 5");
+        sessao.substituir(&a, &codigo).expect("código");
+        sessao
+            .editar_mesclando(&a, "a|width", largura("a", "20"))
+            .expect("20");
+        assert_eq!(sessao.desfazer(), Ok(a.clone()));
+        assert_eq!(ler(&dir, "A.qml"), codigo, "volta só a digitação nova");
+        assert_eq!(sessao.desfazer(), Ok(a.clone()));
+        assert!(ler(&dir, "A.qml").contains("width: 2"), "volta o código");
+        assert_eq!(sessao.desfazer(), Ok(a.clone()));
+        assert_eq!(ler(&dir, "A.qml"), A);
     }
 }

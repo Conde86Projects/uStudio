@@ -66,6 +66,17 @@ impl Historico {
         self.atual.clone()
     }
 
+    /// Junta o último passo ao anterior (digitação em pausas vira um gesto
+    /// só): o desfazer seguinte volta aos dois. `false` com menos de dois.
+    pub fn fundir(&mut self) -> bool {
+        if self.anteriores.len() < 2 {
+            return false;
+        }
+        // O texto intermediário some; fica o de antes do primeiro passo.
+        self.anteriores.pop();
+        true
+    }
+
     /// Mudança fora do Designer: zera a pilha, sem desfazer por cima.
     pub fn zerar(&mut self, texto_externo: String) {
         self.anteriores.clear();
@@ -108,6 +119,22 @@ mod tests {
         let mut hist = Historico::novo(texto.to_string());
         hist.substituir("import QtQuick 2.15\n\nItem {\n    width: 1\n}\n".to_string());
         assert!(hist.atual().contains("width: 1"));
+        assert_eq!(hist.desfazer().as_deref(), Some(texto));
+        assert_eq!(hist.desfazer(), None);
+    }
+
+    /// `fundir` junta os dois últimos passos: um desfazer volta aos dois.
+    #[test]
+    fn fundir_junta_os_dois_ultimos_passos() {
+        let texto = "import QtQuick 2.15\n\nItem {\n}\n";
+        let va = "import QtQuick 2.15\n\nItem {\n    objectName: \"va\"\n}\n";
+        let vai = "import QtQuick 2.15\n\nItem {\n    objectName: \"vai\"\n}\n";
+        let mut hist = Historico::novo(texto.to_string());
+        hist.substituir(va.to_string());
+        assert!(!hist.fundir(), "um passo só: nada a fundir");
+        hist.substituir(vai.to_string());
+        assert!(hist.fundir());
+        assert_eq!(hist.atual(), vai);
         assert_eq!(hist.desfazer().as_deref(), Some(texto));
         assert_eq!(hist.desfazer(), None);
     }

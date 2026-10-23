@@ -991,6 +991,22 @@ fn aplicar_e_gravar(
     reestagiar(estado)
 }
 
+/// Como [`aplicar_e_gravar`], mas funde com a gravação anterior de mesma
+/// `mescla` (o painel Propriedades grava a cada pausa da digitação).
+fn aplicar_e_gravar_mesclando(
+    estado: &mut EstadoCanvas,
+    alvo: &Alvo,
+    op: &ustudio_core::qml_source::EditOp,
+    mescla: &str,
+) -> Result<(), String> {
+    let op = op.clone();
+    estado
+        .sessao
+        .editar_mesclando(&alvo.caminho, mescla, move |_| Ok(op))
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)
+}
+
 /// Grava um texto final pela sessão e reestagia (troca de `Theme.x`,
 /// T39). Pula quando nada mudou.
 fn registrar(estado: &mut EstadoCanvas, caminho: &Path, novo: &str) -> Result<(), String> {
@@ -1253,7 +1269,9 @@ pub fn definir_em(
         name: nome.to_string(),
         value: valor,
     };
-    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    // A mesma propriedade gravada em pausas pelo painel é um passo só.
+    let mescla = format!("{chave}|{nome}");
+    aplicar_e_gravar_mesclando(estado, &alvo, &op, &mescla)?;
     let rotulo = estado
         .mapa
         .get(chave)
@@ -2112,6 +2130,34 @@ mod tests {
             .expect_err("quebrado");
         assert!(e.contains("linha 3"), "erro: {e}");
         assert_eq!(std::fs::read_to_string(&arq).expect("lê4"), antes);
+    }
+
+    /// O painel Propriedades grava em pausas ("va", "vai"): é um passo só
+    /// do desfazer; outra propriedade começa um passo novo.
+    #[test]
+    fn propriedade_em_pausas_desfaz_de_uma_vez() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("pausas");
+        let mut estado = estado_local(origem);
+        let login = estado.origem.join("pages/LoginPage.qml");
+        let original = std::fs::read_to_string(&login).expect("lê");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::definir_em(&mut estado, &chave, "text", "va").expect("va");
+        super::definir_em(&mut estado, &chave, "text", "vai").expect("vai");
+        let so_texto = std::fs::read_to_string(&login).expect("lê");
+        super::definir_em(&mut estado, &chave, "width", "100").expect("largura");
+        super::desfazer_em(&mut estado).expect("desfaz a largura");
+        assert_eq!(std::fs::read_to_string(&login).expect("lê"), so_texto);
+        super::desfazer_em(&mut estado).expect("desfaz o texto");
+        assert_eq!(std::fs::read_to_string(&login).expect("lê"), original);
+        let e = super::desfazer_em(&mut estado).expect_err("um passo para va+vai");
+        assert!(e.contains("nada a desfazer"), "erro: {e}");
     }
 
     /// Roteiro da Sessão de edição pelas funções que os botões chamam:
