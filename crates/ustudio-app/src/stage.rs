@@ -169,6 +169,140 @@ pub fn arvore() -> Result<Vec<NoArvore>, String> {
     arvore_em(&estado)
 }
 
+/// Achado da busca global (T38): a página e o objeto que casaram.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Achado {
+    /// Arquivo (`LoginPage.qml`, sem pasta).
+    pub pagina: String,
+    /// Chave `us:Arq.qml#n` ("" quando o acerto é o nome da página).
+    pub chave: String,
+    /// Rótulo (`id · Tipo · Arq.qml:linha`; página: só o nome).
+    pub rotulo: String,
+    /// O que casou (`id`, `tipo`, `texto`, `cor`, `página`, `ação`).
+    pub motivo: String,
+}
+
+/// Propriedades lidas como texto visível (T38).
+const TEXTOS_BUSCA: [&str; 4] = ["text", "label", "title", "placeholderText"];
+
+/// Primeiro motivo que casa no objeto (na ordem da T38), ou `None`.
+fn motivo_busca(
+    objeto: &ustudio_core::qml_source::QmlObject,
+    pedaco: &str,
+) -> Option<&'static str> {
+    if objeto
+        .id
+        .as_deref()
+        .is_some_and(|id| id.to_lowercase().contains(pedaco))
+    {
+        return Some("id");
+    }
+    if objeto.type_name.to_lowercase().contains(pedaco) {
+        return Some("tipo");
+    }
+    if objeto
+        .props
+        .iter()
+        .any(|p| TEXTOS_BUSCA.contains(&p.name.as_str()) && p.text.to_lowercase().contains(pedaco))
+    {
+        return Some("texto");
+    }
+    if objeto
+        .props
+        .iter()
+        .any(|p| p.name.to_lowercase().contains("color") && p.text.to_lowercase().contains(pedaco))
+    {
+        return Some("cor");
+    }
+    if objeto
+        .handlers
+        .iter()
+        .any(|h| h.signal.to_lowercase().contains(pedaco) || h.code.to_lowercase().contains(pedaco))
+    {
+        return Some("ação");
+    }
+    None
+}
+
+/// Busca global no estado local (páginas em `origem/pages`, T38).
+///
+/// Casa por id, tipo, texto visível, cor, nome de página e ação; o
+/// primeiro motivo na ordem acima vale. Página quebrada é pulada (a
+/// trava do T34 já avisa). No máximo 50 achados.
+pub fn busca_em(estado: &EstadoCanvas, consulta: &str) -> Vec<Achado> {
+    let pedaco = consulta.trim().to_lowercase();
+    if pedaco.is_empty() {
+        return Vec::new();
+    }
+    let mut arquivos = Vec::new();
+    if let Ok(entradas) = std::fs::read_dir(estado.origem.join("pages")) {
+        for entrada in entradas.filter_map(|e| e.ok()) {
+            let caminho = entrada.path();
+            if caminho.extension().and_then(|e| e.to_str()) != Some("qml") {
+                continue;
+            }
+            arquivos.push(caminho);
+        }
+    }
+    arquivos.sort();
+    let mut saidas = Vec::new();
+    for caminho in arquivos {
+        if saidas.len() >= 50 {
+            break;
+        }
+        let Ok(pagina) = nome_arquivo(&caminho) else {
+            continue;
+        };
+        if pagina.to_lowercase().contains(&pedaco) {
+            saidas.push(Achado {
+                pagina: pagina.clone(),
+                chave: String::new(),
+                rotulo: pagina.clone(),
+                motivo: "página".to_string(),
+            });
+        }
+        let Ok(texto) = std::fs::read_to_string(&caminho) else {
+            continue;
+        };
+        let Ok(doc) = parse(&caminho, &texto) else {
+            continue;
+        };
+        for (n, objeto) in doc.objects.iter().enumerate() {
+            if saidas.len() >= 50 {
+                break;
+            }
+            let Some(motivo) = motivo_busca(objeto, &pedaco) else {
+                continue;
+            };
+            let linha = doc.linha(objeto.span.start);
+            let rotulo = match &objeto.id {
+                Some(id) => format!("{id} · {} · {pagina}:{linha}", objeto.type_name),
+                None => format!("{} (sem id) · {pagina}:{linha}", objeto.type_name),
+            };
+            saidas.push(Achado {
+                pagina: pagina.clone(),
+                chave: format!("us:{pagina}#{n}"),
+                rotulo,
+                motivo: motivo.to_string(),
+            });
+        }
+    }
+    saidas
+}
+
+/// Busca pelo `PRONTO` (`"pagina|chave|rotulo|motivo"`, uma por linha).
+pub fn busca(consulta: &str) -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    busca_em(&guarda, consulta)
+        .iter()
+        .map(|a| format!("{}|{}|{}|{}", a.pagina, a.chave, a.rotulo, a.motivo))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Rótulo da chave no mapa (`None` se a chave é ruína).
 /// Usado pela ponte (`descrever`, T29).
 pub fn descrever_chave(chave: &str) -> Option<String> {
@@ -1497,5 +1631,60 @@ mod tests {
         let pos_botao = texto.find("id: button1").expect("tem botão");
         let pos_entrar = texto.find("id: enterButton").expect("tem entrar");
         assert!(pos_botao < pos_entrar, "button1 antes do entrar");
+    }
+
+    /// T38: a busca casa por id, tipo, texto, cor, página e ação.
+    #[test]
+    fn busca_casa_por_tudo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("busca");
+        let estado = estado_local(origem);
+        let por_id = super::busca_em(&estado, "enterButton");
+        assert!(
+            por_id
+                .iter()
+                .any(|a| a.motivo == "id" && a.rotulo.contains("enterButton")),
+            "id: {por_id:?}"
+        );
+        let por_tipo = super::busca_em(&estado, "textfield");
+        assert!(
+            por_tipo
+                .iter()
+                .any(|a| a.motivo == "tipo" && a.rotulo.contains("TextField")),
+            "tipo: {por_tipo:?}"
+        );
+        let por_texto = super::busca_em(&estado, "e-mail");
+        assert!(
+            por_texto
+                .iter()
+                .any(|a| a.motivo == "texto" && a.rotulo.contains("emailField")),
+            "texto: {por_texto:?}"
+        );
+        let por_cor = super::busca_em(&estado, "positive");
+        assert!(
+            por_cor
+                .iter()
+                .any(|a| a.motivo == "cor" && a.rotulo.contains("enterButton")),
+            "cor: {por_cor:?}"
+        );
+        let por_pagina = super::busca_em(&estado, "login");
+        assert!(
+            por_pagina
+                .iter()
+                .any(|a| a.motivo == "página" && a.chave.is_empty()),
+            "página: {por_pagina:?}"
+        );
+        let por_acao = super::busca_em(&estado, "print");
+        assert!(
+            por_acao
+                .iter()
+                .any(|a| a.motivo == "ação" && a.rotulo.contains("enterButton")),
+            "ação: {por_acao:?}"
+        );
+        assert!(super::busca_em(&estado, "").is_empty(), "vazia não casa");
+        assert!(
+            super::busca_em(&estado, "zzz-nao-existe").is_empty(),
+            "sem acerto"
+        );
     }
 }

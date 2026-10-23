@@ -129,10 +129,26 @@ Window {
             width: parent.width - esquerda.width - direita.width - codigoCol.width
             height: parent.height
 
+            Row {
+                id: barra
+                width: parent.width
+                height: 28
+                spacing: 8
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "🔍 Buscar (Ctrl+K)"
+                    color: "white"
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: busca.abrir()
+                    }
+                }
+            }
+
             Item {
                 id: area
                 width: parent.width
-                height: parent.height - faixa.height
+                height: parent.height - faixa.height - barra.height
 
                 Loader {
                     id: carregador
@@ -201,5 +217,17 @@ Window {
                 camada: camada
             }
         }
+    }
+
+    Shortcut {
+        sequence: "Ctrl+K"
+        onActivated: busca.abrir()
+    }
+
+    Busca {
+        id: busca
+        ponte: ponte
+        camada: camada
+        lista: lista
     }
 }

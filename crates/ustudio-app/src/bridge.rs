@@ -56,6 +56,10 @@ pub mod ponte {
         #[qinvokable]
         fn arvore(self: Pin<&mut Self>) -> QString;
 
+        /// Busca global (`"pagina|chave|rotulo|motivo"`, uma por linha).
+        #[qinvokable]
+        fn busca(self: Pin<&mut Self>, consulta: QString) -> QString;
+
         /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).
         #[qinvokable]
         fn componentes(self: Pin<&mut Self>) -> QString;
@@ -423,6 +427,11 @@ impl ponte::Ponte {
             ),
             Err(e) => QString::from(&format!("erro: {e}")),
         }
+    }
+
+    /// Busca global (T38).
+    pub fn busca(self: Pin<&mut Self>, consulta: QString) -> QString {
+        QString::from(&crate::stage::busca(&String::from(&consulta)))
     }
 
     /// Árvore da página (`"prof|chave|rotulo"`, uma por linha).
