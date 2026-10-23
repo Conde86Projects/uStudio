@@ -59,6 +59,14 @@ pub mod ponte {
         /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).
         #[qinvokable]
         fn componentes(self: Pin<&mut Self>) -> QString;
+
+        /// Propriedades editáveis da chave (`"nome|rotulo|tipo"`, uma por linha).
+        #[qinvokable]
+        fn propriedades(self: Pin<&mut Self>, chave: QString) -> QString;
+
+        /// Define a propriedade (valor cru do painel): `"ok|chave|rotulo"`.
+        #[qinvokable]
+        fn definir(self: Pin<&mut Self>, chave: QString, nome: QString, texto: QString) -> QString;
     }
 }
 
@@ -228,6 +236,39 @@ impl ponte::Ponte {
     /// Índice visual de soltar (`-1` = fora da tolerância).
     pub fn indice_soltar(self: Pin<&mut Self>, caixas: QString, ponto: f64, margem: f64) -> i32 {
         crate::stage::indice_soltar(&String::from(&caixas), ponto, margem)
+    }
+
+    /// Propriedades editáveis da chave (`"nome|rotulo|tipo"`, uma por linha).
+    pub fn propriedades(self: Pin<&mut Self>, chave: QString) -> QString {
+        let chave = String::from(&chave);
+        match crate::stage::propriedades_de(&chave) {
+            Ok(props) => QString::from(
+                &props
+                    .iter()
+                    .map(|p| format!("{}|{}|{}", p.nome, p.rotulo, p.tipo))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Define a propriedade (valor cru do painel): `"ok|chave|rotulo"`.
+    pub fn definir(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        nome: QString,
+        texto: QString,
+    ) -> QString {
+        let r = crate::stage::definir(
+            &String::from(&chave),
+            &String::from(&nome),
+            &String::from(&texto),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
     }
 
     /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).

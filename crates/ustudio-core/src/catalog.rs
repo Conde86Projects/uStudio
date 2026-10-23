@@ -120,6 +120,15 @@ impl Catalogo {
         saida
     }
 
+    /// Metadados de uma propriedade (`None` se o tipo ou o nome é
+    /// desconhecido — o motor grava mesmo assim e avisa).
+    #[must_use]
+    pub fn propriedade(&self, tipo: &str, nome: &str) -> Option<Propriedade> {
+        self.por_nome(tipo)
+            .and_then(|t| t.propriedades.iter().find(|p| p.nome == nome))
+            .cloned()
+    }
+
     pub fn suportado_em(&self, tipo: &str, framework: &str) -> bool {
         self.por_nome(tipo)
             .is_none_or(|t| t.frameworks.is_empty() || t.frameworks.iter().any(|f| f == framework))

@@ -115,10 +115,7 @@ pub struct NoArvore {
 /// Árvore da página aberta em pré-ordem (só marcados, T30).
 pub fn arvore_em(estado: &EstadoCanvas) -> Result<Vec<NoArvore>, String> {
     // A `pagina` é relativa à versão (`qml/pages/…`); a origem JÁ é a `qml`.
-    let dentro = estado
-        .pagina
-        .strip_prefix("qml/")
-        .unwrap_or(&estado.pagina);
+    let dentro = estado.pagina.strip_prefix("qml/").unwrap_or(&estado.pagina);
     let caminho = estado.origem.join(dentro);
     let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler página: {e}"))?;
     let doc = parse(&caminho, &texto).map_err(|e| format!("parse página: {e}"))?;
@@ -494,6 +491,111 @@ pub fn mover_em(
     Ok((chave, rotulo))
 }
 
+/// Lista as propriedades editáveis do objeto (nome, rótulo, tipo).
+pub fn propriedades_de(chave: &str) -> Result<Vec<PropriedadePainel>, String> {
+    use ustudio_core::catalog::Catalogo;
+    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    let alvo = estado
+        .alvos
+        .get(chave)
+        .cloned()
+        .ok_or_else(|| format!("chave fora do mapa: {chave}"))?;
+    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let nomes = cat.propriedades_de(&alvo.tipo);
+    Ok(nomes
+        .iter()
+        .filter_map(|n| {
+            cat.propriedade(&alvo.tipo, n).map(|p| PropriedadePainel {
+                nome: p.nome,
+                rotulo: p.rotulo,
+                tipo: p.tipo,
+            })
+        })
+        .collect())
+}
+
+/// Propriedade para o painel (`nome|rotulo|tipo`).
+pub struct PropriedadePainel {
+    /// Nome QML (`text`).
+    pub nome: String,
+    /// Rótulo em português.
+    pub rotulo: String,
+    /// Tipo do valor (`texto`, `cor`, `numero`, `bool`).
+    pub tipo: String,
+}
+
+/// Formata o valor cru do painel para o QML exato (T32).
+fn formatar_valor(categoria: &str, texto: &str) -> Result<String, String> {
+    match categoria {
+        "texto" => {
+            let escapado = texto.replace('\\', "\\\\").replace('"', "\\\"");
+            Ok(format!("\"{escapado}\""))
+        }
+        "bool" => match texto {
+            "true" | "false" => Ok(texto.to_string()),
+            _ => Err(format!("bool aceita só true/false: {texto}")),
+        },
+        "numero" => texto
+            .parse::<f64>()
+            .map(|_| texto.to_string())
+            .map_err(|_| format!("numero inválido: {texto}")),
+        // `cor` e o resto passam crus (o painel manda `theme.…` ou `"#hex"`);
+        // desconhecido o motor grava e avisa.
+        _ => Ok(texto.to_string()),
+    }
+}
+
+/// Troca a propriedade, grava e reestagia (T32).
+///
+/// Devolve a chave (a mesma) e o rótulo novo. O `texto` é o valor cru do
+/// painel; a formatação QML está em [`formatar_valor`].
+pub fn definir_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    nome: &str,
+    texto: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::catalog::Catalogo;
+    use ustudio_core::qml_source::{apply, EditOp};
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let tipo_objeto = doc.objeto(obj).type_name.clone();
+    let categoria = cat
+        .propriedade(&tipo_objeto, nome)
+        .map(|p| p.tipo)
+        .unwrap_or_default();
+    let valor = formatar_valor(&categoria, texto)?;
+    let op = EditOp::SetProperty {
+        obj: doc.referencia(obj),
+        name: nome.to_string(),
+        value: valor,
+    };
+    let patch = apply(&doc, &op).map_err(|e| format!("definir: {e}"))?;
+    let atual = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
+    let novo = patch.aplicar(&atual).map_err(|e| format!("patch: {e}"))?;
+    std::fs::write(&alvo.caminho, novo).map_err(|e| format!("gravar: {e}"))?;
+    reestagiar(estado)?;
+    let rotulo = estado
+        .mapa
+        .get(chave)
+        .cloned()
+        .ok_or("definido sumiu do mapa")?;
+    Ok((chave.to_string(), rotulo))
+}
+
+/// Define pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
+pub fn definir(chave: &str, nome: &str, texto: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match definir_em(&mut guarda, chave, nome, texto) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Índice de soltar para caixas `"topo,base;…"` (`-1` = fora).
 #[must_use]
 pub fn indice_soltar(caixas: &str, ponto: f64, tol: f64) -> i32 {
@@ -655,6 +757,63 @@ mod tests {
                 n.chave
             );
         }
+    }
+
+    /// T32: definir troca texto, cor, bool e número; recusa valor ruim.
+    #[test]
+    fn definir_troca_e_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("definir");
+        let mut estado = estado_local(origem);
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        // Texto vira literal (o painel não preserva o `i18n.tr`).
+        let (chave, _) =
+            super::definir_em(&mut estado, &chave_botao, "text", "Vai").expect("texto");
+        assert_eq!(chave, chave_botao, "mesmo objeto");
+        let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
+        assert!(texto.contains("text: \"Vai\""), "gravou: {texto}");
+        super::definir_em(
+            &mut estado,
+            &chave_botao,
+            "color",
+            "theme.palette.normal.negative",
+        )
+        .expect("cor");
+        super::definir_em(&mut estado, &chave_botao, "enabled", "false").expect("bool");
+        let texto2 =
+            std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê");
+        assert!(texto2.contains("enabled: false"), "bool: {texto2}");
+        // Número e recusas.
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        super::definir_em(&mut estado, &chave_form, "spacing", "30").expect("número");
+        let e = super::definir_em(&mut estado, &chave_form, "spacing", "alto")
+            .expect_err("número ruim");
+        assert!(e.contains("numero"), "erro: {e}");
+        let e =
+            super::definir_em(&mut estado, &chave_botao, "enabled", "sim").expect_err("bool ruim");
+        assert!(e.contains("true/false"), "erro: {e}");
+        // Aspas e barra escapam; prop desconhecida passa crua (motor avisa).
+        super::definir_em(&mut estado, &chave_botao, "text", "a\"b\\c").expect("escapa");
+        super::definir_em(&mut estado, &chave_botao, "cor", "vermelha").expect("crua");
+        let texto3 =
+            std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê2");
+        assert!(
+            texto3.contains("text: \"a\\\"b\\\\c\""),
+            "escapou: {texto3}"
+        );
+        assert!(texto3.contains("cor: vermelha"), "crua: {texto3}");
     }
 
     /// T29: mover o `button1` para o início reordena o arquivo.

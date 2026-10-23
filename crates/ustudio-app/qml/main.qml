@@ -153,6 +153,12 @@ Window {
                 ponte: ponte
                 janela: janela
             }
+
+            Propriedades {
+                width: parent.width
+                ponte: ponte
+                camada: camada
+            }
         }
     }
 }

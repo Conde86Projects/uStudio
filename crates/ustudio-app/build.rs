@@ -7,7 +7,8 @@ fn main() {
             .qml_file("qml/Paginas.qml")
             .qml_file("qml/SelectionLayer.qml")
             .qml_file("qml/Arvore.qml")
-            .qml_file("qml/Paleta.qml"),
+            .qml_file("qml/Paleta.qml")
+            .qml_file("qml/Propriedades.qml"),
     )
     .files(["src/bridge.rs"])
     .build();
