@@ -140,6 +140,7 @@ mod tests {
 
     /// Estado mínimo para checar (sem staging).
     fn estado_em(origem: PathBuf) -> EstadoCanvas {
+        let sessao = crate::sessao::SessaoEdicao::abrir(&origem).expect("sessão");
         EstadoCanvas {
             versao: 0,
             origem,
@@ -147,10 +148,7 @@ mod tests {
             mapa: HashMap::new(),
             todos: Vec::new(),
             alvos: HashMap::new(),
-            historicos: HashMap::new(),
-            ordem: Vec::new(),
-            visto: HashMap::new(),
-            aviso: None,
+            sessao,
         }
     }
 

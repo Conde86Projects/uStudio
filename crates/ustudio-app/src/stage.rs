@@ -10,8 +10,10 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+use crate::sessao::SessaoEdicao;
+
 use ustudio_core::qml_source::{
-    instrumentar, marcavel, parse, rotulo, Historico, ItemInstrumentado, QmlDocument,
+    instrumentar, marcavel, parse, rotulo, ItemInstrumentado, QmlDocument,
 };
 
 /// Base do staging versionado (`v1`, `v2`, …).
@@ -46,14 +48,8 @@ pub struct EstadoCanvas {
     pub todos: Vec<ItemInstrumentado>,
     /// Mapa chave → alvo no arquivo real.
     pub alvos: HashMap<String, Alvo>,
-    /// Pilha de desfazer por arquivo real (M1 `Historico`).
-    pub historicos: HashMap<PathBuf, Historico>,
-    /// Ordem global das edições (para o desfazer atravessar arquivos).
-    pub ordem: Vec<PathBuf>,
-    /// Hash visto por `.qml` real (o observador compara).
-    pub visto: HashMap<PathBuf, u64>,
-    /// Arquivo quebrado (`Arq.qml:linha`); trava as edições até corrigir.
-    pub aviso: Option<String>,
+    /// Os `.qml` reais em edição: desfazer, hash do observador e trava.
+    pub sessao: SessaoEdicao,
 }
 
 /// Partilha staging → ponte.
@@ -72,10 +68,7 @@ pub fn preparar(origem: &Path, pagina: &str) -> Result<(), String> {
         mapa: HashMap::new(),
         todos: Vec::new(),
         alvos: HashMap::new(),
-        historicos: HashMap::new(),
-        ordem: Vec::new(),
-        visto: HashMap::new(),
-        aviso: None,
+        sessao: SessaoEdicao::abrir(origem).map_err(|e| format!("observar: {e}"))?,
     };
     let antes = hash_fontes(&estado.origem)?;
     reestagiar(&mut estado)?;
@@ -83,8 +76,6 @@ pub fn preparar(origem: &Path, pagina: &str) -> Result<(), String> {
     if antes != depois {
         return Err("o original mudou durante o staging (recusado)".to_string());
     }
-    estado.visto =
-        crate::observar::instantaneo(&estado.origem).map_err(|e| format!("observar: {e}"))?;
     PRONTO
         .set(Mutex::new(estado))
         .map_err(|_| "staging duplicado".to_string())?;
@@ -977,7 +968,7 @@ fn marcados_no_staging(
 
 /// Recusa edição visual com arquivo quebrado (o observador avisa na faixa).
 fn travado(estado: &EstadoCanvas) -> Result<(), String> {
-    match &estado.aviso {
+    match estado.sessao.trava() {
         Some(onde) => Err(format!(
             "{onde} com erro de sintaxe; corrija fora do Designer"
         )),
@@ -985,48 +976,22 @@ fn travado(estado: &EstadoCanvas) -> Result<(), String> {
     }
 }
 
-/// Aplica pelo `Historico` (M1), grava, marca o visto e reestagia (T34).
-///
-/// Centraliza o que todo `_em` fazia à mão: a trava, a pilha por arquivo
-/// (mudança externa entre passadas zera só a pilha desse arquivo) e o
-/// hash que o observador compara.
+/// Edita pela sessão (trava, pilha por arquivo e hash ficam lá) e reestagia.
 fn aplicar_e_gravar(
     estado: &mut EstadoCanvas,
     alvo: &Alvo,
-    doc: &QmlDocument,
+    _doc: &QmlDocument,
     op: &ustudio_core::qml_source::EditOp,
 ) -> Result<(), String> {
-    travado(estado)?;
-    let atual = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
-    let divergiu = estado
-        .historicos
-        .get(&alvo.caminho)
-        .is_some_and(|h| h.atual() != atual);
-    let hist = estado
-        .historicos
-        .entry(alvo.caminho.clone())
-        .or_insert_with(|| Historico::novo(atual.clone()));
-    if divergiu {
-        hist.zerar(atual.clone());
-    }
-    hist.aplicar(doc, op).map_err(|e| format!("editar: {e}"))?;
-    let novo = hist.atual().to_string();
-    publicar(estado, &alvo.caminho, &novo)
+    let op = op.clone();
+    estado
+        .sessao
+        .editar(&alvo.caminho, move |_| Ok(op))
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)
 }
 
-/// Empilha na ordem global, grava, atualiza o visto e reestagia (T39).
-fn publicar(estado: &mut EstadoCanvas, caminho: &Path, novo: &str) -> Result<(), String> {
-    estado.ordem.push(caminho.to_path_buf());
-    std::fs::write(caminho, novo).map_err(|e| format!("gravar: {e}"))?;
-    estado.visto.insert(
-        caminho.to_path_buf(),
-        crate::observar::hash_bytes(novo.as_bytes()),
-    );
-    reestagiar(estado)?;
-    Ok(())
-}
-
-/// Registra um texto final no `Historico` e publica (troca de `Theme.x`,
+/// Grava um texto final pela sessão e reestagia (troca de `Theme.x`,
 /// T39). Pula quando nada mudou.
 fn registrar(estado: &mut EstadoCanvas, caminho: &Path, novo: &str) -> Result<(), String> {
     travado(estado)?;
@@ -1034,37 +999,18 @@ fn registrar(estado: &mut EstadoCanvas, caminho: &Path, novo: &str) -> Result<()
     if atual == novo {
         return Ok(());
     }
-    let divergiu = estado
-        .historicos
-        .get(caminho)
-        .is_some_and(|h| h.atual() != atual);
-    let hist = estado
-        .historicos
-        .entry(caminho.to_path_buf())
-        .or_insert_with(|| Historico::novo(atual.clone()));
-    if divergiu {
-        hist.zerar(atual);
-    }
-    hist.substituir(novo.to_string());
-    publicar(estado, caminho, novo)
+    estado
+        .sessao
+        .substituir(caminho, novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)
 }
 
 /// Desfaz a última edição (qualquer arquivo) e reestagia (T34).
 pub fn desfazer_em(estado: &mut EstadoCanvas) -> Result<String, String> {
-    travado(estado)?;
-    let caminho = estado.ordem.pop().ok_or("nada a desfazer")?;
-    let texto = estado
-        .historicos
-        .get_mut(&caminho)
-        .and_then(Historico::desfazer)
-        .ok_or("nada a desfazer")?;
-    std::fs::write(&caminho, &texto).map_err(|e| format!("gravar: {e}"))?;
-    estado.visto.insert(
-        caminho.clone(),
-        crate::observar::hash_bytes(texto.as_bytes()),
-    );
+    let caminho = estado.sessao.desfazer().map_err(|e| e.to_string())?;
     reestagiar(estado)?;
-    Ok(nome_arquivo(&caminho)?)
+    nome_arquivo(&caminho)
 }
 
 /// Desfaz pelo `PRONTO` (`"ok|Arq.qml"` ou `"erro: …"`).
@@ -1085,27 +1031,12 @@ pub fn desfazer() -> String {
 /// Edição externa parseável reestagia (e zera só a pilha desse arquivo);
 /// quebrada trava as edições até corrigir fora do Designer.
 pub fn conferir_em(estado: &mut EstadoCanvas) -> String {
-    use crate::observar::{verificar, Veredito};
-    let (veredito, atual) = match verificar(&estado.origem, &estado.visto) {
-        Ok(v) => v,
-        Err(e) => return format!("erro: {e}"),
-    };
-    match veredito {
-        Veredito::Igual => {
-            estado.visto = atual;
-            // Voltou ao conteúdo visto (que parseava): limpa o aviso.
-            estado.aviso = None;
-            "igual".to_string()
-        }
-        Veredito::Mudou(caminho) => {
-            if let Ok(texto) = std::fs::read_to_string(&caminho) {
-                if let Some(h) = estado.historicos.get_mut(&caminho) {
-                    h.zerar(texto);
-                }
-            }
-            estado.ordem.retain(|c| c != &caminho);
-            estado.visto = atual;
-            estado.aviso = None;
+    use crate::sessao::Observado;
+    match estado.sessao.observar() {
+        Err(e) => format!("erro: {e}"),
+        Ok(Observado::Igual) => "igual".to_string(),
+        Ok(Observado::Quebrou(onde)) => format!("quebrou {onde}"),
+        Ok(Observado::Mudou(caminho)) => {
             // A página aberta sumiu? Cai para a primeira que restou.
             if !caminho_pagina(estado).is_file() {
                 let mut paginas: Vec<String> = Vec::new();
@@ -1128,10 +1059,6 @@ pub fn conferir_em(estado: &mut EstadoCanvas) -> String {
                 },
                 Err(e) => format!("erro: {e}"),
             }
-        }
-        Veredito::Quebrou(_, onde) => {
-            estado.aviso = Some(onde.clone());
-            format!("quebrou {onde}")
         }
     }
 }
@@ -1587,15 +1514,10 @@ pub fn criar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String>
         .molde_com_id("Page", &id)
         .map_err(|e| format!("molde: {e}"))?;
     let texto = format!("{}\n\n{}\n", imports.join("\n"), molde.trim_end());
-    parse(&caminho, &texto).map_err(|e| format!("molde quebrou: {e}"))?;
-    if let Some(pai) = caminho.parent() {
-        std::fs::create_dir_all(pai).map_err(|e| format!("criar pages: {e}"))?;
-    }
-    std::fs::write(&caminho, &texto).map_err(|e| format!("gravar: {e}"))?;
-    estado.visto.insert(
-        caminho.clone(),
-        crate::observar::hash_bytes(texto.as_bytes()),
-    );
+    estado
+        .sessao
+        .criar(&caminho, &texto)
+        .map_err(|e| e.to_string())?;
     estado.pagina = format!("qml/pages/{arquivo}");
     reestagiar(estado)?;
     Ok(arquivo)
@@ -1644,18 +1566,7 @@ pub fn apagar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<(String, Strin
         .next()
         .unwrap_or(&estado.pagina)
         .to_string();
-    std::fs::remove_file(&caminho).map_err(|e| format!("apagar: {e}"))?;
-    estado.visto.remove(&caminho);
-    estado.historicos.remove(&caminho);
-    estado.ordem.retain(|c| c != &caminho);
-    // Apagar pode levar o arquivo quebrado embora.
-    if estado
-        .aviso
-        .as_deref()
-        .is_some_and(|a| a.starts_with(&format!("{arquivo}:")))
-    {
-        estado.aviso = None;
-    }
+    estado.sessao.apagar(&caminho).map_err(|e| e.to_string())?;
     if projeto.home.as_deref() == Some(arquivo.as_str()) {
         crate::projeto::marcar_inicial(&raiz, &primeira).map_err(|e| format!("inicial: {e}"))?;
     }
@@ -1780,30 +1691,12 @@ pub fn codigo_objeto(linha: usize) -> Result<String, String> {
 /// Salva o texto inteiro do editor: parseia antes (recusa com a linha),
 /// empilha no `Historico` e reestagia (T37).
 pub fn codigo_salvar_em(estado: &mut EstadoCanvas, texto: &str) -> Result<(), String> {
-    travado(estado)?;
     let caminho = caminho_pagina(estado);
-    let atual = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
-    parse(&caminho, texto).map_err(|e| format!("código: {e}"))?;
-    let divergiu = estado
-        .historicos
-        .get(&caminho)
-        .is_some_and(|h| h.atual() != atual);
-    let hist = estado
-        .historicos
-        .entry(caminho.clone())
-        .or_insert_with(|| Historico::novo(atual.clone()));
-    if divergiu {
-        hist.zerar(atual);
-    }
-    hist.substituir(texto.to_string());
-    let novo = hist.atual().to_string();
-    estado.ordem.push(caminho.clone());
-    std::fs::write(&caminho, &novo).map_err(|e| format!("gravar: {e}"))?;
     estado
-        .visto
-        .insert(caminho, crate::observar::hash_bytes(novo.as_bytes()));
-    reestagiar(estado)?;
-    Ok(())
+        .sessao
+        .substituir(&caminho, texto)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)
 }
 
 /// Salva pelo `PRONTO` (`"ok"` ou `"erro: …"` com a linha).
@@ -1880,6 +1773,7 @@ mod tests {
 
     /// Estado local sobre a cópia (sem tocar no `PRONTO` do processo).
     fn estado_local(origem: PathBuf) -> EstadoCanvas {
+        let sessao = SessaoEdicao::abrir(&origem).expect("sessão da cópia");
         let mut estado = EstadoCanvas {
             versao: 0,
             origem,
@@ -1887,13 +1781,9 @@ mod tests {
             mapa: HashMap::new(),
             todos: Vec::new(),
             alvos: HashMap::new(),
-            historicos: HashMap::new(),
-            ordem: Vec::new(),
-            visto: HashMap::new(),
-            aviso: None,
+            sessao,
         };
         reestagiar(&mut estado).expect("estagia a cópia");
-        estado.visto = crate::observar::instantaneo(&estado.origem).expect("visto da cópia");
         estado
     }
 

@@ -26,6 +26,18 @@ pub enum ErroSessao {
     Disco(String),
 }
 
+impl std::fmt::Display for ErroSessao {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ErroSessao::Travado { onde } => {
+                write!(f, "{onde} com erro de sintaxe; corrija fora do Designer")
+            }
+            ErroSessao::NadaADesfazer => write!(f, "nada a desfazer"),
+            ErroSessao::Edicao(motivo) | ErroSessao::Disco(motivo) => write!(f, "{motivo}"),
+        }
+    }
+}
+
 /// Resultado de uma passada do observador.
 #[derive(Debug, PartialEq)]
 pub enum Observado {

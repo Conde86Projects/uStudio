@@ -9,7 +9,7 @@ use crate::qml_source::document::{Error, QmlDocument};
 use crate::qml_source::patch::TextPatch;
 
 /// Operação de edição do Designer.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum EditOp {
     /// Troca o valor (ou cria a propriedade com a indentação dos irmãos).
     SetProperty {
