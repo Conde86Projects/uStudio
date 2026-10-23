@@ -584,6 +584,146 @@ pub fn definir_base(nome: &str) -> String {
     }
 }
 
+/// Aviso do Verificador com a chave da página (T40).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AvisoPadrao {
+    /// Chave `us:Arq.qml#n`.
+    pub chave: String,
+    /// Id da regra (`cor-fixa`, …).
+    pub regra: String,
+    /// Mensagem pronta para o usuário.
+    pub mensagem: String,
+    /// Há correção óbvia (`Corrigir`).
+    pub com_correcao: bool,
+    /// Onde ler o padrão (`padroes-ut.md §2`).
+    pub saiba_mais: String,
+}
+
+/// Avisos da página aberta, menos os ignorados (T40).
+pub fn padroes_em(estado: &EstadoCanvas) -> Result<Vec<AvisoPadrao>, String> {
+    let caminho = caminho_pagina(estado);
+    let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
+    let doc = parse(&caminho, &texto).map_err(|e| format!("parse página: {e}"))?;
+    let nome = nome_arquivo(&caminho)?;
+    let ignorados = estado
+        .origem
+        .parent()
+        .and_then(|raiz| crate::projeto::abrir(raiz).ok())
+        .map(|p| p.ignorar)
+        .unwrap_or_default();
+    let mut saidas = Vec::new();
+    for aviso in ustudio_core::qml_source::verificar(&doc) {
+        let chave = format!("us:{nome}#{}", aviso.objeto);
+        if ignorados
+            .iter()
+            .any(|i| i == &format!("{}:{}", chave, aviso.regra))
+        {
+            continue;
+        }
+        saidas.push(AvisoPadrao {
+            chave,
+            regra: aviso.regra.to_string(),
+            mensagem: aviso.mensagem,
+            com_correcao: aviso.correcao.is_some(),
+            saiba_mais: aviso.saiba_mais.to_string(),
+        });
+    }
+    Ok(saidas)
+}
+
+/// Avisos pelo `PRONTO` (`"chave|regra|mensagem|fix|mais"`, uma por linha).
+pub fn padroes() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match padroes_em(&guarda) {
+        Ok(lista) => lista
+            .iter()
+            .map(|a| {
+                format!(
+                    "{}|{}|{}|{}|{}",
+                    a.chave,
+                    a.regra,
+                    a.mensagem,
+                    if a.com_correcao { "1" } else { "0" },
+                    a.saiba_mais
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Aplica a correção do aviso (T40): recalcula, acha (chave, regra) e
+/// grava pelo `Historico` (desfazível). Devolve o rótulo novo.
+pub fn corrigir_padrao_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    regra: &str,
+) -> Result<String, String> {
+    use ustudio_core::qml_source::EditOp;
+    let caminho = caminho_pagina(estado);
+    let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
+    let doc = parse(&caminho, &texto).map_err(|e| format!("parse página: {e}"))?;
+    let nome = nome_arquivo(&caminho)?;
+    let aviso = ustudio_core::qml_source::verificar(&doc)
+        .into_iter()
+        .find(|a| format!("us:{nome}#{}", a.objeto) == chave && a.regra == regra)
+        .ok_or_else(|| format!("aviso sumiu: {chave} {regra}"))?;
+    let (nome_prop, valor) = aviso
+        .correcao
+        .ok_or_else(|| format!("sem correção óbvia: {regra}"))?;
+    let (alvo, doc, indice) = alvo_por_chave(estado, chave)?;
+    let op = EditOp::SetProperty {
+        obj: doc.referencia(indice),
+        name: nome_prop,
+        value: valor,
+    };
+    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    estado
+        .mapa
+        .get(chave)
+        .cloned()
+        .ok_or("corrigido sumiu do mapa".to_string())
+}
+
+/// Corrige pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
+pub fn corrigir_padrao(chave: &str, regra: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match corrigir_padrao_em(&mut guarda, chave, regra) {
+        Ok(rotulo) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Ignora o aviso aqui (T40): grava em `.ustudio/designer.json`.
+pub fn ignorar_padrao_em(estado: &EstadoCanvas, chave: &str, regra: &str) -> Result<(), String> {
+    let raiz = estado
+        .origem
+        .parent()
+        .map(Path::to_path_buf)
+        .ok_or("sem raiz do projeto".to_string())?;
+    crate::projeto::ignorar(&raiz, &format!("{chave}:{regra}"))?;
+    Ok(())
+}
+
+/// Ignora pelo `PRONTO` (`"ok"` ou `"erro: …"`).
+pub fn ignorar_padrao(chave: &str, regra: &str) -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match ignorar_padrao_em(&guarda, chave, regra) {
+        Ok(()) => "ok".to_string(),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Rótulo da chave no mapa (`None` se a chave é ruína).
 /// Usado pela ponte (`descrever`, T29).
 pub fn descrever_chave(chave: &str) -> Option<String> {
@@ -2087,5 +2227,69 @@ mod tests {
             "{main}"
         );
         super::base_definir_em(&mut estado, "Verde").expect_err("inválido");
+    }
+
+    /// T40: a página ruim lista 5 avisos; corrigir grava, ignorar filtra.
+    #[test]
+    fn padroes_corrige_e_ignora() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("padroes");
+        std::fs::write(
+            origem.join("pages/Ruim.qml"),
+            "import Lomiri.Components 1.3\n\nPage {\n    Dialog {\n        id: confirma\n        Button {\n            id: vai\n            width: 120\n            font.pixelSize: 20\n            color: \"#0E8420\"\n            text: \"Vai\"\n        }\n        Button {\n            id: volta\n            color: theme.palette.normal.negative\n            text: i18n.tr(\"Voltar\")\n        }\n    }\n}\n",
+        )
+        .expect("página ruim");
+        let mut estado = estado_local(origem);
+        estado.pagina = "qml/pages/Ruim.qml".to_string();
+        super::reestagiar(&mut estado).expect("estagia a ruim");
+        let avisos = super::padroes_em(&estado).expect("lista");
+        let regras: Vec<&str> = avisos.iter().map(|a| a.regra.as_str()).collect();
+        assert_eq!(
+            regras,
+            vec![
+                "dialogo-cores",
+                "medida-px",
+                "fonte-px",
+                "cor-fixa",
+                "texto-sem-i18n"
+            ],
+            "{regras:?}"
+        );
+        let cor = avisos.iter().find(|a| a.regra == "cor-fixa").expect("cor");
+        assert!(cor.com_correcao);
+        assert!(cor.saiba_mais.contains("padroes-ut.md"));
+        // Corrigir grava o papel e some da lista.
+        super::corrigir_padrao_em(&mut estado, &cor.chave, "cor-fixa").expect("corrige cor");
+        let pagina = std::fs::read_to_string(estado.origem.join("pages/Ruim.qml")).expect("página");
+        assert!(
+            pagina.contains("color: theme.palette.normal.positive"),
+            "{pagina}"
+        );
+        let texto = avisos
+            .iter()
+            .find(|a| a.regra == "texto-sem-i18n")
+            .expect("texto");
+        super::corrigir_padrao_em(&mut estado, &texto.chave, "texto-sem-i18n")
+            .expect("corrige texto");
+        let pagina =
+            std::fs::read_to_string(estado.origem.join("pages/Ruim.qml")).expect("página2");
+        assert!(pagina.contains("i18n.tr(\"Vai\")"), "{pagina}");
+        // Sem correção óbvia recusa; ignorar filtra sem tocar no código.
+        let medida = super::padroes_em(&estado)
+            .expect("relista")
+            .into_iter()
+            .find(|a| a.regra == "medida-px")
+            .expect("medida");
+        super::corrigir_padrao_em(&mut estado, &medida.chave, "medida-px").expect_err("sem fix");
+        super::ignorar_padrao_em(&estado, &medida.chave, "medida-px").expect("ignora");
+        let regras: Vec<String> = super::padroes_em(&estado)
+            .expect("pós-ignorar")
+            .into_iter()
+            .map(|a| a.regra)
+            .collect();
+        assert!(!regras.contains(&"medida-px".to_string()), "{regras:?}");
+        let pagina =
+            std::fs::read_to_string(estado.origem.join("pages/Ruim.qml")).expect("página3");
+        assert!(pagina.contains("width: 120"), "código intacto: {pagina}");
     }
 }

@@ -80,6 +80,18 @@ pub mod ponte {
         #[qinvokable]
         fn definir_base(self: Pin<&mut Self>, nome: QString) -> QString;
 
+        /// Avisos da página (`"chave|regra|mensagem|fix|mais"`, um por linha).
+        #[qinvokable]
+        fn padroes(self: Pin<&mut Self>) -> QString;
+
+        /// Corrige o aviso (`"ok|chave|rotulo"` ou `"erro: …"`).
+        #[qinvokable]
+        fn corrigir_padrao(self: Pin<&mut Self>, chave: QString, regra: QString) -> QString;
+
+        /// Ignora o aviso aqui (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn ignorar_padrao(self: Pin<&mut Self>, chave: QString, regra: QString) -> QString;
+
         /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).
         #[qinvokable]
         fn componentes(self: Pin<&mut Self>) -> QString;
@@ -489,6 +501,28 @@ impl ponte::Ponte {
             recarregar(self.as_mut());
         }
         QString::from(&r)
+    }
+
+    /// Avisos da página (T40).
+    pub fn padroes(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::padroes())
+    }
+
+    /// Corrige o aviso (T40).
+    pub fn corrigir_padrao(mut self: Pin<&mut Self>, chave: QString, regra: QString) -> QString {
+        let r = crate::stage::corrigir_padrao(&String::from(&chave), &String::from(&regra));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Ignora o aviso aqui (T40).
+    pub fn ignorar_padrao(self: Pin<&mut Self>, chave: QString, regra: QString) -> QString {
+        QString::from(&crate::stage::ignorar_padrao(
+            &String::from(&chave),
+            &String::from(&regra),
+        ))
     }
 
     /// Árvore da página (`"prof|chave|rotulo"`, uma por linha).

@@ -9,6 +9,7 @@ mod instrument;
 mod parse;
 mod patch;
 mod soltar;
+mod style_rules;
 
 pub use crate::catalog::{marcavel, snippet_catalogo};
 pub use document::{Error, Handler, Import, ObjectId, Property, QmlDocument, QmlObject, ValueKind};
@@ -18,3 +19,4 @@ pub use instrument::{instrumentar, rotulo, Instrumentado, ItemInstrumentado};
 pub use parse::parse;
 pub use patch::TextPatch;
 pub use soltar::{indice, Alvo};
+pub use style_rules::{verificar, Aviso};

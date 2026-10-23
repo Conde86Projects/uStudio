@@ -16,6 +16,8 @@ pub struct Projeto {
     pub componentes: Vec<String>,
     /// Página inicial (`home` do `.ustudio/designer.json`).
     pub home: Option<String>,
+    /// Avisos ignorados do Verificador (`chave:regra`, T40).
+    pub ignorar: Vec<String>,
 }
 
 /// Abre a pasta como projeto clickable.
@@ -40,13 +42,70 @@ pub fn abrir(raiz: &std::path::Path) -> Result<Projeto, String> {
         paginas,
         componentes,
         home: None,
+        ignorar: Vec::new(),
     };
-    if let Some(home) = ler_chave_texto(&raiz.join(".ustudio/designer.json")) {
+    let designer = raiz.join(".ustudio/designer.json");
+    if let Some(home) = ler_chave_texto(&designer) {
         if projeto.paginas.iter().any(|p| p == &home) {
             projeto.home = Some(home);
         }
     }
+    projeto.ignorar = ler_ignorar(&designer);
     Ok(projeto)
+}
+
+/// Itens ignorados (`"ignorar": ["chave:regra", …]`, T40).
+fn ler_ignorar(caminho: &std::path::Path) -> Vec<String> {
+    let Ok(texto) = std::fs::read_to_string(caminho) else {
+        return Vec::new();
+    };
+    let Some(inicio) = texto.find("\"ignorar\"") else {
+        return Vec::new();
+    };
+    let Some(abre) = texto[inicio..].find('[') else {
+        return Vec::new();
+    };
+    let resto = &texto[inicio + abre + 1..];
+    let fim = resto.find(']').unwrap_or(resto.len());
+    resto[..fim]
+        .split('"')
+        .map(str::trim)
+        .filter(|p| !p.is_empty() && *p != ",")
+        .map(str::to_string)
+        .collect()
+}
+
+/// Ignora o aviso aqui: grava em `.ustudio/designer.json` sem tocar no
+/// código (T40). Devolve `false` quando já estava ignorado.
+pub fn ignorar(raiz: &std::path::Path, item: &str) -> Result<bool, String> {
+    if item.contains(['"', '\\']) || item.trim().is_empty() {
+        return Err(format!("ignorado inválido: {item}"));
+    }
+    let caminho = raiz.join(".ustudio/designer.json");
+    let (home, mut itens) = match abrir(raiz) {
+        Ok(projeto) => (projeto.home, projeto.ignorar),
+        Err(_) => (None, ler_ignorar(&caminho)),
+    };
+    if itens.iter().any(|i| i == item) {
+        return Ok(false);
+    }
+    itens.push(item.to_string());
+    itens.sort();
+    let lista = itens
+        .iter()
+        .map(|i| format!("\"{i}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    // Uma chave por linha (`ler_chave_texto` lê assim).
+    let home = home
+        .map(|h| format!("\"home\": \"{h}\",\n"))
+        .unwrap_or_default();
+    let texto = format!("{{\n{home}\"ignorar\": [{lista}]\n}}\n");
+    if let Some(pai) = caminho.parent() {
+        std::fs::create_dir_all(pai).map_err(|e| format!("criar .ustudio: {e}"))?;
+    }
+    std::fs::write(&caminho, &texto).map_err(|e| format!("gravar designer.json: {e}"))?;
+    Ok(true)
 }
 
 /// Marca a página inicial (`home` do `.ustudio/designer.json`).
@@ -147,6 +206,25 @@ mod tests {
         marcar_inicial(&base, "A.qml").expect("marca");
         let projeto = abrir(&base).expect("reabre");
         assert_eq!(projeto.home.as_deref(), Some("A.qml"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T40: ignorar grava sem tocar no código e preserva a inicial.
+    #[test]
+    fn ignorar_preserva_home() {
+        let base = std::env::temp_dir().join("ustudio-t40-ignorar");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("qml/pages")).expect("pastas");
+        std::fs::write(base.join("clickable.yaml"), "builder: pure-qml\n").expect("yaml");
+        std::fs::write(base.join("qml/pages/A.qml"), "import QtQuick 2.15\n").expect("página");
+        marcar_inicial(&base, "A.qml").expect("marca");
+        assert!(ignorar(&base, "us:A.qml#1:cor-fixa").expect("ignora"));
+        assert!(!ignorar(&base, "us:A.qml#1:cor-fixa").expect("de novo"));
+        ignorar(&base, "").expect_err("vazio");
+        ignorar(&base, "tem \"aspas\"").expect_err("aspas");
+        let projeto = abrir(&base).expect("reabre");
+        assert_eq!(projeto.home.as_deref(), Some("A.qml"));
+        assert_eq!(projeto.ignorar, vec!["us:A.qml#1:cor-fixa".to_string()]);
         let _ = std::fs::remove_dir_all(&base);
     }
 }

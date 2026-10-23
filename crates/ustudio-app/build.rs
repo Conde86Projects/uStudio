@@ -12,7 +12,8 @@ fn main() {
             .qml_file("qml/Acoes.qml")
             .qml_file("qml/Codigo.qml")
             .qml_file("qml/Busca.qml")
-            .qml_file("qml/Tema.qml"),
+            .qml_file("qml/Tema.qml")
+            .qml_file("qml/Padroes.qml"),
     )
     .files(["src/bridge.rs"])
     .build();

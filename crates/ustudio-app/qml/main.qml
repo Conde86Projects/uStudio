@@ -123,9 +123,16 @@ Window {
                 busca: busca
             }
 
+            Padroes {
+                id: padroes
+                width: parent.width
+                ponte: ponte
+                camada: camada
+            }
+
             Arvore {
                 width: parent.width
-                height: parent.height - lista.height - tema.height
+                height: parent.height - lista.height - tema.height - padroes.height
                 ponte: ponte
                 camada: camada
             }
