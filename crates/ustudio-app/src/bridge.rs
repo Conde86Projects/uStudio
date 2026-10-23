@@ -67,6 +67,14 @@ pub mod ponte {
         /// Define a propriedade (valor cru do painel): `"ok|chave|rotulo"`.
         #[qinvokable]
         fn definir(self: Pin<&mut Self>, chave: QString, nome: QString, texto: QString) -> QString;
+
+        /// Sinais do tipo do objeto (um por linha).
+        #[qinvokable]
+        fn sinais(self: Pin<&mut Self>, chave: QString) -> QString;
+
+        /// Cria o handler vazio do sinal: `"ok|chave|rotulo"`.
+        #[qinvokable]
+        fn adicionar_acao(self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString;
     }
 }
 
@@ -251,6 +259,24 @@ impl ponte::Ponte {
             ),
             Err(e) => QString::from(&format!("erro: {e}")),
         }
+    }
+
+    /// Sinais do tipo do objeto (um por linha).
+    pub fn sinais(self: Pin<&mut Self>, chave: QString) -> QString {
+        let chave = String::from(&chave);
+        match crate::stage::sinais_de(&chave) {
+            Ok(sinais) => QString::from(&sinais.join("\n")),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Cria o handler vazio do sinal: `"ok|chave|rotulo"`.
+    pub fn adicionar_acao(mut self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString {
+        let r = crate::stage::acao(&String::from(&chave), &String::from(&sinal));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
     }
 
     /// Define a propriedade (valor cru do painel): `"ok|chave|rotulo"`.

@@ -120,6 +120,18 @@ impl Catalogo {
         saida
     }
 
+    /// Nome do handler QML do sinal (`clicked` → `onClicked`, T33).
+    #[must_use]
+    pub fn nome_handler(sinal: &str) -> String {
+        let mut letra = sinal.chars();
+        match letra.next() {
+            Some(inicial) => {
+                format!("on{}{}", inicial.to_uppercase(), letra.as_str())
+            }
+            None => "on".to_string(),
+        }
+    }
+
     /// Metadados de uma propriedade (`None` se o tipo ou o nome é
     /// desconhecido — o motor grava mesmo assim e avisa).
     #[must_use]
@@ -280,6 +292,14 @@ mod testes {
         let mut ordenados = todos.clone();
         ordenados.sort_by(|a, b| (&a.2, &a.1, &a.0).cmp(&(&b.2, &b.1, &b.0)));
         assert_eq!(todos, ordenados, "ordem grupo→rótulo");
+    }
+
+    /// T33: sinal vira handler (`clicked` → `onClicked`).
+    #[test]
+    fn sinal_vira_handler() {
+        assert_eq!(Catalogo::nome_handler("clicked"), "onClicked");
+        assert_eq!(Catalogo::nome_handler("pressed"), "onPressed");
+        assert_eq!(Catalogo::nome_handler(""), "on");
     }
 
     /// T16: `Button` declara `text` e `color` para o painel oferecer.

@@ -596,6 +596,74 @@ pub fn definir(chave: &str, nome: &str, texto: &str) -> String {
     }
 }
 
+/// Cria o handler vazio do sinal (idempotente, T33).
+///
+/// Devolve a chave (a mesma) e o rótulo. Se o handler já existe, não toca
+/// no disco — clicar duas vezes não empilha linha em branco.
+pub fn acao_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    sinal: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::catalog::Catalogo;
+    use ustudio_core::qml_source::{apply, EditOp};
+    if sinal.is_empty() {
+        return Err("sinal vazio".to_string());
+    }
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let handler = Catalogo::nome_handler(sinal);
+    if doc.objeto(obj).handlers.iter().any(|h| h.signal == handler) {
+        let rotulo = estado
+            .mapa
+            .get(chave)
+            .cloned()
+            .ok_or("ação sumiu do mapa")?;
+        return Ok((chave.to_string(), rotulo));
+    }
+    let op = EditOp::SetHandler {
+        obj: doc.referencia(obj),
+        signal: handler,
+        code: String::new(),
+    };
+    let patch = apply(&doc, &op).map_err(|e| format!("ação: {e}"))?;
+    let atual = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
+    let novo = patch.aplicar(&atual).map_err(|e| format!("patch: {e}"))?;
+    std::fs::write(&alvo.caminho, novo).map_err(|e| format!("gravar: {e}"))?;
+    reestagiar(estado)?;
+    let rotulo = estado
+        .mapa
+        .get(chave)
+        .cloned()
+        .ok_or("ação sumiu do mapa")?;
+    Ok((chave.to_string(), rotulo))
+}
+
+/// Cria o handler pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
+pub fn acao(chave: &str, sinal: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match acao_em(&mut guarda, chave, sinal) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Sinais do tipo do objeto (para o painel, T33).
+pub fn sinais_de(chave: &str) -> Result<Vec<String>, String> {
+    use ustudio_core::catalog::Catalogo;
+    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    let alvo = estado
+        .alvos
+        .get(chave)
+        .cloned()
+        .ok_or_else(|| format!("chave fora do mapa: {chave}"))?;
+    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    Ok(cat.sinais_de(&alvo.tipo))
+}
+
 /// Índice de soltar para caixas `"topo,base;…"` (`-1` = fora).
 #[must_use]
 pub fn indice_soltar(caixas: &str, ponto: f64, tol: f64) -> i32 {
@@ -814,6 +882,34 @@ mod tests {
             "escapou: {texto3}"
         );
         assert!(texto3.contains("cor: vermelha"), "crua: {texto3}");
+    }
+
+    /// T33: a ação cria o `onClicked` vazio; repetir é ok sem gravar.
+    #[test]
+    fn acao_cria_handler() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("acao");
+        let mut estado = estado_local(origem);
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("emailField"))
+            .expect("campo e-mail")
+            .chave
+            .clone();
+        // O campo ainda não tem esse handler: cria o scaffold.
+        let (chave, _) = super::acao_em(&mut estado, &chave_botao, "clicked").expect("ação");
+        assert_eq!(chave, chave_botao, "mesmo objeto");
+        let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
+        assert!(texto.contains("onClicked:"), "scaffold: {texto}");
+        // Repetir não grava de novo (sem linha em branco extra).
+        let antes = texto.clone();
+        super::acao_em(&mut estado, &chave_botao, "clicked").expect("idempotente");
+        let depois =
+            std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê");
+        assert_eq!(antes, depois, "não tocou no disco");
+        let e = super::acao_em(&mut estado, &chave_botao, "").expect_err("sinal vazio");
+        assert!(e.contains("vazio"), "erro: {e}");
     }
 
     /// T29: mover o `button1` para o início reordena o arquivo.

@@ -159,6 +159,12 @@ Window {
                 ponte: ponte
                 camada: camada
             }
+
+            Acoes {
+                width: parent.width
+                ponte: ponte
+                camada: camada
+            }
         }
     }
 }
