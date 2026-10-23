@@ -10,6 +10,9 @@ Window {
     title: "uStudio"
     width: 1120
     height: 1200
+    // Fundo explícito: o padrão do Window é branco no Wayland e preto no
+    // Xvfb, e os painéis escrevem em branco.
+    color: "#2c2c2c"
 
     Ponte {
         id: ponte
