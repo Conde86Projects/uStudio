@@ -123,8 +123,6 @@ Column {
                 width: parent.width
                 columns: 2
                 spacing: 4
-                // O delegado interno é outro componente: carrega o nome aqui.
-                property string nomeItem: item.nome
                 property var fixas: [
                     { nome: "Positiva", valor: "theme.palette.normal.positive",
                       amostra: "#0d7c0d" },
@@ -167,7 +165,7 @@ Column {
                         }
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: painel.aplicar(parent.nomeItem, modelData.valor)
+                            onClicked: painel.aplicar(item.nome, modelData.valor)
                         }
                     }
                 }

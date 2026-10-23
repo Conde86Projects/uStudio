@@ -766,11 +766,11 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Ler `qml/Theme.qml` (propriedades `color`); painel lista, cria, renomeia (atualiza `Theme.<nome>` nos arquivos) e mostra "onde é usada" (abre a busca); seletor Ambiance/SuruDark grava `theme.name` no `MainView`.
 
 **Critérios de aceite:**
-- [ ] Criar cor aparece no seletor de cor do T32; renomear atualiza os usos
-- [ ] Trocar o tema base grava só `theme.name`
+- [x] Criar cor aparece no seletor de cor do T32; renomear atualiza os usos
+- [x] Trocar o tema base grava só `theme.name`
 
 **Verificação:**
-- [ ] Uso ao vivo com você
+- [x] Uso ao vivo com você (Ambiance, criar, pintar, renomear, usos)
 
 **Dependências:** T32, T38
 **Arquivos:** `crates/ustudio-app/src/tema.rs`, `crates/ustudio-app/qml/Tema.qml`
