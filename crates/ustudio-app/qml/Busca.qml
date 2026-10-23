@@ -19,6 +19,13 @@ Rectangle {
         campo.forceActiveFocus();
     }
 
+    // "Onde é usada": abre já filtrando (o Tema chama, T39).
+    function buscarPor(q) {
+        campo.text = q;
+        visible = true;
+        campo.forceActiveFocus();
+    }
+
     function fechar() {
         visible = false;
     }

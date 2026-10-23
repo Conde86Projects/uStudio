@@ -116,9 +116,16 @@ Window {
                 ponte: ponte
             }
 
+            Tema {
+                id: tema
+                width: parent.width
+                ponte: ponte
+                busca: busca
+            }
+
             Arvore {
                 width: parent.width
-                height: parent.height - lista.height
+                height: parent.height - lista.height - tema.height
                 ponte: ponte
                 camada: camada
             }

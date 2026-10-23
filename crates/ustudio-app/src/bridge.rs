@@ -60,6 +60,26 @@ pub mod ponte {
         #[qinvokable]
         fn busca(self: Pin<&mut Self>, consulta: QString) -> QString;
 
+        /// Cores do projeto (`"nome|valor"`, uma por linha).
+        #[qinvokable]
+        fn tema_cores(self: Pin<&mut Self>) -> QString;
+
+        /// Cria a cor (`"ok|nome"` ou `"erro: …"`).
+        #[qinvokable]
+        fn tema_criar(self: Pin<&mut Self>, nome: QString, valor: QString) -> QString;
+
+        /// Renomeia a cor e os usos (`"ok|novo"` ou `"erro: …"`).
+        #[qinvokable]
+        fn tema_renomear(self: Pin<&mut Self>, antigo: QString, novo: QString) -> QString;
+
+        /// Tema base (`"Ambiance"`, `"SuruDark"` ou "").
+        #[qinvokable]
+        fn tema_base(self: Pin<&mut Self>) -> QString;
+
+        /// Grava o tema base (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn definir_base(self: Pin<&mut Self>, nome: QString) -> QString;
+
         /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).
         #[qinvokable]
         fn componentes(self: Pin<&mut Self>) -> QString;
@@ -432,6 +452,43 @@ impl ponte::Ponte {
     /// Busca global (T38).
     pub fn busca(self: Pin<&mut Self>, consulta: QString) -> QString {
         QString::from(&crate::stage::busca(&String::from(&consulta)))
+    }
+
+    /// Cores do projeto (T39).
+    pub fn tema_cores(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::tema_cores())
+    }
+
+    /// Cria a cor (T39).
+    pub fn tema_criar(mut self: Pin<&mut Self>, nome: QString, valor: QString) -> QString {
+        let r = crate::stage::tema_criar(&String::from(&nome), &String::from(&valor));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Renomeia a cor e os usos (T39).
+    pub fn tema_renomear(mut self: Pin<&mut Self>, antigo: QString, novo: QString) -> QString {
+        let r = crate::stage::tema_renomear(&String::from(&antigo), &String::from(&novo));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Tema base (T39).
+    pub fn tema_base(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::tema_base())
+    }
+
+    /// Grava o tema base (T39).
+    pub fn definir_base(mut self: Pin<&mut Self>, nome: QString) -> QString {
+        let r = crate::stage::definir_base(&String::from(&nome));
+        if r.starts_with("ok") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
     }
 
     /// Árvore da página (`"prof|chave|rotulo"`, uma por linha).

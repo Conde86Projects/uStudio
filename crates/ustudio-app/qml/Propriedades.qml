@@ -125,7 +125,7 @@ Column {
                 spacing: 4
                 // O delegado interno é outro componente: carrega o nome aqui.
                 property string nomeItem: item.nome
-                property var opcoes: [
+                property var fixas: [
                     { nome: "Positiva", valor: "theme.palette.normal.positive",
                       amostra: "#0d7c0d" },
                     { nome: "Negativa", valor: "theme.palette.normal.negative",
@@ -134,8 +134,28 @@ Column {
                       amostra: "#e95420" },
                     { nome: "Laranja", valor: "\"#E95420\"", amostra: "#e95420" }
                 ]
+                // Cores do projeto (T39) depois das fixas; recarrega a cada versão.
+                function montar(v) {
+                    var lista = fixas.slice();
+                    if (!ponte) return lista;
+                    var linhas = ponte.tema_cores().split("\n");
+                    for (var i = 0; i < linhas.length; i++) {
+                        if (linhas[i] === "" || linhas[i].indexOf("erro: ") === 0) continue;
+                        var p = linhas[i].split("|");
+                        if (p.length < 2) continue;
+                        var nome = p[0], valor = p.slice(1).join("|");
+                        var amostra = "#888888";
+                        if (valor.length >= 2 && valor[0] === '"' && valor[valor.length - 1] === '"') {
+                            var dentro = valor.slice(1, -1);
+                            if (dentro[0] === "#") amostra = dentro;
+                        }
+                        lista.push({ nome: "Projeto · " + nome,
+                                     valor: "Theme." + nome, amostra: amostra });
+                    }
+                    return lista;
+                }
                 Repeater {
-                    model: parent.opcoes
+                    model: parent.montar(ponte.versao)
                     delegate: Rectangle {
                         width: (painel.width - 4) / 2
                         height: 30

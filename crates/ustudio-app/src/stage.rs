@@ -303,6 +303,287 @@ pub fn busca(consulta: &str) -> String {
         .join("\n")
 }
 
+/// Cor do projeto: propriedade do `Theme.qml` (T39).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CorTema {
+    /// Nome (`primaria`, como escrito).
+    pub nome: String,
+    /// Valor cru (`"#E95420"` com aspas, ou referência como `warn`).
+    pub valor: String,
+}
+
+/// Caminho do `Theme.qml` (ausente = sem cores próprias).
+fn caminho_tema(estado: &EstadoCanvas) -> PathBuf {
+    estado.origem.join("Theme.qml")
+}
+
+/// Caminho do `Main.qml` (o `theme.name` mora lá, não na página).
+fn caminho_main(estado: &EstadoCanvas) -> PathBuf {
+    estado.origem.join("Main.qml")
+}
+
+/// Alvo sintético para arquivos fora da página (Tema, Main).
+fn alvo_arquivo(caminho: &Path, doc: &QmlDocument) -> Alvo {
+    let raiz = doc.objeto(doc.root);
+    Alvo {
+        caminho: caminho.to_path_buf(),
+        indice: doc.root,
+        tipo: raiz.type_name.clone(),
+        id: raiz.id.clone(),
+    }
+}
+
+/// Cores do projeto no estado local (T39). Sem arquivo, vazio.
+pub fn tema_cores_em(estado: &EstadoCanvas) -> Result<Vec<CorTema>, String> {
+    let caminho = caminho_tema(estado);
+    let Ok(texto) = std::fs::read_to_string(&caminho) else {
+        return Ok(Vec::new());
+    };
+    let doc = parse(&caminho, &texto).map_err(|e| format!("tema: {e}"))?;
+    Ok(doc
+        .objeto(doc.root)
+        .props
+        .iter()
+        .map(|p| CorTema {
+            nome: p.name.clone(),
+            valor: p.text.clone(),
+        })
+        .collect())
+}
+
+/// Cores pelo `PRONTO` (`"nome|valor"`, uma por linha).
+pub fn tema_cores() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match tema_cores_em(&guarda) {
+        Ok(cores) => cores
+            .iter()
+            .map(|c| format!("{}|{}", c.nome, c.valor))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Nome de cor válido: minúscula ou `_` abrindo, resto alfanumérico.
+fn validar_cor(nome: &str) -> Result<(), String> {
+    let mut letras = nome.chars();
+    let abre = matches!(letras.next(), Some(c) if c == '_' || c.is_ascii_lowercase());
+    let resto = letras.all(|c| c == '_' || c.is_ascii_alphanumeric());
+    if !abre || !resto || nome == "id" {
+        return Err(format!("nome de cor inválido: {nome}"));
+    }
+    Ok(())
+}
+
+/// Valor de cor: `#RRGGBB` ou `#RRGGBBAA`.
+fn validar_hex(valor: &str) -> Result<(), String> {
+    let corpo = valor.strip_prefix('#').unwrap_or("");
+    if (corpo.len() == 6 || corpo.len() == 8) && corpo.chars().all(|c| c.is_ascii_hexdigit()) {
+        Ok(())
+    } else {
+        Err(format!("cor usa #RRGGBB: {valor}"))
+    }
+}
+
+/// Cria a cor no `Theme.qml` (cria o arquivo quando falta, T39).
+pub fn tema_criar_em(estado: &mut EstadoCanvas, nome: &str, valor: &str) -> Result<String, String> {
+    validar_cor(nome)?;
+    validar_hex(valor)?;
+    let caminho = caminho_tema(estado);
+    if !caminho.is_file() {
+        let esqueleto = "import QtQuick 2.15\n\nQtObject {\n}\n";
+        parse(&caminho, esqueleto).map_err(|e| format!("molde: {e}"))?;
+        std::fs::write(&caminho, esqueleto).map_err(|e| format!("gravar: {e}"))?;
+    }
+    let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
+    let doc = parse(&caminho, &texto).map_err(|e| format!("tema: {e}"))?;
+    if doc.objeto(doc.root).props.iter().any(|p| p.name == nome) {
+        return Err(format!("cor já existe: {nome}"));
+    }
+    let alvo = alvo_arquivo(&caminho, &doc);
+    // Cor nova é declaração (`property color nome:`): o nome vai literal e
+    // o `apply` revalida; o parser lê de volta como `nome`.
+    let op = ustudio_core::qml_source::EditOp::SetProperty {
+        obj: doc.referencia(doc.root),
+        name: format!("property color {nome}"),
+        value: format!("\"{valor}\""),
+    };
+    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    Ok(nome.to_string())
+}
+
+/// Cria pelo `PRONTO` (`"ok|nome"` ou `"erro: …"`).
+pub fn tema_criar(nome: &str, valor: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match tema_criar_em(&mut guarda, nome, valor) {
+        Ok(nome) => format!("ok|{nome}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Troca textual `Theme.antigo` → `Theme.novo` com fronteira (pura, T39).
+fn trocar_tema(texto: &str, agulha: &str, troca: &str) -> String {
+    let mut saida = String::with_capacity(texto.len());
+    let mut resto = texto;
+    while let Some(pos) = resto.find(agulha) {
+        let antes_ok = resto[..pos].chars().next_back().is_none_or(nao_ident);
+        let depois = &resto[pos + agulha.len()..];
+        let depois_ok = depois.chars().next().is_none_or(nao_ident);
+        if antes_ok && depois_ok {
+            saida.push_str(&resto[..pos]);
+            saida.push_str(troca);
+            resto = depois;
+        } else {
+            // Sem fronteira (`MyTheme.x`): anda um byte e tenta de novo.
+            saida.push_str(&resto[..pos + 1]);
+            resto = &resto[pos + 1..];
+        }
+    }
+    saida.push_str(resto);
+    saida
+}
+
+/// Fora de identificador (ou ponto: `Theme.x.y` não é uso simples).
+fn nao_ident(c: char) -> bool {
+    !c.is_ascii_alphanumeric() && c != '_' && c != '.'
+}
+
+/// Renomeia a cor e atualiza os usos `Theme.antigo` (T39). Duas fases:
+/// calcula e valida tudo antes de gravar o primeiro arquivo.
+pub fn tema_renomear_em(
+    estado: &mut EstadoCanvas,
+    antigo: &str,
+    novo: &str,
+) -> Result<String, String> {
+    use ustudio_core::qml_source::EditOp;
+    let caminho = caminho_tema(estado);
+    let texto = std::fs::read_to_string(&caminho)
+        .map_err(|_| "sem Theme.qml: crie uma cor primeiro".to_string())?;
+    let doc = parse(&caminho, &texto).map_err(|e| format!("tema: {e}"))?;
+    if !doc.objeto(doc.root).props.iter().any(|p| p.name == antigo) {
+        return Err(format!("cor ausente: {antigo}"));
+    }
+    validar_cor(novo)?;
+    if doc.objeto(doc.root).props.iter().any(|p| p.name == novo) {
+        return Err(format!("cor já existe: {novo}"));
+    }
+    let alvo = alvo_arquivo(&caminho, &doc);
+    let op = EditOp::RenameProperty {
+        obj: doc.referencia(doc.root),
+        old: antigo.to_string(),
+        new: novo.to_string(),
+    };
+    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    let agulha = format!("Theme.{antigo}");
+    let troca = format!("Theme.{novo}");
+    let mut arquivos = coletar_qml(&estado.origem)?;
+    arquivos.sort();
+    let mut planos: Vec<(PathBuf, String)> = Vec::new();
+    for caminho in &arquivos {
+        let texto = std::fs::read_to_string(caminho).map_err(|e| format!("ler: {e}"))?;
+        let novo_texto = trocar_tema(&texto, &agulha, &troca);
+        if novo_texto == texto {
+            continue;
+        }
+        parse(caminho, &novo_texto).map_err(|e| format!("uso quebrou: {e}"))?;
+        planos.push((caminho.clone(), novo_texto));
+    }
+    for (caminho, novo_texto) in &planos {
+        registrar(estado, caminho, novo_texto)?;
+    }
+    Ok(novo.to_string())
+}
+
+/// Renomeia pelo `PRONTO` (`"ok|novo"` ou `"erro: …"`).
+pub fn tema_renomear(antigo: &str, novo: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match tema_renomear_em(&mut guarda, antigo, novo) {
+        Ok(novo) => format!("ok|{novo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Extrai `Ambiance`/`SuruDark` do valor (`""` quando outro/ausente).
+fn base_nome(valor: &str) -> String {
+    let dentro = valor.trim().trim_matches('"');
+    match dentro.rsplit('.').next() {
+        Some("Ambiance") => "Ambiance".to_string(),
+        Some("SuruDark") => "SuruDark".to_string(),
+        _ => String::new(),
+    }
+}
+
+/// Tema base (`theme.name` do `Main.qml`) no estado local (T39).
+pub fn base_ver_em(estado: &EstadoCanvas) -> Result<String, String> {
+    let caminho = caminho_main(estado);
+    let Ok(texto) = std::fs::read_to_string(&caminho) else {
+        return Ok(String::new());
+    };
+    let doc = parse(&caminho, &texto).map_err(|e| format!("main: {e}"))?;
+    let nome = doc
+        .objeto(doc.root)
+        .props
+        .iter()
+        .find(|p| p.name == "theme.name")
+        .map(|p| base_nome(&p.text))
+        .unwrap_or_default();
+    Ok(nome)
+}
+
+/// Tema base pelo `PRONTO` (`"Ambiance"`, `"SuruDark"` ou "").
+pub fn tema_base() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match base_ver_em(&guarda) {
+        Ok(nome) => nome,
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Grava o tema base no `MainView` (T39). Só o `theme.name` muda.
+pub fn base_definir_em(estado: &mut EstadoCanvas, nome: &str) -> Result<(), String> {
+    use ustudio_core::qml_source::EditOp;
+    if nome != "Ambiance" && nome != "SuruDark" {
+        return Err(format!("tema base inválido: {nome}"));
+    }
+    let caminho = caminho_main(estado);
+    let texto = std::fs::read_to_string(&caminho).map_err(|_| "sem Main.qml".to_string())?;
+    let doc = parse(&caminho, &texto).map_err(|e| format!("main: {e}"))?;
+    if doc.objeto(doc.root).type_name != "MainView" {
+        return Err("Main.qml sem MainView na raiz".to_string());
+    }
+    let alvo = alvo_arquivo(&caminho, &doc);
+    let op = EditOp::SetProperty {
+        obj: doc.referencia(doc.root),
+        name: "theme.name".to_string(),
+        value: format!("\"Lomiri.Components.Themes.{nome}\""),
+    };
+    aplicar_e_gravar(estado, &alvo, &doc, &op)
+}
+
+/// Define pelo `PRONTO` (`"ok"` ou `"erro: …"`).
+pub fn definir_base(nome: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match base_definir_em(&mut guarda, nome) {
+        Ok(()) => "ok".to_string(),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Rótulo da chave no mapa (`None` se a chave é ruína).
 /// Usado pela ponte (`descrever`, T29).
 pub fn descrever_chave(chave: &str) -> Option<String> {
@@ -572,14 +853,42 @@ fn aplicar_e_gravar(
     }
     hist.aplicar(doc, op).map_err(|e| format!("editar: {e}"))?;
     let novo = hist.atual().to_string();
-    estado.ordem.push(alvo.caminho.clone());
-    std::fs::write(&alvo.caminho, &novo).map_err(|e| format!("gravar: {e}"))?;
+    publicar(estado, &alvo.caminho, &novo)
+}
+
+/// Empilha na ordem global, grava, atualiza o visto e reestagia (T39).
+fn publicar(estado: &mut EstadoCanvas, caminho: &Path, novo: &str) -> Result<(), String> {
+    estado.ordem.push(caminho.to_path_buf());
+    std::fs::write(caminho, novo).map_err(|e| format!("gravar: {e}"))?;
     estado.visto.insert(
-        alvo.caminho.clone(),
+        caminho.to_path_buf(),
         crate::observar::hash_bytes(novo.as_bytes()),
     );
     reestagiar(estado)?;
     Ok(())
+}
+
+/// Registra um texto final no `Historico` e publica (troca de `Theme.x`,
+/// T39). Pula quando nada mudou.
+fn registrar(estado: &mut EstadoCanvas, caminho: &Path, novo: &str) -> Result<(), String> {
+    travado(estado)?;
+    let atual = std::fs::read_to_string(caminho).map_err(|e| format!("ler: {e}"))?;
+    if atual == novo {
+        return Ok(());
+    }
+    let divergiu = estado
+        .historicos
+        .get(caminho)
+        .is_some_and(|h| h.atual() != atual);
+    let hist = estado
+        .historicos
+        .entry(caminho.to_path_buf())
+        .or_insert_with(|| Historico::novo(atual.clone()));
+    if divergiu {
+        hist.zerar(atual);
+    }
+    hist.substituir(novo.to_string());
+    publicar(estado, caminho, novo)
 }
 
 /// Desfaz a última edição (qualquer arquivo) e reestagia (T34).
@@ -1686,5 +1995,97 @@ mod tests {
             super::busca_em(&estado, "zzz-nao-existe").is_empty(),
             "sem acerto"
         );
+    }
+
+    /// T39: a troca textual respeita fronteira (`MyTheme.x` fica).
+    #[test]
+    fn trocar_tema_fronteira() {
+        let antes = "color: Theme.x\nlargura: MyTheme.x\ncolor: Theme.xy\ncolor: Theme.x.y\n";
+        let depois = super::trocar_tema(antes, "Theme.x", "Theme.y");
+        assert_eq!(
+            depois,
+            "color: Theme.y\nlargura: MyTheme.x\ncolor: Theme.xy\ncolor: Theme.x.y\n"
+        );
+        assert_eq!(
+            super::trocar_tema("nada aqui", "Theme.x", "Theme.y"),
+            "nada aqui"
+        );
+    }
+
+    /// T39: criar lista cores, recusa duplicada, nome e hex ruins.
+    #[test]
+    fn tema_cria_lista_e_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("tema");
+        let mut estado = estado_local(origem);
+        assert!(
+            super::tema_cores_em(&estado).expect("lê").is_empty(),
+            "sem arquivo"
+        );
+        assert_eq!(
+            super::tema_criar_em(&mut estado, "primaria", "#E95420").expect("cria"),
+            "primaria"
+        );
+        let cores = super::tema_cores_em(&estado).expect("relê");
+        assert_eq!(
+            cores,
+            vec![super::CorTema {
+                nome: "primaria".to_string(),
+                valor: "\"#E95420\"".to_string(),
+            }]
+        );
+        let tema = std::fs::read_to_string(estado.origem.join("Theme.qml")).expect("arquivo");
+        assert!(tema.contains("property color primaria:"), "{tema}");
+        super::tema_criar_em(&mut estado, "primaria", "#111111").expect_err("duplicada");
+        super::tema_criar_em(&mut estado, "1x", "#111111").expect_err("nome");
+        super::tema_criar_em(&mut estado, "boa", "vermelho").expect_err("hex");
+        super::tema_criar_em(&mut estado, "boa", "#12345").expect_err("hex curto");
+    }
+
+    /// T39: renomear atualiza o `Theme.qml` e os usos no projeto.
+    #[test]
+    fn tema_renomeia_usos() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("renomear");
+        let mut estado = estado_local(origem);
+        super::tema_criar_em(&mut estado, "primaria", "#E95420").expect("cria");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::definir_em(&mut estado, &chave_botao, "color", "Theme.primaria").expect("usa a cor");
+        assert_eq!(
+            super::tema_renomear_em(&mut estado, "primaria", "destaque").expect("renomeia"),
+            "destaque"
+        );
+        let tema = std::fs::read_to_string(estado.origem.join("Theme.qml")).expect("tema");
+        assert!(tema.contains("property color destaque:"), "{tema}");
+        assert!(!tema.contains("primaria"), "{tema}");
+        let pagina =
+            std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("página");
+        assert!(pagina.contains("Theme.destaque"), "{pagina}");
+        assert!(!pagina.contains("Theme.primaria"), "{pagina}");
+        super::tema_renomear_em(&mut estado, "sumida", "outra").expect_err("ausente");
+        super::tema_renomear_em(&mut estado, "destaque", "1x").expect_err("nome");
+    }
+
+    /// T39: o tema base lê do `Main.qml` e grava só o `theme.name`.
+    #[test]
+    fn base_ver_e_define() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("base");
+        let mut estado = estado_local(origem);
+        assert_eq!(super::base_ver_em(&estado).expect("lê"), "SuruDark");
+        super::base_definir_em(&mut estado, "Ambiance").expect("define");
+        assert_eq!(super::base_ver_em(&estado).expect("relê"), "Ambiance");
+        let main = std::fs::read_to_string(estado.origem.join("Main.qml")).expect("main");
+        assert!(
+            main.contains("theme.name: \"Lomiri.Components.Themes.Ambiance\""),
+            "{main}"
+        );
+        super::base_definir_em(&mut estado, "Verde").expect_err("inválido");
     }
 }
