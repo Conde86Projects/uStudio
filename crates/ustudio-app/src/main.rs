@@ -4,22 +4,45 @@
 //! teste por ambiente (`USTUDIO_TEST_*`) ficam no POC.
 
 pub mod bridge;
+pub mod projeto;
 mod stage;
 
 use cxx_qt::casting::Upcast;
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QQmlEngine, QUrl};
 use std::pin::Pin;
 
-/// Amostra aberta na T27 (`poc/canvas/sample/qml`).
-const AMOSTRA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../poc/canvas/sample/qml");
-/// Página inicial da amostra, relativa à versão do staging.
-const PAGINA: &str = "qml/pages/LoginPage.qml";
+/// Amostra aberta sem argumento (`poc/canvas/sample`, raiz do projeto).
+const AMOSTRA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../poc/canvas/sample");
 
 fn main() {
-    if let Err(e) = stage::preparar(std::path::Path::new(AMOSTRA), PAGINA) {
-        eprintln!("staging falhou: {e}");
-        std::process::exit(1);
+    let pasta = std::env::args()
+        .nth(1)
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(AMOSTRA));
+    match crate::projeto::abrir(&pasta) {
+        Err(e) => {
+            eprintln!("{e}");
+            crate::bridge::definir_erro_inicial(&e);
+        }
+        Ok(projeto) => {
+            let Some(pagina) = projeto.home.or_else(|| projeto.paginas.first().cloned()) else {
+                let e = "sem páginas em qml/pages".to_string();
+                eprintln!("{e}");
+                crate::bridge::definir_erro_inicial(&e);
+                return ligar();
+            };
+            let pagina = format!("qml/pages/{pagina}");
+            if let Err(e) = stage::preparar(&pasta.join("qml"), &pagina) {
+                eprintln!("staging falhou: {e}");
+                std::process::exit(1);
+            }
+        }
     }
+    ligar();
+}
+
+/// Sobe o motor com a casca (`main.qml` registra `Ponte`).
+fn ligar() {
     println!(
         "canvas {} (v{})",
         stage::pagina_url(),

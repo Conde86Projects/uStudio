@@ -30,9 +30,30 @@ Window {
         }
     }
 
-    Loader {
-        id: carregador
+    Text {
+        anchors.centerIn: parent
+        visible: ponte.erro_inicial !== ""
+        text: ponte.erro_inicial
+        color: "red"
+        wrapMode: Text.Wrap
+        width: parent.width - 40
+    }
+
+    Row {
         anchors.fill: parent
-        source: fonte
+        visible: ponte.erro_inicial === ""
+
+        Paginas {
+            id: lista
+            height: parent.height
+            ponte: ponte
+        }
+
+        Loader {
+            id: carregador
+            width: parent.width - lista.width
+            height: parent.height
+            source: fonte
+        }
     }
 }

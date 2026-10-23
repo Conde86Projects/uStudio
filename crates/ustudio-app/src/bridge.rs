@@ -18,35 +18,144 @@ pub mod ponte {
         #[qproperty(QString, pagina)]
         /// Versão do staging (`v<N>`); a casca recarrega quando muda.
         #[qproperty(i32, versao)]
+        /// Erro de abertura (`""` = projeto abriu).
+        #[qproperty(QString, erro_inicial)]
+        /// Páginas (`qml/pages`), separadas por `\n`.
+        #[qproperty(QString, paginas)]
+        /// Página aberta (só o arquivo).
+        #[qproperty(QString, pagina_atual)]
         type Ponte = super::PonteRust;
+
+        /// Abre a página no canvas (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn abrir_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Marca a página inicial (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn marcar_inicial(self: Pin<&mut Self>, nome: QString) -> QString;
     }
 }
 
 use cxx_qt_lib::QString;
+use std::sync::OnceLock;
+
+/// Erro de abertura vindo do `main` (antes do motor subir).
+static ERRO_INICIAL: OnceLock<String> = OnceLock::new();
+
+/// Guarda o erro de abertura para a casca mostrar.
+pub fn definir_erro_inicial(erro: &str) {
+    let _ = ERRO_INICIAL.set(erro.to_string());
+}
 
 /// Implementação Rust do `Ponte`.
 pub struct PonteRust {
     pagina: QString,
     versao: i32,
+    erro_inicial: QString,
+    paginas: QString,
+    pagina_atual: QString,
 }
 
 impl Default for PonteRust {
     fn default() -> Self {
-        let (pagina, versao) = match crate::stage::PRONTO.get().and_then(|m| m.lock().ok()) {
-            // Sem pagina_url() aqui: o guarda já está preso (Mutex não
-            // é reentrante; travar de novo no mesmo fio = deadlock).
-            Some(estado) => (
-                QString::from(&format!(
-                    "file://{}/v{}/Host.qml",
-                    crate::stage::DESTINO,
-                    estado.versao
-                )),
-                estado.versao as i32,
-            ),
-            None => (QString::from(""), 0),
-        };
-        PonteRust { pagina, versao }
+        // Sem pagina_url() aqui: o guarda já está preso (Mutex não
+        // é reentrante; travar de novo no mesmo fio = deadlock).
+        let (pagina, versao, paginas, pagina_atual) =
+            match crate::stage::PRONTO.get().and_then(|m| m.lock().ok()) {
+                Some(estado) => {
+                    let pagina = format!(
+                        "file://{}/v{}/Host.qml",
+                        crate::stage::DESTINO,
+                        estado.versao
+                    );
+                    let atual = estado
+                        .pagina
+                        .rsplit('/')
+                        .next()
+                        .unwrap_or(&estado.pagina)
+                        .to_string();
+                    match raiz_projeto(&estado.origem)
+                        .and_then(|raiz| crate::projeto::abrir(&raiz).ok())
+                    {
+                        Some(projeto) => (
+                            QString::from(&pagina),
+                            estado.versao as i32,
+                            QString::from(&projeto.paginas.join("\n")),
+                            QString::from(&atual),
+                        ),
+                        None => (
+                            QString::from(&pagina),
+                            estado.versao as i32,
+                            QString::from(""),
+                            QString::from(&atual),
+                        ),
+                    }
+                }
+                None => (QString::from(""), 0, QString::from(""), QString::from("")),
+            };
+        let erro_inicial = ERRO_INICIAL.get().map(String::as_str).unwrap_or_default();
+        PonteRust {
+            pagina,
+            versao,
+            erro_inicial: QString::from(erro_inicial),
+            paginas,
+            pagina_atual,
+        }
     }
 }
 
-impl ponte::Ponte {}
+/// Raiz do projeto: a origem é a pasta `qml`.
+fn raiz_projeto(origem: &std::path::Path) -> Option<std::path::PathBuf> {
+    origem.parent().map(|p| p.to_path_buf())
+}
+
+use core::pin::Pin;
+
+impl ponte::Ponte {
+    /// Abre a página no canvas (`"ok"` ou `"erro: …"`).
+    pub fn abrir_pagina(mut self: Pin<&mut Self>, nome: QString) -> QString {
+        let nome = String::from(&nome);
+        let raiz = match crate::stage::PRONTO
+            .get()
+            .and_then(|m| m.lock().ok())
+            .and_then(|estado| raiz_projeto(&estado.origem))
+        {
+            Some(raiz) => raiz,
+            None => return QString::from("erro: staging ausente"),
+        };
+        let projeto = match crate::projeto::abrir(&raiz) {
+            Ok(projeto) => projeto,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        if !projeto.paginas.iter().any(|p| p == &nome) {
+            return QString::from(&format!("erro: página fora de qml/pages: {nome}"));
+        }
+        match crate::stage::abrir_pagina(&format!("qml/pages/{nome}")) {
+            Ok(()) => {
+                self.as_mut()
+                    .set_pagina(QString::from(&crate::stage::pagina_url()));
+                self.as_mut().set_versao(crate::stage::versao_atual());
+                self.as_mut().set_pagina_atual(QString::from(&nome));
+                QString::from("ok")
+            }
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Marca a página inicial (`"ok"` ou `"erro: …"`).
+    pub fn marcar_inicial(self: Pin<&mut Self>, nome: QString) -> QString {
+        let nome = String::from(&nome);
+        let raiz = match crate::stage::PRONTO
+            .get()
+            .and_then(|m| m.lock().ok())
+            .and_then(|estado| raiz_projeto(&estado.origem))
+        {
+            Some(raiz) => raiz,
+            None => return QString::from("erro: staging ausente"),
+        };
+        match crate::projeto::marcar_inicial(&raiz, &nome) {
+            Ok(()) => QString::from("ok"),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+}

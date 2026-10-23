@@ -1,7 +1,11 @@
 use cxx_qt_build::{CxxQtBuilder, QmlModule};
 
 fn main() {
-    CxxQtBuilder::new_qml_module(QmlModule::new("com.ustudio.app").qml_file("qml/main.qml"))
-        .files(["src/bridge.rs"])
-        .build();
+    CxxQtBuilder::new_qml_module(
+        QmlModule::new("com.ustudio.app")
+            .qml_file("qml/main.qml")
+            .qml_file("qml/Paginas.qml"),
+    )
+    .files(["src/bridge.rs"])
+    .build();
 }

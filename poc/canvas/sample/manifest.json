@@ -1,0 +1,10 @@
+{
+    "name": "sample.ustudio",
+    "description": "Amostra do uStudio",
+    "architecture": "all",
+    "title": "Amostra",
+    "hooks": {},
+    "version": "0.1.0",
+    "maintainer": "uStudio",
+    "framework" : "ubuntu-sdk-20.04.1"
+}

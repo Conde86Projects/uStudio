@@ -83,6 +83,14 @@ pub fn pagina_url() -> String {
     }
 }
 
+/// Troca a página carregada e reestagia (a versão nova recarrega o `Loader`).
+pub fn abrir_pagina(pagina: &str) -> Result<(), String> {
+    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let mut estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    estado.pagina = pagina.to_string();
+    reestagiar(&mut estado)
+}
+
 /// Versão atual (a casca reage e recarrega).
 pub fn versao_atual() -> i32 {
     PRONTO
