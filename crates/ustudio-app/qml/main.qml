@@ -80,6 +80,30 @@ Window {
     // Modo do centro: `canvas` edita, `teste` só usa (T41).
     property string modo: "canvas"
 
+    // Aparelho da moldura do canvas (`livre` = sem moldura, área toda).
+    property string aparelhoCanvas: "fp5"
+
+    // Perfis com tela conhecida: `{id, nome, l, a}` (px da tela real).
+    function perfisCanvas() {
+        var saida = [];
+        var linhas = disp.perfis().split("\n");
+        for (var i = 0; i < linhas.length; i++) {
+            var p = linhas[i].split("|");
+            if (p.length < 7 || p[6] === "") continue;
+            var t = p[6].split("x");
+            saida.push({ id: p[0], nome: p[1], l: parseInt(t[0], 10), a: parseInt(t[1], 10) });
+        }
+        return saida;
+    }
+
+    function perfilCanvas(id) {
+        var lista = perfisCanvas();
+        for (var i = 0; i < lista.length; i++) {
+            if (lista[i].id === id) return lista[i];
+        }
+        return null;
+    }
+
     function entrarTeste() {
         var r = teste.entrar();
         if (r === "ok") {
@@ -402,7 +426,7 @@ Window {
                 QQC.SplitView.fillWidth: true
                 QQC.SplitView.minimumWidth: 320
 
-                // Abas de texto; a ativa fica sublinhada.
+                // Abas de texto (a ativa sublinhada) e o aparelho da moldura.
                 Rectangle {
                     id: abas
                     anchors {
@@ -421,6 +445,53 @@ Window {
                         }
                         height: 1
                         color: "#3d3d3d"
+                    }
+
+                    BotaoPlano {
+                        id: botaoAparelho
+                        anchors {
+                            right: parent.right
+                            rightMargin: 8
+                            verticalCenter: parent.verticalCenter
+                        }
+                        text: (area.perfil ? area.perfil.nome : "Livre") + "  ▾"
+                        corTexto: "#bdbdbd"
+                        onClicked: menuAparelho.open()
+
+                        QQC.Menu {
+                            id: menuAparelho
+                            y: botaoAparelho.height + 4
+                            background: Rectangle {
+                                implicitWidth: 220
+                                color: "#2f2f2f"
+                                border.color: "#454545"
+                                radius: 4
+                            }
+                            delegate: QQC.MenuItem {
+                                id: itemAparelho
+                                contentItem: Text {
+                                    text: itemAparelho.text
+                                    color: "#e6e6e6"
+                                    leftPadding: 4
+                                }
+                                background: Rectangle {
+                                    color: itemAparelho.highlighted ? "#3c3c3c" : "transparent"
+                                }
+                            }
+                            Instantiator {
+                                model: janela.perfisCanvas()
+                                delegate: QQC.MenuItem {
+                                    text: modelData.nome
+                                    onTriggered: janela.aparelhoCanvas = modelData.id
+                                }
+                                onObjectAdded: menuAparelho.insertItem(index, object)
+                                onObjectRemoved: menuAparelho.removeItem(object)
+                            }
+                            QQC.MenuItem {
+                                text: "Livre (sem moldura)"
+                                onTriggered: janela.aparelhoCanvas = "livre"
+                            }
+                        }
                     }
 
                     Row {
@@ -488,6 +559,49 @@ Window {
                         QQC.SplitView.minimumWidth: 240
                         clip: true
 
+                        // Moldura do aparelho (doc/telas.md T3.6): a tela tem a
+                        // proporção real do perfil e largura lógica estimada de
+                        // 50 gu (o gridUnitPx dos perfis ainda não foi medido);
+                        // encolhe para caber. Página, seleção e Teste moram
+                        // dentro, nas mesmas coordenadas.
+                        property var perfil: janela.perfilCanvas(janela.aparelhoCanvas)
+                        property bool comMoldura: perfil !== null && modo !== "mapa"
+
+                        Rectangle {
+                            visible: area.comMoldura
+                            x: palco.x + (palco.width - width) / 2
+                            y: palco.y + (palco.height - height) / 2
+                            width: (palco.width + 24) * palco.scale
+                            height: (palco.height + 24) * palco.scale
+                            radius: 28 * palco.scale
+                            color: "#151515"
+                            border.color: "#555555"
+                        }
+
+                        Text {
+                            visible: area.comMoldura
+                            anchors {
+                                horizontalCenter: parent.horizontalCenter
+                                bottom: parent.bottom
+                                bottomMargin: 6
+                            }
+                            text: area.comMoldura ? area.perfil.nome + " · tamanho estimado" : ""
+                            color: "#8a8a8a"
+                            font.pixelSize: 11
+                        }
+
+                        Item {
+                            id: palco
+                            width: area.comMoldura ? units.gu(50) : area.width
+                            height: area.comMoldura ? width * area.perfil.a / area.perfil.l : area.height
+                            x: (area.width - width) / 2
+                            y: area.comMoldura ? (area.height - 22 - height) / 2 : 0
+                            scale: area.comMoldura
+                                   ? Math.min(1, (area.width - 48) / (width + 24),
+                                                 (area.height - 70) / (height + 24))
+                                   : 1
+                            clip: true
+
                         Loader {
                             id: carregador
                             anchors.fill: parent
@@ -514,6 +628,7 @@ Window {
                             anchors.fill: parent
                             visible: modo === "teste"
                             ponte: ponte
+                        }
                         }
 
                         Storyboard {

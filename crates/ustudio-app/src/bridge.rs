@@ -729,19 +729,21 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
         QString::from(&linhas.join("\n"))
     }
 
-    /// Perfis de fábrica (`"id|nome|grupo|alvos|ram|cpus"`, um por linha).
+    /// Perfis de fábrica (`"id|nome|grupo|alvos|ram|cpus|tela"`, um por
+    /// linha; `tela` = `LxA` em px, vazia enquanto não confirmada).
     pub fn perfis(self: Pin<&mut Self>) -> QString {
         let linhas: Vec<String> = crate::dispositivos::PERFIS
             .iter()
             .map(|p| {
                 format!(
-                    "{}|{}|{}|{}|{}|{}",
+                    "{}|{}|{}|{}|{}|{}|{}",
                     p.id,
                     p.nome,
                     p.grupo,
                     p.alvos.join("+"),
                     p.ram_mb,
-                    p.cpus
+                    p.cpus,
+                    p.tela.map(|(l, a)| format!("{l}x{a}")).unwrap_or_default()
                 )
             })
             .collect();
