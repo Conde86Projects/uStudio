@@ -134,6 +134,141 @@ pub fn marcar_inicial(raiz: &std::path::Path, pagina: &str) -> Result<(), String
     gravar_designer(raiz, Some(pagina), &projeto.ignorar)
 }
 
+/// Parâmetros do assistente de Novo projeto (T2): o diálogo coleta e o
+/// `criar` valida e escreve um projeto clickable comum.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NovoProjeto {
+    /// Nome de exibição (`title` do `manifest.json`, título da inicial).
+    pub nome: String,
+    /// `nome.autor` em minúsculas, sem espaços (exige o clickable).
+    pub app_id: String,
+    /// `ubuntu-sdk-20.04.1` (20.04 focal) ou `ubuntu-touch-24.04-1.x` (24.04).
+    pub framework: String,
+    /// `Ambiance` ou `SuruDark`.
+    pub tema: String,
+    /// Perfil do canvas (`fp5`, `fp4`, `mimameid`, `algiz`, `mimir`).
+    pub aparelho: String,
+}
+
+/// Página inicial de todo projeto novo (o assistente só oferece em branco).
+pub const PAGINA_INICIAL: &str = "Inicial.qml";
+
+/// Cria o projeto na pasta e devolve ele aberto.
+///
+/// # Erros
+///
+/// Recusa explicando: pasta existente e não vazia, `app_id` fora do formato
+/// `nome.autor`, `framework`/`tema`/`aparelho` desconhecidos, ou falha de disco.
+pub fn criar(raiz: &std::path::Path, params: &NovoProjeto) -> Result<Projeto, String> {
+    if !raiz.is_absolute() {
+        return Err("pasta precisa ser caminho absoluto".to_string());
+    }
+    let nome = params.nome.trim();
+    if nome.is_empty() || nome.contains(['/', '\\', '"']) {
+        return Err("nome do app inválido".to_string());
+    }
+    validar_app_id(&params.app_id)?;
+    if params.framework != "ubuntu-sdk-20.04.1" && params.framework != "ubuntu-touch-24.04-1.x" {
+        return Err(format!("versão do UT desconhecida: {}", params.framework));
+    }
+    if params.tema != "Ambiance" && params.tema != "SuruDark" {
+        return Err(format!("tema desconhecido: {}", params.tema));
+    }
+    nome_aparelho(&params.aparelho)
+        .ok_or_else(|| format!("aparelho desconhecido: {}", params.aparelho))?;
+    if raiz.exists() {
+        let vazio = std::fs::read_dir(raiz)
+            .map(|mut e| e.next().is_none())
+            .unwrap_or(false);
+        if !vazio {
+            return Err("pasta já existe e não está vazia".to_string());
+        }
+    }
+    let paginas = raiz.join("qml/pages");
+    std::fs::create_dir_all(&paginas).map_err(|e| format!("criar qml/pages: {e}"))?;
+    std::fs::create_dir_all(raiz.join("qml/components"))
+        .map_err(|e| format!("criar qml/components: {e}"))?;
+    std::fs::write(
+        raiz.join("clickable.yaml"),
+        "clickable_minimum_required: 8.0.0\nbuilder: pure-qml\n",
+    )
+    .map_err(|e| format!("gravar clickable.yaml: {e}"))?;
+    let autor = params.app_id.rsplit('.').next().unwrap_or("voce");
+    let manifesto = format!(
+        "{{\n    \"name\": \"{id}\",\n    \"description\": \"{nome}\",\n    \"architecture\": \"all\",\n    \"title\": \"{nome}\",\n    \"hooks\": {{}},\n    \"version\": \"0.1.0\",\n    \"maintainer\": \"{autor}\",\n    \"framework\" : \"{fw}\"\n}}\n",
+        id = params.app_id,
+        nome = nome,
+        autor = autor,
+        fw = params.framework,
+    );
+    std::fs::write(raiz.join("manifest.json"), manifesto)
+        .map_err(|e| format!("gravar manifest.json: {e}"))?;
+    let principal = format!(
+        "import QtQuick 2.15\nimport Lomiri.Components 1.3\n\nMainView {{\n    applicationName: \"{id}\"\n    width: units.gu(47)\n    height: units.gu(104)\n    theme.name: \"Lomiri.Components.Themes.{tema}\"\n\n    PageStack {{\n        id: pageStack\n        anchors.fill: parent\n        Component.onCompleted: pageStack.push(Qt.resolvedUrl(\"pages/{pag}\"))\n    }}\n}}\n",
+        id = params.app_id,
+        tema = params.tema,
+        pag = PAGINA_INICIAL,
+    );
+    std::fs::write(raiz.join("qml/Main.qml"), principal)
+        .map_err(|e| format!("gravar qml/Main.qml: {e}"))?;
+    let inicial = format!(
+        "import QtQuick 2.15\nimport Lomiri.Components 1.3\n\nPage {{\n    id: inicialPage\n\n    header: PageHeader {{\n        title: i18n.tr(\"{nome}\")\n    }}\n\n    Column {{\n        anchors {{\n            left: parent.left\n            right: parent.right\n            top: inicialPage.header.bottom\n            margins: units.gu(2)\n        }}\n        spacing: units.gu(2)\n    }}\n}}\n",
+        nome = nome,
+    );
+    std::fs::write(paginas.join(PAGINA_INICIAL), inicial)
+        .map_err(|e| format!("gravar {PAGINA_INICIAL}: {e}"))?;
+    gravar_designer(raiz, Some(PAGINA_INICIAL), &[])?;
+    abrir(raiz)
+}
+
+/// `nome.autor` em minúsculas, sem espaços (como exige o clickable).
+fn validar_app_id(app_id: &str) -> Result<(), String> {
+    let partes: Vec<&str> = app_id.split('.').collect();
+    let ok = partes.len() >= 2
+        && partes.iter().all(|p| {
+            !p.is_empty()
+                && p.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+        });
+    if ok {
+        Ok(())
+    } else {
+        Err(format!(
+            "app id inválido (use nome.autor em minúsculas, sem espaços): {app_id}"
+        ))
+    }
+}
+
+/// Nome de exibição do perfil do canvas (`None` = desconhecido).
+#[must_use]
+pub fn nome_aparelho(aparelho: &str) -> Option<&'static str> {
+    match aparelho {
+        "fp5" => Some("Fairphone 5"),
+        "fp4" => Some("Fairphone 4"),
+        "mimameid" => Some("Volla Phone 22"),
+        "algiz" => Some("Volla Phone Quintus"),
+        "mimir" => Some("Volla Tablet"),
+        _ => None,
+    }
+}
+
+/// Avisa quando o aparelho não roda a versão do projeto (`None` = combina).
+/// O Volla Tablet (`mimir`) está "a confirmar" e nunca avisa.
+#[must_use]
+pub fn aviso_aparelho(aparelho: &str, framework: &str) -> Option<String> {
+    let nome = nome_aparelho(aparelho)?;
+    let roda = match aparelho {
+        "fp5" | "fp4" => framework == "ubuntu-touch-24.04-1.x",
+        "mimameid" | "algiz" => framework == "ubuntu-sdk-20.04.1",
+        _ => true,
+    };
+    if roda {
+        None
+    } else {
+        Some(format!("{nome} não roda essa versão do UT"))
+    }
+}
+
 /// `.qml` da pasta (só o arquivo, ordenado); pasta ausente = vazio.
 fn listar_qml(dir: &std::path::Path) -> Vec<String> {
     let Ok(entradas) = std::fs::read_dir(dir) else {
@@ -230,6 +365,109 @@ mod tests {
         assert_eq!(projeto.home.as_deref(), Some("A.qml"));
         assert_eq!(projeto.ignorar, vec!["us:A.qml#1:cor-fixa".to_string()]);
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T2: criar escreve o projeto clicável e devolve ele aberto.
+    #[test]
+    fn criar_ok_volta_abrindo() {
+        let base = std::env::temp_dir().join("ustudio-t2-criar");
+        let _ = std::fs::remove_dir_all(&base);
+        let params = NovoProjeto {
+            nome: "MeuApp".to_string(),
+            app_id: "meuapp.seunome".to_string(),
+            framework: "ubuntu-touch-24.04-1.x".to_string(),
+            tema: "SuruDark".to_string(),
+            aparelho: "fp5".to_string(),
+        };
+        let projeto = criar(&base, &params).expect("cria");
+        assert_eq!(projeto.paginas, vec!["Inicial.qml".to_string()]);
+        assert_eq!(projeto.home.as_deref(), Some("Inicial.qml"));
+        assert_eq!(
+            projeto.framework.as_deref(),
+            Some("ubuntu-touch-24.04-1.x")
+        );
+        let manifesto =
+            std::fs::read_to_string(base.join("manifest.json")).expect("manifesto existe");
+        assert!(manifesto.contains("\"name\": \"meuapp.seunome\""), "{manifesto}");
+        assert!(
+            manifesto.contains("\"framework\" : \"ubuntu-touch-24.04-1.x\""),
+            "{manifesto}"
+        );
+        let principal =
+            std::fs::read_to_string(base.join("qml/Main.qml")).expect("Main.qml existe");
+        assert!(principal.contains("theme.name: \"Lomiri.Components.Themes.SuruDark\""));
+        assert!(principal.contains("pages/Inicial.qml"));
+        // O abrir relê o que o criar escreveu.
+        let relido = abrir(&base).expect("reabre");
+        assert_eq!(relido, projeto);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T2: `app_id` fora do `nome.autor` recusa explicando.
+    #[test]
+    fn criar_app_id_invalido() {
+        let base = std::env::temp_dir().join("ustudio-t2-appid");
+        for app_id in ["Meu App", "MEUAPP", "semautor", "tem espaço.x"] {
+            let params = NovoProjeto {
+                nome: "App".to_string(),
+                app_id: app_id.to_string(),
+                framework: "ubuntu-sdk-20.04.1".to_string(),
+                tema: "Ambiance".to_string(),
+                aparelho: "mimameid".to_string(),
+            };
+            let erro = criar(&base, &params).expect_err(app_id);
+            assert!(erro.contains("nome.autor"), "{app_id}: {erro}");
+        }
+        assert!(!base.exists(), "nada escrito quando recusa");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T2: pasta existente e cheia recusa; versão, tema e aparelho errados também.
+    #[test]
+    fn criar_recusas() {
+        let base = std::env::temp_dir().join("ustudio-t2-recusas");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta");
+        std::fs::write(base.join("coisa.txt"), "x").expect("arquivo");
+        let boa = NovoProjeto {
+            nome: "App".to_string(),
+            app_id: "app.eu".to_string(),
+            framework: "ubuntu-sdk-20.04.1".to_string(),
+            tema: "Ambiance".to_string(),
+            aparelho: "mimameid".to_string(),
+        };
+        let erro = criar(&base, &boa).expect_err("pasta cheia recusa");
+        assert!(erro.contains("não está vazia"), "{erro}");
+        let _ = std::fs::remove_dir_all(&base);
+
+        let mut params = boa.clone();
+        params.framework = "ubuntu-16.04".to_string();
+        assert!(criar(&base, &params).is_err_and(|e| e.contains("versão do UT")));
+        let mut params = boa.clone();
+        params.tema = "Mormacil".to_string();
+        assert!(criar(&base, &params).is_err_and(|e| e.contains("tema desconhecido")));
+        let mut params = boa.clone();
+        params.aparelho = "nokia".to_string();
+        assert!(criar(&base, &params).is_err_and(|e| e.contains("aparelho desconhecido")));
+        let mut params = boa;
+        params.nome = "  ".to_string();
+        assert!(criar(&base, &params).is_err_and(|e| e.contains("nome do app")));
+        assert!(!base.exists(), "nada escrito quando recusa");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T2: aviso só quando o aparelho não roda a versão (mimir nunca avisa).
+    #[test]
+    fn aviso_aparelho_compativel() {
+        assert_eq!(aviso_aparelho("fp5", "ubuntu-touch-24.04-1.x"), None);
+        assert_eq!(aviso_aparelho("mimameid", "ubuntu-sdk-20.04.1"), None);
+        assert_eq!(aviso_aparelho("mimir", "ubuntu-sdk-20.04.1"), None);
+        assert_eq!(aviso_aparelho("mimir", "ubuntu-touch-24.04-1.x"), None);
+        let aviso = aviso_aparelho("fp5", "ubuntu-sdk-20.04.1").expect("fp5 é 24.04");
+        assert!(aviso.contains("Fairphone 5"), "{aviso}");
+        let aviso =
+            aviso_aparelho("mimameid", "ubuntu-touch-24.04-1.x").expect("volla é 20.04");
+        assert!(aviso.contains("Volla Phone 22"), "{aviso}");
     }
 
     /// Marcar a inicial depois de ignorar avisos não apaga os ignorados.

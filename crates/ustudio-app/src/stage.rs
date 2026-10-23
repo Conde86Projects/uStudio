@@ -116,6 +116,22 @@ pub fn abrir_pagina(pagina: &str) -> Result<(), String> {
     reestagiar(&mut estado)
 }
 
+/// Troca o projeto aberto (T2): aponta a origem para a `qml` nova, reabre a
+/// sessão de edição e reestagia com a página inicial (recarrega o `Loader`).
+pub fn trocar_origem(origem: &std::path::Path, pagina: &str) -> Result<(), String> {
+    let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
+    let mut estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    let antes = hash_fontes(origem)?;
+    estado.origem = origem.to_path_buf();
+    estado.pagina = pagina.to_string();
+    estado.sessao = SessaoEdicao::abrir(origem).map_err(|e| format!("observar: {e}"))?;
+    let depois = hash_fontes(origem)?;
+    if antes != depois {
+        return Err("o original mudou durante a sessão de edição (recusado)".to_string());
+    }
+    reestagiar(&mut estado)
+}
+
 /// Versão atual (a casca reage e recarrega).
 pub fn versao_atual() -> i32 {
     PRONTO
@@ -1824,6 +1840,48 @@ mod tests {
                 .is_empty(),
             "mapa tem a raiz"
         );
+    }
+
+    /// T2: trocar_origem aponta para o projeto criado e reestagia a inicial.
+    #[test]
+    fn trocar_origem_abre_criado() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        if PRONTO.get().is_none() {
+            let origem =
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample/qml");
+            preparar(&origem, "qml/pages/LoginPage.qml").expect("prepara");
+        }
+        let base = std::env::temp_dir().join("ustudio-t2-trocar");
+        let _ = std::fs::remove_dir_all(&base);
+        let params = crate::projeto::NovoProjeto {
+            nome: "Troca".to_string(),
+            app_id: "troca.eu".to_string(),
+            framework: "ubuntu-sdk-20.04.1".to_string(),
+            tema: "Ambiance".to_string(),
+            aparelho: "mimameid".to_string(),
+        };
+        crate::projeto::criar(&base, &params).expect("cria");
+        trocar_origem(&base.join("qml"), "qml/pages/Inicial.qml").expect("troca");
+        let (origem, pagina, versao) = {
+            let guarda = PRONTO.get().expect("pronto").lock().unwrap();
+            (
+                guarda.origem.clone(),
+                guarda.pagina.clone(),
+                guarda.versao,
+            )
+        };
+        assert!(origem.ends_with("ustudio-t2-trocar/qml"), "{origem:?}");
+        assert_eq!(pagina, "qml/pages/Inicial.qml");
+        assert!(
+            pagina_url().ends_with(&format!("v{versao}/Host.qml")),
+            "página pública: {}",
+            pagina_url()
+        );
+        assert!(
+            !descrever_chave("us:Inicial.qml#0").unwrap_or_default().is_empty(),
+            "mapa tem a inicial nova"
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// T29: inserir `Button` no fim devolve chave+rótulo e grava `button1`.

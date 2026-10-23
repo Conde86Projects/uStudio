@@ -15,7 +15,8 @@ fn main() {
             .qml_file("qml/Tema.qml")
             .qml_file("qml/Padroes.qml")
             .qml_file("qml/ModoTeste.qml")
-            .qml_file("qml/Storyboard.qml"),
+            .qml_file("qml/Storyboard.qml")
+            .qml_file("qml/NovoProjeto.qml"),
     )
     .files(["src/bridge.rs"])
     .build();

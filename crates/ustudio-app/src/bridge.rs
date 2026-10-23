@@ -150,6 +150,19 @@ pub mod ponte {
         #[qinvokable]
         fn apagar_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
 
+        /// Cria o projeto (T2) e abre ele no canvas:
+        /// `"ok|Inicial.qml|aviso"` (aviso vazio = aparelho combina).
+        #[qinvokable]
+        fn criar_projeto(
+            self: Pin<&mut Self>,
+            nome: QString,
+            app_id: QString,
+            versao_ut: QString,
+            tema: QString,
+            aparelho: QString,
+            pasta: QString,
+        ) -> QString;
+
         /// Texto da página (`"erro: …"` se falhar).
         #[qinvokable]
         fn codigo_ler(self: Pin<&mut Self>) -> QString;
@@ -386,6 +399,54 @@ impl ponte::Ponte {
             }
         }
         QString::from(&r)
+    }
+
+    /// Cria o projeto (T2) e abre ele no canvas (`"ok|Inicial.qml|aviso"`).
+    pub fn criar_projeto(
+        mut self: Pin<&mut Self>,
+        nome: QString,
+        app_id: QString,
+        versao_ut: QString,
+        tema: QString,
+        aparelho: QString,
+        pasta: QString,
+    ) -> QString {
+        let framework = match String::from(&versao_ut).as_str() {
+            "24.04" => "ubuntu-touch-24.04-1.x",
+            "20.04" => "ubuntu-sdk-20.04.1",
+            outra => {
+                return QString::from(&format!("erro: versão do UT desconhecida: {outra}"));
+            }
+        };
+        let mut pasta = String::from(&pasta);
+        if let Some(dentro) = pasta.strip_prefix("~/") {
+            let Some(home) = std::env::var_os("HOME") else {
+                return QString::from("erro: sem HOME para expandir ~/");
+            };
+            pasta = format!("{}/{dentro}", std::path::Path::new(&home).display());
+        }
+        let params = crate::projeto::NovoProjeto {
+            nome: String::from(&nome),
+            app_id: String::from(&app_id),
+            framework: framework.to_string(),
+            tema: String::from(&tema),
+            aparelho: String::from(&aparelho),
+        };
+        let raiz = std::path::PathBuf::from(&pasta);
+        if let Err(e) = crate::projeto::criar(&raiz, &params) {
+            return QString::from(&format!("erro: {e}"));
+        }
+        let pagina = format!("qml/pages/{}", crate::projeto::PAGINA_INICIAL);
+        if let Err(e) = crate::stage::trocar_origem(&raiz.join("qml"), &pagina) {
+            return QString::from(&format!("erro: {e}"));
+        }
+        recarregar(self.as_mut());
+        recarregar_lista(self.as_mut());
+        self.as_mut()
+            .set_pagina_atual(QString::from(crate::projeto::PAGINA_INICIAL));
+        let aviso = crate::projeto::aviso_aparelho(&params.aparelho, &params.framework)
+            .unwrap_or_default();
+        QString::from(&format!("ok|{}|{aviso}", crate::projeto::PAGINA_INICIAL))
     }
 
     /// Apaga a página e abre a que restou: `"ok|Arq.qml"`.

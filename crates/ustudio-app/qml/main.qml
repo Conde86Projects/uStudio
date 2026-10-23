@@ -236,6 +236,11 @@ Window {
                     font.bold: true
                     onClicked: rodarAgora()
                 }
+                Button {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "+ Novo"
+                    onClicked: novo.abrir()
+                }
                 }
             }
 
@@ -370,5 +375,13 @@ Window {
         ponte: ponte
         camada: camada
         lista: lista
+    }
+
+    NovoProjeto {
+        id: novo
+        anchors.fill: parent
+        ponte: ponte
+        lista: lista
+        camada: camada
     }
 }
