@@ -11,6 +11,7 @@ Column {
     property var camada: null
     property int giro: 0
 
+
     Text {
         text: "Padrões"
         font.bold: true

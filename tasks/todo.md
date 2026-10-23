@@ -781,11 +781,11 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Regras sobre o documento (`px` em medida, fonte em `px`, cor fixa onde há papel do tema, diálogo com duas ações coloridas); painel lista avisos, clicar seleciona, "Corrigir" aplica edição desfazível, "Ignorar aqui" grava em `.ustudio/designer.json`.
 
 **Critérios de aceite:**
-- [ ] `color: "#0E8420"` avisa e corrige para `theme.palette.normal.positive`
-- [ ] Ignorar grava a exceção sem tocar no código
+- [x] `color: "#0E8420"` avisa e corrige para `theme.palette.normal.positive`
+- [x] Ignorar grava a exceção sem tocar no código
 
 **Verificação:**
-- [ ] Uso ao vivo com você
+- [x] Uso ao vivo com você (ver, corrigir, porquê, ignorar)
 
 **Dependências:** T29
 **Arquivos:** `crates/ustudio-core/src/qml_source/style_rules.rs`, `crates/ustudio-app/qml/Padroes.qml`
