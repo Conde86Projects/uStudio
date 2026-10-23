@@ -803,7 +803,7 @@ pub mod move_object {
             return Err(Error::IndiceInvalido(index));
         }
         // Posição do objeto no pai atual (para o índice e o ajuste de caminho).
-        let caminho = caminho_ate(doc, alvo);
+        let caminho = caminho_ate(doc, alvo)?;
         let (prefixo_pai, posicao) = match caminho.split_last() {
             Some((pos, prefixo)) => (prefixo.to_vec(), *pos),
             None => return Err(Error::TrechoInvalido),
@@ -900,32 +900,33 @@ pub mod move_object {
     }
 
     /// Caminho da raiz até o objeto (índices, sem a raiz).
-    fn caminho_ate(doc: &QmlDocument, id: usize) -> Vec<usize> {
+    fn caminho_ate(doc: &QmlDocument, id: usize) -> Result<Vec<usize>, Error> {
         let mut rev = vec![id];
         loop {
-            let atual = *rev.last().expect("não vazio");
+            let Some(atual) = rev.last().copied() else {
+                return Err(Error::TrechoInvalido);
+            };
             if atual == doc.root {
                 break;
             }
-            let pai = (0..doc.objects.len())
-                .find(|p| doc.objeto(*p).children.contains(&atual))
-                .expect("todo objeto tem pai");
+            let Some(pai) =
+                (0..doc.objects.len()).find(|p| doc.objeto(*p).children.contains(&atual))
+            else {
+                return Err(Error::TrechoInvalido);
+            };
             rev.push(pai);
         }
         rev.pop();
         let mut indices = Vec::new();
         let mut pai = doc.root;
         for filho in rev.iter().rev() {
-            let pos = doc
-                .objeto(pai)
-                .children
-                .iter()
-                .position(|c| c == filho)
-                .expect("filho do pai");
+            let Some(pos) = doc.objeto(pai).children.iter().position(|c| c == filho) else {
+                return Err(Error::TrechoInvalido);
+            };
             indices.push(pos);
             pai = *filho;
         }
-        indices
+        Ok(indices)
     }
 
     #[cfg(test)]
@@ -938,6 +939,27 @@ pub mod move_object {
             for caso in ["move-mesmo-pai", "move-outro-pai", "move-comentario"] {
                 golden(caso);
             }
+        }
+
+        /// Objeto órfão (fora da árvore) recusa sem pânico.
+        #[test]
+        fn caminho_quebrado_recusa() {
+            use super::super::{apply, EditOp, ObjectRef};
+            use crate::qml_source::document::Error;
+            use crate::qml_source::parse;
+            use std::path::Path;
+            let texto =
+                "import Lomiri.Components 1.3\n\nPage {\n    Column {\n        id: coluna\n    }\n}\n";
+            let mut doc = parse(Path::new("a.qml"), texto).expect("parseia");
+            let coluna = doc.por_id("coluna").expect("coluna existe");
+            let raiz = doc.root;
+            doc.objects[raiz].children.retain(|c| *c != coluna);
+            let op = EditOp::MoveObject {
+                obj: ObjectRef::Id("coluna".to_string()),
+                new_parent: ObjectRef::parse("root"),
+                index: 0,
+            };
+            assert_eq!(apply(&doc, &op), Err(Error::TrechoInvalido));
         }
     }
 }
