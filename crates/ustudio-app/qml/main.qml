@@ -8,7 +8,7 @@ Window {
     id: janela
     visible: true
     title: "uStudio"
-    width: 800
+    width: 1120
     height: 1200
 
     Ponte {
@@ -125,7 +125,8 @@ Window {
         }
 
         Column {
-            width: parent.width - esquerda.width - direita.width
+            id: meio
+            width: parent.width - esquerda.width - direita.width - codigoCol.width
             height: parent.height
 
             Item {
@@ -177,10 +178,25 @@ Window {
                 width: parent.width
                 ponte: ponte
                 camada: camada
+                codigo: codigo
             }
 
             Acoes {
                 width: parent.width
+                ponte: ponte
+                camada: camada
+            }
+        }
+
+        Column {
+            id: codigoCol
+            width: 240
+            height: parent.height
+
+            Codigo {
+                id: codigo
+                width: parent.width
+                height: parent.height
                 ponte: ponte
                 camada: camada
             }

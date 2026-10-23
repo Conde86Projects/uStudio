@@ -9,11 +9,29 @@ Column {
 
     property var ponte: null
     property var camada: null
+    property var codigo: null
 
-    Text {
-        text: "Propriedades"
-        font.bold: true
-        color: "white"
+    Row {
+        width: parent.width
+        spacing: 8
+        Text {
+            text: "Propriedades"
+            font.bold: true
+            color: "white"
+        }
+        Text {
+            text: "</>"
+            color: "white"
+            opacity: (camada && camada.chaveSel !== "" && codigo) ? 1.0 : 0.4
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    if (camada && camada.chaveSel !== "" && codigo) {
+                        codigo.ir_para(camada.chaveSel);
+                    }
+                }
+            }
+        }
     }
 
     Text {

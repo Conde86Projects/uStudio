@@ -952,6 +952,125 @@ pub fn apagar(nome: &str) -> String {
     }
 }
 
+/// Texto atual da página aberta (o editor lê o real, T37).
+pub fn codigo_ler_em(estado: &EstadoCanvas) -> Result<String, String> {
+    std::fs::read_to_string(caminho_pagina(estado)).map_err(|e| format!("ler: {e}"))
+}
+
+/// Texto pelo `PRONTO`.
+pub fn codigo_ler() -> Result<String, String> {
+    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    codigo_ler_em(&estado)
+}
+
+/// Linha 1-based do objeto (o `</>` pula para ela, T37).
+pub fn codigo_linha_em(estado: &EstadoCanvas, chave: &str) -> Result<usize, String> {
+    estado
+        .todos
+        .iter()
+        .find(|i| i.chave == chave)
+        .map(|i| i.linha)
+        .ok_or_else(|| format!("chave fora do mapa: {chave}"))
+}
+
+/// Linha pelo `PRONTO`.
+pub fn codigo_linha(chave: &str) -> Result<usize, String> {
+    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    codigo_linha_em(&estado, chave)
+}
+
+/// Chave do objeto na linha (código→clique, T37): o mais interno, subindo
+/// até um marcado. Erro quando nenhum cobre a linha.
+pub fn codigo_objeto_em(estado: &EstadoCanvas, linha: usize) -> Result<String, String> {
+    let caminho = caminho_pagina(estado);
+    let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
+    let doc = parse(&caminho, &texto).map_err(|e| format!("parse: {e}"))?;
+    let mut ini = 0;
+    for _ in 1..linha {
+        ini = texto[ini..]
+            .find('\n')
+            .map(|p| ini + p + 1)
+            .unwrap_or(texto.len());
+    }
+    // Mira no conteúdo (o recuo pertence ao pai, não ao objeto).
+    while texto[ini..].starts_with([' ', '\t']) {
+        ini += 1;
+    }
+    let mut melhor: Option<usize> = None;
+    for (n, objeto) in doc.objects.iter().enumerate() {
+        if objeto.span.start <= ini && ini < objeto.span.end {
+            let cabe = match melhor {
+                Some(m) => doc.objects[m].span.len() > objeto.span.len(),
+                None => true,
+            };
+            if cabe {
+                melhor = Some(n);
+            }
+        }
+    }
+    let mut n = melhor.ok_or("nenhum objeto nessa linha")?;
+    let nome = nome_arquivo(&caminho)?;
+    loop {
+        let chave = format!("us:{nome}#{n}");
+        if estado.mapa.contains_key(&chave) {
+            return Ok(chave);
+        }
+        n = (0..doc.objects.len())
+            .find(|p| doc.objeto(*p).children.contains(&n))
+            .ok_or("nenhum objeto nessa linha")?;
+    }
+}
+
+/// Chave pelo `PRONTO`.
+pub fn codigo_objeto(linha: usize) -> Result<String, String> {
+    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    codigo_objeto_em(&estado, linha)
+}
+
+/// Salva o texto inteiro do editor: parseia antes (recusa com a linha),
+/// empilha no `Historico` e reestagia (T37).
+pub fn codigo_salvar_em(estado: &mut EstadoCanvas, texto: &str) -> Result<(), String> {
+    travado(estado)?;
+    let caminho = caminho_pagina(estado);
+    let atual = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
+    parse(&caminho, texto).map_err(|e| format!("código: {e}"))?;
+    let divergiu = estado
+        .historicos
+        .get(&caminho)
+        .is_some_and(|h| h.atual() != atual);
+    let hist = estado
+        .historicos
+        .entry(caminho.clone())
+        .or_insert_with(|| Historico::novo(atual.clone()));
+    if divergiu {
+        hist.zerar(atual);
+    }
+    hist.substituir(texto.to_string());
+    let novo = hist.atual().to_string();
+    estado.ordem.push(caminho.clone());
+    std::fs::write(&caminho, &novo).map_err(|e| format!("gravar: {e}"))?;
+    estado
+        .visto
+        .insert(caminho, crate::observar::hash_bytes(novo.as_bytes()));
+    reestagiar(estado)?;
+    Ok(())
+}
+
+/// Salva pelo `PRONTO` (`"ok"` ou `"erro: …"` com a linha).
+pub fn codigo_salvar(texto: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match codigo_salvar_em(&mut guarda, texto) {
+        Ok(()) => "ok".to_string(),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Índice de soltar para caixas `"topo,base;…"` (`-1` = fora).
 #[must_use]
 pub fn indice_soltar(caixas: &str, ponto: f64, tol: f64) -> i32 {
@@ -1321,6 +1440,41 @@ mod tests {
         // Fora da pasta: recusa.
         let e = super::apagar_em(&mut estado, "Nada.qml").expect_err("fora");
         assert!(e.contains("fora de qml/pages"), "erro: {e}");
+    }
+
+    /// T37: salvar texto inteiro recusa quebrado (com a linha) e desfaz.
+    #[test]
+    fn codigo_salva_e_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("codigo");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        // Linha do botão e volta (o `id:` fica na linha seguinte ao tipo).
+        let linha = super::codigo_linha_em(&estado, &chave_botao).expect("linha");
+        let trechos: Vec<&str> = antes.lines().skip(linha - 1).take(2).collect();
+        assert!(trechos.join("\n").contains("enterButton"), "{trechos:?}");
+        let volta = super::codigo_objeto_em(&estado, linha).expect("volta");
+        assert_eq!(volta, chave_botao, "bate no botão");
+        super::codigo_objeto_em(&estado, 1).expect_err("import não é objeto");
+        // Salvar válido grava e desfaz.
+        let novo = antes.replace("Entrar", "Vai");
+        super::codigo_salvar_em(&mut estado, &novo).expect("salva");
+        assert!(std::fs::read_to_string(&arq).expect("lê2").contains("Vai"));
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(std::fs::read_to_string(&arq).expect("lê3"), antes);
+        // Quebrado recusa com a linha e não toca no disco.
+        let e = super::codigo_salvar_em(&mut estado, "import QtQuick 2.15\n\nPage {\n")
+            .expect_err("quebrado");
+        assert!(e.contains("linha 3"), "erro: {e}");
+        assert_eq!(std::fs::read_to_string(&arq).expect("lê4"), antes);
     }
 
     /// T29: mover o `button1` para o início reordena o arquivo.

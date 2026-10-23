@@ -91,6 +91,22 @@ pub mod ponte {
         /// Apaga a página e abre a que restou: `"ok|Arq.qml"`.
         #[qinvokable]
         fn apagar_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Texto da página (`"erro: …"` se falhar).
+        #[qinvokable]
+        fn codigo_ler(self: Pin<&mut Self>) -> QString;
+
+        /// Linha do objeto (-1 se ruína).
+        #[qinvokable]
+        fn codigo_linha(self: Pin<&mut Self>, chave: QString) -> i32;
+
+        /// Chave na linha ("" se nenhum).
+        #[qinvokable]
+        fn codigo_objeto(self: Pin<&mut Self>, linha: i32) -> QString;
+
+        /// Salva o texto (`"ok"` ou `"erro: …"` com a linha).
+        #[qinvokable]
+        fn codigo_salvar(self: Pin<&mut Self>, texto: QString) -> QString;
     }
 }
 
@@ -319,6 +335,40 @@ impl ponte::Ponte {
             if let Some(atual) = r.strip_prefix("ok|") {
                 self.as_mut().set_pagina_atual(QString::from(atual));
             }
+        }
+        QString::from(&r)
+    }
+
+    /// Texto da página (`"erro: …"` se falhar).
+    pub fn codigo_ler(self: Pin<&mut Self>) -> QString {
+        match crate::stage::codigo_ler() {
+            Ok(texto) => QString::from(&texto),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Linha do objeto (-1 se ruína).
+    pub fn codigo_linha(self: Pin<&mut Self>, chave: QString) -> i32 {
+        let chave = String::from(&chave);
+        match crate::stage::codigo_linha(&chave) {
+            Ok(linha) => linha as i32,
+            Err(_) => -1,
+        }
+    }
+
+    /// Chave na linha ("" se nenhum).
+    pub fn codigo_objeto(self: Pin<&mut Self>, linha: i32) -> QString {
+        match crate::stage::codigo_objeto(linha.max(1) as usize) {
+            Ok(chave) => QString::from(&chave),
+            Err(_) => QString::from(""),
+        }
+    }
+
+    /// Salva o texto (`"ok"` ou `"erro: …"` com a linha).
+    pub fn codigo_salvar(mut self: Pin<&mut Self>, texto: QString) -> QString {
+        let r = crate::stage::codigo_salvar(&String::from(&texto));
+        if r == "ok" {
+            recarregar(self.as_mut());
         }
         QString::from(&r)
     }

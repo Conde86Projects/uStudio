@@ -44,6 +44,12 @@ impl Historico {
         Ok(patch)
     }
 
+    /// Troca o texto inteiro (editor de código, T37): empilha o atual.
+    pub fn substituir(&mut self, novo: String) {
+        let anterior = std::mem::replace(&mut self.atual, novo);
+        self.anteriores.push(anterior);
+    }
+
     /// Volta um passo; `None` quando não há o que desfazer.
     pub fn desfazer(&mut self) -> Option<String> {
         let anterior = self.anteriores.pop()?;
@@ -93,6 +99,17 @@ mod tests {
         }
         assert_eq!(aplicadas, 20, "20 edições aplicadas");
         assert_eq!(hist.desfazer_tudo(), texto, "volta ao original");
+    }
+
+    /// T37: `substituir` troca tudo, empilha e desfaz.
+    #[test]
+    fn substituir_troca_e_desfaz() {
+        let texto = "import QtQuick 2.15\n\nItem {\n}\n";
+        let mut hist = Historico::novo(texto.to_string());
+        hist.substituir("import QtQuick 2.15\n\nItem {\n    width: 1\n}\n".to_string());
+        assert!(hist.atual().contains("width: 1"));
+        assert_eq!(hist.desfazer().as_deref(), Some(texto));
+        assert_eq!(hist.desfazer(), None);
     }
 
     /// Um passo volta um; vazio dá `None`; `zerar` impede desfazer por cima.
