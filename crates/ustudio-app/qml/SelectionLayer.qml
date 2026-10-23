@@ -17,6 +17,8 @@ MouseArea {
     property real tol: 12
 
     property var escolhido: null
+    // Chave selecionada (a árvore e os painéis acompanham).
+    property string chaveSel: ""
     property var arrastado: null
     property bool movendo: false
     property real apertouX: 0
@@ -225,15 +227,39 @@ MouseArea {
         if (!alvo || !ponte) return;
         var obj = escolher(alvo, x, y);
         if (obj) {
-            var rot = ponte.descrever(obj.objectName);
-            mostrarEscolhido(obj);
-            mensagem = rot;
-            print("CLIQUE: " + rot);
+            selecionar(obj.objectName);
+            print("CLIQUE: " + mensagem);
         } else {
             mostrarEscolhido(null);
+            chaveSel = "";
             mensagem = "Nada marcado aqui.";
             print("CLIQUE: (vazio)");
         }
+    }
+
+    // Acha o item pela chave (`objectName`) sob o alvo.
+    function porChave(item, chave) {
+        if (temMarca(item) && item.objectName === chave) return item;
+        for (var i = 0; i < item.children.length; i++) {
+            var r = porChave(item.children[i], chave);
+            if (r) return r;
+        }
+        return null;
+    }
+
+    // Seleciona pela chave (a árvore chama; `false` = fora da página).
+    function selecionar(chave) {
+        if (!alvo || !ponte) return false;
+        var obj = porChave(alvo, chave);
+        if (!obj) {
+            mensagem = "Fora da página atual.";
+            return false;
+        }
+        var rot = ponte.descrever(chave);
+        mostrarEscolhido(obj);
+        chaveSel = chave;
+        mensagem = rot;
+        return true;
     }
 
     function visualAtualDe(obj) {
@@ -271,6 +297,7 @@ MouseArea {
         }
         var partes = r.split("|");
         mostrarEscolhido(null);
+        chaveSel = "";
         mensagem = partes[2] + " (movido)";
         return true;
     }

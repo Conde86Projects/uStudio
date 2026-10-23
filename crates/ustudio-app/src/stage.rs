@@ -102,6 +102,56 @@ pub fn versao_atual() -> i32 {
         .unwrap_or(0)
 }
 
+/// Linha da árvore: profundidade, chave e rótulo (só marcados).
+pub struct NoArvore {
+    /// Nível na página (raiz = 0).
+    pub prof: usize,
+    /// Chave `us:Arq.qml#n`.
+    pub chave: String,
+    /// Rótulo do mapa.
+    pub rotulo: String,
+}
+
+/// Árvore da página aberta em pré-ordem (só marcados, T30).
+pub fn arvore_em(estado: &EstadoCanvas) -> Result<Vec<NoArvore>, String> {
+    // A `pagina` é relativa à versão (`qml/pages/…`); a origem JÁ é a `qml`.
+    let dentro = estado
+        .pagina
+        .strip_prefix("qml/")
+        .unwrap_or(&estado.pagina);
+    let caminho = estado.origem.join(dentro);
+    let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler página: {e}"))?;
+    let doc = parse(&caminho, &texto).map_err(|e| format!("parse página: {e}"))?;
+    let nome = nome_arquivo(&caminho)?;
+    let mut saida = Vec::new();
+    let mut pilha = vec![(doc.root, 0)];
+    while let Some((n, prof)) = pilha.pop() {
+        // Filhos em ordem (pilha inverte): coleta antes de empilhar.
+        let filhos: Vec<usize> = doc.objeto(n).children.clone();
+        if marcavel(doc.objeto(n)) {
+            let chave = format!("us:{nome}#{n}");
+            if let Some(rotulo) = estado.mapa.get(&chave) {
+                saida.push(NoArvore {
+                    prof,
+                    chave,
+                    rotulo: rotulo.clone(),
+                });
+            }
+        }
+        for f in filhos.into_iter().rev() {
+            pilha.push((f, prof + 1));
+        }
+    }
+    Ok(saida)
+}
+
+/// Árvore pelo `PRONTO` (a ponte serializa).
+pub fn arvore() -> Result<Vec<NoArvore>, String> {
+    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    arvore_em(&estado)
+}
+
 /// Rótulo da chave no mapa (`None` se a chave é ruína).
 /// Usado pela ponte (`descrever`, T29).
 pub fn descrever_chave(chave: &str) -> Option<String> {
@@ -577,6 +627,34 @@ mod tests {
         assert_eq!(super::indice_soltar("", 45.0, 10.0), -1);
         assert_eq!(super::indice_soltar("10;40,60", 45.0, 10.0), -1);
         assert_eq!(super::indice_soltar("a,b;40,60", 45.0, 10.0), -1);
+    }
+
+    /// T30: a árvore lista a página em pré-ordem com profundidade.
+    #[test]
+    fn arvore_da_amostra() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("arvore");
+        let estado = estado_local(origem);
+        let nos = super::arvore_em(&estado).expect("arvore");
+        let profs: Vec<usize> = nos.iter().map(|n| n.prof).collect();
+        assert_eq!(profs, vec![0, 1, 1, 2, 2], "pré-ordem: {profs:?}");
+        let rotulos: Vec<&str> = nos.iter().map(|n| n.rotulo.as_str()).collect();
+        assert!(rotulos[0].contains("loginPage"), "raiz: {}", rotulos[0]);
+        assert!(
+            rotulos[1].contains("PageHeader"),
+            "cabeçalho: {}",
+            rotulos[1]
+        );
+        assert!(rotulos[2].contains("form"), "coluna: {}", rotulos[2]);
+        assert!(rotulos[3].contains("emailField"), "campo: {}", rotulos[3]);
+        assert!(rotulos[4].contains("enterButton"), "botão: {}", rotulos[4]);
+        for n in &nos {
+            assert!(
+                n.chave.starts_with("us:LoginPage.qml#"),
+                "chave: {}",
+                n.chave
+            );
+        }
     }
 
     /// T29: mover o `button1` para o início reordena o arquivo.

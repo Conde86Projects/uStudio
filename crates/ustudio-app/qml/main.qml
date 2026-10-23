@@ -46,10 +46,23 @@ Window {
         anchors.fill: parent
         visible: ponte.erro_inicial === ""
 
-        Paginas {
-            id: lista
+        Column {
+            id: esquerda
+            width: 220
             height: parent.height
-            ponte: ponte
+
+            Paginas {
+                id: lista
+                width: parent.width
+                ponte: ponte
+            }
+
+            Arvore {
+                width: parent.width
+                height: parent.height - lista.height
+                ponte: ponte
+                camada: camada
+            }
         }
 
         Column {

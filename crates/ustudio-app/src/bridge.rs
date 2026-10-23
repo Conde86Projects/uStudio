@@ -51,6 +51,10 @@ pub mod ponte {
         /// Índice visual de soltar (`-1` = fora da tolerância).
         #[qinvokable]
         fn indice_soltar(self: Pin<&mut Self>, caixas: QString, ponto: f64, margem: f64) -> i32;
+
+        /// Árvore da página (`"prof|chave|rotulo"`, uma por linha).
+        #[qinvokable]
+        fn arvore(self: Pin<&mut Self>) -> QString;
     }
 }
 
@@ -220,6 +224,19 @@ impl ponte::Ponte {
     /// Índice visual de soltar (`-1` = fora da tolerância).
     pub fn indice_soltar(self: Pin<&mut Self>, caixas: QString, ponto: f64, margem: f64) -> i32 {
         crate::stage::indice_soltar(&String::from(&caixas), ponto, margem)
+    }
+
+    /// Árvore da página (`"prof|chave|rotulo"`, uma por linha).
+    pub fn arvore(self: Pin<&mut Self>) -> QString {
+        match crate::stage::arvore() {
+            Ok(nos) => QString::from(
+                &nos.iter()
+                    .map(|n| format!("{}|{}|{}", n.prof, n.chave, n.rotulo))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
     }
 }
 
