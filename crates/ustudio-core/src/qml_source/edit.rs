@@ -9,7 +9,7 @@ use crate::qml_source::document::{Error, QmlDocument};
 use crate::qml_source::patch::TextPatch;
 
 /// Operação de edição do Designer.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum EditOp {
     /// Troca o valor (ou cria a propriedade com a indentação dos irmãos).
     SetProperty {
@@ -59,6 +59,16 @@ pub enum EditOp {
         obj: ObjectRef,
         /// Novo `id:`.
         new_id: String,
+    },
+    /// Troca o nome da propriedade (`old` → `new`), mantendo valor,
+    /// posição e comentários.
+    RenameProperty {
+        /// Objeto alvo.
+        obj: ObjectRef,
+        /// Nome atual.
+        old: String,
+        /// Novo nome.
+        new: String,
     },
     /// Cria `sinal: { … }` ou completa o bloco existente.
     SetHandler {
@@ -155,6 +165,7 @@ pub fn apply(doc: &QmlDocument, op: &EditOp) -> Result<TextPatch, Error> {
             index,
         } => move_object::aplicar(doc, obj, new_parent, *index),
         EditOp::RenameId { obj, new_id } => rename_id::aplicar(doc, obj, new_id),
+        EditOp::RenameProperty { obj, old, new } => rename_property::aplicar(doc, obj, old, new),
         EditOp::SetHandler { obj, signal, code } => set_handler::aplicar(doc, obj, signal, code),
     }?;
     let resultado = patch.aplicar(&doc.text)?;
@@ -1232,6 +1243,139 @@ pub mod rename_id {
     }
 }
 
+/// Troca o nome de uma propriedade (`old` → `new`).
+pub mod rename_property {
+    use crate::qml_source::document::Error;
+    use crate::qml_source::{ObjectRef, Property, QmlDocument, TextPatch};
+
+    /// Gera o patch de
+    /// [`EditOp::RenameProperty`][super::EditOp::RenameProperty].
+    ///
+    /// Troca só o nome declarado: no binding o `name_span` inteiro; na
+    /// declaração (`property … nome:` ou `readonly …`), o identificador
+    /// antes do `:`. Valor, posição e comentários ficam onde estão.
+    pub fn aplicar(
+        doc: &QmlDocument,
+        obj: &ObjectRef,
+        old: &str,
+        new: &str,
+    ) -> Result<TextPatch, Error> {
+        validar_nome(new)?;
+        let alvo = obj.resolver(doc)?;
+        let objeto = doc.objeto(alvo);
+        let prop = objeto
+            .props
+            .iter()
+            .find(|p| p.name == old)
+            .ok_or_else(|| Error::PropriedadeAusente(old.to_string()))?;
+        if objeto.props.iter().any(|p| p.name == new) {
+            return Err(Error::NomeInvalido(new.to_string()));
+        }
+        let faixa = faixa_nome(&doc.text, prop, old)?;
+        Ok(TextPatch::substituir(
+            faixa,
+            old.to_string(),
+            new.to_string(),
+        ))
+    }
+
+    /// Nome de propriedade QML: minúscula ou `_` abrindo, resto
+    /// alfanumérico; `id` é reservado (viraria identidade).
+    fn validar_nome(nome: &str) -> Result<(), Error> {
+        let mut letras = nome.chars();
+        let abre = matches!(letras.next(), Some(c) if c == '_' || c.is_ascii_lowercase());
+        let resto = letras.all(|c| c == '_' || c.is_ascii_alphanumeric());
+        if !abre || !resto || nome == "id" {
+            return Err(Error::NomeInvalido(nome.to_string()));
+        }
+        Ok(())
+    }
+
+    /// Faixa exata do nome: o `name_span` no binding; na declaração, o
+    /// último identificador antes do `:` dentro do trecho.
+    fn faixa_nome(
+        texto: &str,
+        prop: &Property,
+        old: &str,
+    ) -> Result<std::ops::Range<usize>, Error> {
+        if texto.get(prop.name_span.clone()) == Some(old) {
+            return Ok(prop.name_span.clone());
+        }
+        let decl = texto
+            .get(prop.name_span.clone())
+            .ok_or(Error::TrechoInvalido)?;
+        let dois = decl.find(':').ok_or(Error::TrechoInvalido)?;
+        let antes = decl[..dois].trim_end();
+        let mut ini = antes.len();
+        while ini > 0
+            && (antes.as_bytes()[ini - 1].is_ascii_alphanumeric()
+                || antes.as_bytes()[ini - 1] == b'_')
+        {
+            ini -= 1;
+        }
+        if &antes[ini..] != old {
+            return Err(Error::TrechoInvalido);
+        }
+        Ok(prop.name_span.start + ini..prop.name_span.start + antes.len())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::super::tests::golden;
+
+        /// Golden files `rename-prop-*`: binding, declarado e CRLF.
+        #[test]
+        fn golden_rename_prop() {
+            for caso in [
+                "rename-prop-simples",
+                "rename-prop-declarada",
+                "rename-prop-crlf",
+            ] {
+                golden(caso);
+            }
+        }
+
+        /// Ausente, inválido e duplicado recusam sem gravar.
+        #[test]
+        fn renomear_prop_recusas() {
+            use super::super::tests::operacao;
+            use super::super::{apply, EditOp, ObjectRef};
+            use crate::qml_source::document::Error;
+            use crate::qml_source::parse;
+            use std::path::{Path, PathBuf};
+            let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures/edit/rename-prop-simples");
+            let texto = std::fs::read_to_string(base.join("antes.qml")).expect("antes legível");
+            let doc = parse(Path::new("a.qml"), &texto).expect("parseia");
+            let op = operacao(
+                "{\"op\": \"rename-prop\", \"alvo\": \"entrar\", \"nome\": \"texto\", \"novo\": \"rotulo\"}",
+                &doc,
+            );
+            assert!(matches!(
+                apply(&doc, &op),
+                Err(Error::PropriedadeAusente(_))
+            ));
+            for novo in ["1abc", "Com Maiuscula", "id", "com espaco"] {
+                let op = EditOp::RenameProperty {
+                    obj: ObjectRef::parse("entrar"),
+                    old: "text".to_string(),
+                    new: novo.to_string(),
+                };
+                assert!(
+                    matches!(apply(&doc, &op), Err(Error::NomeInvalido(_))),
+                    "{novo} recusa"
+                );
+            }
+            let op = EditOp::RenameProperty {
+                obj: ObjectRef::parse("entrar"),
+                old: "text".to_string(),
+                new: "color".to_string(),
+            };
+            assert!(matches!(apply(&doc, &op), Err(Error::NomeInvalido(_))));
+        }
+    }
+}
+
 /// Cria `sinal: { … }` ou completa o bloco existente.
 ///
 /// Handler novo entra depois do último membro (propriedade, handler ou
@@ -1381,8 +1525,8 @@ mod tests {
         )
     }
 
-    /// Código da ação: literal, navegar (`push`) ou voltar (`pop`).
-    fn codigo_acao(op: &serde_json::Value) -> String {
+    /// Código da função: literal, navegar (`push`) ou voltar (`pop`).
+    fn codigo_funcao(op: &serde_json::Value) -> String {
         if let Some(codigo) = op.get("codigo").and_then(|v| v.as_str()) {
             return codigo.to_string();
         }
@@ -1428,10 +1572,15 @@ mod tests {
                 obj: alvo,
                 new_id: op["novo"].as_str().expect("novo é texto").to_string(),
             },
+            "rename-prop" => EditOp::RenameProperty {
+                obj: alvo,
+                old: op["nome"].as_str().expect("nome é texto").to_string(),
+                new: op["novo"].as_str().expect("novo é texto").to_string(),
+            },
             "handler" => EditOp::SetHandler {
                 obj: alvo,
                 signal: op["sinal"].as_str().expect("sinal é texto").to_string(),
-                code: codigo_acao(&op),
+                code: codigo_funcao(&op),
             },
             outra => panic!("op desconhecida: {outra}"),
         }

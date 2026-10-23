@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import Lomiri.Components 1.3
 
 // Árvore da página (T30): pré-ordem com recuo; clicar seleciona no canvas.
 // Atualiza a cada versão (a expressão cita `ponte.versao` de propósito).
@@ -24,31 +25,22 @@ Column {
             if (linhas[i] === "" || linhas[i].indexOf("erro: ") === 0) continue;
             var p = linhas[i].split("|");
             saida.push({ prof: parseInt(p[0], 10), chave: p[1],
-                         rotulo: p.slice(2).join("|") });
+                         texto: p.slice(2).join("|") });
         }
         return saida;
     }
 
     Repeater {
         model: camada ? nos(ponte.versao) : []
-        delegate: Item {
-            width: arvore.width
-            height: 22
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                x: (modelData.prof * 14) + 4
-                width: parent.width - x
-                text: modelData.rotulo.split(" · ")[0]
-                elide: Text.ElideRight
-                color: "white"
-                font.bold: camada && camada.chaveSel === modelData.chave
-            }
-            MouseArea {
-                anchors.fill: parent
-                onClicked: {
-                    if (camada && camada.selecionar(modelData.chave)) {
-                        print("ÁRVORE: " + modelData.chave);
-                    }
+        delegate: Button {
+            x: (modelData.prof * 14) + 4
+            width: arvore.width - x
+            height: 24
+            text: modelData.texto.split(" · ")[0]
+            font.bold: camada && camada.chaveSel === modelData.chave
+            onClicked: {
+                if (camada && camada.selecionar(modelData.chave)) {
+                    print("ÁRVORE: " + modelData.chave);
                 }
             }
         }

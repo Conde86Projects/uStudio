@@ -773,6 +773,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ustudio-consulta"
+version = "0.1.0"
+dependencies = [
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "toml",
+]
+
+[[package]]
 name = "ustudio-core"
 version = "0.1.0"
 dependencies = [

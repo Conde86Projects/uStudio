@@ -56,6 +56,50 @@ pub mod ponte {
         #[qinvokable]
         fn arvore(self: Pin<&mut Self>) -> QString;
 
+        /// Busca global (`"pagina|chave|rotulo|motivo"`, uma por linha).
+        #[qinvokable]
+        fn busca(self: Pin<&mut Self>, consulta: QString) -> QString;
+
+        /// Cores do projeto (`"nome|valor"`, uma por linha).
+        #[qinvokable]
+        fn tema_cores(self: Pin<&mut Self>) -> QString;
+
+        /// Cria a cor (`"ok|nome"` ou `"erro: …"`).
+        #[qinvokable]
+        fn tema_criar(self: Pin<&mut Self>, nome: QString, valor: QString) -> QString;
+
+        /// Renomeia a cor e os usos (`"ok|novo"` ou `"erro: …"`).
+        #[qinvokable]
+        fn tema_renomear(self: Pin<&mut Self>, antigo: QString, novo: QString) -> QString;
+
+        /// Tema base (`"Ambiance"`, `"SuruDark"` ou "").
+        #[qinvokable]
+        fn tema_base(self: Pin<&mut Self>) -> QString;
+
+        /// Grava o tema base (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn definir_base(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Avisos da página (`"chave|regra|mensagem|fix|mais"`, um por linha).
+        #[qinvokable]
+        fn padroes(self: Pin<&mut Self>) -> QString;
+
+        /// Corrige o aviso (`"ok|chave|rotulo"` ou `"erro: …"`).
+        #[qinvokable]
+        fn corrigir_padrao(self: Pin<&mut Self>, chave: QString, regra: QString) -> QString;
+
+        /// Ignora o aviso aqui (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn ignorar_padrao(self: Pin<&mut Self>, chave: QString, regra: QString) -> QString;
+
+        /// URL do `Main.qml` do staging (`"file://…"` ou `"erro: …"`).
+        #[qinvokable]
+        fn teste_fonte(self: Pin<&mut Self>) -> QString;
+
+        /// Roda no alvo (`"ok|log"`, `"erro-sintaxe|…"` ou `"erro: …"`).
+        #[qinvokable]
+        fn rodar(self: Pin<&mut Self>) -> QString;
+
         /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).
         #[qinvokable]
         fn componentes(self: Pin<&mut Self>) -> QString;
@@ -74,7 +118,21 @@ pub mod ponte {
 
         /// Cria o handler vazio do sinal: `"ok|chave|rotulo"`.
         #[qinvokable]
-        fn adicionar_acao(self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString;
+        fn adicionar_funcao(self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString;
+
+        /// Navegar/Voltar no handler: `"ok|chave|rotulo"` (`destino` é
+        /// `Nome.qml` ou `voltar`).
+        #[qinvokable]
+        fn adicionar_navegar(
+            self: Pin<&mut Self>,
+            chave: QString,
+            sinal: QString,
+            destino: QString,
+        ) -> QString;
+
+        /// Mapa do storyboard (`pag|…`, `seta|…`, `alerta|…` por linha).
+        #[qinvokable]
+        fn storyboard(self: Pin<&mut Self>) -> QString;
 
         /// Desfaz a última edição: `"ok|Arq.qml"`.
         #[qinvokable]
@@ -91,6 +149,26 @@ pub mod ponte {
         /// Apaga a página e abre a que restou: `"ok|Arq.qml"`.
         #[qinvokable]
         fn apagar_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Texto da página (`"erro: …"` se falhar).
+        #[qinvokable]
+        fn codigo_ler(self: Pin<&mut Self>) -> QString;
+
+        /// Texto de outra página sem trocar a aberta (`"erro: …"` se falhar).
+        #[qinvokable]
+        fn codigo_ler_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Linha do objeto (-1 se ruína).
+        #[qinvokable]
+        fn codigo_linha(self: Pin<&mut Self>, chave: QString) -> i32;
+
+        /// Chave na linha ("" se nenhum).
+        #[qinvokable]
+        fn codigo_objeto(self: Pin<&mut Self>, linha: i32) -> QString;
+
+        /// Salva o texto (`"ok"` ou `"erro: …"` com a linha).
+        #[qinvokable]
+        fn codigo_salvar(self: Pin<&mut Self>, texto: QString) -> QString;
     }
 }
 
@@ -179,7 +257,7 @@ impl ponte::Ponte {
             .and_then(|estado| raiz_projeto(&estado.origem))
         {
             Some(raiz) => raiz,
-            None => return QString::from("erro: staging ausente"),
+            None => return QString::from("erro: sessão de edição ausente"),
         };
         let projeto = match crate::projeto::abrir(&raiz) {
             Ok(projeto) => projeto,
@@ -210,7 +288,7 @@ impl ponte::Ponte {
             .and_then(|estado| raiz_projeto(&estado.origem))
         {
             Some(raiz) => raiz,
-            None => return QString::from("erro: staging ausente"),
+            None => return QString::from("erro: sessão de edição ausente"),
         };
         match crate::projeto::marcar_inicial(&raiz, &nome) {
             Ok(()) => QString::from("ok"),
@@ -323,6 +401,48 @@ impl ponte::Ponte {
         QString::from(&r)
     }
 
+    /// Texto da página (`"erro: …"` se falhar).
+    pub fn codigo_ler(self: Pin<&mut Self>) -> QString {
+        match crate::stage::codigo_ler() {
+            Ok(texto) => QString::from(&texto),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Texto de outra página sem trocar a aberta (`"erro: …"` se falhar).
+    pub fn codigo_ler_pagina(self: Pin<&mut Self>, nome: QString) -> QString {
+        match crate::stage::codigo_ler_pagina(&String::from(&nome)) {
+            Ok(texto) => QString::from(&texto),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Linha do objeto (-1 se ruína).
+    pub fn codigo_linha(self: Pin<&mut Self>, chave: QString) -> i32 {
+        let chave = String::from(&chave);
+        match crate::stage::codigo_linha(&chave) {
+            Ok(linha) => linha as i32,
+            Err(_) => -1,
+        }
+    }
+
+    /// Chave na linha ("" se nenhum).
+    pub fn codigo_objeto(self: Pin<&mut Self>, linha: i32) -> QString {
+        match crate::stage::codigo_objeto(linha.max(1) as usize) {
+            Ok(chave) => QString::from(&chave),
+            Err(_) => QString::from(""),
+        }
+    }
+
+    /// Salva o texto (`"ok"` ou `"erro: …"` com a linha).
+    pub fn codigo_salvar(mut self: Pin<&mut Self>, texto: QString) -> QString {
+        let r = crate::stage::codigo_salvar(&String::from(&texto));
+        if r == "ok" {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
     /// Sinais do tipo do objeto (um por linha).
     pub fn sinais(self: Pin<&mut Self>, chave: QString) -> QString {
         let chave = String::from(&chave);
@@ -333,12 +453,35 @@ impl ponte::Ponte {
     }
 
     /// Cria o handler vazio do sinal: `"ok|chave|rotulo"`.
-    pub fn adicionar_acao(mut self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString {
-        let r = crate::stage::acao(&String::from(&chave), &String::from(&sinal));
+    pub fn adicionar_funcao(mut self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString {
+        let r = crate::stage::funcao(&String::from(&chave), &String::from(&sinal));
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }
         QString::from(&r)
+    }
+
+    /// Navegar/Voltar no handler: `"ok|chave|rotulo"`.
+    pub fn adicionar_navegar(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        sinal: QString,
+        destino: QString,
+    ) -> QString {
+        let r = crate::stage::navegar(
+            &String::from(&chave),
+            &String::from(&sinal),
+            &String::from(&destino),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Mapa do storyboard (linhas ou `"erro: …"`).
+    pub fn storyboard(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::mapa())
     }
 
     /// Define a propriedade (valor cru do painel): `"ok|chave|rotulo"`.
@@ -373,6 +516,87 @@ impl ponte::Ponte {
             ),
             Err(e) => QString::from(&format!("erro: {e}")),
         }
+    }
+
+    /// Busca global (T38).
+    pub fn busca(self: Pin<&mut Self>, consulta: QString) -> QString {
+        QString::from(&crate::stage::busca(&String::from(&consulta)))
+    }
+
+    /// Cores do projeto (T39).
+    pub fn tema_cores(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::tema_cores())
+    }
+
+    /// Cria a cor (T39).
+    pub fn tema_criar(mut self: Pin<&mut Self>, nome: QString, valor: QString) -> QString {
+        let r = crate::stage::tema_criar(&String::from(&nome), &String::from(&valor));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Renomeia a cor e os usos (T39).
+    pub fn tema_renomear(mut self: Pin<&mut Self>, antigo: QString, novo: QString) -> QString {
+        let r = crate::stage::tema_renomear(&String::from(&antigo), &String::from(&novo));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Tema base (T39).
+    pub fn tema_base(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::tema_base())
+    }
+
+    /// Grava o tema base (T39).
+    pub fn definir_base(mut self: Pin<&mut Self>, nome: QString) -> QString {
+        let r = crate::stage::definir_base(&String::from(&nome));
+        if r.starts_with("ok") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Avisos da página (T40).
+    pub fn padroes(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::padroes())
+    }
+
+    /// Corrige o aviso (T40).
+    pub fn corrigir_padrao(mut self: Pin<&mut Self>, chave: QString, regra: QString) -> QString {
+        let r = crate::stage::corrigir_padrao(&String::from(&chave), &String::from(&regra));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// URL do `Main.qml` para o Modo Teste (T41).
+    pub fn teste_fonte(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::teste_fonte())
+    }
+
+    /// Roda no alvo (T42).
+    pub fn rodar(self: Pin<&mut Self>) -> QString {
+        let r = match crate::stage::PRONTO.get().and_then(|m| m.lock().ok()) {
+            Some(guarda) => match crate::rodar::rodar_em(&guarda, "clickable") {
+                Ok(log) => format!("ok|{log}"),
+                Err(e) => e,
+            },
+            None => "erro: sessão de edição ausente".to_string(),
+        };
+        QString::from(&r)
+    }
+
+    /// Ignora o aviso aqui (T40).
+    pub fn ignorar_padrao(self: Pin<&mut Self>, chave: QString, regra: QString) -> QString {
+        QString::from(&crate::stage::ignorar_padrao(
+            &String::from(&chave),
+            &String::from(&regra),
+        ))
     }
 
     /// Árvore da página (`"prof|chave|rotulo"`, uma por linha).

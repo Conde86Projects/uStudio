@@ -95,13 +95,13 @@ enum Operacao {
         /// Sinal (`onClicked`).
         sinal: String,
         /// Linha de código a acrescentar.
-        #[arg(long, group = "acao")]
+        #[arg(long, group = "funcao")]
         codigo: Option<String>,
         /// Escreve `pageStack.push(Qt.resolvedUrl("<Pagina>.qml"))`.
-        #[arg(long, group = "acao")]
+        #[arg(long, group = "funcao")]
         navegar_para: Option<String>,
         /// Escreve `pageStack.pop()`.
-        #[arg(long, group = "acao")]
+        #[arg(long, group = "funcao")]
         voltar: bool,
     },
 }

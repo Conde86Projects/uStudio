@@ -1,0 +1,531 @@
+# Dataset dos 64 hexagramas — contexto do app de consulta (D1/D4).
+#
+# Pertence ao app de consulta, NÃO ao motor da ferramenta uStudio:
+# nenhum código de `crates/` depende deste arquivo além do teste de
+# contrato em `crates/ustudio-core/tests/consulta.rs`.
+#
+# Dataset completo: os 64 hexagramas em ordem do Rei Wen. Conteúdo
+# revisado contra a tradição de Legge (domínio público, 1882) e a
+# nomenclatura Wilhelm/Baynes para os nomes em português; padrões de
+# linhas conferidos mecanicamente contra a tabela de trigramas
+# (inferior/superior) da sequência do Rei Wen.
+#
+# Convenções:
+# - `numero`: 1 a 64, único, crescente no arquivo.
+# - `nome`: nome em português; `original`: nome chinês (pinyin + hanzi).
+# - `julgamento`: texto do Julgamento (Tuan), em português.
+# - `linhas`: 6 itens da base ao topo; cada um `yin` (linha partida)
+#   ou `yang` (linha contínua).
+# - `imagem`: caminho da figura do hexagrama (arte futura; vazio aqui).
+
+[[hexagrama]]
+numero = 1
+nome = "O Criativo"
+original = "Qián (乾)"
+julgamento = "Grande e originário, penetrante, vantajoso, correto e firme."
+linhas = ["yang", "yang", "yang", "yang", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 2
+nome = "O Receptivo"
+original = "Kūn (坤)"
+julgamento = "Grande e originário, penetrante, vantajoso e correto como a firmeza de uma égua."
+linhas = ["yin", "yin", "yin", "yin", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 3
+nome = "Dificuldade Inicial"
+original = "Zhǔn (屯)"
+julgamento = "Grande progresso e firmeza: vantajoso estabelecer ajudantes, mas não é vantajoso avançar de imediato."
+linhas = ["yang", "yin", "yin", "yin", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 4
+nome = "Insensatez Juvenil"
+original = "Méng (蒙)"
+julgamento = "Progresso e sucesso: não sou eu que procuro o jovem tolo, é ele que me procura; a primeira consulta esclarece, a insistência confunde. A firmeza traz recompensa."
+linhas = ["yin", "yang", "yin", "yin", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 5
+nome = "Esperar"
+original = "Xū (需)"
+julgamento = "Sinceridade e êxito: com firmeza, boa fortuna; vantajoso atravessar a grande água."
+linhas = ["yang", "yang", "yang", "yin", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 6
+nome = "Conflito"
+original = "Sòng (訟)"
+julgamento = "Sinceridade com obstrução: cautela no meio traz boa fortuna, ir até o fim traz infortúnio; vantajoso ver o grande homem, mas não atravessar a grande água."
+linhas = ["yin", "yang", "yin", "yang", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 7
+nome = "O Exército"
+original = "Shī (師)"
+julgamento = "Com firmeza e um líder experiente, boa fortuna e nenhum erro."
+linhas = ["yin", "yang", "yin", "yin", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 8
+nome = "Manter-se Unido"
+original = "Bǐ (比)"
+julgamento = "Boa fortuna: una-se com sinceridade; quem chega tarde encontra infortúnio."
+linhas = ["yin", "yin", "yin", "yin", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 9
+nome = "Força do Pequeno"
+original = "Xiǎo Xù (小畜)"
+julgamento = "Progresso e sucesso: nuvens densas sem chuva; nutra a firmeza."
+linhas = ["yang", "yang", "yang", "yang", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 10
+nome = "Conduta"
+original = "Lǚ (履)"
+julgamento = "Pisar na cauda do tigre sem ser mordido: progresso e sucesso."
+linhas = ["yin", "yang", "yang", "yang", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 11
+nome = "Paz"
+original = "Tài (泰)"
+julgamento = "O pequeno parte, o grande chega: boa fortuna e progresso."
+linhas = ["yang", "yang", "yang", "yin", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 12
+nome = "Estagnação"
+original = "Pǐ (否)"
+julgamento = "O grande parte, o pequeno chega: os maus não favorecem a firmeza do superior."
+linhas = ["yin", "yin", "yin", "yang", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 13
+nome = "Comunhão"
+original = "Tóng Rén (同人)"
+julgamento = "Sucesso em campo aberto: vantajoso atravessar a grande água e manter a firmeza do superior."
+linhas = ["yang", "yin", "yang", "yang", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 14
+nome = "Grande Posse"
+original = "Dà Yǒu (大有)"
+julgamento = "Progresso e sucesso supremos."
+linhas = ["yang", "yang", "yang", "yang", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 15
+nome = "Modéstia"
+original = "Qiān (謙)"
+julgamento = "Progresso e sucesso: o superior leva a modéstia até o fim."
+linhas = ["yin", "yin", "yang", "yin", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 16
+nome = "Entusiasmo"
+original = "Yù (豫)"
+julgamento = "Vantajoso estabelecer ajudantes e pôr o exército em marcha."
+linhas = ["yin", "yin", "yin", "yang", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 17
+nome = "Seguir"
+original = "Suí (隨)"
+julgamento = "Progresso e sucesso supremos: a firmeza traz recompensa, sem erro."
+linhas = ["yang", "yin", "yin", "yin", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 18
+nome = "Decadência"
+original = "Gǔ (蠱)"
+julgamento = "Progresso e sucesso: vantajoso atravessar a grande água; atenção antes e depois do ponto de partida."
+linhas = ["yang", "yang", "yin", "yin", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 19
+nome = "Aproximação"
+original = "Lín (臨)"
+julgamento = "Progresso e sucesso: a firmeza é recompensada, mas no oitavo mês há infortúnio."
+linhas = ["yin", "yang", "yang", "yin", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 20
+nome = "Contemplação"
+original = "Guān (觀)"
+julgamento = "Com a sinceridade de quem se purifica para o sacrifício, a contemplação inspira confiança."
+linhas = ["yin", "yin", "yin", "yang", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 21
+nome = "Morder Através"
+original = "Shì Kè (噬嗑)"
+julgamento = "Progresso e sucesso: vantajoso aplicar penas e leis."
+linhas = ["yang", "yin", "yin", "yang", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 22
+nome = "Graça"
+original = "Bì (賁)"
+julgamento = "Progresso e sucesso: pouco adianta ir longe."
+linhas = ["yang", "yin", "yang", "yin", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 23
+nome = "Desintegração"
+original = "Bō (剝)"
+julgamento = "Não é vantajoso ir a algum lugar."
+linhas = ["yin", "yin", "yin", "yin", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 24
+nome = "Retorno"
+original = "Fù (復)"
+julgamento = "Progresso e sucesso: sair e entrar sem erro; no sétimo dia há retorno; vantajoso ir a algum lugar."
+linhas = ["yang", "yin", "yin", "yin", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 25
+nome = "Inocência"
+original = "Wú Wàng (無妄)"
+julgamento = "Progresso e sucesso supremos: a firmeza traz recompensa; sem firmeza, avançar traz infortúnio."
+linhas = ["yang", "yin", "yin", "yang", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 26
+nome = "Força do Grande"
+original = "Dà Chù (大畜)"
+julgamento = "A firmeza traz recompensa; não comer em casa traz boa fortuna; vantajoso atravessar a grande água."
+linhas = ["yang", "yang", "yang", "yin", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 27
+nome = "Nutrição"
+original = "Yí (頤)"
+julgamento = "A firmeza traz recompensa; observe como se nutre e de que se nutre."
+linhas = ["yang", "yin", "yin", "yin", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 28
+nome = "Excesso do Grande"
+original = "Dà Guò (大過)"
+julgamento = "A trave mestra entorta: vantajoso ir a algum lugar; progresso e sucesso."
+linhas = ["yang", "yang", "yin", "yin", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 29
+nome = "O Abismal"
+original = "Kǎn (坎)"
+julgamento = "Sinceridade que toca o coração: progresso e sucesso; a firmeza no agir traz recompensa."
+linhas = ["yin", "yang", "yin", "yin", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 30
+nome = "O Aderente"
+original = "Lí (離)"
+julgamento = "A firmeza traz recompensa, progresso e sucesso; a docilidade da fêmea traz boa fortuna."
+linhas = ["yang", "yin", "yang", "yang", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 31
+nome = "Influência"
+original = "Xián (咸)"
+julgamento = "Progresso e sucesso: a firmeza traz recompensa; tomar esposa traz boa fortuna."
+linhas = ["yin", "yin", "yang", "yin", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 32
+nome = "Duração"
+original = "Héng (恆)"
+julgamento = "Progresso e sucesso, sem erro: a firmeza traz recompensa; vantajoso ir a algum lugar."
+linhas = ["yang", "yang", "yin", "yang", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 33
+nome = "Retirada"
+original = "Dùn (遯)"
+julgamento = "Progresso e sucesso: pequena firmeza traz recompensa."
+linhas = ["yin", "yin", "yang", "yang", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 34
+nome = "Grande Força"
+original = "Dà Zhuàng (大壯)"
+julgamento = "A firmeza traz recompensa."
+linhas = ["yang", "yang", "yang", "yang", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 35
+nome = "Progresso"
+original = "Jìn (晉)"
+julgamento = "O príncipe vigoroso é agraciado com cavalos e audiência repetida."
+linhas = ["yin", "yin", "yin", "yang", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 36
+nome = "Luz Obscurecida"
+original = "Míng Yí (明夷)"
+julgamento = "A firmeza em meio à dificuldade traz recompensa."
+linhas = ["yang", "yin", "yang", "yin", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 37
+nome = "Família"
+original = "Jiā Rén (家人)"
+julgamento = "A firmeza da esposa traz recompensa."
+linhas = ["yang", "yin", "yang", "yang", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 38
+nome = "Oposição"
+original = "Kuí (睽)"
+julgamento = "Em pequenos assuntos, boa fortuna."
+linhas = ["yin", "yang", "yang", "yang", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 39
+nome = "Obstrução"
+original = "Jiǎn (蹇)"
+julgamento = "Vantajoso ir ao sudoeste, desvantajoso ao nordeste; ver o grande homem traz firmeza recompensada."
+linhas = ["yin", "yin", "yang", "yin", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 40
+nome = "Libertação"
+original = "Jiě (解)"
+julgamento = "Vantajoso ir ao sudoeste; sem mais o que fazer, voltar traz boa fortuna; com algo a fazer, agir cedo traz boa fortuna."
+linhas = ["yin", "yang", "yin", "yang", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 41
+nome = "Diminuição"
+original = "Sǔn (損)"
+julgamento = "Sinceridade traz grande boa fortuna sem erro; a firmeza traz recompensa; vantajoso ir a algum lugar."
+linhas = ["yin", "yang", "yang", "yin", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 42
+nome = "Aumento"
+original = "Yì (益)"
+julgamento = "Vantajoso ir a algum lugar; vantajoso atravessar a grande água."
+linhas = ["yang", "yin", "yin", "yang", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 43
+nome = "Romper"
+original = "Guài (夬)"
+julgamento = "Proclame com sinceridade na corte: há perigo; proclamar na própria cidade desaconselha o uso de armas; vantajoso ir a algum lugar."
+linhas = ["yang", "yang", "yang", "yin", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 44
+nome = "Encontro"
+original = "Gòu (姤)"
+julgamento = "A donzela é forte: não tome tal esposa."
+linhas = ["yang", "yang", "yin", "yang", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 45
+nome = "Reunião"
+original = "Cuì (萃)"
+julgamento = "Progresso e sucesso: o rei se aproxima do templo; vantajoso ver o grande homem; a firmeza traz recompensa."
+linhas = ["yin", "yin", "yin", "yin", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 46
+nome = "Ascensão"
+original = "Shēng (升)"
+julgamento = "Progresso e sucesso supremos: veja o grande homem sem receio; avançar ao sul traz boa fortuna."
+linhas = ["yang", "yang", "yin", "yin", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 47
+nome = "Opressão"
+original = "Kùn (困)"
+julgamento = "Progresso e sucesso: a firmeza do grande homem traz recompensa, sem erro; as palavras não são acreditadas."
+linhas = ["yin", "yang", "yin", "yin", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 48
+nome = "O Poço"
+original = "Jǐng (井)"
+julgamento = "O poço pode mudar de lugar, mas não a água: sem perda nem ganho; quase alcançar e partir o balde é infortúnio."
+linhas = ["yang", "yang", "yin", "yin", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 49
+nome = "Revolução"
+original = "Gé (革)"
+julgamento = "No dia da mudança, vem a confiança: progresso e sucesso supremos; a firmeza traz recompensa; os arrependimentos somem."
+linhas = ["yang", "yin", "yang", "yin", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 50
+nome = "O Caldeirão"
+original = "Dǐng (鼎)"
+julgamento = "Progresso e sucesso supremos."
+linhas = ["yang", "yang", "yin", "yang", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 51
+nome = "O Trovão"
+original = "Zhèn (震)"
+julgamento = "Progresso e sucesso: o trovão chega e há medo; depois, riso e conversa; o trovão assusta por cem li sem derrubar a colher do sacrifício."
+linhas = ["yang", "yin", "yin", "yang", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 52
+nome = "Quietude"
+original = "Gèn (艮)"
+julgamento = "Mantenha quietas as costas, sem sentir o corpo; entre no pátio sem ver as pessoas; nenhum erro."
+linhas = ["yin", "yin", "yang", "yin", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 53
+nome = "Desenvolvimento Gradual"
+original = "Jiàn (漸)"
+julgamento = "A donzela casa-se com boa fortuna; a firmeza traz recompensa."
+linhas = ["yin", "yin", "yang", "yang", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 54
+nome = "A Donzela que Casa"
+original = "Guī Mèi (歸妹)"
+julgamento = "Avançar traz infortúnio; nada é vantajoso."
+linhas = ["yin", "yang", "yang", "yang", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 55
+nome = "Plenitude"
+original = "Fēng (豐)"
+julgamento = "Progresso e sucesso: o rei a alcança; não se entristeça; o sol ao meio-dia é como deve ser."
+linhas = ["yang", "yin", "yang", "yang", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 56
+nome = "O Andarilho"
+original = "Lǚ (旅)"
+julgamento = "Progresso e sucesso: a firmeza do andarilho traz recompensa."
+linhas = ["yin", "yin", "yang", "yang", "yin", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 57
+nome = "Suavidade"
+original = "Xùn (巽)"
+julgamento = "Progresso e sucesso: vantajoso ir a algum lugar e ver o grande homem."
+linhas = ["yang", "yang", "yin", "yang", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 58
+nome = "Alegria"
+original = "Duì (兌)"
+julgamento = "Progresso e sucesso: a firmeza traz recompensa."
+linhas = ["yin", "yang", "yang", "yin", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 59
+nome = "Dispersão"
+original = "Huàn (渙)"
+julgamento = "Progresso e sucesso: o rei se aproxima do templo; atravessar a grande água com firmeza traz recompensa."
+linhas = ["yin", "yang", "yin", "yang", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 60
+nome = "Limitação"
+original = "Jié (節)"
+julgamento = "Progresso e sucesso: a limitação amarga não deve ser mantida com firmeza."
+linhas = ["yang", "yang", "yin", "yin", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 61
+nome = "Verdade Interior"
+original = "Zhōng Fú (中孚)"
+julgamento = "Sinceridade que alcança até porcos e peixes traz boa fortuna; atravessar a grande água e manter a firmeza traz recompensa."
+linhas = ["yin", "yang", "yang", "yang", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 62
+nome = "Pequeno Excesso"
+original = "Xiǎo Guò (小過)"
+julgamento = "Progresso e sucesso: a firmeza traz recompensa; faça o pequeno, não o grande; o pássaro avisa para descer, não subir, trazendo grande boa fortuna."
+linhas = ["yin", "yin", "yang", "yang", "yin", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 63
+nome = "Concluído"
+original = "Jì Jì (既濟)"
+julgamento = "Progresso e sucesso: no começo boa fortuna, no fim desordem."
+linhas = ["yang", "yin", "yang", "yin", "yang", "yin"]
+imagem = ""
+
+[[hexagrama]]
+numero = 64
+nome = "Inconcluído"
+original = "Wèi Jì (未濟)"
+julgamento = "Progresso e sucesso: a raposa quase atravessa e molha a cauda; nada é vantajoso."
+linhas = ["yin", "yang", "yin", "yang", "yin", "yang"]
+imagem = ""

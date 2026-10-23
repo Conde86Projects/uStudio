@@ -1,0 +1,11 @@
+# Regra dialogo-cores: diálogo com dois ou mais botões coloridos
+# (só a principal colore). Sem correção óbvia.
+# Motor em `crates/ustudio-core/src/qml_source/style_rules.rs`.
+id = "dialogo-cores"
+
+# Tipo do diálogo e do botão contado entre os descendentes.
+tipo = "Dialog"
+botao = "Button"
+
+# Mínimo de botões coloridos para avisar.
+minimo = 2

@@ -1,0 +1,13 @@
+# Regra cor-fixa: hex com papel do tema equivalente (troca pelo papel).
+# Motor em `crates/ustudio-core/src/qml_source/style_rules.rs`.
+id = "cor-fixa"
+
+# Propriedades de cor inspecionadas.
+propriedades = ["color", "backgroundColor"]
+
+# Hex conhecido (minúsculo, sem `#`) → papel do tema.
+[papeis]
+"0e8420" = "theme.palette.normal.positive"
+"0d7c0d" = "theme.palette.normal.positive"
+"c7162b" = "theme.palette.normal.negative"
+"e95420" = "theme.palette.normal.focus"

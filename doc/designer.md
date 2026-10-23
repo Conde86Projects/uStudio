@@ -4,11 +4,11 @@
 
 ## 1. Objetivo
 
-Abrir **o seu código** de um app Ubuntu Touch e editá-lo visualmente: clicar num botão e trocar a cor no painel ao lado, ou arrastar um botão novo para a tela. Cada mudança é **escrita na hora no seu arquivo `.qml`**, do jeito que você escreveria à mão. Quando você aperta ▶ Rodar, roda exatamente o código que está no disco.
+Abrir **o seu código** de um app Ubuntu Touch e editá-lo visualmente: clicar num botão e trocar a cor no painel ao lado, ou arrastar um botão novo para a página. Cada mudança é **escrita na hora no seu arquivo `.qml`**, do jeito que você escreveria à mão. Quando você aperta ▶ Rodar, roda exatamente o código que está no disco.
 
-> **O código QML é a fonte da verdade.** O Designer não tem um "modelo" separado que depois é exportado. Ele lê os arquivos `.qml`, mostra na tela e grava as mudanças de volta nos mesmos arquivos, preservando a sua formatação e os seus comentários. Você pode alternar entre o Designer e o seu editor (VS Code, Qt Creator, vim) a qualquer momento.
+> **O código QML é a fonte da verdade.** O Designer não tem um "modelo" separado que depois é exportado. Ele lê os arquivos `.qml`, mostra no canvas e grava as mudanças de volta nos mesmos arquivos, preservando a sua formatação e os seus comentários. Você pode alternar entre o Designer e o seu editor (VS Code, Qt Creator, vim) a qualquer momento.
 
-A referência de produto é o FlutterLow (canvas, paleta, storyboard calculado pelas ações, Modo Teste, busca). A diferença é que no FlutterLow o projeto é um JSON que gera código. Aqui **o projeto é o código**.
+A referência de produto é o FlutterLow (canvas, paleta, storyboard calculado pelas funções, Modo Teste, busca). A diferença é que no FlutterLow o projeto é um JSON que gera código. Aqui **o projeto é o código**.
 
 ### Histórias de usuário
 
@@ -21,7 +21,7 @@ A referência de produto é o FlutterLow (canvas, paleta, storyboard calculado p
 | D5 | dev | ver o id e o tipo de cada componente (`enterButton · Button`) | saber o nome para achar e mudar no código |
 | D6 | dev | ligar o botão "Entrar" à página "Home" com *Navegar para* | ter o `onClicked` escrito e a seta no storyboard |
 | D7 | dev | criar um projeto novo escolhendo a versão do UT (24.04 ou 20.04) | começar com os imports e o framework certos |
-| D8 | dev | ver o canvas no formato do Fairphone 5, do Volla 22 ou do Volla Tablet | conferir o layout em telas diferentes |
+| D8 | dev | ver o canvas no formato do Fairphone 5, do Volla 22 ou do Volla Tablet | conferir o layout em aparelhos diferentes |
 | D9 | dev | apertar ▶ e ver o app abrir no emulador | testar o código atual no sistema de verdade |
 | D10 | dev | usar o Modo Teste (clicar e navegar) dentro do Designer | validar o fluxo sem ligar a VM |
 
@@ -54,7 +54,7 @@ A referência de produto é o FlutterLow (canvas, paleta, storyboard calculado p
 
 1. **Leitura.** O módulo `qml-source` (Rust) lê cada `.qml` com o parser [tree-sitter-qmljs](https://github.com/yuja/tree-sitter-qmljs). Ele monta o **Documento QML**: cada objeto (`Button { … }`) com o tipo, o `id` (se tiver), as propriedades, os handlers (`onClicked`) e os filhos. Cada item guarda **o trecho exato do arquivo** (início e fim em bytes).
 2. **Exibição.** O canvas carrega uma **cópia instrumentada** dos arquivos numa pasta temporária. É igual ao original, mas com uma linha `objectName: "us:<arquivo>#<n>"` em cada objeto, para o Designer saber em que objeto do código você clicou. **O seu arquivo nunca recebe essa linha.**
-3. **Edição.** Cada ação do Designer vira uma **operação de edição** que troca só o trecho necessário do texto. Ela nunca reformata o arquivo inteiro.
+3. **Edição.** Cada função do Designer vira uma **operação de edição** que troca só o trecho necessário do texto. Ela nunca reformata o arquivo inteiro.
 4. **Gravação.** A operação é gravada no disco na hora (não há "Exportar"). O arquivo é relido, a cópia instrumentada é atualizada e o canvas recarrega só a página afetada.
 5. **Desfazer.** Cada operação guarda o texto anterior do trecho; `Ctrl+Z` desfaz na ordem, também no disco.
 
@@ -68,7 +68,7 @@ A referência de produto é o FlutterLow (canvas, paleta, storyboard calculado p
 | Arrasta um componente que já existe | Recorta o bloco de texto inteiro (com os comentários colados a ele) e cola no novo lugar |
 | Apaga | Remove o bloco do objeto |
 | Renomeia o id | Troca o `id:` e todas as referências a ele **no mesmo arquivo** (em QML, o id vale só dentro do arquivo). Recusa nomes repetidos ou reservados |
-| Adiciona ação "Navegar para HomePage" | Cria ou completa `onClicked: { … }` com `pageStack.push(Qt.resolvedUrl("HomePage.qml"))` |
+| Adiciona função "Navegar para HomePage" | Cria ou completa `onClicked: { … }` com `pageStack.push(Qt.resolvedUrl("HomePage.qml"))` |
 | Cria página | Cria `qml/pages/NovaPage.qml` a partir do modelo de página |
 | Muda o tema do app | Troca `theme.name` no `MainView` do `Main.qml` |
 
@@ -102,7 +102,7 @@ O comentário, a ordem das linhas e o resto do arquivo ficam intactos.
 
 ### 2.4 Objetos sem id
 
-Muito código QML tem objetos sem `id`. O Designer funciona com eles normalmente, porque identifica cada objeto pela posição no arquivo. Na Árvore, eles aparecem como `Button (sem id)`. Um `id` **só é adicionado quando você pede** ("Dar nome…") ou quando é necessário (ex.: outra ação precisa se referir a ele), e sempre com confirmação.
+Muito código QML tem objetos sem `id`. O Designer funciona com eles normalmente, porque identifica cada objeto pela posição no arquivo. Na Árvore, eles aparecem como `Button (sem id)`. Um `id` **só é adicionado quando você pede** ("Dar nome…") ou quando é necessário (ex.: outra função precisa se referir a ele), e sempre com confirmação.
 
 ### 2.5 Editar fora do Designer ao mesmo tempo
 
@@ -130,7 +130,7 @@ Se a página usa um componente seu (`MeuCartao { }`, definido em `components/Meu
 | **Nome QML ao lado do rótulo** | O painel mostra "Texto de ajuda · `placeholderText`": você aprende o nome real da propriedade enquanto edita |
 | **Copiar referência** | Copiar `id`, caminho (`LoginPage › Column › enterButton`) ou o bloco QML |
 | **Ficha do componente** | O que faz, propriedades principais e link para a doc do Lomiri UI Toolkit |
-| **Busca (Ctrl+K)** | Por id, tipo, texto visível, cor, página ou ação ("quem navega para HomePage?") |
+| **Busca (Ctrl+K)** | Por id, tipo, texto visível, cor, página ou função ("quem navega para HomePage?") |
 | **Propriedade avançada** | "+ propriedade" aceita qualquer nome QML, mesmo fora do catálogo, e grava como você digitou |
 
 ---
@@ -187,15 +187,15 @@ Seguem o [padroes-ut.md §2](padroes-ut.md#2-cores):
 - O seletor de cor abre nesta ordem: **papéis do tema** (`positive`, `negative`, `focus`, `activity`…), **cores nomeadas** (`LomiriColors.orange`…), **cores do projeto** e **hex livre**.
 - As cores do projeto ficam num arquivo QML comum do seu app, `qml/Theme.qml` (um `QtObject` com propriedades `color`). O Designer edita esse arquivo como qualquer outro, sem formato próprio.
 - Tema base Ambiance/SuruDark: `theme.name` no `MainView`. O botão ☀/☾ da barra superior só troca a **visualização**, sem tocar no código.
-- **Temas personalizados do projeto:** além de Ambiance e SuruDark, o Designer reconhece um tema próprio que esteja dentro do projeto (tema do Lomiri herdando de outro, mais um arquivo de tokens). O seletor de tema da barra superior lista esse tema, e os componentes dele aparecem num grupo próprio da paleta. O primeiro caso é o **Mormacil**, tema privado do usuário, ([tema-mormacil.md](tema-mormacil.md)), e as regras dele (um acento por tela, sem gradiente, tabela de contraste) entram no Verificador quando o projeto usa esse tema.
+- **Temas personalizados do projeto:** além de Ambiance e SuruDark, o Designer reconhece um tema próprio que esteja dentro do projeto (tema do Lomiri herdando de outro, mais um arquivo de tokens). O seletor de tema da barra superior lista esse tema, e os componentes dele aparecem num grupo próprio da paleta.
 
 ---
 
-## 7. Storyboard e ações
+## 7. Storyboard e funções
 
 Como no FlutterLow, **ninguém desenha as setas**: elas são lidas do código. O `qml-source` procura `pageStack.push(...)`, `pageStack.pop()` e `addPageToNextColumn(...)` nos handlers.
 
-| Ação no Designer | Código escrito |
+| Função no Designer | Código escrito |
 |---|---|
 | Navegar para `<Página>` | `pageStack.push(Qt.resolvedUrl("<Pagina>.qml"))` |
 | Voltar | `pageStack.pop()` |
@@ -203,7 +203,7 @@ Como no FlutterLow, **ninguém desenha as setas**: elas são lidas do código. O
 | Abrir URL | `Qt.openUrlExternally("<url>")` |
 | JavaScript livre | o texto como digitado |
 
-Handlers escritos à mão aparecem no storyboard **se** contiverem um `push`/`pop` reconhecível. Os outros aparecem no painel de Ações como "código personalizado", editável só no código.
+Handlers escritos à mão aparecem no storyboard **se** contiverem um `push`/`pop` reconhecível. Os outros aparecem no painel de Funções como "código personalizado", editável só no código.
 
 O storyboard aponta páginas que ninguém alcança, páginas sem saída e `push` para arquivo inexistente.
 

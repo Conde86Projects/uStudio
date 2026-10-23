@@ -1,0 +1,133 @@
+// Teste de interface do painel Propriedades: cliques e teclas de verdade
+// sobre o QML real (bug: o que se digitava só gravava com Enter).
+#include <QGuiApplication>
+#include <QQuickItem>
+#include <QQuickView>
+#include <QTest>
+#include <cstdio>
+#include <string>
+
+// Avisos do QML durante o cenário (TypeError, contexto inválido).
+static QStringList avisos;
+static void capturar(QtMsgType, const QMessageLogContext &, const QString &msg) {
+    if (msg.contains("TypeError") || msg.contains("invalid context")) avisos << msg;
+}
+
+static QPoint centro(QQuickItem *it) {
+    return it->mapToScene(QPointF(it->width() / 2, it->height() / 2)).toPoint();
+}
+
+static QQuickItem *chamar(QQuickItem *raiz, const char *funcao) {
+    QVariant v;
+    QMetaObject::invokeMethod(raiz, funcao, Q_RETURN_ARG(QVariant, v));
+    return qobject_cast<QQuickItem *>(v.value<QObject *>());
+}
+
+/// Roda um cenário numa cena nova; devolve true se as chamadas batem.
+static bool cenario(const QString &cena, const QString &nome, const QStringList &esperado) {
+    avisos.clear();
+    QQuickView view;
+    view.setSource(QUrl::fromLocalFile(cena));
+    view.show();
+    if (!QTest::qWaitForWindowExposed(&view)) return false;
+    QQuickItem *raiz = view.rootObject();
+    QQuickItem *campo = raiz ? chamar(raiz, "campo") : nullptr;
+    QQuickItem *botao = raiz ? raiz->findChild<QQuickItem *>("botaoFora") : nullptr;
+    QQuickItem *desfazer = raiz ? chamar(raiz, "desfazer") : nullptr;
+    if (!campo || !botao || !desfazer) {
+        printf("FAIL %s: itens da cena não achados\n", qPrintable(nome));
+        return false;
+    }
+    auto digitar = [&](const char *texto) {
+        QTest::mouseClick(&view, Qt::LeftButton, {}, centro(campo));
+        for (char c : std::string(texto)) QTest::keyClick(&view, c);
+    };
+    if (nome == "clicar-fora") {
+        digitar("Vai");
+        QTest::mouseClick(&view, Qt::LeftButton, {}, centro(botao));
+        QTest::qWait(1300);
+    } else if (nome == "trocar-selecao") {
+        digitar("Vai");
+        raiz->setProperty("chaveSel", "us:A.qml#2");
+        QTest::qWait(100);
+    } else if (nome == "sem-digitar") {
+        QTest::mouseClick(&view, Qt::LeftButton, {}, centro(campo));
+        QTest::mouseClick(&view, Qt::LeftButton, {}, centro(botao));
+        QTest::qWait(1300);
+    } else if (nome == "enter") {
+        digitar("Vai");
+        QTest::keyClick(&view, Qt::Key_Return);
+        QTest::qWait(1300);
+    } else if (nome == "pausa-no-meio") {
+        digitar("Va");
+        QTest::qWait(1300);
+        for (char c : std::string("i")) QTest::keyClick(&view, c);
+        QTest::qWait(1300);
+        raiz->setProperty("chaveSel", "us:A.qml#2");
+        QTest::qWait(100);
+    } else if (nome == "campo-recriado") {
+        digitar("Va");
+        QTest::qWait(1300);                       // grava pela pausa
+        raiz->setProperty("geracao", 1);          // os campos são recriados
+        QTest::qWait(100);
+        raiz->setProperty("chaveSel", "us:A.qml#2");
+        QTest::qWait(100);
+    } else if (nome == "desfazer") {
+        digitar("Vai");
+        QTest::mouseClick(&view, Qt::LeftButton, {}, centro(desfazer));
+        QTest::qWait(100);
+    }
+    QStringList chamadas = raiz->property("chamadas").toStringList();
+    bool ok = chamadas == esperado && avisos.isEmpty();
+    if (!avisos.isEmpty()) printf("  avisos do QML: %s\n", qPrintable(avisos.join(" | ")));
+    // Trocar a seleção não pode puxar a seleção de volta para o objeto antigo.
+    if (nome == "trocar-selecao" && raiz->property("pendente").toString() == "us:A.qml#1") ok = false;
+    printf("%s %s: chamadas=[%s] esperado=[%s]\n", ok ? "PASS" : "FAIL", qPrintable(nome),
+           qPrintable(chamadas.join(", ")), qPrintable(esperado.join(", ")));
+    return ok;
+}
+
+/// O topo do painel diz qual objeto está em edição (id · Tipo).
+static bool objetoEditado(const QString &cena) {
+    QQuickView view;
+    view.setSource(QUrl::fromLocalFile(cena));
+    view.show();
+    if (!QTest::qWaitForWindowExposed(&view)) return false;
+    QQuickItem *raiz = view.rootObject();
+    auto mostra = [&]() {
+        QVariant v;
+        QMetaObject::invokeMethod(raiz, "objetoEditado", Q_RETURN_ARG(QVariant, v));
+        return v.toString();
+    };
+    QStringList visto;
+    visto << mostra();
+    raiz->setProperty("chaveSel", "us:A.qml#2");
+    QTest::qWait(50);
+    visto << mostra();
+    raiz->setProperty("chaveSel", "");
+    QTest::qWait(50);
+    visto << mostra();
+    const QStringList esperado{"enterButton · Button", "Button (sem id)", ""};
+    bool ok = visto == esperado;
+    printf("%s objeto-editado: mostrou=[%s] esperado=[%s]\n", ok ? "PASS" : "FAIL",
+           qPrintable(visto.join(" | ")), qPrintable(esperado.join(" | ")));
+    return ok;
+}
+
+int main(int argc, char **argv) {
+    QGuiApplication app(argc, argv);
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    qInstallMessageHandler(capturar);
+    const QString cena = QString::fromLocal8Bit(argv[1]);
+    const QString vai = "us:A.qml#1:text=Vai";
+    bool ok = true;
+    ok &= cenario(cena, "clicar-fora", {vai});
+    ok &= cenario(cena, "trocar-selecao", {vai});
+    ok &= cenario(cena, "sem-digitar", {});
+    ok &= cenario(cena, "enter", {vai});
+    ok &= cenario(cena, "desfazer", {vai, "desfazer"});
+    ok &= cenario(cena, "pausa-no-meio", {"us:A.qml#1:text=Va", vai});
+    ok &= cenario(cena, "campo-recriado", {"us:A.qml#1:text=Va"});
+    ok &= objetoEditado(cena);
+    return ok ? 0 : 1;
+}

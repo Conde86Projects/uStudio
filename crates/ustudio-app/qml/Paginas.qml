@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import Lomiri.Components 1.3
 import com.ustudio.app 1.0
 
 // Lista de páginas (T3.1): abre no canvas, ⌂ marca a inicial.
@@ -26,14 +27,12 @@ Column {
             color: "white"
             onAccepted: criar()
         }
-        Text {
+        Button {
+            width: 40
+            height: 26
             text: "＋"
-            color: "white"
             font.bold: true
-            MouseArea {
-                anchors.fill: parent
-                onClicked: criar()
-            }
+            onClicked: criar()
         }
     }
 
@@ -66,51 +65,45 @@ Column {
         delegate: Row {
             spacing: 6
             property string nome: modelData
-            Text {
+            Button {
+                width: 136
+                height: 26
                 text: (nome === paginas.atual ? "⌂ " : "") + nome
                 font.bold: nome === paginas.atual
-                color: "white"
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        var r = ponte.abrir_pagina(nome);
-                        if (r === "ok") {
-                            paginas.atual = nome;
-                            paginas.erro = "";
-                        } else {
-                            paginas.erro = r;
-                        }
+                onClicked: {
+                    var r = ponte.abrir_pagina(nome);
+                    if (r === "ok") {
+                        paginas.atual = nome;
+                        paginas.erro = "";
+                    } else {
+                        paginas.erro = r;
                     }
                 }
             }
-            Text {
+            Button {
+                width: 32
+                height: 26
                 text: "⌂"
                 opacity: 0.5
-                color: "white"
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        var r = ponte.marcar_inicial(nome);
-                        paginas.erro = (r === "ok") ? "" : r;
-                    }
+                onClicked: {
+                    var r = ponte.marcar_inicial(nome);
+                    paginas.erro = (r === "ok") ? "" : r;
                 }
             }
-            Text {
+            Button {
+                width: 32
+                height: 26
                 text: "×"
                 opacity: 0.5
-                color: "white"
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        var r = ponte.apagar_pagina(nome);
-                        print("PÁGINA: " + r);
-                        if (r.indexOf("ok|") !== 0) {
-                            paginas.erro = r;
-                            return;
-                        }
-                        paginas.erro = "";
-                        paginas.atual = r.split("|")[1];
+                onClicked: {
+                    var r = ponte.apagar_pagina(nome);
+                    print("PÁGINA: " + r);
+                    if (r.indexOf("ok|") !== 0) {
+                        paginas.erro = r;
+                        return;
                     }
+                    paginas.erro = "";
+                    paginas.atual = r.split("|")[1];
                 }
             }
         }

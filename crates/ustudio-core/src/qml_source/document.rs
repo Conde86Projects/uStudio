@@ -146,6 +146,9 @@ pub enum Error {
     /// Novo `id:` inválido, duplicado ou reservado.
     #[error("id inválido: {0}")]
     IdInvalido(String),
+    /// Novo nome de propriedade inválido, duplicado ou reservado.
+    #[error("nome inválido: {0}")]
+    NomeInvalido(String),
 }
 
 impl QmlDocument {

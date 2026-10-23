@@ -1,0 +1,70 @@
+import QtQuick 2.15
+import "../../qml" as Designer
+
+// Cena do teste de interface: Propriedades e Funções reais, ponte e camada
+// falsas (registram as chamadas), um botão qualquer (MouseArea, não tira o
+// foco do campo) para o "clicar fora".
+Item {
+    id: raiz
+    width: 640; height: 480
+    property var chamadas: ponteFalsa.chamadas
+    property alias chaveSel: camadaFalsa.chaveSel
+    property alias pendente: camadaFalsa.pendente
+    // Mudar a geração recria os campos do painel (como uma recarga).
+    property alias geracao: ponteFalsa.geracao
+
+    QtObject {
+        id: ponteFalsa
+        property int versao: 0
+        property int geracao: 0
+        property string paginas: ""
+        property var chamadas: []
+        function registrar(c) { var l = chamadas.slice(); l.push(c); chamadas = l; }
+        function propriedades(chave) { return geracao >= 0 ? "text|Texto|texto\n" : ""; }
+        function tema_cores() { return ""; }
+        function sinais(chave) { return ""; }
+        function descrever(chave) {
+            if (chave === "us:A.qml#1") return "enterButton · Button · A.qml:27";
+            if (chave === "us:A.qml#2") return "Button (sem id) · Button · A.qml:33";
+            return "";
+        }
+        function definir(chave, nome, texto) {
+            registrar(chave + ":" + nome + "=" + texto);
+            versao = versao + 1;   // como a ponte real: cada gravação reestagia
+            return "ok|" + chave + "|rótulo";
+        }
+        function desfazer() { registrar("desfazer"); return "ok|A.qml"; }
+    }
+    QtObject {
+        id: camadaFalsa
+        property string chaveSel: "us:A.qml#1"
+        property string mensagem: ""
+        property string pendente: ""
+    }
+    Column {
+        width: 280
+        Designer.Propriedades { id: painel; width: parent.width; ponte: ponteFalsa; camada: camadaFalsa }
+        Designer.Funcoes { width: parent.width; ponte: ponteFalsa; camada: camadaFalsa; propriedades: painel }
+    }
+    Rectangle {
+        objectName: "botaoFora"
+        x: 320; y: 20; width: 200; height: 40; color: "gray"
+        MouseArea { anchors.fill: parent }
+    }
+    function campo() { return achar(painel, function(f) { return f.hasOwnProperty("acceptableInput"); }); }
+    function desfazer() { return achar(raiz, function(f) { return f.text === "Desfazer"; }); }
+    // O que o topo do painel mostra como objeto em edição ("" = nada visível).
+    function objetoEditado() {
+        var t = achar(painel, function(f) { return f.objectName === "objetoEditado"; });
+        return t ? t.text : "";
+    }
+    function achar(item, quer) {
+        for (var i = 0; i < item.children.length; i++) {
+            var f = item.children[i];
+            if (f.visible && quer(f)) return f;
+            var r = achar(f, quer);
+            if (r) return r;
+        }
+        return null;
+    }
+}

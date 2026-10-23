@@ -9,7 +9,13 @@ fn main() {
             .qml_file("qml/Arvore.qml")
             .qml_file("qml/Paleta.qml")
             .qml_file("qml/Propriedades.qml")
-            .qml_file("qml/Acoes.qml"),
+            .qml_file("qml/Funcoes.qml")
+            .qml_file("qml/Codigo.qml")
+            .qml_file("qml/Busca.qml")
+            .qml_file("qml/Tema.qml")
+            .qml_file("qml/Padroes.qml")
+            .qml_file("qml/ModoTeste.qml")
+            .qml_file("qml/Storyboard.qml"),
     )
     .files(["src/bridge.rs"])
     .build();
