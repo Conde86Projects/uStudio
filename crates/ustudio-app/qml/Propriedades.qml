@@ -28,7 +28,7 @@ Column {
             font.bold: true
             color: "white"
         }
-        Button {
+        BotaoPlano {
             width: 44
             height: 26
             text: "</>"
@@ -193,7 +193,7 @@ Column {
             }
 
             // Bool: liga/desliga aplica na hora.
-            Button {
+            BotaoPlano {
                 visible: item.tipo === "bool"
                 width: parent.width
                 height: 30
@@ -244,7 +244,7 @@ Column {
                 }
                 Repeater {
                     model: parent.montar(ponte.versao)
-                    delegate: Button {
+                    delegate: BotaoPlano {
                     width: (painel.width - 4) / 2
                     height: 30
                     color: modelData.amostra

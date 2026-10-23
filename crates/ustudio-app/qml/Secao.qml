@@ -12,8 +12,19 @@ Column {
 
     Rectangle {
         width: secao.width
-        height: 28
-        color: toque.containsMouse ? "#3a3a3a" : "#333333"
+        height: 30
+        color: toque.containsMouse ? "#333333" : "transparent"
+
+        // Linha fina separando uma seção da outra.
+        Rectangle {
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+            }
+            height: 1
+            color: "#3d3d3d"
+        }
 
         Text {
             anchors {
@@ -22,7 +33,7 @@ Column {
                 verticalCenter: parent.verticalCenter
             }
             text: (secao.aberto ? "▾  " : "▸  ") + secao.titulo
-            color: "white"
+            color: "#f0f0f0"
             font.bold: true
         }
 
@@ -34,7 +45,7 @@ Column {
             }
             visible: secao.selo !== ""
             text: secao.selo
-            color: "#E95420"
+            color: "#f0a020"
             font.bold: true
         }
 
@@ -42,6 +53,7 @@ Column {
             id: toque
             anchors.fill: parent
             hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
             onClicked: secao.aberto = !secao.aberto
         }
     }

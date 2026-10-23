@@ -37,13 +37,13 @@ Column {
             color: "white"
             opacity: 0.7
         }
-        Button {
+        BotaoPlano {
             height: 28
             text: "Salvar"
             font.bold: true
             onClicked: codigo.salvar()
         }
-        Button {
+        BotaoPlano {
             height: 28
             text: "◉ Selecionar"
             onClicked: codigo.selecionarDoCodigo()
@@ -55,7 +55,7 @@ Column {
         height: parent.height - 80
         Rectangle {
             anchors.fill: parent
-            color: "#2C001E"
+            color: "#1e1e1e"
         }
         Flickable {
             id: vista
@@ -95,7 +95,7 @@ Column {
         width: parent.width
         spacing: 8
         visible: codigo.conflito
-        Button {
+        BotaoPlano {
             height: 28
             text: "Salvar por cima"
             font.bold: true
@@ -104,7 +104,7 @@ Column {
                 codigo.salvar();
             }
         }
-        Button {
+        BotaoPlano {
             height: 28
             text: "Recarregar"
             onClicked: {

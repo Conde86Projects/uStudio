@@ -1,10 +1,9 @@
 import QtQuick 2.15
-import Lomiri.Components 1.3
 
 // Paleta (T31): peças do catálogo; arrastar solta um fantasma que segue o
 // mouse e insere no canvas (a casca roteia as coordenadas até a camada).
-// Recolhível: aberta mostra até 6 peças com rolagem, sem empurrar os painéis
-// de baixo para fora da vista.
+// Busca por nome ou tipo; peças agrupadas pelo `group` do catálogo, cada
+// grupo dobra. Com busca, mostra as que combinam, de todos os grupos.
 Column {
     id: paleta
     spacing: 4
@@ -14,8 +13,10 @@ Column {
     property bool aberto: true
     // Dentro de uma Secao, ela dobra; o botão próprio some.
     property bool comTitulo: true
+    // Grupos abertos, separados por "|" (string para as ligações reagirem).
+    property string gruposAbertos: "Básicos"
 
-    Button {
+    BotaoPlano {
         visible: comTitulo
         width: paleta.width
         text: (aberto ? "▾ " : "▸ ") + "Paleta"
@@ -23,61 +24,160 @@ Column {
         onClicked: paleta.aberto = !paleta.aberto
     }
 
-    Flickable {
+    // Peças do catálogo: `{tipo, rotulo, grupo}` na ordem do catálogo.
+    function pecas() {
+        if (!ponte) return [];
+        return ponte.componentes().split("\n").filter(function(l) {
+            return l !== "" && l.indexOf("erro: ") !== 0;
+        }).map(function(l) {
+            var p = l.split("|");
+            return { tipo: p[0], rotulo: p[1], grupo: p.length > 2 ? p[2] : "Outros" };
+        });
+    }
+
+    function grupos() {
+        var vistos = [];
+        var lista = pecas();
+        for (var i = 0; i < lista.length; i++) {
+            if (vistos.indexOf(lista[i].grupo) < 0) vistos.push(lista[i].grupo);
+        }
+        return vistos;
+    }
+
+    function combina(peca, filtro) {
+        var f = filtro.toLowerCase();
+        return peca.rotulo.toLowerCase().indexOf(f) >= 0 || peca.tipo.toLowerCase().indexOf(f) >= 0;
+    }
+
+    function grupoAberto(grupo, abertos) {
+        return abertos.split("|").indexOf(grupo) >= 0;
+    }
+
+    function alternar(grupo) {
+        var lista = gruposAbertos === "" ? [] : gruposAbertos.split("|");
+        var i = lista.indexOf(grupo);
+        if (i >= 0) lista.splice(i, 1); else lista.push(grupo);
+        gruposAbertos = lista.join("|");
+    }
+
+    Column {
         visible: aberto
         width: paleta.width
-        height: Math.min(listaConteudo.height, 220)
-        contentWidth: width
-        contentHeight: listaConteudo.height
-        clip: true
+        spacing: 2
 
-        Column {
-            id: listaConteudo
+        // Campo de busca.
+        Rectangle {
             width: paleta.width
-            spacing: 4
+            height: 28
+            radius: 4
+            color: "#242424"
+            border.color: busca.activeFocus ? "#6cb2ff" : "#444444"
 
-            Repeater {
-                model: ponte ? ponte.componentes().split("\n").filter(function(l) {
-                    return l !== "" && l.indexOf("erro: ") !== 0;
-                }) : []
-                delegate: Rectangle {
+            TextInput {
+                id: busca
+                anchors {
+                    fill: parent
+                    leftMargin: 8
+                    rightMargin: 8
+                }
+                verticalAlignment: TextInput.AlignVCenter
+                color: "#e6e6e6"
+                clip: true
+                selectByMouse: true
+            }
+            Text {
+                anchors {
+                    left: parent.left
+                    leftMargin: 8
+                    verticalCenter: parent.verticalCenter
+                }
+                visible: busca.text === "" && !busca.activeFocus
+                text: "buscar peça…"
+                color: "#8a8a8a"
+            }
+        }
+
+        Repeater {
+            model: busca.text === "" ? paleta.grupos() : [""]
+            delegate: Column {
+                property string grupo: modelData
+                width: paleta.width
+                spacing: 2
+
+                // Cabeçalho do grupo (some durante a busca).
+                Rectangle {
+                    visible: grupo !== ""
                     width: paleta.width
-                    height: 34
-                    color: "#3a3a3a"
-                    border.color: "#555555"
-
-                    property string tipo: modelData.split("|")[0]
-
+                    height: 24
+                    radius: 4
+                    color: toqueGrupo.containsMouse ? "#363636" : "transparent"
                     Text {
                         anchors {
                             left: parent.left
-                            right: parent.right
+                            leftMargin: 4
                             verticalCenter: parent.verticalCenter
-                            margins: 6
                         }
-                        text: modelData.split("|")[1]
-                        color: "white"
-                        elide: Text.ElideRight
+                        text: (paleta.grupoAberto(grupo, paleta.gruposAbertos) ? "▾ " : "▸ ") + grupo
+                        color: "#bdbdbd"
                     }
-
                     MouseArea {
+                        id: toqueGrupo
                         anchors.fill: parent
-                        property real x0: 0
-                        property real y0: 0
-                        onPressed: {
-                            x0 = mouse.x;
-                            y0 = mouse.y;
-                            var p = mapToItem(janela.contentItem, mouse.x, mouse.y);
-                            janela.iniciarArrasto(parent.tipo, p.x, p.y);
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: paleta.alternar(grupo)
+                    }
+                }
+
+                Repeater {
+                    model: {
+                        var todas = paleta.pecas();
+                        if (grupo === "") return todas.filter(function(p) { return paleta.combina(p, busca.text); });
+                        if (!paleta.grupoAberto(grupo, paleta.gruposAbertos)) return [];
+                        return todas.filter(function(p) { return p.grupo === grupo; });
+                    }
+                    delegate: Rectangle {
+                        width: paleta.width
+                        height: 28
+                        radius: 4
+                        color: toque.containsMouse ? "#363636" : "transparent"
+
+                        property string tipo: modelData.tipo
+
+                        Text {
+                            anchors {
+                                left: parent.left
+                                leftMargin: 18
+                                right: parent.right
+                                verticalCenter: parent.verticalCenter
+                            }
+                            text: modelData.rotulo
+                            color: "#e6e6e6"
+                            elide: Text.ElideRight
                         }
-                        onPositionChanged: {
-                            var p = mapToItem(janela.contentItem, mouse.x, mouse.y);
-                            janela.moverArrasto(p.x, p.y);
-                        }
-                        onReleased: {
-                            var andou = Math.abs(mouse.x - x0) + Math.abs(mouse.y - y0);
-                            var p = mapToItem(janela.contentItem, mouse.x, mouse.y);
-                            janela.terminarArrasto(parent.tipo, p.x, p.y, andou);
+
+                        MouseArea {
+                            id: toque
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.OpenHandCursor
+                            property real x0: 0
+                            property real y0: 0
+                            onPressed: {
+                                x0 = mouse.x;
+                                y0 = mouse.y;
+                                var p = mapToItem(janela.contentItem, mouse.x, mouse.y);
+                                janela.iniciarArrasto(parent.tipo, p.x, p.y);
+                            }
+                            onPositionChanged: {
+                                var p = mapToItem(janela.contentItem, mouse.x, mouse.y);
+                                janela.moverArrasto(p.x, p.y);
+                            }
+                            onReleased: {
+                                var andou = Math.abs(mouse.x - x0) + Math.abs(mouse.y - y0);
+                                var p = mapToItem(janela.contentItem, mouse.x, mouse.y);
+                                janela.terminarArrasto(parent.tipo, p.x, p.y, andou);
+                            }
                         }
                     }
                 }

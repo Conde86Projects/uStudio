@@ -24,7 +24,7 @@ Column {
         color: "white"
     }
 
-    Button {
+    BotaoPlano {
         visible: comDesfazer
         width: funcoes.width
         height: 30
@@ -79,7 +79,7 @@ Column {
 
     Repeater {
         model: funcoes.linhas()
-        delegate: Button {
+        delegate: BotaoPlano {
             width: funcoes.width
             height: 30
             color: "#3a3a3a"
@@ -107,7 +107,7 @@ Column {
     // Destinos: páginas do projeto + voltar (usa o primeiro sinal).
     Repeater {
         model: funcoes.destinos()
-        delegate: Button {
+        delegate: BotaoPlano {
             width: funcoes.width
             height: 30
             color: "#3a3a3a"

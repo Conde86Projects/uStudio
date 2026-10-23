@@ -198,7 +198,7 @@ Window {
         anchors.fill: parent
         visible: ponte.erro_inicial === ""
 
-        // Barra de cima: página aberta e ações globais.
+        // Barra de cima: página aberta (com o menu do app) e ações globais.
         Rectangle {
             id: topo
             anchors {
@@ -206,75 +206,87 @@ Window {
                 right: parent.right
                 top: parent.top
             }
-            height: 36
-            color: "#2C001E"
+            height: 40
+            color: "#242424"
+
+            Rectangle {
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    bottom: parent.bottom
+                }
+                height: 1
+                color: "#3d3d3d"
+            }
 
             Row {
                 anchors {
-                    fill: parent
-                    leftMargin: 10
-                    rightMargin: 10
+                    left: parent.left
+                    leftMargin: 8
+                    verticalCenter: parent.verticalCenter
                 }
-                spacing: 6
+                spacing: 4
 
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: lista.atual !== "" ? lista.atual : "uStudio"
-                    color: "white"
+                BotaoPlano {
+                    id: botaoApp
+                    text: (lista.atual !== "" ? lista.atual : "uStudio") + "  ▾"
                     font.bold: true
+                    onClicked: menuApp.open()
+
+                    QQC.Menu {
+                        id: menuApp
+                        y: botaoApp.height + 4
+                        background: Rectangle {
+                            implicitWidth: 220
+                            color: "#2f2f2f"
+                            border.color: "#454545"
+                            radius: 4
+                        }
+                        delegate: QQC.MenuItem {
+                            id: itemMenu
+                            contentItem: Text {
+                                text: itemMenu.text
+                                color: "#e6e6e6"
+                                leftPadding: 4
+                            }
+                            background: Rectangle {
+                                color: itemMenu.highlighted ? "#3c3c3c" : "transparent"
+                            }
+                        }
+                        QQC.Action { text: "+ Novo projeto"; onTriggered: novo.abrir() }
+                        QQC.Action { text: "Dispositivos"; onTriggered: dispositivos.abrir() }
+                        QQC.Action { text: "Emulador"; onTriggered: emulador.abrir("") }
+                        QQC.Action { text: "Console (Ctrl+J)"; onTriggered: consola.visivel = !consola.visivel }
+                        QQC.Action { text: "Configurações"; onTriggered: ajustes.abrir() }
+                    }
                 }
-                Item { width: 12; height: 1 }
-                Button {
-                    anchors.verticalCenter: parent.verticalCenter
+                BotaoPlano {
                     text: "🔍 Buscar (Ctrl+K)"
                     onClicked: busca.abrir()
                 }
-                Button {
-                    anchors.verticalCenter: parent.verticalCenter
+                BotaoPlano {
                     text: "↶ Desfazer"
                     onClicked: funcoes.desfazer()
                 }
-                Button {
-                    anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Row {
+                anchors {
+                    right: parent.right
+                    rightMargin: 8
+                    verticalCenter: parent.verticalCenter
+                }
+                spacing: 4
+
+                BotaoPlano {
                     text: "</> Código"
-                    font.bold: codigo.aberto
-                    opacity: codigo.aberto ? 1.0 : 0.6
+                    corTexto: codigo.aberto ? "#6cb2ff" : "#e6e6e6"
                     onClicked: codigo.aberto = !codigo.aberto
                 }
-                Button {
-                    anchors.verticalCenter: parent.verticalCenter
+                BotaoPlano {
                     text: "▶ Rodar"
                     font.bold: true
                     onClicked: rodarAgora()
-                }
-                Item { width: 12; height: 1 }
-                // Janela larga: os secundários ficam à vista; estreita: no "Mais".
-                Row {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-                    visible: janela.width >= 1300
-                    Button { text: "+ Novo"; onClicked: novo.abrir() }
-                    Button { text: "Dispositivos"; onClicked: dispositivos.abrir() }
-                    Button { text: "Emulador"; onClicked: emulador.abrir("") }
-                    Button { text: "Console"; onClicked: consola.visivel = !consola.visivel }
-                    Button { text: "Configurações"; onClicked: ajustes.abrir() }
-                }
-                Button {
-                    id: botaoMais
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: janela.width < 1300
-                    text: "Mais ▾"
-                    onClicked: menuMais.open()
-
-                    QQC.Menu {
-                        id: menuMais
-                        y: botaoMais.height
-                        QQC.MenuItem { text: "+ Novo projeto"; onTriggered: novo.abrir() }
-                        QQC.MenuItem { text: "Dispositivos"; onTriggered: dispositivos.abrir() }
-                        QQC.MenuItem { text: "Emulador"; onTriggered: emulador.abrir("") }
-                        QQC.MenuItem { text: "Console"; onTriggered: consola.visivel = !consola.visivel }
-                        QQC.MenuItem { text: "Configurações"; onTriggered: ajustes.abrir() }
-                    }
                 }
             }
         }
@@ -288,7 +300,16 @@ Window {
                 bottom: parent.bottom
             }
             height: 26
-            color: "#2C001E"
+            color: "#242424"
+            Rectangle {
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    top: parent.top
+                }
+                height: 1
+                color: "#3d3d3d"
+            }
             Text {
                 id: faixa
                 anchors {
@@ -381,6 +402,7 @@ Window {
                 QQC.SplitView.fillWidth: true
                 QQC.SplitView.minimumWidth: 320
 
+                // Abas de texto; a ativa fica sublinhada.
                 Rectangle {
                     id: abas
                     anchors {
@@ -388,35 +410,59 @@ Window {
                         right: parent.right
                         top: parent.top
                     }
-                    height: 32
-                    color: "#333333"
+                    height: 34
+                    color: "transparent"
+
+                    Rectangle {
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            bottom: parent.bottom
+                        }
+                        height: 1
+                        color: "#3d3d3d"
+                    }
 
                     Row {
                         anchors {
-                            fill: parent
-                            leftMargin: 8
+                            left: parent.left
+                            leftMargin: 10
+                            bottom: parent.bottom
                         }
-                        spacing: 6
-                        Button {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Canvas"
-                            font.bold: modo === "canvas"
-                            opacity: modo === "canvas" ? 1.0 : 0.5
-                            onClicked: modo = "canvas"
-                        }
-                        Button {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Teste"
-                            font.bold: modo === "teste"
-                            opacity: modo === "teste" ? 1.0 : 0.5
-                            onClicked: entrarTeste()
-                        }
-                        Button {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Mapa"
-                            font.bold: modo === "mapa"
-                            opacity: modo === "mapa" ? 1.0 : 0.5
-                            onClicked: { modo = "mapa"; roteiro.recarregar(); }
+                        spacing: 16
+
+                        Repeater {
+                            model: [
+                                { modo: "canvas", nome: "Canvas" },
+                                { modo: "mapa", nome: "Mapa" },
+                                { modo: "teste", nome: "Teste" }
+                            ]
+                            delegate: Item {
+                                width: nomeAba.implicitWidth
+                                height: 33
+                                Text {
+                                    id: nomeAba
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData.nome
+                                    color: modo === modelData.modo ? "#f0f0f0" : "#9a9a9a"
+                                }
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: 2
+                                    color: "#6cb2ff"
+                                    visible: modo === modelData.modo
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (modelData.modo === "teste") entrarTeste();
+                                        else if (modelData.modo === "mapa") { modo = "mapa"; roteiro.recarregar(); }
+                                        else modo = "canvas";
+                                    }
+                                }
+                            }
                         }
                     }
                 }

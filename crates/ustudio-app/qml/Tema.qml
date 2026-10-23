@@ -32,7 +32,7 @@ Column {
         }
         Repeater {
             model: ["Ambiance", "SuruDark"]
-            delegate: Button {
+            delegate: BotaoPlano {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 100
                 height: 26
@@ -101,7 +101,7 @@ Column {
                         selectByMouse: true
                         onAccepted: tema.renomear(modelData.nome, text)
                     }
-                    Button {
+                    BotaoPlano {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 64
                         height: 24
@@ -134,7 +134,7 @@ Column {
             selectByMouse: true
             onAccepted: tema.criar()
         }
-        Button {
+        BotaoPlano {
             anchors.verticalCenter: parent.verticalCenter
             width: 40
             height: 26

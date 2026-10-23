@@ -21,19 +21,44 @@ Column {
         color: "white"
     }
 
+    // Nova página: campo visível (com exemplo) e o `+`.
     Row {
         width: parent.width
-        spacing: 6
-        TextInput {
-            id: novaNome
-            width: parent.width - 40
-            color: "white"
-            onAccepted: criar()
-        }
-        Button {
-            width: 40
+        spacing: 4
+        Rectangle {
+            width: parent.width - 34
             height: 26
-            text: "＋"
+            radius: 4
+            color: "#242424"
+            border.color: novaNome.activeFocus ? "#6cb2ff" : "#444444"
+            TextInput {
+                id: novaNome
+                anchors {
+                    fill: parent
+                    leftMargin: 8
+                    rightMargin: 8
+                }
+                verticalAlignment: TextInput.AlignVCenter
+                color: "#e6e6e6"
+                clip: true
+                selectByMouse: true
+                onAccepted: criar()
+            }
+            Text {
+                anchors {
+                    left: parent.left
+                    leftMargin: 8
+                    verticalCenter: parent.verticalCenter
+                }
+                visible: novaNome.text === "" && !novaNome.activeFocus
+                text: "nova página"
+                color: "#8a8a8a"
+            }
+        }
+        BotaoPlano {
+            width: 30
+            height: 26
+            text: "+"
             font.bold: true
             onClicked: criar()
         }
@@ -65,13 +90,16 @@ Column {
 
     Repeater {
         model: ponte.paginas.split("\n").filter(function(nome) { return nome !== ""; })
+        // Linha da página: o nome (a aberta em azul) e as ações ⌂ e ×.
         delegate: Row {
-            spacing: 6
+            spacing: 2
             property string nome: modelData
-            Button {
-                width: 136
+            BotaoPlano {
+                width: paginas.width - 60
                 height: 26
-                text: (nome === paginas.atual ? "⌂ " : "") + nome
+                text: nome.replace(/\.qml$/, "")
+                aEsquerda: true
+                corTexto: nome === paginas.atual ? "#6cb2ff" : "#e6e6e6"
                 font.bold: nome === paginas.atual
                 onClicked: {
                     var r = ponte.abrir_pagina(nome);
@@ -83,21 +111,21 @@ Column {
                     }
                 }
             }
-            Button {
-                width: 32
+            BotaoPlano {
+                width: 28
                 height: 26
                 text: "⌂"
-                opacity: 0.5
+                corTexto: "#9a9a9a"
                 onClicked: {
                     var r = ponte.marcar_inicial(nome);
                     paginas.erro = (r === "ok") ? "" : r;
                 }
             }
-            Button {
-                width: 32
+            BotaoPlano {
+                width: 28
                 height: 26
                 text: "×"
-                opacity: 0.5
+                corTexto: "#9a9a9a"
                 onClicked: {
                     var r = ponte.apagar_pagina(nome);
                     print("PÁGINA: " + r);

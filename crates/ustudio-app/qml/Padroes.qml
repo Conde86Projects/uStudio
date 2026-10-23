@@ -84,7 +84,7 @@ Column {
                         wrapMode: Text.WordWrap
                         color: "white"
                     }
-                    Button {
+                    BotaoPlano {
                         width: parent.width
                         height: 26
                         text: "Ver no canvas"
@@ -93,7 +93,7 @@ Column {
                             if (camada) camada.selecionar(modelData.chave);
                         }
                     }
-                    Button {
+                    BotaoPlano {
                         width: parent.width
                         height: 26
                         visible: modelData.fix === "1"
@@ -101,14 +101,14 @@ Column {
                         font.bold: true
                         onClicked: padroes.corrigir(modelData.chave, modelData.regra)
                     }
-                    Button {
+                    BotaoPlano {
                         width: parent.width
                         height: 26
                         text: "Por quê?"
                         opacity: 0.7
                         onClicked: { if (camada) camada.mensagem = modelData.mais; }
                     }
-                    Button {
+                    BotaoPlano {
                         width: parent.width
                         height: 26
                         text: "Ignorar aqui"
