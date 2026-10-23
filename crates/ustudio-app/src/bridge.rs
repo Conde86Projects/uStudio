@@ -841,6 +841,74 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             Err(e) => QString::from(&format!("erro: {e}")),
         }
     }
+
+    /// Foto da tela (`"ok|file://…/tela.ppm"` ou `"erro: …"`).
+    pub fn retrato_tela(self: Pin<&mut Self>, nome: QString) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        match crate::dispositivos::retrato_em(&base, &String::from(&nome)) {
+            Ok(destino) => QString::from(&format!("ok|file://{}", destino.display())),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Toque na tela (0..1): `"ok"` ou `"erro: …"`.
+    pub fn toque(
+        self: Pin<&mut Self>,
+        nome: QString,
+        x: QString,
+        y: QString,
+        baixo: QString,
+    ) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let nome = String::from(&nome);
+        let Some(perfil) = crate::dispositivos::perfil_de(&base, &nome) else {
+            return QString::from(&format!("erro: fora do registro: {nome}"));
+        };
+        let lido = |texto: &QString| String::from(texto).parse::<f64>().map_err(|_| "coordenada inválida".to_string());
+        let (x, y) = match (lido(&x), lido(&y)) {
+            (Ok(x), Ok(y)) => (x, y),
+            _ => return QString::from("erro: coordenada inválida"),
+        };
+        let evento = match crate::dispositivos::toque_json(&perfil, x, y, String::from(&baixo) == "1") {
+            Ok(evento) => evento,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        match crate::dispositivos::entrada_em(&base, &nome, &evento) {
+            Ok(()) => QString::from("ok"),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Tecla (`volume_up`, `power`): `"ok"` ou `"erro: …"`.
+    pub fn tecla(self: Pin<&mut Self>, nome: QString, codigo: QString, baixo: QString) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let nome = String::from(&nome);
+        let evento = match crate::dispositivos::tecla_json(&String::from(&codigo), String::from(&baixo) == "1") {
+            Ok(evento) => evento,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        match crate::dispositivos::entrada_em(&base, &nome, &evento) {
+            Ok(()) => QString::from("ok"),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Pasta das capturas (`"ok|/caminho"` ou `"erro: …"`).
+    pub fn pasta_capturas(self: Pin<&mut Self>) -> QString {
+        match crate::dispositivos::pasta_capturas() {
+            Ok(pasta) => QString::from(&format!("ok|{}", pasta.display())),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
 }
 
 /// Aponta a casca para a versão nova (o `Loader` recarrega pelo `onPaginaChanged`).

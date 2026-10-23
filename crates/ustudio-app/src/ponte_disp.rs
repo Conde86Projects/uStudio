@@ -51,6 +51,28 @@ pub mod ponte_disp {
         /// Apaga do registro (`"ok"` ou `"erro: …"`).
         #[qinvokable]
         fn apagar(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Foto da tela (`"ok|file://…/tela.ppm"` ou `"erro: …"`).
+        #[qinvokable]
+        fn retrato_tela(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Toque na tela (0..1; baixo `"1"` pressiona): `"ok"` ou `"erro: …"`.
+        #[qinvokable]
+        fn toque(
+            self: Pin<&mut Self>,
+            nome: QString,
+            x: QString,
+            y: QString,
+            baixo: QString,
+        ) -> QString;
+
+        /// Tecla (`volume_up`, `power`; baixo `"1"` pressiona).
+        #[qinvokable]
+        fn tecla(self: Pin<&mut Self>, nome: QString, codigo: QString, baixo: QString) -> QString;
+
+        /// Pasta das capturas (`"ok|/caminho"` ou `"erro: …"`).
+        #[qinvokable]
+        fn pasta_capturas(self: Pin<&mut Self>) -> QString;
     }
 }
 

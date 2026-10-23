@@ -17,7 +17,8 @@ fn main() {
             .qml_file("qml/ModoTeste.qml")
             .qml_file("qml/Storyboard.qml")
             .qml_file("qml/NovoProjeto.qml")
-            .qml_file("qml/Dispositivos.qml"),
+            .qml_file("qml/Dispositivos.qml")
+            .qml_file("qml/Emulador.qml"),
     )
     .files(["src/bridge.rs", "src/ponte_disp.rs"])
     .build();

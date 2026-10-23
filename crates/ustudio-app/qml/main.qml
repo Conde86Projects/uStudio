@@ -246,6 +246,11 @@ Window {
                     text: "Dispositivos"
                     onClicked: dispositivos.abrir()
                 }
+                Button {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Emulador"
+                    onClicked: emulador.abrir("")
+                }
                 }
             }
 
@@ -396,6 +401,13 @@ Window {
 
     Dispositivos {
         id: dispositivos
+        anchors.fill: parent
+        ponte: disp
+        camada: camada
+    }
+
+    Emulador {
+        id: emulador
         anchors.fill: parent
         ponte: disp
         camada: camada

@@ -355,6 +355,11 @@ fn ler_em(base: &Path, nome: &str) -> Option<Dispositivo> {
     })
 }
 
+/// Perfil registrado do dispositivo (`None` = fora do registro).
+pub fn perfil_de(base: &Path, nome: &str) -> Option<String> {
+    ler_em(base, nome).map(|d| d.perfil)
+}
+
 /// Todos os registrados, por nome (pasta sem `dispositivo.json` é ignorada).
 pub fn listar_em(base: &Path) -> Vec<Dispositivo> {
     let Ok(entradas) = std::fs::read_dir(base.join("devices")) else {
@@ -710,6 +715,105 @@ pub fn voltar_em(base: &Path, nome: &str, rotulo: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Monta o toque absoluto: 0..1 viram px da resolução confirmada do perfil.
+/// Sem resolução confirmada, recusa (não chutamos, `doc/dispositivos.md`).
+///
+/// O botão é `left`: o `input-send-event` do QEMU o entrega como toque na
+/// tela `virtio-multitouch-pci` (pinça com dois dedos é follow-up).
+pub fn toque_json(perfil_id: &str, x: f64, y: f64, baixo: bool) -> Result<String, String> {
+    let (larg, alt) = perfil(perfil_id)
+        .and_then(|p| p.tela)
+        .ok_or_else(|| format!("sem resolução confirmada para {perfil_id}"))?;
+    let px = (x.clamp(0.0, 1.0) * larg as f64).round() as u32;
+    let py = (y.clamp(0.0, 1.0) * alt as f64).round() as u32;
+    let baixo = if baixo { "true" } else { "false" };
+    Ok(format!(
+        concat!(
+            "{{\"execute\": \"input-send-event\", \"arguments\": {{\"events\": [",
+            "{{\"type\": \"abs\", \"data\": {{\"axis\": \"x\", \"value\": {x}}}}}, ",
+            "{{\"type\": \"abs\", \"data\": {{\"axis\": \"y\", \"value\": {y}}}}}, ",
+            "{{\"type\": \"btn\", \"data\": {{\"down\": {baixo}, \"button\": \"left\"}}}}",
+            "]}}}}"
+        ),
+        x = px,
+        y = py,
+        baixo = baixo
+    ))
+}
+
+/// Monta a tecla (`volume_up`, `power`, …) para o `input-send-event`.
+pub fn tecla_json(codigo: &str, baixo: bool) -> Result<String, String> {
+    let ok = !codigo.is_empty()
+        && codigo.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    if !ok {
+        return Err(format!("tecla inválida: {codigo}"));
+    }
+    let baixo = if baixo { "true" } else { "false" };
+    Ok(format!(
+        concat!(
+            "{{\"execute\": \"input-send-event\", \"arguments\": {{\"events\": [",
+            "{{\"type\": \"key\", \"data\": {{\"down\": {baixo}, ",
+            "\"key\": {{\"type\": \"qcode\", \"data\": \"{codigo}\"}}}}}}",
+            "]}}}}"
+        ),
+        baixo = baixo,
+        codigo = codigo
+    ))
+}
+
+/// Comando `screendump` para o destino (`.ppm`, como o `qmp.py`).
+#[must_use]
+pub fn comando_tela(destino: &Path) -> String {
+    format!(
+        "{{\"execute\": \"screendump\", \"arguments\": {{\"filename\": \"{}\"}}}}",
+        destino.display()
+    )
+}
+
+/// Foto da tela via QMP (`devices/<nome>/tela.ppm`).
+///
+/// # Erros
+///
+/// Fora do registro, parado, QMP mudo, ou a tela não saiu no arquivo.
+pub fn retrato_em(base: &Path, nome: &str) -> Result<PathBuf, String> {
+    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    if pid_vivo(base, nome).is_none() {
+        return Err(format!("{nome} está parado: ligue para ver a tela"));
+    }
+    let destino = pasta_disp(base, nome).join("tela.ppm");
+    let _ = std::fs::remove_file(&destino);
+    qmp_comando(&sock_qmp(nome), &comando_tela(&destino))?;
+    if destino.is_file() {
+        Ok(destino)
+    } else {
+        Err(format!("a tela de {nome} não saiu no arquivo"))
+    }
+}
+
+/// Envia um `input-send-event` pronto (`toque_json`/`tecla_json`).
+///
+/// # Erros
+///
+/// Fora do registro, parado, ou QMP mudo.
+pub fn entrada_em(base: &Path, nome: &str, evento: &str) -> Result<(), String> {
+    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    if pid_vivo(base, nome).is_none() {
+        return Err(format!("{nome} está parado: ligue para tocar"));
+    }
+    qmp_comando(&sock_qmp(nome), evento)?;
+    Ok(())
+}
+
+/// Pasta das capturas (`~/Imagens/uStudio`, spec T5), criando se faltar.
+pub fn pasta_capturas() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| "sem HOME para as capturas".to_string())?;
+    let pasta = home.join("Imagens/uStudio");
+    std::fs::create_dir_all(&pasta).map_err(|e| format!("criar capturas: {e}"))?;
+    Ok(pasta)
+}
+
 /// Rótulo da foto (o QMP aceita pouco: letras, dígitos, `-` e `_`).
 fn valido_foto(rotulo: &str) -> Result<(), String> {
     let ok = !rotulo.is_empty()
@@ -1004,5 +1108,108 @@ mod testes {
         parar_em(&base, "novo").expect_err("já parado");
         parar_em(&base, "fantasma").expect_err("fora do registro");
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T5: toque vira px da resolução confirmada; sem ela, recusa sem chutar.
+    #[test]
+    fn toque_json_golden() {
+        let pressionado = toque_json("fp5", 0.5, 0.25, true).expect("fp5");
+        assert!(pressionado.contains(r#""axis": "x", "value": 612"#), "{pressionado}");
+        assert!(pressionado.contains(r#""axis": "y", "value": 675"#), "{pressionado}");
+        assert!(pressionado.contains(r#""down": true, "button": "left""#), "{pressionado}");
+        let solto = toque_json("fp5", 2.0, -1.0, false).expect("limites");
+        assert!(solto.contains(r#""value": 1224"#), "{solto}");
+        assert!(solto.contains(r#""value": 0"#), "{solto}");
+        assert!(solto.contains(r#""down": false"#), "{solto}");
+        toque_json("mimir", 0.5, 0.5, true).expect_err("sem resolução");
+        toque_json("nokia", 0.5, 0.5, true).expect_err("desconhecido");
+    }
+
+    /// T5: tecla vira `qcode`; código estranho recusa.
+    #[test]
+    fn tecla_json_golden() {
+        let volume = tecla_json("volume_up", true).expect("volume");
+        assert!(volume.contains(r#""down": true"#), "{volume}");
+        assert!(volume.contains(r#""type": "qcode", "data": "volume_up""#), "{volume}");
+        let solta = tecla_json("power", false).expect("power");
+        assert!(solta.contains(r#""down": false"#), "{solta}");
+        tecla_json("Volume Up", true).expect_err("maiúsculas e espaço");
+        tecla_json("", true).expect_err("vazia");
+    }
+
+    /// Servidor QMP que materializa o `screendump` (extrai o `filename`).
+    fn servidor_tela(sock: PathBuf) -> std::thread::JoinHandle<Vec<String>> {
+        let _ = std::fs::remove_file(&sock);
+        std::thread::spawn(move || {
+            use std::io::{BufRead, BufReader, Write};
+            let ouvido = UnixListener::bind(&sock).expect("bind tela");
+            let mut comandos = Vec::new();
+            for _ in 0..2 {
+                let (mut tubo, _) = ouvido.accept().expect("accept tela");
+                let mut leitor = BufReader::new(tubo.try_clone().expect("clone"));
+                tubo.write_all(br#"{"QMP": {"version": {"qemu": {"micro": 0}}}}"#).expect("saudar");
+                tubo.write_all(b"\n").expect("nl");
+                for _ in 0..2 {
+                    let mut linha = String::new();
+                    leitor.read_line(&mut linha).expect("ler");
+                    if linha.trim().is_empty() {
+                        break;
+                    }
+                    comandos.push(linha.trim().to_string());
+                    if let Some(inicio) = comandos.last().and_then(|c| c.find("\"filename\": \"")) {
+                        let resto = &comandos.last().unwrap()[inicio + 13..];
+                        if let Some(fim) = resto.find('"') {
+                            std::fs::write(&resto[..fim], b"P6 falso").expect("tela");
+                        }
+                    }
+                    tubo.write_all(br#"{"return": {}}"#).expect("responder");
+                    tubo.write_all(b"\n").expect("nl");
+                }
+            }
+            comandos
+        })
+    }
+
+    /// T5: retrato e entrada falam com a VM (falsa) de ponta a ponta.
+    #[test]
+    fn retrato_e_entrada_ponta_a_ponta() {
+        let base = base_temp("ustudio-t5-tela");
+        let _disp = disp_novo(&base, "tela");
+        retrato_em(&base, "tela").expect_err("parado recusa");
+        entrada_em(&base, "tela", "{}").expect_err("parado recusa");
+        retrato_em(&base, "fantasma").expect_err("fora do registro");
+
+        let marca = "ustudio-tela";
+        let mut falso = proc_falso(marca);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let sock = sock_qmp("tela");
+        let junta = servidor_tela(sock.clone());
+        let destino = retrato_em(&base, "tela").expect("retrato");
+        assert!(destino.ends_with("devices/tela/tela.ppm"));
+        assert!(destino.is_file());
+        let evento = toque_json("fp5", 0.1, 0.1, true).expect("toque");
+        entrada_em(&base, "tela", &evento).expect("toque passa");
+        drop(junta);
+        let _ = falso.kill();
+        let _ = falso.wait();
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_file(sock_qmp("tela"));
+    }
+
+    /// T5: pasta de capturas nasce sob o HOME.
+    #[test]
+    fn pasta_capturas_sob_home() {
+        let casa = std::env::temp_dir().join("ustudio-t5-casa");
+        let _ = std::fs::remove_dir_all(&casa);
+        let antes = std::env::var_os("HOME");
+        std::env::set_var("HOME", &casa);
+        let pasta = pasta_capturas().expect("cria");
+        assert_eq!(pasta, casa.join("Imagens/uStudio"));
+        assert!(pasta.is_dir());
+        match antes {
+            Some(h) => std::env::set_var("HOME", h),
+            None => std::env::remove_var("HOME"),
+        }
+        let _ = std::fs::remove_dir_all(&casa);
     }
 }
