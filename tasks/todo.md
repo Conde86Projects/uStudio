@@ -537,14 +537,14 @@ número-herói exigem tela; formato de tema respondido).
 - [x] Bateria completa verde
 
 **Verificação:**
-- [ ] Revisão do relatório com você
+- [x] Revisão do relatório com você
 
 **Dependências:** T16–T25
 **Arquivos:** `poc/RESULTADOS.md`, `tasks/todo.md`
 **Tamanho:** S
 
 ## ✅ Checkpoint M1
-- [ ] As 7 operações (`set-prop`, `remove-prop`, `insert`, `delete`, `move`, `rename-id`, `set-handler`) com goldens + CLI
-- [ ] Catálogo consultável por tipo; painel filtrando fica para o M2
-- [ ] 20 desfazeres devolvem o original; corpus com propriedades novas verde e números novos anotados
-- [ ] Revisão com você antes do M2
+- [x] As 7 operações (`set-prop`, `remove-prop`, `insert`, `delete`, `move`, `rename-id`, `set-handler`) com goldens + CLI
+- [x] Catálogo consultável por tipo; painel filtrando fica para o M2
+- [x] 20 desfazeres devolvem o original; corpus com propriedades novas verde e números novos anotados
+- [x] Revisão com você em 2026-10-22 (aprovado; `caminho_ate` sem `expect`); veredito: seguir para o M2
