@@ -91,7 +91,18 @@ pub fn ignorar(raiz: &std::path::Path, item: &str) -> Result<bool, String> {
     }
     itens.push(item.to_string());
     itens.sort();
-    let lista = itens
+    gravar_designer(raiz, home.as_deref(), &itens)?;
+    Ok(true)
+}
+
+/// Único escritor do `.ustudio/designer.json`: grava `home` e `ignorar`
+/// juntos, para uma chave nunca apagar a outra.
+fn gravar_designer(
+    raiz: &std::path::Path,
+    home: Option<&str>,
+    ignorar: &[String],
+) -> Result<(), String> {
+    let lista = ignorar
         .iter()
         .map(|i| format!("\"{i}\""))
         .collect::<Vec<_>>()
@@ -101,11 +112,10 @@ pub fn ignorar(raiz: &std::path::Path, item: &str) -> Result<bool, String> {
         .map(|h| format!("\"home\": \"{h}\",\n"))
         .unwrap_or_default();
     let texto = format!("{{\n{home}\"ignorar\": [{lista}]\n}}\n");
-    if let Some(pai) = caminho.parent() {
-        std::fs::create_dir_all(pai).map_err(|e| format!("criar .ustudio: {e}"))?;
-    }
-    std::fs::write(&caminho, &texto).map_err(|e| format!("gravar designer.json: {e}"))?;
-    Ok(true)
+    let dir = raiz.join(".ustudio");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("criar .ustudio: {e}"))?;
+    std::fs::write(dir.join("designer.json"), &texto)
+        .map_err(|e| format!("gravar designer.json: {e}"))
 }
 
 /// Marca a página inicial (`home` do `.ustudio/designer.json`).
@@ -114,20 +124,14 @@ pub fn ignorar(raiz: &std::path::Path, item: &str) -> Result<bool, String> {
 ///
 /// Página fora de `qml/pages` ou gravação impossível.
 pub fn marcar_inicial(raiz: &std::path::Path, pagina: &str) -> Result<(), String> {
+    let projeto = abrir(raiz)?;
     if !pagina.ends_with(".qml")
         || pagina.contains(['/', '\\', '"', ':'])
-        || !abrir(raiz)?.paginas.iter().any(|p| p == pagina)
+        || !projeto.paginas.iter().any(|p| p == pagina)
     {
         return Err(format!("página inválida para inicial: {pagina}"));
     }
-    let dir = raiz.join(".ustudio");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("criar .ustudio: {e}"))?;
-    std::fs::write(
-        dir.join("designer.json"),
-        format!("{{\"home\": \"{pagina}\"}}\n"),
-    )
-    .map_err(|e| format!("gravar designer.json: {e}"))?;
-    Ok(())
+    gravar_designer(raiz, Some(pagina), &projeto.ignorar)
 }
 
 /// `.qml` da pasta (só o arquivo, ordenado); pasta ausente = vazio.
@@ -224,6 +228,23 @@ mod tests {
         ignorar(&base, "tem \"aspas\"").expect_err("aspas");
         let projeto = abrir(&base).expect("reabre");
         assert_eq!(projeto.home.as_deref(), Some("A.qml"));
+        assert_eq!(projeto.ignorar, vec!["us:A.qml#1:cor-fixa".to_string()]);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Marcar a inicial depois de ignorar avisos não apaga os ignorados.
+    #[test]
+    fn marcar_inicial_preserva_ignorar() {
+        let base = std::env::temp_dir().join("ustudio-inicial-ignorar");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("qml/pages")).expect("pastas");
+        std::fs::write(base.join("clickable.yaml"), "builder: pure-qml\n").expect("yaml");
+        std::fs::write(base.join("qml/pages/A.qml"), "import QtQuick 2.15\n").expect("página");
+        std::fs::write(base.join("qml/pages/B.qml"), "import QtQuick 2.15\n").expect("página");
+        assert!(ignorar(&base, "us:A.qml#1:cor-fixa").expect("ignora"));
+        marcar_inicial(&base, "B.qml").expect("marca");
+        let projeto = abrir(&base).expect("reabre");
+        assert_eq!(projeto.home.as_deref(), Some("B.qml"));
         assert_eq!(projeto.ignorar, vec!["us:A.qml#1:cor-fixa".to_string()]);
         let _ = std::fs::remove_dir_all(&base);
     }
