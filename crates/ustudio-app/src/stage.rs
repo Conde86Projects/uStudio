@@ -2114,6 +2114,91 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&arq).expect("lê4"), antes);
     }
 
+    /// Roteiro da Sessão de edição pelas funções que os botões chamam:
+    /// desfazer entre Páginas, editor de código e trava de arquivo quebrado.
+    #[test]
+    fn roteiro_sessao_de_edicao() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("roteiro");
+        let mut estado = estado_local(origem);
+        let login = estado.origem.join("pages/LoginPage.qml");
+        let original = std::fs::read_to_string(&login).expect("lê login");
+        let chave_de = |estado: &EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .unwrap_or_else(|| panic!("{id} no mapa"))
+                .chave
+                .clone()
+        };
+
+        // Passo 2: desfazer entre arquivos (a criação da Página fica fora).
+        assert_eq!(
+            super::criar_em(&mut estado, "Ajuda").expect("cria"),
+            "Ajuda.qml"
+        );
+        let ajuda = estado.origem.join("pages/Ajuda.qml");
+        let molde = std::fs::read_to_string(&ajuda).expect("lê ajuda");
+        let chave_ajuda = chave_de(&estado, "ajuda");
+        super::definir_em(&mut estado, &chave_ajuda, "title", "Socorro").expect("edita ajuda");
+        assert!(std::fs::read_to_string(&ajuda)
+            .expect("ajuda")
+            .contains("Socorro"));
+        estado.pagina = "qml/pages/LoginPage.qml".to_string();
+        reestagiar(&mut estado).expect("volta ao login");
+        let chave_botao = chave_de(&estado, "enterButton");
+        super::definir_em(&mut estado, &chave_botao, "text", "Vai").expect("edita login");
+        assert_eq!(
+            super::desfazer_em(&mut estado).expect("desfaz 1"),
+            "LoginPage.qml"
+        );
+        assert_eq!(std::fs::read_to_string(&login).expect("login"), original);
+        assert_eq!(
+            super::desfazer_em(&mut estado).expect("desfaz 2"),
+            "Ajuda.qml"
+        );
+        assert_eq!(std::fs::read_to_string(&ajuda).expect("ajuda"), molde);
+        let e = super::desfazer_em(&mut estado).expect_err("criação fora do desfazer");
+        assert!(e.contains("nada a desfazer"), "erro: {e}");
+        assert!(ajuda.is_file(), "a Página criada continua");
+
+        // Passo 3: editor de código grava, desfaz e recusa texto quebrado.
+        let acessar = original.replace("\"Entrar\")\n", "\"Acessar\")\n");
+        assert_ne!(acessar, original);
+        super::codigo_salvar_em(&mut estado, &acessar).expect("salva código");
+        assert_eq!(std::fs::read_to_string(&login).expect("login"), acessar);
+        super::desfazer_em(&mut estado).expect("desfaz código");
+        assert_eq!(std::fs::read_to_string(&login).expect("login"), original);
+        let e = super::codigo_salvar_em(&mut estado, "import QtQuick 2.15\n\nPage {\n")
+            .expect_err("quebrado");
+        assert!(e.contains("linha 3"), "erro: {e}");
+        assert_eq!(std::fs::read_to_string(&login).expect("login"), original);
+
+        // Passo 4: quebrado por fora trava editar, salvar e desfazer.
+        super::definir_em(&mut estado, &chave_botao, "text", "Vai").expect("edita");
+        std::fs::write(&ajuda, "import QtQuick 2.15\n\nPage {\n").expect("quebra ajuda");
+        assert_eq!(super::conferir_em(&mut estado), "quebrou Ajuda.qml:3");
+        for e in [
+            super::definir_em(&mut estado, &chave_botao, "text", "X").map(|_| ()),
+            super::codigo_salvar_em(&mut estado, &original),
+            super::desfazer_em(&mut estado).map(|_| ()),
+        ] {
+            let e = e.expect_err("travado");
+            assert!(
+                e.contains("Ajuda.qml:3") && e.contains("sintaxe"),
+                "erro: {e}"
+            );
+        }
+        std::fs::write(&ajuda, &molde).expect("conserta ajuda");
+        assert_eq!(super::conferir_em(&mut estado), "igual");
+        assert_eq!(
+            super::desfazer_em(&mut estado).expect("destravou"),
+            "LoginPage.qml"
+        );
+        assert_eq!(std::fs::read_to_string(&login).expect("login"), original);
+    }
+
     /// T42: ler outra página não troca a aberta e recusa fora de `pages/`.
     #[test]
     fn codigo_le_outra_pagina() {
