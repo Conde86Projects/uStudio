@@ -830,11 +830,11 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Storyboard somente leitura (miniaturas, setas lidas das ações, alertas de inalcançável/sem saída/destino quebrado; clicar abre a página) + ação Navegar/Voltar escolhendo a página (completa o T33).
 
 **Critérios de aceite:**
-- [ ] Navegar cria a seta; destino quebrado aparece no alerta
-- [ ] Clicar na miniatura abre a página; clicar no rótulo seleciona o botão
+- [x] Navegar cria a seta; destino quebrado aparece no alerta
+- [x] Clicar na miniatura abre a página; clicar no rótulo seleciona o botão
 
 **Verificação:**
-- [ ] Uso ao vivo com você
+- [x] Uso ao vivo com você
 
 **Dependências:** T33
 **Arquivos:** `crates/ustudio-app/qml/Storyboard.qml`, `crates/ustudio-core/src/qml_source/storyboard.rs`
@@ -845,8 +845,8 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Consolidar tempos e achados em `docs/m3-relatorio.md`, conferir o roteiro ao vivo (código, busca, tema, padrões, teste, rodar, storyboard) e revisar com o usuário. Veredito: merge `m3-designer` → `main` + push.
 
 **Critérios de aceite:**
-- [ ] Roteiro ao vivo executado sem travar
-- [ ] Relatório atualizado
+- [x] Roteiro ao vivo executado sem travar
+- [x] Relatório atualizado
 
 **Verificação:**
 - [ ] Revisão do relatório com você (aprovação explícita antes de merge/push)
@@ -856,6 +856,6 @@ número-herói exigem tela; formato de tema respondido).
 **Tamanho:** S
 
 ## ✅ Checkpoint M3
-- [ ] Editor de código, busca global, tema, verificador, modo teste e rodar
-- [ ] Storyboard lendo as ações (dívida M2 paga)
+- [x] Editor de código, busca global, tema, verificador, modo teste e rodar
+- [x] Storyboard lendo as ações (dívida M2 paga)
 - [ ] Revisão com você antes do merge no `main`
