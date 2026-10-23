@@ -117,6 +117,7 @@ pub fn versao_atual() -> i32 {
 }
 
 /// Linha da árvore: profundidade, chave e rótulo (só marcados).
+#[derive(Debug)]
 pub struct NoArvore {
     /// Nível na página (raiz = 0).
     pub prof: usize,
@@ -422,7 +423,6 @@ fn aplicar_e_gravar(
     doc: &QmlDocument,
     op: &ustudio_core::qml_source::EditOp,
 ) -> Result<(), String> {
-    use ustudio_core::qml_source::apply;
     travado(estado)?;
     let atual = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
     let divergiu = estado
@@ -810,6 +810,148 @@ pub fn sinais_de(chave: &str) -> Result<Vec<String>, String> {
     Ok(cat.sinais_de(&alvo.tipo))
 }
 
+/// Nome de página válido (`Nome` ou `Nome.qml`, só ASCII alfanumérico).
+fn normalizar_pagina(nome: &str) -> Result<String, String> {
+    let base = nome.strip_suffix(".qml").unwrap_or(nome);
+    let valido = !base.is_empty()
+        && base.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && base.chars().all(|c| c.is_ascii_alphanumeric());
+    if valido {
+        Ok(format!("{base}.qml"))
+    } else {
+        Err(format!("nome de página inválido: {nome}"))
+    }
+}
+
+/// Cria a página do molde `Page` (imports da aberta, `id` do arquivo) e
+/// abre ela (T35). Devolve o arquivo (`Ajuda.qml`).
+pub fn criar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String> {
+    use ustudio_core::catalog::Catalogo;
+    travado(estado)?;
+    let arquivo = normalizar_pagina(nome)?;
+    let caminho = estado.origem.join("pages").join(&arquivo);
+    if caminho.exists() {
+        return Err(format!("página já existe: {arquivo}"));
+    }
+    // A nova nasce no mesmo mundo da aberta (mesmos `import`).
+    let atual =
+        std::fs::read_to_string(caminho_pagina(estado)).map_err(|e| format!("ler página: {e}"))?;
+    let mut imports: Vec<String> = atual
+        .lines()
+        .take_while(|l| l.starts_with("import "))
+        .map(str::to_string)
+        .collect();
+    if imports.is_empty() {
+        imports = vec![
+            "import QtQuick 2.15".to_string(),
+            "import Lomiri.Components 1.3".to_string(),
+        ];
+    }
+    let base = arquivo.strip_suffix(".qml").unwrap_or(&arquivo);
+    let mut letra = base.chars();
+    let Some(inicial) = letra.next() else {
+        return Err(format!("nome de página inválido: {nome}"));
+    };
+    let id = format!("{}{}", inicial.to_lowercase(), letra.as_str());
+    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let molde = cat
+        .molde_com_id("Page", &id)
+        .map_err(|e| format!("molde: {e}"))?;
+    let texto = format!("{}\n\n{}\n", imports.join("\n"), molde.trim_end());
+    parse(&caminho, &texto).map_err(|e| format!("molde quebrou: {e}"))?;
+    if let Some(pai) = caminho.parent() {
+        std::fs::create_dir_all(pai).map_err(|e| format!("criar pages: {e}"))?;
+    }
+    std::fs::write(&caminho, &texto).map_err(|e| format!("gravar: {e}"))?;
+    estado.visto.insert(
+        caminho.clone(),
+        crate::observar::hash_bytes(texto.as_bytes()),
+    );
+    estado.pagina = format!("qml/pages/{arquivo}");
+    reestagiar(estado)?;
+    Ok(arquivo)
+}
+
+/// Cria pelo `PRONTO` (`"ok|Arq.qml"` ou `"erro: …"`).
+pub fn criar(nome: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match criar_em(&mut guarda, nome) {
+        Ok(arquivo) => format!("ok|{arquivo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Apaga a página (T35). Devolve o apagado e a página aberta depois: se
+/// era a aberta ou a inicial, cai para a primeira que restou (a inicial é
+/// remarcada). Recusa a última.
+pub fn apagar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<(String, String), String> {
+    travado(estado)?;
+    let arquivo = normalizar_pagina(nome)?;
+    let caminho = estado.origem.join("pages").join(&arquivo);
+    if !caminho.is_file() {
+        return Err(format!("página fora de qml/pages: {arquivo}"));
+    }
+    let raiz = estado
+        .origem
+        .parent()
+        .ok_or("sem raiz do projeto")?
+        .to_path_buf();
+    let projeto = crate::projeto::abrir(&raiz).map_err(|e| format!("projeto: {e}"))?;
+    let mut restantes: Vec<String> = projeto
+        .paginas
+        .into_iter()
+        .filter(|p| p != &arquivo)
+        .collect();
+    restantes.sort();
+    let Some(primeira) = restantes.first().cloned() else {
+        return Err("última página: não apago".to_string());
+    };
+    let atual_nome = estado
+        .pagina
+        .rsplit('/')
+        .next()
+        .unwrap_or(&estado.pagina)
+        .to_string();
+    std::fs::remove_file(&caminho).map_err(|e| format!("apagar: {e}"))?;
+    estado.visto.remove(&caminho);
+    estado.historicos.remove(&caminho);
+    estado.ordem.retain(|c| c != &caminho);
+    // Apagar pode levar o arquivo quebrado embora.
+    if estado
+        .aviso
+        .as_deref()
+        .is_some_and(|a| a.starts_with(&format!("{arquivo}:")))
+    {
+        estado.aviso = None;
+    }
+    if projeto.home.as_deref() == Some(arquivo.as_str()) {
+        crate::projeto::marcar_inicial(&raiz, &primeira).map_err(|e| format!("inicial: {e}"))?;
+    }
+    let nova = if atual_nome == arquivo {
+        primeira
+    } else {
+        atual_nome
+    };
+    estado.pagina = format!("qml/pages/{nova}");
+    reestagiar(estado)?;
+    Ok((arquivo, nova))
+}
+
+/// Apaga pelo `PRONTO` (`"ok|aberta"` ou `"erro: …"`).
+pub fn apagar(nome: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match apagar_em(&mut guarda, nome) {
+        Ok((_, nova)) => format!("ok|{nova}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Índice de soltar para caixas `"topo,base;…"` (`-1` = fora).
 #[must_use]
 pub fn indice_soltar(caixas: &str, ponto: f64, tol: f64) -> i32 {
@@ -1124,6 +1266,61 @@ mod tests {
         std::fs::write(&arq, &texto).expect("corrige fora");
         assert_eq!(super::conferir_em(&mut estado), "igual");
         super::definir_em(&mut estado, &chave_botao, "text", "X").expect("destrava");
+    }
+
+    /// T35: criar abre a nova; nome ruim e repetido recusam.
+    #[test]
+    fn criar_pagina_nova() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("criar-pag");
+        let mut estado = estado_local(origem);
+        let arq = super::criar_em(&mut estado, "Ajuda").expect("cria");
+        assert_eq!(arq, "Ajuda.qml");
+        assert_eq!(estado.pagina, "qml/pages/Ajuda.qml");
+        let texto = std::fs::read_to_string(estado.origem.join("pages/Ajuda.qml")).expect("lê");
+        assert!(
+            texto.contains("import Lomiri.Components"),
+            "imports: {texto}"
+        );
+        assert!(texto.contains("id: ajuda"), "id: {texto}");
+        let nos = super::arvore_em(&estado).expect("arvore da nova");
+        assert!(nos.iter().any(|n| n.rotulo.contains("ajuda")), "{nos:?}");
+        for ruim in ["a b", "../x", "", ".qml"] {
+            let e = super::criar_em(&mut estado, ruim).expect_err("ruim");
+            assert!(e.contains("inválido"), "{ruim}: {e}");
+        }
+        let e = super::criar_em(&mut estado, "Ajuda").expect_err("repetida");
+        assert!(e.contains("já existe"), "erro: {e}");
+    }
+
+    /// T35: apagar some; protege a última e remarca a inicial.
+    #[test]
+    fn apagar_pagina() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("apagar-pag");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        super::criar_em(&mut estado, "Ajuda").expect("cria ajuda");
+        super::criar_em(&mut estado, "Sobre").expect("cria sobre");
+        // Apaga a aberta (Sobre): cai para a primeira que restou.
+        let (apagado, nova) = super::apagar_em(&mut estado, "Sobre").expect("apaga");
+        assert_eq!(
+            (apagado.as_str(), nova.as_str()),
+            ("Sobre.qml", "Ajuda.qml")
+        );
+        assert!(!estado.origem.join("pages/Sobre.qml").exists());
+        // Apaga a inicial: remarca para a primeira.
+        crate::projeto::marcar_inicial(&raiz, "LoginPage.qml").expect("marca");
+        let (_, nova) = super::apagar_em(&mut estado, "LoginPage.qml").expect("apaga home");
+        assert_eq!(nova, "Ajuda.qml");
+        let projeto = crate::projeto::abrir(&raiz).expect("abre");
+        assert_eq!(projeto.home.as_deref(), Some("Ajuda.qml"));
+        // Última que resta: recusa.
+        let e = super::apagar_em(&mut estado, "Ajuda.qml").expect_err("última");
+        assert!(e.contains("última"), "erro: {e}");
+        // Fora da pasta: recusa.
+        let e = super::apagar_em(&mut estado, "Nada.qml").expect_err("fora");
+        assert!(e.contains("fora de qml/pages"), "erro: {e}");
     }
 
     /// T29: mover o `button1` para o início reordena o arquivo.

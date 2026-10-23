@@ -17,6 +17,42 @@ Column {
         color: "white"
     }
 
+    Row {
+        width: parent.width
+        spacing: 6
+        TextInput {
+            id: novaNome
+            width: parent.width - 40
+            color: "white"
+            onAccepted: criar()
+        }
+        Text {
+            text: "＋"
+            color: "white"
+            font.bold: true
+            MouseArea {
+                anchors.fill: parent
+                onClicked: criar()
+            }
+        }
+    }
+
+    function criar() {
+        if (novaNome.text === "") {
+            paginas.erro = "Dê um nome (só letras e números).";
+            return;
+        }
+        var r = ponte.criar_pagina(novaNome.text);
+        print("PÁGINA: " + r);
+        if (r.indexOf("ok|") !== 0) {
+            paginas.erro = r;
+            return;
+        }
+        paginas.erro = "";
+        novaNome.text = "";
+        paginas.atual = r.split("|")[1];
+    }
+
     Text {
         visible: erro !== ""
         text: erro
@@ -56,6 +92,24 @@ Column {
                     onClicked: {
                         var r = ponte.marcar_inicial(nome);
                         paginas.erro = (r === "ok") ? "" : r;
+                    }
+                }
+            }
+            Text {
+                text: "×"
+                opacity: 0.5
+                color: "white"
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        var r = ponte.apagar_pagina(nome);
+                        print("PÁGINA: " + r);
+                        if (r.indexOf("ok|") !== 0) {
+                            paginas.erro = r;
+                            return;
+                        }
+                        paginas.erro = "";
+                        paginas.atual = r.split("|")[1];
                     }
                 }
             }

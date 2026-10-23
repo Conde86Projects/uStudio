@@ -83,6 +83,14 @@ pub mod ponte {
         /// Uma passada do observador (`igual`, `mudou Nome`, `quebrou …`).
         #[qinvokable]
         fn conferir(self: Pin<&mut Self>) -> QString;
+
+        /// Cria a página e abre ela: `"ok|Arq.qml"`.
+        #[qinvokable]
+        fn criar_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Apaga a página e abre a que restou: `"ok|Arq.qml"`.
+        #[qinvokable]
+        fn apagar_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
     }
 }
 
@@ -186,6 +194,7 @@ impl ponte::Ponte {
                     .set_pagina(QString::from(&crate::stage::pagina_url()));
                 self.as_mut().set_versao(crate::stage::versao_atual());
                 self.as_mut().set_pagina_atual(QString::from(&nome));
+                recarregar_lista(self.as_mut());
                 QString::from("ok")
             }
             Err(e) => QString::from(&format!("erro: {e}")),
@@ -283,6 +292,33 @@ impl ponte::Ponte {
         let r = crate::stage::conferir();
         if r.starts_with("mudou ") {
             recarregar(self.as_mut());
+            recarregar_lista(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Cria a página e abre ela: `"ok|Arq.qml"`.
+    pub fn criar_pagina(mut self: Pin<&mut Self>, nome: QString) -> QString {
+        let r = crate::stage::criar(&String::from(&nome));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+            recarregar_lista(self.as_mut());
+            if let Some(atual) = r.strip_prefix("ok|") {
+                self.as_mut().set_pagina_atual(QString::from(atual));
+            }
+        }
+        QString::from(&r)
+    }
+
+    /// Apaga a página e abre a que restou: `"ok|Arq.qml"`.
+    pub fn apagar_pagina(mut self: Pin<&mut Self>, nome: QString) -> QString {
+        let r = crate::stage::apagar(&String::from(&nome));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+            recarregar_lista(self.as_mut());
+            if let Some(atual) = r.strip_prefix("ok|") {
+                self.as_mut().set_pagina_atual(QString::from(atual));
+            }
         }
         QString::from(&r)
     }
@@ -351,6 +387,32 @@ impl ponte::Ponte {
             Err(e) => QString::from(&format!("erro: {e}")),
         }
     }
+}
+
+/// Relê a lista de páginas do disco (criar/apagar/olhar mudam ela).
+fn recarregar_lista(mut ponte: Pin<&mut ponte::Ponte>) {
+    let (paginas, atual) = match crate::stage::PRONTO
+        .get()
+        .and_then(|m| m.lock().ok())
+        .and_then(|estado| {
+            let atual = estado
+                .pagina
+                .rsplit('/')
+                .next()
+                .unwrap_or(&estado.pagina)
+                .to_string();
+            estado
+                .origem
+                .parent()
+                .map(|raiz| (raiz.to_path_buf(), atual))
+        })
+        .and_then(|(raiz, atual)| crate::projeto::abrir(&raiz).ok().map(|p| (p, atual)))
+    {
+        Some((projeto, atual)) => (projeto.paginas.join("\n"), atual),
+        None => return,
+    };
+    ponte.as_mut().set_paginas(QString::from(&paginas));
+    ponte.as_mut().set_pagina_atual(QString::from(&atual));
 }
 
 /// Aponta a casca para a versão nova (o `Loader` recarrega pelo `onPaginaChanged`).

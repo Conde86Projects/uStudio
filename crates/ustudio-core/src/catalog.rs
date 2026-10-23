@@ -160,6 +160,19 @@ impl Catalogo {
             .replace("${id}", &proximo_id(doc, &tipo.nome.to_lowercase())))
     }
 
+    /// Molde com `id` explícito (a página nova usa o nome do arquivo, T35).
+    ///
+    /// # Erros
+    ///
+    /// Devolve [`Error::Catalogo`] quando o componente falta no catálogo.
+    pub fn molde_com_id(&self, componente: &str, id: &str) -> Result<String, Error> {
+        let tipo = self
+            .tipos
+            .get(componente)
+            .ok_or_else(|| Error::Catalogo(componente.to_string()))?;
+        Ok(tipo.molde.replace("${id}", id))
+    }
+
     /// Tipo pelo nome QML (`Button`), se algum TOML o declara.
     fn por_nome(&self, tipo: &str) -> Option<&Tipo> {
         self.tipos.values().find(|t| t.nome == tipo)
