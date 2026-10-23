@@ -1,6 +1,6 @@
 # Perfis de dispositivo
 
-> Fonte: [devices.ubuntu-touch.io](https://devices.ubuntu-touch.io/) e [página de promovidos](https://devices.ubuntu-touch.io/promoted/), consultados em 2026-10-20.
+> Fonte: [devices.ubuntu-touch.io](https://devices.ubuntu-touch.io/) e [página de promovidos](https://devices.ubuntu-touch.io/promoted/), consultados em 2026-10-20; telas de `billie2` e `mimir` lidas das páginas de cada aparelho em 2026-10-23.
 
 ## O que a estrela significa
 
@@ -17,12 +17,12 @@ Esses são os **perfis que o uStudio traz de fábrica**, nos mesmos papéis dos 
 |---|---|---|---|---|---|
 | `fp5` | Fairphone 5 | FP5 | 1224 × 2700, 6,46" | 24.04 noble (estável 24.04-1.4) | Comunidade |
 | `fp4` | Fairphone 4 | FP4 | 1080 × 2340, 6,3" | 24.04 noble (estável 24.04-1.4) | Comunidade |
-| `billie2` | OnePlus Nord N100 | billie2 | a confirmar | a confirmar | Comunidade |
+| `billie2` | OnePlus Nord N100 | billie2 | 720 × 1600, 6,52", ~269 PPI | 24.04 noble (estável 24.04-1.4) | Comunidade |
 | `mimameid` | Volla Phone 22 | mimameid | 1080 × 2340, 6,3", 410 PPI, notch em V, cantos arredondados | 20.04 focal (OTA-12) | Volla |
-| `algiz` | Volla Phone Quintus | algiz | a confirmar | 20.04 focal | Volla |
-| `mimir` | Volla Tablet | mimir | a confirmar | a confirmar | Volla |
+| `algiz` | Volla Phone Quintus | algiz | a confirmar (a página não informa) | 20.04 focal (não suportado na versão atual) | Volla |
+| `mimir` | Volla Tablet | mimir | 2560 × 1600, 12,6", 240 PPI, cantos arredondados | 24.04 noble (estável 24.04-1.4) | Volla |
 
-Os campos "a confirmar" precisam ser lidos da página de cada aparelho antes de o perfil ir para o código. Não vamos chutar resolução.
+Os campos "a confirmar" precisam ser lidos da página de cada aparelho antes de o perfil ir para o código. Não vamos chutar resolução. A página do Volla Tablet traz 12,6" na tabela de especificações e 12,3" na descrição; o perfil usa a tabela.
 
 ## Formato do perfil
 

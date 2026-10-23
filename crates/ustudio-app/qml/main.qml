@@ -83,7 +83,10 @@ Window {
     // Aparelho da moldura do canvas (`livre` = sem moldura, área toda).
     property string aparelhoCanvas: "fp5"
 
-    // Perfis com tela conhecida: `{id, nome, l, a}` (px da tela real).
+    // Perfis com tela conhecida: `{id, nome, l, a, gu}` (px da tela real e
+    // largura lógica estimada em gu). Sem `gridUnitPx` medido, a escala sai
+    // do tamanho físico: largura em polegadas × 18 gu (celulares dão ~48 gu,
+    // o tablet ~190); sem polegadas, 50 gu.
     function perfisCanvas() {
         var saida = [];
         var linhas = disp.perfis().split("\n");
@@ -91,7 +94,10 @@ Window {
             var p = linhas[i].split("|");
             if (p.length < 7 || p[6] === "") continue;
             var t = p[6].split("x");
-            saida.push({ id: p[0], nome: p[1], l: parseInt(t[0], 10), a: parseInt(t[1], 10) });
+            var l = parseInt(t[0], 10), a = parseInt(t[1], 10);
+            var pol = p.length > 7 && p[7] !== "" ? parseFloat(p[7]) : 0;
+            var gu = pol > 0 ? Math.round(l * 18 * pol / Math.sqrt(l * l + a * a)) : 50;
+            saida.push({ id: p[0], nome: p[1], l: l, a: a, gu: gu });
         }
         return saida;
     }
@@ -140,8 +146,8 @@ Window {
     }
 
     // Desenvolvimento: `--tamanho=LxA` fixa a janela, `--codigo` abre o
-    // painel Código e `--captura=arq.png` salva uma imagem da janela
-    // depois que a página carrega, e fecha.
+    // painel Código, `--aparelho=id` escolhe a moldura e `--captura=arq.png`
+    // salva uma imagem da janela depois que a página carrega, e fecha.
     function argumento(nome) {
         var args = Qt.application.arguments;
         for (var i = 0; i < args.length; i++) {
@@ -168,6 +174,7 @@ Window {
         }
         fonte = ponte.pagina;
         if (Qt.application.arguments.indexOf("--codigo") >= 0) codigo.aberto = true;
+        if (argumento("--aparelho") !== "") aparelhoCanvas = argumento("--aparelho");
         if (captura !== "") capturar.start();
     }
 
@@ -560,10 +567,10 @@ Window {
                         clip: true
 
                         // Moldura do aparelho (doc/telas.md T3.6): a tela tem a
-                        // proporção real do perfil e largura lógica estimada de
-                        // 50 gu (o gridUnitPx dos perfis ainda não foi medido);
-                        // encolhe para caber. Página, seleção e Teste moram
-                        // dentro, nas mesmas coordenadas.
+                        // proporção real do perfil e largura lógica estimada
+                        // pelo tamanho físico (o gridUnitPx dos perfis ainda
+                        // não foi medido); encolhe para caber. Página, seleção
+                        // e Teste moram dentro, nas mesmas coordenadas.
                         property var perfil: janela.perfilCanvas(janela.aparelhoCanvas)
                         property bool comMoldura: perfil !== null && modo !== "mapa"
 
@@ -592,7 +599,7 @@ Window {
 
                         Item {
                             id: palco
-                            width: area.comMoldura ? units.gu(50) : area.width
+                            width: area.comMoldura ? units.gu(area.perfil.gu) : area.width
                             height: area.comMoldura ? width * area.perfil.a / area.perfil.l : area.height
                             x: (area.width - width) / 2
                             y: area.comMoldura ? (area.height - 22 - height) / 2 : 0

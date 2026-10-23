@@ -24,7 +24,7 @@ pub mod ponte_disp {
         #[qinvokable]
         fn listar(self: Pin<&mut Self>) -> QString;
 
-        /// Perfis de fábrica (`"id|nome|grupo|alvos|ram|cpus|tela"`, um por linha).
+        /// Perfis de fábrica (`"id|nome|grupo|alvos|ram|cpus|tela|polegadas"`, um por linha).
         #[qinvokable]
         fn perfis(self: Pin<&mut Self>) -> QString;
 

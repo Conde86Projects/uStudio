@@ -20,6 +20,9 @@ pub struct Perfil {
     pub grupo: &'static str,
     /// Tela em px (`largura, altura`).
     pub tela: Option<(u32, u32)>,
+    /// Diagonal da tela em polegadas (escala do canvas enquanto o
+    /// `gridUnitPx` não é medido).
+    pub polegadas: Option<f32>,
     /// Versões do UT que o aparelho real roda (`24.04`, `20.04`).
     pub alvos: &'static [&'static str],
     /// RAM padrão da VM (MB).
@@ -35,6 +38,7 @@ pub const PERFIS: &[Perfil] = &[
         nome: "Fairphone 5",
         grupo: "Comunidade",
         tela: Some((1224, 2700)),
+        polegadas: Some(6.46),
         alvos: &["24.04", "20.04"],
         ram_mb: 3072,
         cpus: 4,
@@ -44,6 +48,7 @@ pub const PERFIS: &[Perfil] = &[
         nome: "Fairphone 4",
         grupo: "Comunidade",
         tela: Some((1080, 2340)),
+        polegadas: Some(6.3),
         alvos: &["24.04", "20.04"],
         ram_mb: 3072,
         cpus: 4,
@@ -52,8 +57,9 @@ pub const PERFIS: &[Perfil] = &[
         id: "billie2",
         nome: "OnePlus Nord N100",
         grupo: "Comunidade",
-        tela: None,
-        alvos: &[],
+        tela: Some((720, 1600)),
+        polegadas: Some(6.52),
+        alvos: &["24.04", "20.04"],
         ram_mb: 3072,
         cpus: 4,
     },
@@ -62,6 +68,7 @@ pub const PERFIS: &[Perfil] = &[
         nome: "Volla Phone 22",
         grupo: "Volla",
         tela: Some((1080, 2340)),
+        polegadas: Some(6.3),
         alvos: &["20.04"],
         ram_mb: 3072,
         cpus: 4,
@@ -71,6 +78,7 @@ pub const PERFIS: &[Perfil] = &[
         nome: "Volla Phone Quintus",
         grupo: "Volla",
         tela: None,
+        polegadas: None,
         alvos: &["20.04"],
         ram_mb: 3072,
         cpus: 4,
@@ -79,8 +87,9 @@ pub const PERFIS: &[Perfil] = &[
         id: "mimir",
         nome: "Volla Tablet",
         grupo: "Volla",
-        tela: None,
-        alvos: &[],
+        tela: Some((2560, 1600)),
+        polegadas: Some(12.6),
+        alvos: &["24.04", "20.04"],
         ram_mb: 3072,
         cpus: 4,
     },
@@ -846,9 +855,18 @@ mod testes {
     fn perfis_seis_e_sem_chute() {
         assert_eq!(PERFIS.len(), 6, "fábrica: {:?}", PERFIS.iter().map(|p| p.id).collect::<Vec<_>>());
         assert_eq!(nome_aparelho("billie2"), Some("OnePlus Nord N100"));
-        assert_eq!(perfil("billie2").and_then(|p| p.tela), None);
         assert_eq!(perfil("fp5").and_then(|p| p.tela), Some((1224, 2700)));
         assert_eq!(perfil("nokia"), None);
+        // Confirmados em devices.ubuntu-touch.io (2026-10-23).
+        assert_eq!(perfil("billie2").and_then(|p| p.tela), Some((720, 1600)));
+        assert_eq!(perfil("billie2").and_then(|p| p.polegadas), Some(6.52));
+        assert_eq!(perfil("billie2").map(|p| p.alvos), Some(&["24.04", "20.04"][..]));
+        assert_eq!(perfil("mimir").and_then(|p| p.tela), Some((2560, 1600)));
+        assert_eq!(perfil("mimir").and_then(|p| p.polegadas), Some(12.6));
+        assert_eq!(perfil("fp5").and_then(|p| p.polegadas), Some(6.46));
+        // A página do Quintus não informa a tela: segue sem chute.
+        assert_eq!(perfil("algiz").and_then(|p| p.tela), None);
+        assert_eq!(perfil("algiz").and_then(|p| p.polegadas), None);
     }
 
     /// T4: compatibilidade aparelho ↔ versão (vazio = a confirmar, combina).
@@ -979,7 +997,8 @@ mod testes {
         assert!(linha.contains("-vnc 127.0.0.1:1"), "{linha}");
         assert!(linha.contains("hostfwd=tcp:127.0.0.1:22201-:22"), "{linha}");
         assert!(linha.contains("unix:/run/u/ustudio-fp5.qmp,server=on,wait=off"), "{linha}");
-        let sem_tela = criar_em(&base, "tab", "mimir", "noble", 3072, 4).expect("mimir");
+        // O Quintus segue sem resolução confirmada (a página não informa).
+        let sem_tela = criar_em(&base, "quintus", "algiz", "focal", 3072, 4).expect("algiz");
         let linha2 = args_qemu(&sem_tela, &overlay, &sock).join(" ");
         assert!(linha2.contains("-device virtio-vga-gl -display"), "{linha2}");
         assert!(!linha2.contains("xres="), "{linha2}");
@@ -1121,7 +1140,7 @@ mod testes {
         assert!(solto.contains(r#""value": 1224"#), "{solto}");
         assert!(solto.contains(r#""value": 0"#), "{solto}");
         assert!(solto.contains(r#""down": false"#), "{solto}");
-        toque_json("mimir", 0.5, 0.5, true).expect_err("sem resolução");
+        toque_json("algiz", 0.5, 0.5, true).expect_err("sem resolução");
         toque_json("nokia", 0.5, 0.5, true).expect_err("desconhecido");
     }
 
