@@ -1,0 +1,33 @@
+# Dataset dos 64 hexagramas — contexto do app de consulta (D1/D4).
+#
+# Pertence ao app de consulta, NÃO ao motor da ferramenta uStudio:
+# nenhum código de `crates/` depende deste arquivo além do teste de
+# contrato em `crates/ustudio-core/tests/consulta.rs`.
+#
+# Amostragem inicial: hexagramas 1 e 2 (validam o esquema). Conteúdo
+# revisado contra a tradição de Legge (domínio público, 1882) e a
+# nomenclatura Wilhelm/Baynes para os nomes em português.
+#
+# Convenções:
+# - `numero`: 1 a 64, único, crescente no arquivo.
+# - `nome`: nome em português; `original`: nome chinês (pinyin + hanzi).
+# - `julgamento`: texto do Julgamento (Tuan), em português.
+# - `linhas`: 6 itens da base ao topo; cada um `yin` (linha partida)
+#   ou `yang` (linha contínua).
+# - `imagem`: caminho da figura do hexagrama (arte futura; vazio aqui).
+
+[[hexagrama]]
+numero = 1
+nome = "O Criativo"
+original = "Qián (乾)"
+julgamento = "Grande e originário, penetrante, vantajoso, correto e firme."
+linhas = ["yang", "yang", "yang", "yang", "yang", "yang"]
+imagem = ""
+
+[[hexagrama]]
+numero = 2
+nome = "O Receptivo"
+original = "Kūn (坤)"
+julgamento = "Grande e originário, penetrante, vantajoso e correto como a firmeza de uma égua."
+linhas = ["yin", "yin", "yin", "yin", "yin", "yin"]
+imagem = ""
