@@ -51,6 +51,9 @@ Window {
 
     function terminarArrasto(tipo, x, y, andou) {
         fantasma.visible = false;
+        if (modo !== "canvas") {
+            return;
+        }
         if (andou < 12) {
             camada.mensagem = "Segure a peça e arraste até a página (só clicar não insere).";
             print("PALETA: clique curto, sem inserir");

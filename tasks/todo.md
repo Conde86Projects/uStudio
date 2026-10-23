@@ -798,11 +798,11 @@ número-herói exigem tela; formato de tema respondido).
 **Descrição:** Aba ao lado do Canvas que roda o app de verdade (QML real, sem VM), começando na inicial; clique e navegação funcionam; `Esc` volta ao Canvas (sem salvar nada, só usa o disco).
 
 **Critérios de aceite:**
-- [ ] Navegar no Modo Teste atravessa páginas; `Esc` volta ao Canvas com a seleção
-- [ ] Edição visual travada no Modo Teste (só usa)
+- [x] Navegar no Modo Teste atravessa páginas; `Esc` volta ao Canvas com a seleção
+- [x] Edição visual travada no Modo Teste (só usa)
 
 **Verificação:**
-- [ ] Uso ao vivo com você
+- [x] Uso ao vivo com você (entrar, navegar ida/volta, arrasto travado, Esc)
 
 **Dependências:** T29
 **Arquivos:** `crates/ustudio-app/qml/ModoTeste.qml`, `qml/main.qml`
