@@ -1342,10 +1342,15 @@ pub mod set_handler {
     mod tests {
         use super::super::tests::golden;
 
-        /// Golden files `handler-*`: novo, completa e navegar.
+        /// Golden files `handler-*`: novo, completa, navegar e voltar.
         #[test]
         fn golden_handler() {
-            for caso in ["handler-novo", "handler-completa", "handler-navegar"] {
+            for caso in [
+                "handler-novo",
+                "handler-completa",
+                "handler-navegar",
+                "handler-voltar",
+            ] {
                 golden(caso);
             }
         }
