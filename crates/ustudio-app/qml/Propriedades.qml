@@ -75,7 +75,7 @@ Column {
         for (var i = 0; i < bruto.length; i++) {
             if (bruto[i] === "" || bruto[i].indexOf("erro: ") === 0) continue;
             var p = bruto[i].split("|");
-            saida.push({ nome: p[0], rotulo: p[1], tipo: p[2] });
+            saida.push({ nome: p[0], texto: p[1], tipo: p[2] });
         }
         return saida;
     }
@@ -147,7 +147,7 @@ Column {
             }
 
             Text {
-                text: item.rotulo
+                text: item.texto
                 color: "white"
                 font.bold: true
             }

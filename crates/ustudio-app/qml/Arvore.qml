@@ -25,7 +25,7 @@ Column {
             if (linhas[i] === "" || linhas[i].indexOf("erro: ") === 0) continue;
             var p = linhas[i].split("|");
             saida.push({ prof: parseInt(p[0], 10), chave: p[1],
-                         rotulo: p.slice(2).join("|") });
+                         texto: p.slice(2).join("|") });
         }
         return saida;
     }
@@ -36,7 +36,7 @@ Column {
             x: (modelData.prof * 14) + 4
             width: arvore.width - x
             height: 24
-            text: modelData.rotulo.split(" · ")[0]
+            text: modelData.texto.split(" · ")[0]
             font.bold: camada && camada.chaveSel === modelData.chave
             onClicked: {
                 if (camada && camada.selecionar(modelData.chave)) {

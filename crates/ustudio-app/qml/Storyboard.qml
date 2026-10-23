@@ -3,7 +3,7 @@ import Lomiri.Components 1.3
 
 // Storyboard (T43): mapa somente leitura das navegações (`push`/`pop`
 // lidos dos handlers). Clicar na caixa abre a página; clicar no botão
-// do rótulo da seta seleciona o botão no canvas.
+// da seta seleciona o botão no canvas.
 Item {
     id: mapa
 
@@ -40,7 +40,7 @@ Item {
             if (p[0] === "pag") {
                 ns.push({ nome: p[1], inicial: p[2] === "1", itens: p[3], voltar: p[4] === "1" });
             } else if (p[0] === "seta") {
-                ss.push({ de: p[1], para: p[2], rotulo: p[3], chave: p[4] });
+                ss.push({ de: p[1], para: p[2], texto: p[3], chave: p[4] });
             } else if (p[0] === "alerta") {
                 als.push({ tipo: p[1], texto: p[2] });
             }
@@ -145,7 +145,7 @@ Item {
                     y: parent.faixaY - 17
                     width: 160
                     height: 24
-                    text: modelData.rotulo
+                    text: modelData.texto
                     opacity: 0.85
                     onClicked: {
                         print("MAPA: seleciona " + modelData.chave);

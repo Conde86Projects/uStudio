@@ -40,7 +40,7 @@ Rectangle {
             var p = linhas[i].split("|");
             if (p.length < 4) continue;
             saida.push({ pagina: p[0], chave: p[1],
-                         rotulo: p.slice(2, p.length - 1).join("|"),
+                         texto: p.slice(2, p.length - 1).join("|"),
                          motivo: p[p.length - 1] });
         }
         return saida;
@@ -114,7 +114,7 @@ Rectangle {
                 delegate: Button {
                     width: parent.width
                     height: 26
-                    text: (modelData.motivo + " · " + modelData.rotulo).slice(0, 60)
+                    text: (modelData.motivo + " · " + modelData.texto).slice(0, 60)
                     onClicked: busca.escolher(modelData.pagina, modelData.chave)
                 }
             }
