@@ -187,7 +187,7 @@ pub struct Achado {
     pub chave: String,
     /// Rótulo (`id · Tipo · Arq.qml:linha`; página: só o nome).
     pub rotulo: String,
-    /// O que casou (`id`, `tipo`, `texto`, `cor`, `página`, `ação`).
+    /// O que casou (`id`, `tipo`, `texto`, `cor`, `página`, `função`).
     pub motivo: String,
 }
 
@@ -228,14 +228,14 @@ fn motivo_busca(
         .iter()
         .any(|h| h.signal.to_lowercase().contains(pedaco) || h.code.to_lowercase().contains(pedaco))
     {
-        return Some("ação");
+        return Some("função");
     }
     None
 }
 
 /// Busca global no estado local (páginas em `origem/pages`, T38).
 ///
-/// Casa por id, tipo, texto visível, cor, nome de página e ação; o
+/// Casa por id, tipo, texto visível, cor, nome de página e função; o
 /// primeiro motivo na ordem acima vale. Página quebrada é pulada (a
 /// trava do T34 já avisa). No máximo 50 achados.
 pub fn busca_em(estado: &EstadoCanvas, consulta: &str) -> Vec<Achado> {
@@ -1296,7 +1296,7 @@ pub fn definir(chave: &str, nome: &str, texto: &str) -> String {
 ///
 /// Devolve a chave (a mesma) e o rótulo. Se o handler já existe, não toca
 /// no disco — clicar duas vezes não empilha linha em branco.
-pub fn acao_em(
+pub fn funcao_em(
     estado: &mut EstadoCanvas,
     chave: &str,
     sinal: &str,
@@ -1313,7 +1313,7 @@ pub fn acao_em(
             .mapa
             .get(chave)
             .cloned()
-            .ok_or("ação sumiu do mapa")?;
+            .ok_or("função sumiu do mapa")?;
         return Ok((chave.to_string(), rotulo));
     }
     let op = EditOp::SetHandler {
@@ -1326,17 +1326,17 @@ pub fn acao_em(
         .mapa
         .get(chave)
         .cloned()
-        .ok_or("ação sumiu do mapa")?;
+        .ok_or("função sumiu do mapa")?;
     Ok((chave.to_string(), rotulo))
 }
 
 /// Cria o handler pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
-pub fn acao(chave: &str, sinal: &str) -> String {
+pub fn funcao(chave: &str, sinal: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
         None => return "erro: staging ausente".to_string(),
     };
-    match acao_em(&mut guarda, chave, sinal) {
+    match funcao_em(&mut guarda, chave, sinal) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
         Err(e) => format!("erro: {e}"),
     }
@@ -1351,7 +1351,7 @@ fn codigo_navegar(destino: &str) -> Result<String, String> {
     Ok(format!("pageStack.push(Qt.resolvedUrl(\"{base}\"))"))
 }
 
-/// Ação Navegar/Voltar (T43): escreve o `push`/`pop` no handler do sinal,
+/// Função Navegar/Voltar (T43): escreve o `push`/`pop` no handler do sinal,
 /// completando o bloco existente. Idempotente: a linha já presente não
 /// grava de novo. Devolve a chave e o rótulo.
 pub fn navegar_em(
@@ -1386,7 +1386,7 @@ pub fn navegar_em(
         .mapa
         .get(chave)
         .cloned()
-        .ok_or("ação sumiu do mapa".to_string())?;
+        .ok_or("função sumiu do mapa".to_string())?;
     Ok((chave.to_string(), rotulo))
 }
 
@@ -1951,11 +1951,11 @@ mod tests {
         assert!(texto3.contains("cor: vermelha"), "crua: {texto3}");
     }
 
-    /// T33: a ação cria o `onClicked` vazio; repetir é ok sem gravar.
+    /// T33: a função cria o `onClicked` vazio; repetir é ok sem gravar.
     #[test]
-    fn acao_cria_handler() {
+    fn funcao_cria_handler() {
         let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
-        let origem = copia_amostra("acao");
+        let origem = copia_amostra("funcao");
         let mut estado = estado_local(origem);
         let chave_botao = estado
             .todos
@@ -1965,17 +1965,17 @@ mod tests {
             .chave
             .clone();
         // O campo ainda não tem esse handler: cria o scaffold.
-        let (chave, _) = super::acao_em(&mut estado, &chave_botao, "clicked").expect("ação");
+        let (chave, _) = super::funcao_em(&mut estado, &chave_botao, "clicked").expect("função");
         assert_eq!(chave, chave_botao, "mesmo objeto");
         let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
         assert!(texto.contains("onClicked:"), "scaffold: {texto}");
         // Repetir não grava de novo (sem linha em branco extra).
         let antes = texto.clone();
-        super::acao_em(&mut estado, &chave_botao, "clicked").expect("idempotente");
+        super::funcao_em(&mut estado, &chave_botao, "clicked").expect("idempotente");
         let depois =
             std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê");
         assert_eq!(antes, depois, "não tocou no disco");
-        let e = super::acao_em(&mut estado, &chave_botao, "").expect_err("sinal vazio");
+        let e = super::funcao_em(&mut estado, &chave_botao, "").expect_err("sinal vazio");
         assert!(e.contains("vazio"), "erro: {e}");
     }
 
@@ -2332,7 +2332,7 @@ mod tests {
         assert!(pos_botao < pos_entrar, "button1 antes do entrar");
     }
 
-    /// T38: a busca casa por id, tipo, texto, cor, página e ação.
+    /// T38: a busca casa por id, tipo, texto, cor, página e função.
     #[test]
     fn busca_casa_por_tudo() {
         let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
@@ -2373,12 +2373,12 @@ mod tests {
                 .any(|a| a.motivo == "página" && a.chave.is_empty()),
             "página: {por_pagina:?}"
         );
-        let por_acao = super::busca_em(&estado, "print");
+        let por_funcao = super::busca_em(&estado, "print");
         assert!(
-            por_acao
+            por_funcao
                 .iter()
-                .any(|a| a.motivo == "ação" && a.rotulo.contains("enterButton")),
-            "ação: {por_acao:?}"
+                .any(|a| a.motivo == "função" && a.rotulo.contains("enterButton")),
+            "função: {por_funcao:?}"
         );
         assert!(super::busca_em(&estado, "").is_empty(), "vazia não casa");
         assert!(

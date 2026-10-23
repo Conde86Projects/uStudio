@@ -1,11 +1,11 @@
 import QtQuick 2.15
 import Lomiri.Components 1.3
 
-// Painel de ações (T33): lista os sinais do tipo (catálogo) e cria o handler
+// Painel de funções (T33): lista os sinais do tipo (catálogo) e cria o handler
 // vazio no arquivo via `SetHandler` — o código o usuário escreve depois
 // (editor de código chega no M3). Repetir é ok sem gravar (idempotente).
 Column {
-    id: acoes
+    id: funcoes
     spacing: 4
 
     property var ponte: null
@@ -14,13 +14,13 @@ Column {
     property var propriedades: null
 
     Text {
-        text: "Ações"
+        text: "Funções"
         font.bold: true
         color: "white"
     }
 
     Button {
-        width: acoes.width
+        width: funcoes.width
         height: 30
         color: "#3a3a3a"
         text: "Desfazer"
@@ -40,7 +40,7 @@ Column {
     }
 
     Text {
-        width: acoes.width
+        width: funcoes.width
         visible: !camada || camada.chaveSel === ""
         text: "Selecione um objeto no canvas ou na árvore."
         wrapMode: Text.WordWrap
@@ -60,8 +60,8 @@ Column {
     }
 
     Text {
-        width: acoes.width
-        visible: camada && camada.chaveSel !== "" && acoes.linhas().length === 0
+        width: funcoes.width
+        visible: camada && camada.chaveSel !== "" && funcoes.linhas().length === 0
         text: "Este tipo não tem sinais no catálogo."
         wrapMode: Text.WordWrap
         color: "white"
@@ -69,27 +69,27 @@ Column {
     }
 
     Repeater {
-        model: acoes.linhas()
+        model: funcoes.linhas()
         delegate: Button {
-            width: acoes.width
+            width: funcoes.width
             height: 30
             color: "#3a3a3a"
             text: "Ao " + modelData + "…"
             onClicked: {
-                var r = ponte.adicionar_acao(camada.chaveSel, modelData);
-                print("AÇÃO: " + r);
+                var r = ponte.adicionar_funcao(camada.chaveSel, modelData);
+                print("FUNÇÃO: " + r);
                 if (r.indexOf("ok|") !== 0) {
                     camada.mensagem = r;
                     return;
                 }
                 camada.pendente = r.split("|")[1];
-                camada.mensagem = "Ação " + modelData + " criada (complete o código).";
+                camada.mensagem = "Função " + modelData + " criada (complete o código).";
             }
         }
     }
 
     Text {
-        visible: acoes.temSinal()
+        visible: funcoes.temSinal()
         text: "Navegar"
         font.bold: true
         color: "white"
@@ -97,14 +97,14 @@ Column {
 
     // Destinos: páginas do projeto + voltar (usa o primeiro sinal).
     Repeater {
-        model: acoes.destinos()
+        model: funcoes.destinos()
         delegate: Button {
-            width: acoes.width
+            width: funcoes.width
             height: 30
             color: "#3a3a3a"
             text: modelData === "voltar" ? "↩ Voltar" : "→ " + modelData
             onClicked: {
-                var r = ponte.adicionar_navegar(camada.chaveSel, acoes.linhas()[0], modelData);
+                var r = ponte.adicionar_navegar(camada.chaveSel, funcoes.linhas()[0], modelData);
                 print("NAVEGAR: " + r);
                 if (r.indexOf("ok|") !== 0) {
                     camada.mensagem = r;
@@ -112,18 +112,18 @@ Column {
                 }
                 camada.pendente = r.split("|")[1];
                 camada.mensagem = modelData === "voltar"
-                    ? "Volta criada no " + acoes.linhas()[0] + "."
+                    ? "Volta criada no " + funcoes.linhas()[0] + "."
                     : "Navega para " + modelData + ".";
             }
         }
     }
 
     function temSinal() {
-        return camada && camada.chaveSel !== "" && acoes.linhas().length > 0;
+        return camada && camada.chaveSel !== "" && funcoes.linhas().length > 0;
     }
 
     function destinos() {
-        if (!acoes.temSinal() || !ponte) return [];
+        if (!funcoes.temSinal() || !ponte) return [];
         var pags = ponte.paginas.split("\n").filter(function(nome) { return nome !== ""; });
         pags.push("voltar");
         return pags;

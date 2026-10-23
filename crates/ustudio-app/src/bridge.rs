@@ -118,7 +118,7 @@ pub mod ponte {
 
         /// Cria o handler vazio do sinal: `"ok|chave|rotulo"`.
         #[qinvokable]
-        fn adicionar_acao(self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString;
+        fn adicionar_funcao(self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString;
 
         /// Navegar/Voltar no handler: `"ok|chave|rotulo"` (`destino` é
         /// `Nome.qml` ou `voltar`).
@@ -453,8 +453,8 @@ impl ponte::Ponte {
     }
 
     /// Cria o handler vazio do sinal: `"ok|chave|rotulo"`.
-    pub fn adicionar_acao(mut self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString {
-        let r = crate::stage::acao(&String::from(&chave), &String::from(&sinal));
+    pub fn adicionar_funcao(mut self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString {
+        let r = crate::stage::funcao(&String::from(&chave), &String::from(&sinal));
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }

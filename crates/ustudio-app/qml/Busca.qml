@@ -2,7 +2,7 @@ import QtQuick 2.15
 import Lomiri.Components 1.3
 
 // Busca global (T38): Ctrl+K abre, filtra por id, tipo, texto visível,
-// cor, página ou ação; escolher abre a página e seleciona o objeto.
+// cor, página ou função; escolher abre a página e seleciona o objeto.
 Rectangle {
     id: busca
     anchors.fill: parent

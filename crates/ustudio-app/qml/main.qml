@@ -319,7 +319,7 @@ Window {
                 codigo: codigo
             }
 
-            Acoes {
+            Funcoes {
                 width: parent.width
                 ponte: ponte
                 camada: camada

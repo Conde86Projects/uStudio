@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import "../../qml" as Designer
 
-// Cena do teste de interface: Propriedades e Ações reais, ponte e camada
+// Cena do teste de interface: Propriedades e Funções reais, ponte e camada
 // falsas (registram as chamadas), um botão qualquer (MouseArea, não tira o
 // foco do campo) para o "clicar fora".
 Item {
@@ -44,7 +44,7 @@ Item {
     Column {
         width: 280
         Designer.Propriedades { id: painel; width: parent.width; ponte: ponteFalsa; camada: camadaFalsa }
-        Designer.Acoes { width: parent.width; ponte: ponteFalsa; camada: camadaFalsa; propriedades: painel }
+        Designer.Funcoes { width: parent.width; ponte: ponteFalsa; camada: camadaFalsa; propriedades: painel }
     }
     Rectangle {
         objectName: "botaoFora"

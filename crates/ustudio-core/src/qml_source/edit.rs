@@ -1525,8 +1525,8 @@ mod tests {
         )
     }
 
-    /// Código da ação: literal, navegar (`push`) ou voltar (`pop`).
-    fn codigo_acao(op: &serde_json::Value) -> String {
+    /// Código da função: literal, navegar (`push`) ou voltar (`pop`).
+    fn codigo_funcao(op: &serde_json::Value) -> String {
         if let Some(codigo) = op.get("codigo").and_then(|v| v.as_str()) {
             return codigo.to_string();
         }
@@ -1580,7 +1580,7 @@ mod tests {
             "handler" => EditOp::SetHandler {
                 obj: alvo,
                 signal: op["sinal"].as_str().expect("sinal é texto").to_string(),
-                code: codigo_acao(&op),
+                code: codigo_funcao(&op),
             },
             outra => panic!("op desconhecida: {outra}"),
         }
