@@ -1,10 +1,13 @@
 //! Verificador de padrões (T40): avisos sobre o documento, sem bloquear.
 //!
-//! Regras de [`padroes-ut.md` §10](../../../../doc/padroes-ut.md):
-//! medida em px onde caberia gu, fonte em px/pt em vez de `textSize`,
-//! cor fixa onde há papel do tema, diálogo com duas ações coloridas e
-//! texto visível sem `i18n.tr()`. Corrigir aplica um `SetProperty`
-//! desfazível; ignorar grava em `.ustudio/designer.json`.
+//! Cada regra tem seus dados em `rules/<id>.toml` (um arquivo por regra,
+//! como prevê o mapa de módulos); o motor que casa e sugere fica aqui.
+//! Regras de [`padroes-ut.md` §10](../../../../doc/padroes-ut.md).
+//! Corrigir aplica um `SetProperty` desfazível; ignorar grava em
+//! `.ustudio/designer.json`.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use crate::qml_source::QmlDocument;
 
@@ -25,19 +28,109 @@ pub struct Aviso {
     pub saiba_mais: &'static str,
 }
 
-/// Propriedades lidas como texto visível.
-const TEXTOS: [&str; 4] = ["text", "label", "title", "placeholderText"];
+/// Dados das regras, vindos de `rules/<id>.toml` (fonte única de verdade;
+/// o `.toml` é embutido em tempo de compilação, sem caminho de runtime).
+struct Regras {
+    medida_props: Vec<String>,
+    medida_contem: Vec<String>,
+    fonte_contem: Vec<String>,
+    cor_props: Vec<String>,
+    papeis: HashMap<String, String>,
+    textos: Vec<String>,
+    dialogo_tipo: String,
+    dialogo_botao: String,
+    dialogo_minimo: usize,
+}
 
-/// Medidas que aceitam `units.gu` (número puro vira aviso).
-const MEDIDAS: [&str; 4] = ["width", "height", "spacing", "radius"];
+/// Lê um `rules/<id>.toml` embutido e confere o `id` declarado.
+fn ler_regra(id: &str) -> toml::Value {
+    let texto = match id {
+        "medida-px" => include_str!("../../../../rules/medida-px.toml"),
+        "fonte-px" => include_str!("../../../../rules/fonte-px.toml"),
+        "cor-fixa" => include_str!("../../../../rules/cor-fixa.toml"),
+        "texto-sem-i18n" => include_str!("../../../../rules/texto-sem-i18n.toml"),
+        "dialogo-cores" => include_str!("../../../../rules/dialogo-cores.toml"),
+        outro => panic!("regra desconhecida: {outro}"),
+    };
+    let valor: toml::Value =
+        toml::from_str(texto).unwrap_or_else(|e| panic!("rules/{id}.toml inválido: {e}"));
+    let declarado = valor
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or_else(|| panic!("rules/{id}.toml sem `id`"));
+    assert_eq!(declarado, id, "rules/{id}.toml com `id` errado");
+    valor
+}
 
-/// Hex conhecido → papel do tema (`minúsculo` sem `#`).
-const PAPEIS: [(&str, &str); 4] = [
-    ("0e8420", "theme.palette.normal.positive"),
-    ("0d7c0d", "theme.palette.normal.positive"),
-    ("c7162b", "theme.palette.normal.negative"),
-    ("e95420", "theme.palette.normal.focus"),
-];
+/// Lista de strings de uma chave (`rules/<id>.toml`).
+fn lista(valor: &toml::Value, id: &str, chave: &str) -> Vec<String> {
+    valor
+        .get(chave)
+        .and_then(|v| v.as_array())
+        .map(|a| {
+            a.iter()
+                .map(|i| {
+                    i.as_str()
+                        .unwrap_or_else(|| panic!("rules/{id}.toml: [{chave}] só aceita texto"))
+                        .to_string()
+                })
+                .collect()
+        })
+        .unwrap_or_else(|| panic!("rules/{id}.toml: falta [{chave}]"))
+}
+
+/// Texto de uma chave (`rules/<id>.toml`).
+fn texto(valor: &toml::Value, id: &str, chave: &str) -> String {
+    valor
+        .get(chave)
+        .and_then(|v| v.as_str())
+        .unwrap_or_else(|| panic!("rules/{id}.toml: falta `{chave}`"))
+        .to_string()
+}
+
+fn carregar_regras() -> Regras {
+    let medida = ler_regra("medida-px");
+    let fonte = ler_regra("fonte-px");
+    let cor = ler_regra("cor-fixa");
+    let texto_regra = ler_regra("texto-sem-i18n");
+    let dialogo = ler_regra("dialogo-cores");
+    let papeis = cor
+        .get("papeis")
+        .and_then(|v| v.as_table())
+        .unwrap_or_else(|| panic!("rules/cor-fixa.toml: falta [papeis]"))
+        .iter()
+        .map(|(hex, papel)| {
+            (
+                hex.clone(),
+                papel
+                    .as_str()
+                    .unwrap_or_else(|| panic!("rules/cor-fixa.toml: papel de {hex} não é texto"))
+                    .to_string(),
+            )
+        })
+        .collect();
+    Regras {
+        medida_props: lista(&medida, "medida-px", "propriedades"),
+        medida_contem: lista(&medida, "medida-px", "contem"),
+        fonte_contem: lista(&fonte, "fonte-px", "contem"),
+        cor_props: lista(&cor, "cor-fixa", "propriedades"),
+        papeis,
+        textos: lista(&texto_regra, "texto-sem-i18n", "propriedades"),
+        dialogo_tipo: texto(&dialogo, "dialogo-cores", "tipo"),
+        dialogo_botao: texto(&dialogo, "dialogo-cores", "botao"),
+        dialogo_minimo: dialogo
+            .get("minimo")
+            .and_then(|v| v.as_integer())
+            .unwrap_or_else(|| panic!("rules/dialogo-cores.toml: falta `minimo`"))
+            as usize,
+    }
+}
+
+/// Regras (carregadas uma vez, dos `.toml` embutidos).
+fn regras() -> &'static Regras {
+    static REGRAS: OnceLock<Regras> = OnceLock::new();
+    REGRAS.get_or_init(carregar_regras)
+}
 
 /// Verifica o documento e devolve os avisos em pré-ordem.
 #[must_use]
@@ -67,9 +160,9 @@ pub fn verificar(doc: &QmlDocument) -> Vec<Aviso> {
 
 /// Número puro em medida (`width: 120`): prefira `units.gu`.
 fn regra_medida(doc: &QmlDocument, n: usize, prop: &crate::qml_source::Property) -> Option<Aviso> {
-    let medida = MEDIDAS.contains(&prop.name.as_str())
-        || prop.name.contains("margin")
-        || prop.name.contains("padding");
+    let r = regras();
+    let medida = r.medida_props.iter().any(|p| p == &prop.name)
+        || r.medida_contem.iter().any(|c| prop.name.contains(c));
     if !medida {
         return None;
     }
@@ -91,7 +184,11 @@ fn regra_medida(doc: &QmlDocument, n: usize, prop: &crate::qml_source::Property)
 
 /// `font.pixelSize`/`font.pointSize`: use `textSize`.
 fn regra_fonte(_doc: &QmlDocument, n: usize, prop: &crate::qml_source::Property) -> Option<Aviso> {
-    if !prop.name.contains("pixelSize") && !prop.name.contains("pointSize") {
+    if !regras()
+        .fonte_contem
+        .iter()
+        .any(|c| prop.name.contains(c))
+    {
         return None;
     }
     Some(Aviso {
@@ -105,14 +202,13 @@ fn regra_fonte(_doc: &QmlDocument, n: usize, prop: &crate::qml_source::Property)
 
 /// Hex com papel equivalente: troca pelo papel (corrigível, T40).
 fn regra_cor(n: usize, prop: &crate::qml_source::Property) -> Option<Aviso> {
-    if prop.name != "color" && prop.name != "backgroundColor" {
+    if !regras().cor_props.iter().any(|p| p == &prop.name) {
         return None;
     }
     let valor = prop.text.trim().trim_matches('"');
     let hex = valor.strip_prefix('#').unwrap_or("");
     let chave = hex.to_lowercase();
-    let chave = chave.as_str();
-    let Some((_, papel)) = PAPEIS.iter().find(|(hex, _)| *hex == chave) else {
+    let Some(papel) = regras().papeis.get(chave.as_str()) else {
         return None;
     };
     Some(Aviso {
@@ -126,7 +222,7 @@ fn regra_cor(n: usize, prop: &crate::qml_source::Property) -> Option<Aviso> {
 
 /// Texto visível sem `i18n.tr()`: envolve (corrigível, T40).
 fn regra_texto(n: usize, prop: &crate::qml_source::Property) -> Option<Aviso> {
-    if !TEXTOS.contains(&prop.name.as_str()) {
+    if !regras().textos.iter().any(|p| p == &prop.name) {
         return None;
     }
     let valor = prop.text.trim();
@@ -151,11 +247,11 @@ fn regra_texto(n: usize, prop: &crate::qml_source::Property) -> Option<Aviso> {
 
 /// Diálogo com duas ou mais ações coloridas: só a principal colore.
 fn regra_dialogo(doc: &QmlDocument, n: usize) -> Option<Aviso> {
-    if doc.objects[n].type_name != "Dialog" {
+    if doc.objects[n].type_name != regras().dialogo_tipo {
         return None;
     }
     let coloridos = contar_botoes_coloridos(doc, n);
-    if coloridos < 2 {
+    if coloridos < regras().dialogo_minimo {
         return None;
     }
     Some(Aviso {
@@ -173,7 +269,9 @@ fn contar_botoes_coloridos(doc: &QmlDocument, n: usize) -> usize {
     let mut pilha = doc.objects[n].children.clone();
     while let Some(i) = pilha.pop() {
         let objeto = &doc.objects[i];
-        if objeto.type_name == "Button" && objeto.props.iter().any(|p| p.name == "color") {
+        if objeto.type_name == regras().dialogo_botao
+            && objeto.props.iter().any(|p| p.name == "color")
+        {
             total += 1;
         }
         pilha.extend(objeto.children.iter().cloned());

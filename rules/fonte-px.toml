@@ -1,0 +1,6 @@
+# Regra fonte-px: `font.pixelSize`/`font.pointSize` (use `textSize`).
+# Motor em `crates/ustudio-core/src/qml_source/style_rules.rs`.
+id = "fonte-px"
+
+# Substrings de propriedade que disparam a regra.
+contem = ["pixelSize", "pointSize"]

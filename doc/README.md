@@ -13,7 +13,7 @@ O uStudio junta três coisas que hoje não existem juntas para quem faz apps de 
 - **Tudo tem nome.** Todo componente na tela mostra o `id` e o tipo (`enterButton · Button`), e um clique leva à linha do código.
 - **Padrões oficiais por padrão.** Cores, medidas, fontes e animações seguem o Suru ([padroes-ut.md](padroes-ut.md)), e um verificador avisa quando o app foge deles.
 
-A referência de produto é o FlutterLow (`C:\Users\merli\Projetos\FlutterLow`): canvas de celular, paleta, storyboard calculado pelas ações, Modo Teste e busca. O uStudio reaproveita essas ideias para **QML + Lomiri UI Toolkit**, editando o código diretamente.
+A referência de produto é o FlutterLow (`C:\Users\merli\Projetos\FlutterLow`): canvas de celular, paleta, storyboard calculado pelas funções, Modo Teste e busca. O uStudio reaproveita essas ideias para **QML + Lomiri UI Toolkit**, editando o código diretamente.
 
 ## Documentos
 
@@ -21,7 +21,6 @@ A referência de produto é o FlutterLow (`C:\Users\merli\Projetos\FlutterLow`):
 |---|---|
 | [designer.md](designer.md) | Spec do Designer: como cada edição visual vira edição no seu `.qml`, catálogo, cores, storyboard, versões do UT |
 | [padroes-ut.md](padroes-ut.md) | Padrões oficiais do Ubuntu Touch (cores, formas, medidas, fontes, movimento, navegação, ícones) e o Verificador de padrões |
-| [tema-mormacil.md](tema-mormacil.md) | 🔒 Tema próprio e privado "Mormacil" (dark fosco minimalista, cores chapadas, um acento por tela): tokens, fontes, componentes e mapeamento para o Lomiri. **Não publicar** |
 | [emulador.md](emulador.md) | Spec do emulador: VM QEMU/KVM, imagens, toque, instalação e logs |
 | [dispositivos.md](dispositivos.md) | Perfis dos 6 aparelhos com estrela do devices.ubuntu-touch.io e as versões do UT |
 | [arquitetura.md](arquitetura.md) | Stack (Rust + QML/Lomiri), módulos, comandos, estrutura de pastas e testes |

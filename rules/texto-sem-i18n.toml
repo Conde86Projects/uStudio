@@ -1,0 +1,6 @@
+# Regra texto-sem-i18n: texto visível sem `i18n.tr()` (envolve).
+# Motor em `crates/ustudio-core/src/qml_source/style_rules.rs`.
+id = "texto-sem-i18n"
+
+# Propriedades lidas como texto visível.
+propriedades = ["text", "label", "title", "placeholderText"]

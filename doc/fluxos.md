@@ -42,7 +42,7 @@ flowchart LR
         P32[T3.2 Árvore] --> P34
         P33[T3.3 Paleta] -- arrastar --> CV
         CV[T3.6 Canvas] -- clique --> P34[T3.4 Propriedades]
-        P34 --> P35[T3.5 Ações]
+        P34 --> P35[T3.5 Funções]
         P35 -- "Navegar para" --> SB[T3.6 Storyboard]
         SB -- clicar miniatura --> CV
         CV <--> MT[T3.6 Modo Teste]

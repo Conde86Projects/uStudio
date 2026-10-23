@@ -1,0 +1,9 @@
+# Regra medida-px: número puro em medida (prefira `units.gu`).
+# Motor em `crates/ustudio-core/src/qml_source/style_rules.rs`.
+id = "medida-px"
+
+# Propriedades medidas (número puro vira aviso).
+propriedades = ["width", "height", "spacing", "radius"]
+
+# Substrings que também contam como medida.
+contem = ["margin", "padding"]

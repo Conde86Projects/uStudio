@@ -125,7 +125,7 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 │  │ Árvore     T3.2│          │ [E-mail     ] │                │ [Entrar       ]  │
 │  │  ▾ form       │          │ [  Entrar   ]◄┼─ selecionado   │ Cor · color      │
 │  │    emailField │          │               │                │ [● Primária ▾]   │
-│  │    enterButton│          └───────────────┘                │ Ações        T3.5│
+│  │    enterButton│          └───────────────┘                │ Funções        T3.5│
 │  │ Paleta     T3.3│                  T3.6                     │ onClicked:       │
 │  │  🔎 buscar     │                                           │  Navegar → Home  │
 │  │  Layout ▸     │                                           │ Tema         T3.7│
@@ -154,7 +154,7 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 | Nome da página | Abre a página no canvas | T3.6 |
 | ⌂ | Marca a página inicial (`initialPage`) | — |
 | + página | Cria página com nome válido de arquivo QML (`NovaPage`) | T3.6 com a página nova |
-| Menu ⋮ | Renomear (atualiza todas as ações "Navegar para"), Duplicar, Apagar (avisa quem navega para ela) | — |
+| Menu ⋮ | Renomear (atualiza todas as funções "Navegar para"), Duplicar, Apagar (avisa quem navega para ela) | — |
 | Aba Componentes | Mesma lista, para componentes reutilizáveis (`qml/components/*.qml`) | — |
 
 ### T3.2 Árvore
@@ -187,21 +187,21 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 | + propriedade | Qualquer propriedade QML, mesmo fora do catálogo: digita o nome e o valor, e a linha é inserida no objeto | — |
 | `</>` no cabeçalho | Abre o código já rolado na linha do elemento | T3.8 |
 
-### T3.5 Ações
+### T3.5 Funções
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
 | Sinal (`onClicked`, `onTextChanged`…) | Lista os sinais do tipo, vindos do catálogo | — |
-| + ação | Navegar para · Voltar · Abrir diálogo · Abrir URL · Definir estado · JavaScript livre | — |
+| + função | Navegar para · Voltar · Abrir diálogo · Abrir URL · Definir estado · JavaScript livre | — |
 | Navegar para `<Página>` | Cria a seta no Storyboard | T3.6 Storyboard mostra a seta |
-| Ordem | Várias ações por sinal, executadas em ordem | — |
+| Ordem | Várias funções por sinal, executadas em ordem | — |
 
 ### T3.6 Área central: Canvas, Storyboard e Modo Teste
 
 | Aba | O que mostra | Interações | Leva para |
 |---|---|---|---|
 | **Canvas** | A página atual **renderizada com os componentes Lomiri reais**, dentro da moldura do perfil | Clique seleciona (camada de seleção por cima); arrastar move ou reordena; soltar da paleta adiciona; etiqueta `id · Tipo` ao passar o mouse | T3.4 |
-| **Storyboard** | Todas as páginas em miniatura, com setas calculadas das ações; alertas de página inalcançável, sem saída ou destino quebrado | Arrastar pelo título move; clicar na miniatura abre a página; clicar no rótulo da seta seleciona o botão que navega | Canvas da página / T3.4 do botão |
+| **Storyboard** | Todas as páginas em miniatura, com setas calculadas das funções; alertas de página inalcançável, sem saída ou destino quebrado | Arrastar pelo título move; clicar na miniatura abre a página; clicar no botão da seta seleciona o botão que navega | Canvas da página / T3.4 do botão |
 | **Modo Teste** | O app rodando no próprio uStudio (QML real, sem VM), começando na página inicial | Usar como no celular; navegação real (`pageStack`); `Esc` volta ao Canvas | — |
 
 ### T3.7 Tema
@@ -240,7 +240,7 @@ O **seu arquivo de verdade**, editável. É o mesmo arquivo que o Designer alter
 
 ### T3.9 Busca (Ctrl+K)
 
-Encontra por id, tipo, texto visível, nome de página, cor da paleta e ação ("quem navega para HomePage?"). Ao escolher um resultado, a página certa abre e o elemento fica selecionado (T3.6 + T3.4).
+Encontra por id, tipo, texto visível, nome de página, cor da paleta e função ("quem navega para HomePage?"). Ao escolher um resultado, a página certa abre e o elemento fica selecionado (T3.6 + T3.4).
 
 ### T3.10 Padrões
 

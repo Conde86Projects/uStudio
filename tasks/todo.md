@@ -343,8 +343,8 @@ override por yaml casando o DMI PROVADO (`ustudio-fp5.yaml` no overlay →
 (C seguir, B seguir, A seguir com escopo ajustado); ⚠ do emulador
 respondidos no `doc/emulador.md`, Qt/clickable/framework-20.04 no
 `doc/arquitetura.md` e `doc/designer.md`. Pendentes: revisão dos vereditos
-com você, testes manuais + Checkpoint B, e os ⚠ do Mormacil (raios e
-número-herói exigem tela; formato de tema respondido).
+com você, testes manuais + Checkpoint B, e os ⚠ do tema no padrão
+oficial (raios e número-herói exigem tela; formato de tema respondido).
 
 ## ✅ Checkpoint final do M0
 - [x] Todos os checkpoints anteriores marcados
