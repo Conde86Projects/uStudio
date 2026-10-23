@@ -176,6 +176,7 @@ Column {
         if (!ponte) return;
         if (!ler()) return;
         var linha = ponte.codigo_linha(chave);
+        print("CÓDIGO: ir para " + chave + " linha " + linha);
         if (linha < 0) {
             camada.mensagem = "Fora da página atual.";
             return;
@@ -189,6 +190,7 @@ Column {
         var antes = texto.text.slice(0, texto.cursorPosition);
         var linha = antes.split("\n").length;
         var chave = ponte.codigo_objeto(linha);
+        print("CÓDIGO: objeto " + chave + " na linha " + linha);
         if (chave === "") {
             camada.mensagem = "Nenhum objeto nessa linha.";
             return;
