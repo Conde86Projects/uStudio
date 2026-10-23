@@ -107,6 +107,19 @@ impl Catalogo {
 
     /// Se o tipo existe na versão do UT (`frameworks` vazio = todos).
     #[must_use]
+    /// Todos os componentes (`tipo`, rótulo, grupo), ordenados por grupo e
+    /// rótulo — a paleta lista sem repetir a leitura dos TOMLs.
+    #[must_use]
+    pub fn componentes(&self) -> Vec<(String, String, String)> {
+        let mut saida: Vec<(String, String, String)> = self
+            .tipos
+            .values()
+            .map(|t| (t.nome.clone(), t.rotulo.clone(), t.grupo.clone()))
+            .collect();
+        saida.sort_by(|a, b| (&a.2, &a.1, &a.0).cmp(&(&b.2, &b.1, &b.0)));
+        saida
+    }
+
     pub fn suportado_em(&self, tipo: &str, framework: &str) -> bool {
         self.por_nome(tipo)
             .is_none_or(|t| t.frameworks.is_empty() || t.frameworks.iter().any(|f| f == framework))
@@ -241,6 +254,23 @@ mod testes {
     fn catalogo_repo() -> Catalogo {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog");
         Catalogo::carregar(&dir).expect("catálogo do repo carrega")
+    }
+
+    /// T31: a paleta lista os 10 componentes agrupados e ordenados.
+    #[test]
+    fn paleta_lista_tudo() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        assert_eq!(todos.len(), 10, "componentes: {todos:?}");
+        assert!(
+            todos
+                .iter()
+                .any(|(t, r, g)| t == "Button" && r == "Botão" && g == "Básicos"),
+            "tem Botão: {todos:?}"
+        );
+        let mut ordenados = todos.clone();
+        ordenados.sort_by(|a, b| (&a.2, &a.1, &a.0).cmp(&(&b.2, &b.1, &b.0)));
+        assert_eq!(todos, ordenados, "ordem grupo→rótulo");
     }
 
     /// T16: `Button` declara `text` e `color` para o painel oferecer.

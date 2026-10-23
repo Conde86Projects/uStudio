@@ -15,6 +15,46 @@ Window {
         id: ponte
     }
 
+    // Fantasma do arrasto da paleta (T31): segue o mouse, some ao soltar.
+    property string arrastoTipo: ""
+    Rectangle {
+        id: fantasma
+        visible: false
+        width: 120
+        height: 30
+        color: "#E95420"
+        opacity: 0.7
+        z: 500
+        Text {
+            anchors.centerIn: parent
+            text: janela.arrastoTipo
+            color: "white"
+        }
+    }
+
+    function iniciarArrasto(tipo, x, y) {
+        arrastoTipo = tipo;
+        fantasma.x = x - 60;
+        fantasma.y = y - 15;
+        fantasma.visible = true;
+    }
+
+    function moverArrasto(x, y) {
+        fantasma.x = x - 60;
+        fantasma.y = y - 15;
+    }
+
+    function terminarArrasto(tipo, x, y, andou) {
+        fantasma.visible = false;
+        if (andou < 12) {
+            camada.mensagem = "Segure a peça e arraste até a página (só clicar não insere).";
+            print("PALETA: clique curto, sem inserir");
+            return;
+        }
+        var p = camada.mapFromItem(janela.contentItem, x, y);
+        camada.inserirEm(tipo, p.x, p.y);
+    }
+
     // A URL muda a cada versão (v1, v2, …): recarrega do disco sem
     // depender de limpar o cache do motor (ausente no cxx-qt 0.10).
     property string fonte: ""
@@ -66,7 +106,7 @@ Window {
         }
 
         Column {
-            width: parent.width - lista.width
+            width: parent.width - esquerda.width - direita.width
             height: parent.height
 
             Item {
@@ -80,6 +120,10 @@ Window {
                     source: fonte
                     onLoaded: {
                         camada.alvo = carregador.item;
+                        if (camada.pendente !== "") {
+                            camada.selecionar(camada.pendente);
+                            camada.pendente = "";
+                        }
                     }
                 }
 
@@ -96,6 +140,18 @@ Window {
                 text: camada.mensagem
                 elide: Text.ElideRight
                 color: "white"
+            }
+        }
+
+        Column {
+            id: direita
+            width: 220
+            height: parent.height
+
+            Paleta {
+                width: parent.width
+                ponte: ponte
+                janela: janela
             }
         }
     }

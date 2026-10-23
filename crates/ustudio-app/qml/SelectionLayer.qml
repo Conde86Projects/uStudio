@@ -19,6 +19,8 @@ MouseArea {
     property var escolhido: null
     // Chave selecionada (a árvore e os painéis acompanham).
     property string chaveSel: ""
+    // Chave a selecionar após recarregar (o inserir usa).
+    property string pendente: ""
     property var arrastado: null
     property bool movendo: false
     property real apertouX: 0
@@ -259,6 +261,34 @@ MouseArea {
         mostrarEscolhido(obj);
         chaveSel = chave;
         mensagem = rot;
+        return true;
+    }
+
+    // Insere o componente da paleta no ponto (mesma mira do mover).
+    function inserirEm(tipo, x, y) {
+        if (!alvo || !ponte) return false;
+        var pos = posicaoSoltar(x, y);
+        if (!pos) {
+            mensagem = "Solte dentro de uma Column ou Row.";
+            print("PALETA: fora — " + mensagem);
+            return false;
+        }
+        var q = pos.pai.mapFromItem(selecao, x, y);
+        var indice = indicePara(pos.pai, q);
+        if (indice < 0) {
+            mensagem = "Solte dentro de uma Column ou Row.";
+            print("PALETA: fora — " + mensagem);
+            return false;
+        }
+        var r = ponte.inserir(pos.pai.objectName, indice, tipo);
+        print("PALETA: " + r);
+        if (r.indexOf("ok|") !== 0) {
+            mensagem = r;
+            return false;
+        }
+        var partes = r.split("|");
+        pendente = partes[1];
+        mensagem = partes[2] + " (inserido)";
         return true;
     }
 

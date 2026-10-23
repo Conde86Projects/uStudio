@@ -55,6 +55,10 @@ pub mod ponte {
         /// Árvore da página (`"prof|chave|rotulo"`, uma por linha).
         #[qinvokable]
         fn arvore(self: Pin<&mut Self>) -> QString;
+
+        /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).
+        #[qinvokable]
+        fn componentes(self: Pin<&mut Self>) -> QString;
     }
 }
 
@@ -224,6 +228,22 @@ impl ponte::Ponte {
     /// Índice visual de soltar (`-1` = fora da tolerância).
     pub fn indice_soltar(self: Pin<&mut Self>, caixas: QString, ponto: f64, margem: f64) -> i32 {
         crate::stage::indice_soltar(&String::from(&caixas), ponto, margem)
+    }
+
+    /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).
+    pub fn componentes(self: Pin<&mut Self>) -> QString {
+        use std::path::Path;
+        use ustudio_core::catalog::Catalogo;
+        match Catalogo::carregar(Path::new(crate::stage::CATALOGO)) {
+            Ok(cat) => QString::from(
+                &cat.componentes()
+                    .iter()
+                    .map(|(t, r, g)| format!("{t}|{r}|{g}"))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
     }
 
     /// Árvore da página (`"prof|chave|rotulo"`, uma por linha).
