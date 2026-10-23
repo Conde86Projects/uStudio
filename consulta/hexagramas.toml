@@ -10,6 +10,12 @@
 # linhas conferidos mecanicamente contra a tabela de trigramas
 # (inferior/superior) da sequência do Rei Wen.
 #
+# ARTE OFICIAL (M3, #14): a figura deriva das 6 linhas — a página de
+# consulta renderiza barras yin/yang a partir deste arquivo, sem ativos
+# externos (livre de licença). `imagem` segue reservado para arte futura
+# e vazio; alternativas (ativo externo, vazio documentado) arquivadas no
+# ticket, fora do trabalho.
+#
 # Convenções:
 # - `numero`: 1 a 64, único, crescente no arquivo.
 # - `nome`: nome em português; `original`: nome chinês (pinyin + hanzi).

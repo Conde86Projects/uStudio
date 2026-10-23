@@ -126,6 +126,26 @@ mod tests {
         assert!(ultimo.julgamento.contains("raposa"));
     }
 
+    /// Todo hexagrama gera protocolo parseável pela página (a arte deriva daqui).
+    #[test]
+    fn protocolo_64_parseavel() {
+        let lista = dataset();
+        assert_eq!(lista.len(), 64);
+        for h in &lista {
+            let p = protocolo(h).split('|').map(str::to_string).collect::<Vec<_>>();
+            assert_eq!(p.len(), 5, "5 campos: {}", h.numero);
+            assert_eq!(p[0], "ok");
+            assert_eq!(p[1], h.nome);
+            let linhas = p[4].split(',').collect::<Vec<_>>();
+            assert_eq!(linhas.len(), 6, "6 linhas: {}", h.numero);
+            assert!(
+                linhas.iter().all(|l| *l == "yin" || *l == "yang"),
+                "yin/yang: {}",
+                h.numero
+            );
+        }
+    }
+
     /// Fora da faixa não há hexagrama.
     #[test]
     fn consulta_invalida() {
