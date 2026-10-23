@@ -251,13 +251,18 @@ Window {
                     text: "Emulador"
                     onClicked: emulador.abrir("")
                 }
+                Button {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Console"
+                    onClicked: consola.visivel = !consola.visivel
+                }
                 }
             }
 
             Item {
                 id: area
                 width: parent.width
-                height: parent.height - faixa.height - barra.height
+                height: parent.height - faixa.height - barra.height - consola.height
 
                 Loader {
                     id: carregador
@@ -313,6 +318,16 @@ Window {
                     color: "white"
                 }
             }
+
+            Console {
+                id: consola
+                width: parent.width
+                ponte: ponte
+                cons: consolas
+                lista: lista
+                codigo: codigo
+                camada: camada
+            }
         }
 
         Column {
@@ -363,6 +378,11 @@ Window {
     }
 
     Shortcut {
+        sequence: "Ctrl+J"
+        onActivated: consola.visivel = !consola.visivel
+    }
+
+    Shortcut {
         sequence: "Escape"
         enabled: busca.visible
         onActivated: busca.fechar()
@@ -397,6 +417,10 @@ Window {
 
     PonteDispositivos {
         id: disp
+    }
+
+    PonteConsole {
+        id: consolas
     }
 
     Dispositivos {

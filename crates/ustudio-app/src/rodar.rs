@@ -11,8 +11,14 @@ use crate::stage::{coletar_qml, nome_arquivo, EstadoCanvas};
 
 /// Arquivo do PID do `clickable desktop` em execução.
 const PID_ARQUIVO: &str = "/tmp/ustudio-rodar.pid";
-/// Saída do `clickable desktop`.
+/// Saída do `clickable desktop` (o Console lê daqui).
 const LOG_ARQUIVO: &str = "/tmp/ustudio-rodar.log";
+
+/// Caminho do log ativo (o Console faz a cauda).
+#[must_use]
+pub fn caminho_log() -> &'static str {
+    LOG_ARQUIVO
+}
 /// Espera curta para falha imediata (2 s em fatias de 100 ms).
 const ESPERA_FALHA: u32 = 20;
 

@@ -1790,11 +1790,12 @@ pub fn mover(chave_obj: &str, chave_pai: &str, indice_visual: usize) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Serializa os testes que mexem em `DESTINO`/`PRONTO`.
-    static SERIE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    pub(crate) static SERIE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 
     /// Copia a amostra para pasta temporária (o teste grava nela).
     fn copia_amostra(nome: &str) -> PathBuf {
@@ -1821,16 +1822,27 @@ mod tests {
         estado
     }
 
-    /// T27: preparar a amostra gera `v1/Host.qml` e publica página + mapa.
+    /// T27: preparar a amostra gera `Host.qml` e publica página + mapa.
+    /// Se outro teste já publicou o `PRONTO`, volta à amostra em vez de
+    /// preparar de novo (`OnceLock` só publica uma vez por processo).
     #[test]
     fn preparar_amostra_gera_host() {
         let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
         let origem = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample/qml");
-        preparar(&origem, "qml/pages/LoginPage.qml").expect("prepara a amostra");
-        let host = Path::new(DESTINO).join("v1/Host.qml");
+        if PRONTO.get().is_none() {
+            preparar(&origem, "qml/pages/LoginPage.qml").expect("prepara a amostra");
+        } else {
+            trocar_origem(&origem, "qml/pages/LoginPage.qml").expect("volta à amostra");
+        }
+        let versao = PRONTO
+            .get()
+            .and_then(|m| m.lock().ok())
+            .map(|estado| estado.versao)
+            .unwrap_or(0);
+        let host = Path::new(DESTINO).join(format!("v{versao}/Host.qml"));
         assert!(host.is_file(), "Host.qml existe: {}", host.display());
         assert!(
-            pagina_url().ends_with("/v1/Host.qml"),
+            pagina_url().ends_with(&format!("v{versao}/Host.qml")),
             "página pública: {}",
             pagina_url()
         );
