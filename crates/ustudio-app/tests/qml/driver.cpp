@@ -87,6 +87,33 @@ static bool cenario(const QString &cena, const QString &nome, const QStringList 
     return ok;
 }
 
+/// O topo do painel diz qual objeto está em edição (id · Tipo).
+static bool objetoEditado(const QString &cena) {
+    QQuickView view;
+    view.setSource(QUrl::fromLocalFile(cena));
+    view.show();
+    if (!QTest::qWaitForWindowExposed(&view)) return false;
+    QQuickItem *raiz = view.rootObject();
+    auto mostra = [&]() {
+        QVariant v;
+        QMetaObject::invokeMethod(raiz, "objetoEditado", Q_RETURN_ARG(QVariant, v));
+        return v.toString();
+    };
+    QStringList visto;
+    visto << mostra();
+    raiz->setProperty("chaveSel", "us:A.qml#2");
+    QTest::qWait(50);
+    visto << mostra();
+    raiz->setProperty("chaveSel", "");
+    QTest::qWait(50);
+    visto << mostra();
+    const QStringList esperado{"enterButton · Button", "Button (sem id)", ""};
+    bool ok = visto == esperado;
+    printf("%s objeto-editado: mostrou=[%s] esperado=[%s]\n", ok ? "PASS" : "FAIL",
+           qPrintable(visto.join(" | ")), qPrintable(esperado.join(" | ")));
+    return ok;
+}
+
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     setvbuf(stdout, nullptr, _IONBF, 0);
@@ -101,5 +128,6 @@ int main(int argc, char **argv) {
     ok &= cenario(cena, "desfazer", {vai, "desfazer"});
     ok &= cenario(cena, "pausa-no-meio", {"us:A.qml#1:text=Va", vai});
     ok &= cenario(cena, "campo-recriado", {"us:A.qml#1:text=Va"});
+    ok &= objetoEditado(cena);
     return ok ? 0 : 1;
 }

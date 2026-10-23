@@ -39,6 +39,27 @@ Column {
         }
     }
 
+    // Objeto em edição (id · Tipo): trocar a seleção nunca passa despercebido.
+    Text {
+        objectName: "objetoEditado"
+        width: painel.width
+        visible: text !== ""
+        text: painel.objetoEditado(painel.selecao, ponte ? ponte.versao : 0)
+        color: "#E95420"
+        font.bold: true
+        elide: Text.ElideRight
+    }
+
+    // `id · Tipo` do rótulo da chave; sem id, só `Tipo (sem id)`. A versão
+    // entra só para recalcular depois de gravar (renomear o id).
+    function objetoEditado(chave, versao) {
+        if (!ponte || chave === "") return "";
+        var partes = ponte.descrever(chave).split(" · ");
+        if (partes[0] === "") return "";
+        if (partes.length < 2 || partes[0].indexOf("(sem id)") >= 0) return partes[0];
+        return partes[0] + " · " + partes[1];
+    }
+
     Text {
         width: painel.width
         visible: !camada || camada.chaveSel === ""

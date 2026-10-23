@@ -23,6 +23,11 @@ Item {
         function propriedades(chave) { return geracao >= 0 ? "text|Texto|texto\n" : ""; }
         function tema_cores() { return ""; }
         function sinais(chave) { return ""; }
+        function descrever(chave) {
+            if (chave === "us:A.qml#1") return "enterButton · Button · A.qml:27";
+            if (chave === "us:A.qml#2") return "Button (sem id) · Button · A.qml:33";
+            return "";
+        }
         function definir(chave, nome, texto) {
             registrar(chave + ":" + nome + "=" + texto);
             versao = versao + 1;   // como a ponte real: cada gravação reestagia
@@ -48,6 +53,11 @@ Item {
     }
     function campo() { return achar(painel, function(f) { return f.hasOwnProperty("acceptableInput"); }); }
     function desfazer() { return achar(raiz, function(f) { return f.text === "Desfazer"; }); }
+    // O que o topo do painel mostra como objeto em edição ("" = nada visível).
+    function objetoEditado() {
+        var t = achar(painel, function(f) { return f.objectName === "objetoEditado"; });
+        return t ? t.text : "";
+    }
     function achar(item, quer) {
         for (var i = 0; i < item.children.length; i++) {
             var f = item.children[i];
