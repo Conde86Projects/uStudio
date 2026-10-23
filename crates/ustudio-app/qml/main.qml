@@ -24,8 +24,11 @@ Window {
 
     Connections {
         target: ponte
+        // Passa por "" para o Loader largar a versão velha (sem quebrar o
+        // `source: fonte`: nunca atribuir ao `source` direto, senão o
+        // vínculo morre e o canvas fica preto).
         function onPaginaChanged() {
-            carregador.source = "";
+            fonte = "";
             Qt.callLater(function() { fonte = ponte.pagina; });
         }
     }
@@ -79,6 +82,7 @@ Window {
                 width: parent.width
                 text: camada.mensagem
                 elide: Text.ElideRight
+                color: "white"
             }
         }
     }

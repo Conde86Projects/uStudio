@@ -14,6 +14,7 @@ Column {
     Text {
         text: "Páginas"
         font.bold: true
+        color: "white"
     }
 
     Text {
@@ -32,6 +33,7 @@ Column {
             Text {
                 text: (nome === paginas.atual ? "⌂ " : "") + nome
                 font.bold: nome === paginas.atual
+                color: "white"
                 MouseArea {
                     anchors.fill: parent
                     onClicked: {
@@ -48,6 +50,7 @@ Column {
             Text {
                 text: "⌂"
                 opacity: 0.5
+                color: "white"
                 MouseArea {
                     anchors.fill: parent
                     onClicked: {
