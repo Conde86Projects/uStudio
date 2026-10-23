@@ -4,7 +4,7 @@ import com.ustudio.app 1.0
 
 // Emulador (T5): tela do virtual via `screendump`, toque e botões.
 // O ciclo de vida (ligar/parar) mora no Dispositivos (#19); aqui é ver,
-// tocar, energia, volume e captura (evidência do fluxo 11).
+// tocar, girar, energia, volume e captura (evidência do fluxo 11).
 Item {
     id: emu
     visible: false
@@ -17,6 +17,9 @@ Item {
     property string estado: ""
     property string erro: ""
     property int vez: 0
+    property bool paisagem: false
+    property int telaLarg: 0
+    property int telaAlt: 0
 
     function escolher() {
         var r = ponte.listar();
@@ -35,7 +38,35 @@ Item {
         if (nome === "") {
             erro = "Ligue um dispositivo no Dispositivos.";
         }
+        paisagem = false;
+        telaLarg = 0;
+        telaAlt = 0;
         visible = true;
+        sincronizar();
+        atualizar();
+    }
+
+    function aplicarVista(r) {
+        var p = r.split("|");
+        paisagem = p[1] === "paisagem";
+        telaLarg = parseInt(p[2], 10);
+        telaAlt = parseInt(p[3], 10);
+    }
+
+    function sincronizar() {
+        if (!visible || nome === "") return;
+        var o = ponte.orientacao(nome);
+        if (o.indexOf("ok|") !== 0) return;
+        aplicarVista(o);
+    }
+
+    function girar() {
+        var r = ponte.girar(nome);
+        if (r.indexOf("ok|") !== 0) {
+            erro = r;
+            return;
+        }
+        aplicarVista(r);
         atualizar();
     }
 
@@ -108,7 +139,7 @@ Item {
         spacing: 8
 
         Rectangle {
-            width: 322
+            width: emu.paisagem ? 504 : 322
             height: coluna.height + 24
             color: "#2c2c2c"
             border.color: "#E95420"
@@ -130,7 +161,7 @@ Item {
                 Image {
                     id: tela
                     width: parent.width
-                    height: 480
+                    height: emu.paisagem && emu.telaLarg > 0 ? Math.round(width * emu.telaAlt / emu.telaLarg) : 480
                     fillMode: Image.PreserveAspectFit
                     cache: false
                     MouseArea {
@@ -175,6 +206,11 @@ Item {
                 width: 56
                 text: "🔉"
                 onClicked: emu.tecla("volume_down")
+            }
+            Button {
+                width: 56
+                text: "⟳"
+                onClicked: emu.girar()
             }
             Button {
                 width: 56

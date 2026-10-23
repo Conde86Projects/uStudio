@@ -706,6 +706,38 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
         crate::dispositivos::pasta_base()
     }
 
+    /// Responde `orientacao`/`girar`: consulta ou alterna a vista e devolve
+    /// `"ok|retrato|larg|alt"` (ou `paisagem`), com as dims exibidas.
+    fn vista(nome: &str, alternar: bool) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let paisagem = if alternar {
+            match crate::dispositivos::girar_em(&base, nome) {
+                Ok(paisagem) => paisagem,
+                Err(e) => return QString::from(&format!("erro: {e}")),
+            }
+        } else {
+            match crate::dispositivos::orientacao_em(&base, nome) {
+                Ok(paisagem) => paisagem,
+                Err(e) => return QString::from(&format!("erro: {e}")),
+            }
+        };
+        let Some((larg, alt)) = crate::dispositivos::perfil_de(&base, nome)
+            .and_then(|perfil| crate::dispositivos::perfil(&perfil))
+            .and_then(|p| p.tela)
+        else {
+            return QString::from(&format!("erro: sem resolução confirmada para {nome}"));
+        };
+        let (estado, dl, da) = if paisagem {
+            ("paisagem", alt, larg)
+        } else {
+            ("retrato", larg, alt)
+        };
+        QString::from(&format!("ok|{estado}|{dl}|{da}"))
+    }
+
     /// Dispositivos (`"nome|Aparelho|Estado|detalhe"`, um por linha).
     pub fn listar(self: Pin<&mut Self>) -> QString {
         let base = match Self::base() {
@@ -858,7 +890,7 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
         }
     }
 
-    /// Toque na tela (0..1): `"ok"` ou `"erro: …"`.
+    /// Toque na tela (0..1 sobre a vista atual): `"ok"` ou `"erro: …"`.
     pub fn toque(
         self: Pin<&mut Self>,
         nome: QString,
@@ -879,7 +911,8 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             (Ok(x), Ok(y)) => (x, y),
             _ => return QString::from("erro: coordenada inválida"),
         };
-        let evento = match crate::dispositivos::toque_json(&perfil, x, y, String::from(&baixo) == "1") {
+        let paisagem = crate::dispositivos::orientacao_em(&base, &nome).unwrap_or(false);
+        let evento = match crate::dispositivos::toque_json(&perfil, x, y, String::from(&baixo) == "1", paisagem) {
             Ok(evento) => evento,
             Err(e) => return QString::from(&format!("erro: {e}")),
         };
@@ -887,6 +920,18 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             Ok(()) => QString::from("ok"),
             Err(e) => QString::from(&format!("erro: {e}")),
         }
+    }
+
+    /// Orientação da vista (`"ok|retrato|larg|alt"` ou `"ok|paisagem|larg|alt"`,
+    /// dims exibidos) ou `"erro: …"`.
+    pub fn orientacao(self: Pin<&mut Self>, nome: QString) -> QString {
+        Self::vista(&String::from(&nome), false)
+    }
+
+    /// Gira a vista retrato↔paisagem (mesmo protocolo do `orientacao`, com o
+    /// estado novo) ou `"erro: …"`.
+    pub fn girar(self: Pin<&mut Self>, nome: QString) -> QString {
+        Self::vista(&String::from(&nome), true)
     }
 
     /// Tecla (`volume_up`, `power`): `"ok"` ou `"erro: …"`.

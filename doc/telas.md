@@ -325,7 +325,7 @@ Painel com os avisos do Verificador ([padroes-ut.md §10](padroes-ut.md#10-verif
 | Tela | Clique = toque; arrastar = deslizar (as bordas abrem o launcher e as notificações do Lomiri); Ctrl + arrastar = pinça | — |
 | ⏻ | Toque curto apaga/acende a tela; longo abre o menu de desligar do Lomiri | — |
 | 🔊 🔉 | Teclas de volume via QMP | — |
-| ⟳ | Gira (M5) | — |
+| ⟳ | Gira a vista retrato↔paisagem (toque remapeado) | — |
 | 📷 | Salva PNG da tela em `~/Imagens/uStudio/` | — |
 | Soltar `.click` | `ustudio install` + `launch` | T6 mostra os comandos |
 | ⧉ | Abre a janela GTK do QEMU (desempenho máximo, sem moldura) | — |

@@ -30,7 +30,14 @@ pub mod ponte_disp {
 
         /// Cria no registro (`"ok|nome"` ou `"erro: …"`).
         #[qinvokable]
-        fn criar(self: Pin<&mut Self>, nome: QString, perfil: QString, canal: QString, ram: QString, cpus: QString) -> QString;
+        fn criar(
+            self: Pin<&mut Self>,
+            nome: QString,
+            perfil: QString,
+            canal: QString,
+            ram: QString,
+            cpus: QString,
+        ) -> QString;
 
         /// Liga (`"ok|Ligando"` ou `"erro: …"`; pode demorar com o QEMU).
         #[qinvokable]
@@ -73,6 +80,13 @@ pub mod ponte_disp {
         /// Pasta das capturas (`"ok|/caminho"` ou `"erro: …"`).
         #[qinvokable]
         fn pasta_capturas(self: Pin<&mut Self>) -> QString;
+
+        /// Orientação da vista (`"ok|retrato|larg|alt"` ou `"ok|paisagem|…"`, dims exibidos).
+        #[qinvokable]
+        fn orientacao(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Gira a vista retrato↔paisagem (mesmo protocolo do `orientacao`, com o estado novo).
+        #[qinvokable]
+        fn girar(self: Pin<&mut Self>, nome: QString) -> QString;
     }
 }
-

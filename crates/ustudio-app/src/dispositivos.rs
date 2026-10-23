@@ -227,6 +227,23 @@ pub struct Dispositivo {
     pub vnc: u32,
     /// Porta SSH no host.
     pub ssh: u32,
+    /// Vista da T5 (`false` = retrato, `true` = paisagem; o ⟳ alterna).
+    pub paisagem: bool,
+}
+
+/// Texto do `dispositivo.json` (o mesmo ao criar e ao girar).
+fn texto_dispositivo(d: &Dispositivo) -> String {
+    format!(
+        "{{\n    \"nome\": \"{nome}\",\n    \"perfil\": \"{perfil}\",\n    \"canal\": \"{canal}\",\n    \"ram_mb\": {ram},\n    \"cpus\": {cpus},\n    \"vnc\": {vnc},\n    \"ssh\": {ssh},\n    \"paisagem\": {paisagem}\n}}\n",
+        nome = d.nome,
+        perfil = d.perfil,
+        canal = d.canal,
+        ram = d.ram_mb,
+        cpus = d.cpus,
+        vnc = d.vnc,
+        ssh = d.ssh,
+        paisagem = d.paisagem,
+    )
 }
 
 /// Base do registro (`~/.local/share/ustudio`, `doc/emulador.md` §2).
@@ -276,7 +293,13 @@ fn sock_qmp(nome: &str) -> PathBuf {
 fn ler_campo(texto: &str, chave: &str) -> Option<String> {
     let (_, depois) = texto.split_once(&format!("\"{chave}\""))?;
     let (_, valor) = depois.split_once(':')?;
-    let valor = valor.lines().next().unwrap_or("").trim().trim_end_matches([',', '}']).trim();
+    let valor = valor
+        .lines()
+        .next()
+        .unwrap_or("")
+        .trim()
+        .trim_end_matches([',', '}'])
+        .trim();
     Some(
         valor
             .strip_prefix('"')
@@ -314,8 +337,7 @@ pub fn criar_em(
     cpus: u32,
 ) -> Result<Dispositivo, String> {
     validar_nome(nome)?;
-    let _perfil = perfil(perfil_id)
-        .ok_or_else(|| format!("aparelho desconhecido: {perfil_id}"))?;
+    let _perfil = perfil(perfil_id).ok_or_else(|| format!("aparelho desconhecido: {perfil_id}"))?;
     if canal != "noble" && canal != "focal" {
         return Err(format!("canal desconhecido (noble|focal): {canal}"));
     }
@@ -333,12 +355,7 @@ pub fn criar_em(
     let vnc = existentes.iter().map(|d| d.vnc).max().unwrap_or(0) + 1;
     let ssh = existentes.iter().map(|d| d.ssh).max().unwrap_or(22200) + 1;
     std::fs::create_dir_all(&pasta).map_err(|e| format!("criar {nome}: {e}"))?;
-    let json = format!(
-        "{{\n    \"nome\": \"{nome}\",\n    \"perfil\": \"{perfil_id}\",\n    \"canal\": \"{canal}\",\n    \"ram_mb\": {ram_mb},\n    \"cpus\": {cpus},\n    \"vnc\": {vnc},\n    \"ssh\": {ssh}\n}}\n"
-    );
-    std::fs::write(pasta.join("dispositivo.json"), json)
-        .map_err(|e| format!("gravar {nome}: {e}"))?;
-    Ok(Dispositivo {
+    let disp = Dispositivo {
         nome: nome.to_string(),
         perfil: perfil_id.to_string(),
         canal: canal.to_string(),
@@ -346,7 +363,11 @@ pub fn criar_em(
         cpus,
         vnc,
         ssh,
-    })
+        paisagem: false,
+    };
+    std::fs::write(pasta.join("dispositivo.json"), texto_dispositivo(&disp))
+        .map_err(|e| format!("gravar {nome}: {e}"))?;
+    Ok(disp)
 }
 
 /// Lê um dispositivo do registro (`None` = fora do registro).
@@ -361,7 +382,38 @@ fn ler_em(base: &Path, nome: &str) -> Option<Dispositivo> {
         cpus: numero("cpus")?,
         vnc: numero("vnc")?,
         ssh: numero("ssh")?,
+        // Registro antigo sem o campo: retrato (o M4 não girava).
+        paisagem: ler_campo(&texto, "paisagem").is_some_and(|v| v == "true"),
     })
+}
+
+/// Orientação da vista da T5 (`true` = paisagem).
+///
+/// # Erros
+///
+/// Fora do registro.
+pub fn orientacao_em(base: &Path, nome: &str) -> Result<bool, String> {
+    ler_em(base, nome)
+        .map(|d| d.paisagem)
+        .ok_or_else(|| format!("fora do registro: {nome}"))
+}
+
+/// Alterna a vista retrato↔paisagem e persiste (`Ok(true)` = paisagem agora).
+/// É estado da vista: o QMP não gira o convidado, então o retrato sai com o
+/// PPM girado e o toque remapeia as coordenadas (ver `toque_json`).
+///
+/// # Erros
+///
+/// Fora do registro ou falha de disco.
+pub fn girar_em(base: &Path, nome: &str) -> Result<bool, String> {
+    let mut disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    disp.paisagem = !disp.paisagem;
+    std::fs::write(
+        pasta_disp(base, nome).join("dispositivo.json"),
+        texto_dispositivo(&disp),
+    )
+    .map_err(|e| format!("girar {nome}: {e}"))?;
+    Ok(disp.paisagem)
 }
 
 /// Perfil registrado do dispositivo (`None` = fora do registro).
@@ -459,7 +511,12 @@ pub fn args_qemu(disp: &Dispositivo, overlay: &Path, sock: &Path) -> Vec<String>
         Some((larg, alt)) => format!("virtio-vga-gl,xres={larg},yres={alt}"),
         None => "virtio-vga-gl".to_string(),
     };
-    args.extend(["-device".to_string(), vga, "-display".to_string(), "egl-headless".to_string()]);
+    args.extend([
+        "-device".to_string(),
+        vga,
+        "-display".to_string(),
+        "egl-headless".to_string(),
+    ]);
     args.extend([
         "-vnc".to_string(),
         format!("127.0.0.1:{}", disp.vnc),
@@ -515,8 +572,7 @@ pub fn garantir_overlay(base: &Path, disp: &Dispositivo) -> Result<PathBuf, Stri
 
 /// `cmdline` do processo contém a marca (`false` = morreu ou é outro).
 fn cmdline_tem(pid: u32, marca: &str) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/cmdline"))
-        .is_ok_and(|linha| linha.contains(marca))
+    std::fs::read_to_string(format!("/proc/{pid}/cmdline")).is_ok_and(|linha| linha.contains(marca))
 }
 
 /// Procura o QEMU pela `-name ustudio-<nome>` (acha mesmo o do `boot.sh`).
@@ -566,15 +622,21 @@ pub fn qmp_comando(sock: &Path, comando: &str) -> Result<String, String> {
         }
     }
     let tubo = tentativa.ok_or_else(|| format!("sem QMP: {}", sock.display()))?;
-    tubo.set_read_timeout(prazo).map_err(|e| format!("QMP: {e}"))?;
-    tubo.set_write_timeout(prazo).map_err(|e| format!("QMP: {e}"))?;
+    tubo.set_read_timeout(prazo)
+        .map_err(|e| format!("QMP: {e}"))?;
+    tubo.set_write_timeout(prazo)
+        .map_err(|e| format!("QMP: {e}"))?;
     let mut leitor = BufReader::new(tubo.try_clone().map_err(|e| format!("QMP: {e}"))?);
     let mut linha = String::new();
-    leitor.read_line(&mut linha).map_err(|e| format!("QMP saudação: {e}"))?;
+    leitor
+        .read_line(&mut linha)
+        .map_err(|e| format!("QMP saudação: {e}"))?;
     let mut tubo = leitor.into_inner();
     let fala = |tubo: &mut UnixStream, texto: &str| -> Result<String, String> {
-        tubo.write_all(texto.as_bytes()).map_err(|e| format!("QMP enviar: {e}"))?;
-        tubo.write_all(b"\n").map_err(|e| format!("QMP enviar: {e}"))?;
+        tubo.write_all(texto.as_bytes())
+            .map_err(|e| format!("QMP enviar: {e}"))?;
+        tubo.write_all(b"\n")
+            .map_err(|e| format!("QMP enviar: {e}"))?;
         let mut resposta = String::new();
         BufReader::new(tubo.try_clone().map_err(|e| format!("QMP: {e}"))?)
             .read_line(&mut resposta)
@@ -594,7 +656,10 @@ pub fn estado_em(base: &Path, nome: &str) -> Result<(Estado, String), String> {
     let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
     let _ = disp;
     if !pasta_disp(base, nome).join("disk.qcow2").is_file() {
-        return Ok((Estado::SemImagem, "sem imagem: instale a do canal".to_string()));
+        return Ok((
+            Estado::SemImagem,
+            "sem imagem: instale a do canal".to_string(),
+        ));
     }
     if pid_vivo(base, nome).is_none() {
         if pasta_disp(base, nome).join("qemu.pid").is_file() {
@@ -691,7 +756,10 @@ pub fn parar_em(base: &Path, nome: &str) -> Result<Estado, String> {
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
     }
-    let _ = std::process::Command::new("kill").arg("-9").arg(pid.to_string()).output();
+    let _ = std::process::Command::new("kill")
+        .arg("-9")
+        .arg(pid.to_string())
+        .output();
     let _ = std::fs::remove_file(&sock);
     Ok(Estado::Desligado)
 }
@@ -727,14 +795,24 @@ pub fn voltar_em(base: &Path, nome: &str, rotulo: &str) -> Result<(), String> {
 /// Monta o toque absoluto: 0..1 viram px da resolução confirmada do perfil.
 /// Sem resolução confirmada, recusa (não chutamos, `doc/dispositivos.md`).
 ///
+/// Com a vista em paisagem, o 0..1 corre sobre o quadro exibido (girado):
+/// x exibido vira y do convidado, e vice-versa (`girar_em`).
+///
 /// O botão é `left`: o `input-send-event` do QEMU o entrega como toque na
 /// tela `virtio-multitouch-pci` (pinça com dois dedos é follow-up).
-pub fn toque_json(perfil_id: &str, x: f64, y: f64, baixo: bool) -> Result<String, String> {
+pub fn toque_json(
+    perfil_id: &str,
+    x: f64,
+    y: f64,
+    baixo: bool,
+    paisagem: bool,
+) -> Result<String, String> {
     let (larg, alt) = perfil(perfil_id)
         .and_then(|p| p.tela)
         .ok_or_else(|| format!("sem resolução confirmada para {perfil_id}"))?;
-    let px = (x.clamp(0.0, 1.0) * larg as f64).round() as u32;
-    let py = (y.clamp(0.0, 1.0) * alt as f64).round() as u32;
+    let (xn, yn) = if paisagem { (y, 1.0 - x) } else { (x, y) };
+    let px = (xn.clamp(0.0, 1.0) * larg as f64).round() as u32;
+    let py = (yn.clamp(0.0, 1.0) * alt as f64).round() as u32;
     let baixo = if baixo { "true" } else { "false" };
     Ok(format!(
         concat!(
@@ -753,7 +831,9 @@ pub fn toque_json(perfil_id: &str, x: f64, y: f64, baixo: bool) -> Result<String
 /// Monta a tecla (`volume_up`, `power`, …) para o `input-send-event`.
 pub fn tecla_json(codigo: &str, baixo: bool) -> Result<String, String> {
     let ok = !codigo.is_empty()
-        && codigo.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+        && codigo
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
     if !ok {
         return Err(format!("tecla inválida: {codigo}"));
     }
@@ -779,24 +859,107 @@ pub fn comando_tela(destino: &Path) -> String {
     )
 }
 
-/// Foto da tela via QMP (`devices/<nome>/tela.ppm`).
+/// Gira um PPM P6 90° no sentido horário (a vista paisagem da T5).
+/// Devolve os bytes inteiros (cabeçalho com as dims trocadas + pixels).
 ///
 /// # Erros
 ///
-/// Fora do registro, parado, QMP mudo, ou a tela não saiu no arquivo.
+/// Magia, máximo ou tamanho que não formam um P6 íntegro.
+pub fn girar_ppm(ppm: &[u8]) -> Result<Vec<u8>, String> {
+    fn branco(b: u8) -> bool {
+        b == b' ' || b == b'\t' || b == b'\n' || b == b'\r'
+    }
+    // Lê um átomo pulando brancos e comentários (`#` até a quebra).
+    fn atomo(bytes: &[u8], pos: &mut usize) -> Result<String, String> {
+        loop {
+            while *pos < bytes.len() && branco(bytes[*pos]) {
+                *pos += 1;
+            }
+            if *pos < bytes.len() && bytes[*pos] == b'#' {
+                while *pos < bytes.len() && bytes[*pos] != b'\n' {
+                    *pos += 1;
+                }
+                continue;
+            }
+            break;
+        }
+        let inicio = *pos;
+        while *pos < bytes.len() && !branco(bytes[*pos]) {
+            *pos += 1;
+        }
+        if inicio == *pos {
+            return Err("ppm cortado no cabeçalho".to_string());
+        }
+        String::from_utf8(bytes[inicio..*pos].to_vec())
+            .map_err(|_| "ppm com cabeçalho inválido".to_string())
+    }
+    let mut pos = 0;
+    if atomo(ppm, &mut pos)? != "P6" {
+        return Err("ppm sem magia P6".to_string());
+    }
+    let larg: usize = atomo(ppm, &mut pos)?
+        .parse()
+        .map_err(|_| "ppm com largura inválida".to_string())?;
+    let alt: usize = atomo(ppm, &mut pos)?
+        .parse()
+        .map_err(|_| "ppm com altura inválida".to_string())?;
+    if atomo(ppm, &mut pos)? != "255" {
+        return Err("ppm com máximo diferente de 255".to_string());
+    }
+    if larg == 0 || alt == 0 {
+        return Err("ppm com dimensão zero".to_string());
+    }
+    // Um branco separa o cabeçalho dos pixels; o resto é `larg*alt*3` bytes.
+    if pos >= ppm.len() || !branco(ppm[pos]) {
+        return Err("ppm sem separador antes dos pixels".to_string());
+    }
+    pos += 1;
+    let px = &ppm[pos..];
+    if px.len() != larg * alt * 3 {
+        return Err(format!(
+            "ppm com {} bytes, esperava {}",
+            px.len(),
+            larg * alt * 3
+        ));
+    }
+    // Horário: o pixel exibido (dx, dy) no quadro (alt×larg) é o (dy, alt-1-dx)
+    // da imagem original (larg×alt, linha com passo `larg`).
+    let mut fora = format!("P6\n{alt} {larg}\n255\n").into_bytes();
+    fora.reserve(alt * larg * 3);
+    for dy in 0..larg {
+        for dx in 0..alt {
+            let de = ((alt - 1 - dx) * larg + dy) * 3;
+            fora.extend_from_slice(&px[de..de + 3]);
+        }
+    }
+    Ok(fora)
+}
+
+/// Foto da tela via QMP (`devices/<nome>/tela.ppm`). Com a vista em
+/// paisagem, o arquivo sai com o PPM girado (`girar_em`).
+///
+/// # Erros
+///
+/// Fora do registro, parado, QMP mudo, a tela não saiu no arquivo, ou o PPM
+/// saiu ilegível com a vista girada.
 pub fn retrato_em(base: &Path, nome: &str) -> Result<PathBuf, String> {
-    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
     if pid_vivo(base, nome).is_none() {
         return Err(format!("{nome} está parado: ligue para ver a tela"));
     }
     let destino = pasta_disp(base, nome).join("tela.ppm");
     let _ = std::fs::remove_file(&destino);
     qmp_comando(&sock_qmp(nome), &comando_tela(&destino))?;
-    if destino.is_file() {
-        Ok(destino)
-    } else {
-        Err(format!("a tela de {nome} não saiu no arquivo"))
+    if !destino.is_file() {
+        return Err(format!("a tela de {nome} não saiu no arquivo"));
     }
+    if disp.paisagem {
+        let bytes = std::fs::read(&destino).map_err(|e| format!("ler a tela de {nome}: {e}"))?;
+        let girados =
+            girar_ppm(&bytes).map_err(|e| format!("a tela de {nome} saiu ilegível: {e}"))?;
+        std::fs::write(&destino, girados).map_err(|e| format!("girar a tela de {nome}: {e}"))?;
+    }
+    Ok(destino)
 }
 
 /// Envia um `input-send-event` pronto (`toque_json`/`tecla_json`).
@@ -826,7 +989,9 @@ pub fn pasta_capturas() -> Result<PathBuf, String> {
 /// Rótulo da foto (o QMP aceita pouco: letras, dígitos, `-` e `_`).
 fn valido_foto(rotulo: &str) -> Result<(), String> {
     let ok = !rotulo.is_empty()
-        && rotulo.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        && rotulo
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     if ok {
         Ok(())
     } else {
@@ -853,14 +1018,22 @@ mod testes {
     /// T4: 6 perfis de fábrica, sem resolução chutada (`billie2` sem tela).
     #[test]
     fn perfis_seis_e_sem_chute() {
-        assert_eq!(PERFIS.len(), 6, "fábrica: {:?}", PERFIS.iter().map(|p| p.id).collect::<Vec<_>>());
+        assert_eq!(
+            PERFIS.len(),
+            6,
+            "fábrica: {:?}",
+            PERFIS.iter().map(|p| p.id).collect::<Vec<_>>()
+        );
         assert_eq!(nome_aparelho("billie2"), Some("OnePlus Nord N100"));
         assert_eq!(perfil("fp5").and_then(|p| p.tela), Some((1224, 2700)));
         assert_eq!(perfil("nokia"), None);
         // Confirmados em devices.ubuntu-touch.io (2026-10-23).
         assert_eq!(perfil("billie2").and_then(|p| p.tela), Some((720, 1600)));
         assert_eq!(perfil("billie2").and_then(|p| p.polegadas), Some(6.52));
-        assert_eq!(perfil("billie2").map(|p| p.alvos), Some(&["24.04", "20.04"][..]));
+        assert_eq!(
+            perfil("billie2").map(|p| p.alvos),
+            Some(&["24.04", "20.04"][..])
+        );
         assert_eq!(perfil("mimir").and_then(|p| p.tela), Some((2560, 1600)));
         assert_eq!(perfil("mimir").and_then(|p| p.polegadas), Some(12.6));
         assert_eq!(perfil("fp5").and_then(|p| p.polegadas), Some(6.46));
@@ -925,10 +1098,15 @@ mod testes {
         assert_eq!((segundo.vnc, segundo.ssh), (2, 22202));
         let nomes: Vec<_> = listar_em(&base).iter().map(|d| d.nome.clone()).collect();
         assert_eq!(nomes, vec!["fp5".to_string(), "volla22".to_string()]);
-        assert!(criar_em(&base, "fp5", "fp5", "noble", 3072, 4).is_err_and(|e| e.contains("já existe")));
+        assert!(
+            criar_em(&base, "fp5", "fp5", "noble", 3072, 4).is_err_and(|e| e.contains("já existe"))
+        );
         assert!(criar_em(&base, "FP5", "fp5", "noble", 3072, 4).is_err());
-        assert!(criar_em(&base, "novo", "nokia", "noble", 3072, 4).is_err_and(|e| e.contains("desconhecido")));
-        assert!(criar_em(&base, "novo", "fp5", "jammy", 3072, 4).is_err_and(|e| e.contains("canal")));
+        assert!(criar_em(&base, "novo", "nokia", "noble", 3072, 4)
+            .is_err_and(|e| e.contains("desconhecido")));
+        assert!(
+            criar_em(&base, "novo", "fp5", "jammy", 3072, 4).is_err_and(|e| e.contains("canal"))
+        );
         assert!(criar_em(&base, "novo", "fp5", "noble", 512, 4).is_err_and(|e| e.contains("RAM")));
         assert!(criar_em(&base, "novo", "fp5", "noble", 3072, 32).is_err_and(|e| e.contains("CPU")));
         apagar_em(&base, "fp5").expect("apaga");
@@ -957,7 +1135,9 @@ mod testes {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mut perm = std::fs::metadata(bin.join("qemu-img")).expect("meta").permissions();
+            let mut perm = std::fs::metadata(bin.join("qemu-img"))
+                .expect("meta")
+                .permissions();
             perm.set_mode(0o755);
             std::fs::set_permissions(bin.join("qemu-img"), perm).expect("chmod");
         }
@@ -992,15 +1172,27 @@ mod testes {
         let args = args_qemu(&disp, &overlay, &sock);
         let linha = args.join(" ");
         assert!(linha.contains("-name ustudio-fp5"), "{linha}");
-        assert!(linha.contains("-machine q35 -accel kvm -cpu host -smp 4 -m 3072"), "{linha}");
-        assert!(linha.contains("virtio-vga-gl,xres=1224,yres=2700"), "{linha}");
+        assert!(
+            linha.contains("-machine q35 -accel kvm -cpu host -smp 4 -m 3072"),
+            "{linha}"
+        );
+        assert!(
+            linha.contains("virtio-vga-gl,xres=1224,yres=2700"),
+            "{linha}"
+        );
         assert!(linha.contains("-vnc 127.0.0.1:1"), "{linha}");
         assert!(linha.contains("hostfwd=tcp:127.0.0.1:22201-:22"), "{linha}");
-        assert!(linha.contains("unix:/run/u/ustudio-fp5.qmp,server=on,wait=off"), "{linha}");
+        assert!(
+            linha.contains("unix:/run/u/ustudio-fp5.qmp,server=on,wait=off"),
+            "{linha}"
+        );
         // O Quintus segue sem resolução confirmada (a página não informa).
         let sem_tela = criar_em(&base, "quintus", "algiz", "focal", 3072, 4).expect("algiz");
         let linha2 = args_qemu(&sem_tela, &overlay, &sock).join(" ");
-        assert!(linha2.contains("-device virtio-vga-gl -display"), "{linha2}");
+        assert!(
+            linha2.contains("-device virtio-vga-gl -display"),
+            "{linha2}"
+        );
         assert!(!linha2.contains("xres="), "{linha2}");
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -1014,7 +1206,8 @@ mod testes {
             use std::io::{BufRead, BufReader, Write};
             let mut leitor = BufReader::new(tubo.try_clone().expect("clone"));
             let mut linha = String::new();
-            tubo.write_all(br#"{"QMP": {"version": {"qemu": {"micro": 0}}}}"#).expect("saudar");
+            tubo.write_all(br#"{"QMP": {"version": {"qemu": {"micro": 0}}}}"#)
+                .expect("saudar");
             tubo.write_all(b"\n").expect("nl");
             for resposta in respostas {
                 linha.clear();
@@ -1039,7 +1232,13 @@ mod testes {
         let r = qmp_comando(&sock, r#"{"execute": "query-status"}"#).expect("fala");
         assert!(r.contains("running"), "{r}");
         // Segunda conexão: capabilities + comando com erro.
-        let junta2 = servidor_qmp(sock.clone(), vec![r#"{"return": {}}"#.to_string(), r#"{"error": {}}"#.to_string()]);
+        let junta2 = servidor_qmp(
+            sock.clone(),
+            vec![
+                r#"{"return": {}}"#.to_string(),
+                r#"{"error": {}}"#.to_string(),
+            ],
+        );
         let erro = qmp_comando(&sock, r#"{"execute": "savevm"}"#).expect_err("recusa");
         assert!(erro.contains("recusou"), "{erro}");
         junta.join().expect("servidor 1");
@@ -1060,7 +1259,10 @@ mod testes {
     fn estado_sonda_processo_e_qmp() {
         let base = base_temp("ustudio-t4-sonda");
         let _disp = disp_novo(&base, "sonda");
-        assert_eq!(estado_em(&base, "sonda").expect("estado").0, Estado::SemImagem);
+        assert_eq!(
+            estado_em(&base, "sonda").expect("estado").0,
+            Estado::SemImagem
+        );
         std::fs::write(pasta_disp(&base, "sonda").join("disk.qcow2"), b"falso").expect("overlay");
         assert_eq!(estado_em(&base, "sonda").expect("estado").0, Estado::Criado);
         estado_em(&base, "fantasma").expect_err("fora do registro");
@@ -1068,7 +1270,10 @@ mod testes {
         let marca = "ustudio-sonda";
         let mut falso = proc_falso(marca);
         // Sem socket: processo vivo, QMP mudo = Ligando.
-        assert_eq!(estado_em(&base, "sonda").expect("estado").0, Estado::Ligando);
+        assert_eq!(
+            estado_em(&base, "sonda").expect("estado").0,
+            Estado::Ligando
+        );
         // Com QMP `running`: Pronto.
         let sock = sock_qmp("sonda");
         let junta = servidor_qmp(
@@ -1132,16 +1337,117 @@ mod testes {
     /// T5: toque vira px da resolução confirmada; sem ela, recusa sem chutar.
     #[test]
     fn toque_json_golden() {
-        let pressionado = toque_json("fp5", 0.5, 0.25, true).expect("fp5");
-        assert!(pressionado.contains(r#""axis": "x", "value": 612"#), "{pressionado}");
-        assert!(pressionado.contains(r#""axis": "y", "value": 675"#), "{pressionado}");
-        assert!(pressionado.contains(r#""down": true, "button": "left""#), "{pressionado}");
-        let solto = toque_json("fp5", 2.0, -1.0, false).expect("limites");
+        let pressionado = toque_json("fp5", 0.5, 0.25, true, false).expect("fp5");
+        assert!(
+            pressionado.contains(r#""axis": "x", "value": 612"#),
+            "{pressionado}"
+        );
+        assert!(
+            pressionado.contains(r#""axis": "y", "value": 675"#),
+            "{pressionado}"
+        );
+        assert!(
+            pressionado.contains(r#""down": true, "button": "left""#),
+            "{pressionado}"
+        );
+        let solto = toque_json("fp5", 2.0, -1.0, false, false).expect("limites");
         assert!(solto.contains(r#""value": 1224"#), "{solto}");
         assert!(solto.contains(r#""value": 0"#), "{solto}");
         assert!(solto.contains(r#""down": false"#), "{solto}");
-        toque_json("algiz", 0.5, 0.5, true).expect_err("sem resolução");
-        toque_json("nokia", 0.5, 0.5, true).expect_err("desconhecido");
+        toque_json("algiz", 0.5, 0.5, true, false).expect_err("sem resolução");
+        toque_json("nokia", 0.5, 0.5, true, false).expect_err("desconhecido");
+    }
+
+    /// M5.1: na vista girada, o 0..1 corre sobre o quadro exibido (2700×1224
+    /// no fp5): x exibido vira y do convidado, e vice-versa.
+    #[test]
+    fn toque_json_paisagem_golden() {
+        let girado = toque_json("fp5", 0.5, 0.25, true, true).expect("paisagem");
+        assert!(girado.contains(r#""axis": "x", "value": 306"#), "{girado}");
+        assert!(girado.contains(r#""axis": "y", "value": 1350"#), "{girado}");
+        assert!(
+            girado.contains(r#""down": true, "button": "left""#),
+            "{girado}"
+        );
+        let canto = toque_json("fp5", 2.0, 0.5, false, true).expect("limites");
+        assert!(canto.contains(r#""axis": "x", "value": 612"#), "{canto}");
+        assert!(canto.contains(r#""axis": "y", "value": 0"#), "{canto}");
+        // O centro não se move ao girar.
+        let centro_retrato = toque_json("fp5", 0.5, 0.5, true, false).expect("centro");
+        let centro_girado = toque_json("fp5", 0.5, 0.5, true, true).expect("centro");
+        assert!(
+            centro_girado.contains(r#""axis": "x", "value": 612"#),
+            "{centro_girado}"
+        );
+        assert!(
+            centro_girado.contains(r#""axis": "y", "value": 1350"#),
+            "{centro_girado}"
+        );
+        assert!(
+            centro_retrato.contains(r#""axis": "y", "value": 1350"#),
+            "{centro_retrato}"
+        );
+        toque_json("algiz", 0.5, 0.5, true, true).expect_err("sem resolução girada");
+    }
+
+    /// M5.1: girar um PPM P6 90° no sentido horário, byte a byte.
+    #[test]
+    fn girar_ppm_golden() {
+        fn ppm(larg: u32, alt: u32, px: &[u8]) -> Vec<u8> {
+            let mut v = format!("P6\n{larg} {alt}\n255\n").into_bytes();
+            v.extend_from_slice(px);
+            v
+        }
+        // 2×3 vira 3×2: o canto de cima-esquerdo vai para cima-direita.
+        let antes = ppm(
+            2,
+            3,
+            &[
+                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+            ],
+        );
+        let depois = girar_ppm(&antes).expect("gira");
+        assert_eq!(
+            depois,
+            ppm(
+                3,
+                2,
+                &[13, 14, 15, 7, 8, 9, 1, 2, 3, 16, 17, 18, 10, 11, 12, 4, 5, 6]
+            )
+        );
+        girar_ppm(b"P6 falso").expect_err("não é ppm");
+        girar_ppm(b"P5\n2 3\n255\n").expect_err("magia errada");
+        girar_ppm(&ppm(2, 3, &[1, 2, 3])).expect_err("curto");
+        let mut sobrando = ppm(
+            2,
+            3,
+            &[
+                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+            ],
+        );
+        sobrando.push(0);
+        girar_ppm(&sobrando).expect_err("sobrando");
+    }
+
+    /// M5.1: a orientação alterna, persiste e volta; registro antigo sem o
+    /// campo continua retrato.
+    #[test]
+    fn girar_alterna_e_persiste() {
+        let base = base_temp("ustudio-m51-giro");
+        let _disp = disp_novo(&base, "giro");
+        assert!(!orientacao_em(&base, "giro").expect("retrato inicial"));
+        assert!(girar_em(&base, "giro").expect("vira paisagem"));
+        assert!(orientacao_em(&base, "giro").expect("lê paisagem"));
+        assert!(!girar_em(&base, "giro").expect("volta retrato"));
+        assert!(!orientacao_em(&base, "giro").expect("lê retrato"));
+        // Registro antigo, sem o campo `paisagem`: retrato, e gira normal.
+        let antigo = "{\n    \"nome\": \"giro\",\n    \"perfil\": \"fp5\",\n    \"canal\": \"noble\",\n    \"ram_mb\": 3072,\n    \"cpus\": 4,\n    \"vnc\": 1,\n    \"ssh\": 22201\n}\n";
+        std::fs::write(pasta_disp(&base, "giro").join("dispositivo.json"), antigo).expect("antigo");
+        assert!(!orientacao_em(&base, "giro").expect("antigo é retrato"));
+        assert!(girar_em(&base, "giro").expect("antigo gira"));
+        girar_em(&base, "fantasma").expect_err("fora do registro");
+        orientacao_em(&base, "fantasma").expect_err("fora do registro");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// T5: tecla vira `qcode`; código estranho recusa.
@@ -1149,7 +1455,10 @@ mod testes {
     fn tecla_json_golden() {
         let volume = tecla_json("volume_up", true).expect("volume");
         assert!(volume.contains(r#""down": true"#), "{volume}");
-        assert!(volume.contains(r#""type": "qcode", "data": "volume_up""#), "{volume}");
+        assert!(
+            volume.contains(r#""type": "qcode", "data": "volume_up""#),
+            "{volume}"
+        );
         let solta = tecla_json("power", false).expect("power");
         assert!(solta.contains(r#""down": false"#), "{solta}");
         tecla_json("Volume Up", true).expect_err("maiúsculas e espaço");
@@ -1158,6 +1467,11 @@ mod testes {
 
     /// Servidor QMP que materializa o `screendump` (extrai o `filename`).
     fn servidor_tela(sock: PathBuf) -> std::thread::JoinHandle<Vec<String>> {
+        servidor_tela_com(sock, b"P6 falso".to_vec())
+    }
+
+    /// Como o `servidor_tela`, mas a tela sai com os bytes dados.
+    fn servidor_tela_com(sock: PathBuf, tela: Vec<u8>) -> std::thread::JoinHandle<Vec<String>> {
         let _ = std::fs::remove_file(&sock);
         std::thread::spawn(move || {
             use std::io::{BufRead, BufReader, Write};
@@ -1166,7 +1480,8 @@ mod testes {
             for _ in 0..2 {
                 let (mut tubo, _) = ouvido.accept().expect("accept tela");
                 let mut leitor = BufReader::new(tubo.try_clone().expect("clone"));
-                tubo.write_all(br#"{"QMP": {"version": {"qemu": {"micro": 0}}}}"#).expect("saudar");
+                tubo.write_all(br#"{"QMP": {"version": {"qemu": {"micro": 0}}}}"#)
+                    .expect("saudar");
                 tubo.write_all(b"\n").expect("nl");
                 for _ in 0..2 {
                     let mut linha = String::new();
@@ -1178,7 +1493,7 @@ mod testes {
                     if let Some(inicio) = comandos.last().and_then(|c| c.find("\"filename\": \"")) {
                         let resto = &comandos.last().unwrap()[inicio + 13..];
                         if let Some(fim) = resto.find('"') {
-                            std::fs::write(&resto[..fim], b"P6 falso").expect("tela");
+                            std::fs::write(&resto[..fim], &tela).expect("tela");
                         }
                     }
                     tubo.write_all(br#"{"return": {}}"#).expect("responder");
@@ -1206,13 +1521,52 @@ mod testes {
         let destino = retrato_em(&base, "tela").expect("retrato");
         assert!(destino.ends_with("devices/tela/tela.ppm"));
         assert!(destino.is_file());
-        let evento = toque_json("fp5", 0.1, 0.1, true).expect("toque");
+        let evento = toque_json("fp5", 0.1, 0.1, true, false).expect("toque");
         entrada_em(&base, "tela", &evento).expect("toque passa");
         drop(junta);
         let _ = falso.kill();
         let _ = falso.wait();
         let _ = std::fs::remove_dir_all(&base);
         let _ = std::fs::remove_file(sock_qmp("tela"));
+    }
+
+    /// M5.1: com a vista em paisagem, o retrato sai com o PPM girado.
+    #[test]
+    fn retrato_paisagem_gira_ppm() {
+        fn ppm(larg: u32, alt: u32, px: &[u8]) -> Vec<u8> {
+            let mut v = format!("P6\n{larg} {alt}\n255\n").into_bytes();
+            v.extend_from_slice(px);
+            v
+        }
+        let base = base_temp("ustudio-m51-tela");
+        let _disp = disp_novo(&base, "giro");
+        assert!(girar_em(&base, "giro").expect("paisagem"));
+        let mut falso = proc_falso("ustudio-giro");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let antes = ppm(
+            2,
+            3,
+            &[
+                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+            ],
+        );
+        let sock = sock_qmp("giro");
+        let junta = servidor_tela_com(sock.clone(), antes);
+        let destino = retrato_em(&base, "giro").expect("retrato girado");
+        let depois = std::fs::read(&destino).expect("lê");
+        assert_eq!(
+            depois,
+            ppm(
+                3,
+                2,
+                &[13, 14, 15, 7, 8, 9, 1, 2, 3, 16, 17, 18, 10, 11, 12, 4, 5, 6]
+            )
+        );
+        drop(junta);
+        let _ = falso.kill();
+        let _ = falso.wait();
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_file(sock_qmp("giro"));
     }
 
     /// T5: pasta de capturas nasce sob o HOME.
