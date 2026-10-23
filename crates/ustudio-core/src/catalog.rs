@@ -105,21 +105,6 @@ impl Catalogo {
             .unwrap_or_default()
     }
 
-    /// Se o tipo existe na versão do UT (`frameworks` vazio = todos).
-    #[must_use]
-    /// Todos os componentes (`tipo`, rótulo, grupo), ordenados por grupo e
-    /// rótulo — a paleta lista sem repetir a leitura dos TOMLs.
-    #[must_use]
-    pub fn componentes(&self) -> Vec<(String, String, String)> {
-        let mut saida: Vec<(String, String, String)> = self
-            .tipos
-            .values()
-            .map(|t| (t.nome.clone(), t.rotulo.clone(), t.grupo.clone()))
-            .collect();
-        saida.sort_by(|a, b| (&a.2, &a.1, &a.0).cmp(&(&b.2, &b.1, &b.0)));
-        saida
-    }
-
     /// Nome do handler QML do sinal (`clicked` → `onClicked`, T33).
     #[must_use]
     pub fn nome_handler(sinal: &str) -> String {
@@ -141,9 +126,23 @@ impl Catalogo {
             .cloned()
     }
 
+    /// Se o tipo existe na versão do UT (`frameworks` vazio = todos).
     pub fn suportado_em(&self, tipo: &str, framework: &str) -> bool {
         self.por_nome(tipo)
             .is_none_or(|t| t.frameworks.is_empty() || t.frameworks.iter().any(|f| f == framework))
+    }
+
+    /// Todos os componentes (`tipo`, rótulo, grupo), ordenados por grupo e
+    /// rótulo — a paleta lista sem repetir a leitura dos TOMLs.
+    #[must_use]
+    pub fn componentes(&self) -> Vec<(String, String, String)> {
+        let mut saida: Vec<(String, String, String)> = self
+            .tipos
+            .values()
+            .map(|t| (t.nome.clone(), t.rotulo.clone(), t.grupo.clone()))
+            .collect();
+        saida.sort_by(|a, b| (&a.2, &a.1, &a.0).cmp(&(&b.2, &b.1, &b.0)));
+        saida
     }
 
     /// Bloco de inserção com `${id}` resolvido para o menor livre.
