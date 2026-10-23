@@ -74,11 +74,11 @@ pub fn preparar(origem: &Path, pagina: &str) -> Result<(), String> {
     reestagiar(&mut estado)?;
     let depois = hash_fontes(&estado.origem)?;
     if antes != depois {
-        return Err("o original mudou durante o staging (recusado)".to_string());
+        return Err("o original mudou durante a sessão de edição (recusado)".to_string());
     }
     PRONTO
         .set(Mutex::new(estado))
-        .map_err(|_| "staging duplicado".to_string())?;
+        .map_err(|_| "sessão de edição duplicada".to_string())?;
     Ok(())
 }
 
@@ -103,14 +103,14 @@ pub fn teste_fonte_em(estado: &EstadoCanvas) -> String {
 pub fn teste_fonte() -> String {
     let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     teste_fonte_em(&guarda)
 }
 
 /// Troca a página carregada e reestagia (a versão nova recarrega o `Loader`).
 pub fn abrir_pagina(pagina: &str) -> Result<(), String> {
-    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
     let mut estado = guarda.lock().map_err(|_| "ponte ocupada")?;
     estado.pagina = pagina.to_string();
     reestagiar(&mut estado)
@@ -173,7 +173,7 @@ pub fn arvore_em(estado: &EstadoCanvas) -> Result<Vec<NoArvore>, String> {
 
 /// Árvore pelo `PRONTO` (a ponte serializa).
 pub fn arvore() -> Result<Vec<NoArvore>, String> {
-    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
     let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
     arvore_em(&estado)
 }
@@ -303,7 +303,7 @@ pub fn busca_em(estado: &EstadoCanvas, consulta: &str) -> Vec<Achado> {
 pub fn busca(consulta: &str) -> String {
     let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     busca_em(&guarda, consulta)
         .iter()
@@ -364,7 +364,7 @@ pub fn tema_cores_em(estado: &EstadoCanvas) -> Result<Vec<CorTema>, String> {
 pub fn tema_cores() -> String {
     let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match tema_cores_em(&guarda) {
         Ok(cores) => cores
@@ -428,7 +428,7 @@ pub fn tema_criar_em(estado: &mut EstadoCanvas, nome: &str, valor: &str) -> Resu
 pub fn tema_criar(nome: &str, valor: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match tema_criar_em(&mut guarda, nome, valor) {
         Ok(nome) => format!("ok|{nome}"),
@@ -513,7 +513,7 @@ pub fn tema_renomear_em(
 pub fn tema_renomear(antigo: &str, novo: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match tema_renomear_em(&mut guarda, antigo, novo) {
         Ok(novo) => format!("ok|{novo}"),
@@ -552,7 +552,7 @@ pub fn base_ver_em(estado: &EstadoCanvas) -> Result<String, String> {
 pub fn tema_base() -> String {
     let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match base_ver_em(&guarda) {
         Ok(nome) => nome,
@@ -585,7 +585,7 @@ pub fn base_definir_em(estado: &mut EstadoCanvas, nome: &str) -> Result<(), Stri
 pub fn definir_base(nome: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match base_definir_em(&mut guarda, nome) {
         Ok(()) => "ok".to_string(),
@@ -644,7 +644,7 @@ pub fn padroes_em(estado: &EstadoCanvas) -> Result<Vec<AvisoPadrao>, String> {
 pub fn padroes() -> String {
     let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match padroes_em(&guarda) {
         Ok(lista) => lista
@@ -702,7 +702,7 @@ pub fn corrigir_padrao_em(
 pub fn corrigir_padrao(chave: &str, regra: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match corrigir_padrao_em(&mut guarda, chave, regra) {
         Ok(rotulo) => format!("ok|{chave}|{rotulo}"),
@@ -725,7 +725,7 @@ pub fn ignorar_padrao_em(estado: &EstadoCanvas, chave: &str, regra: &str) -> Res
 pub fn ignorar_padrao(chave: &str, regra: &str) -> String {
     let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match ignorar_padrao_em(&guarda, chave, regra) {
         Ok(()) => "ok".to_string(),
@@ -789,7 +789,7 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<(), String> {
         }
     }
     println!(
-        "staging: v{versao} com {} .qml instrumentados",
+        "sessão de edição: v{versao} com {} .qml instrumentados",
         arquivos.len()
     );
 
@@ -1033,7 +1033,7 @@ pub fn desfazer_em(estado: &mut EstadoCanvas) -> Result<String, String> {
 pub fn desfazer() -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match desfazer_em(&mut guarda) {
         Ok(nome) => format!("ok|{nome}"),
@@ -1083,7 +1083,7 @@ pub fn conferir_em(estado: &mut EstadoCanvas) -> String {
 pub fn conferir() -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     conferir_em(&mut guarda)
 }
@@ -1192,7 +1192,7 @@ pub fn mover_em(
 /// Lista as propriedades editáveis do objeto (nome, rótulo, tipo).
 pub fn propriedades_de(chave: &str) -> Result<Vec<PropriedadePainel>, String> {
     use ustudio_core::catalog::Catalogo;
-    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
     let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
     let alvo = estado
         .alvos
@@ -1284,7 +1284,7 @@ pub fn definir_em(
 pub fn definir(chave: &str, nome: &str, texto: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match definir_em(&mut guarda, chave, nome, texto) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
@@ -1334,7 +1334,7 @@ pub fn funcao_em(
 pub fn funcao(chave: &str, sinal: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match funcao_em(&mut guarda, chave, sinal) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
@@ -1394,7 +1394,7 @@ pub fn navegar_em(
 pub fn navegar(chave: &str, sinal: &str, destino: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match navegar_em(&mut guarda, chave, sinal, destino) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
@@ -1462,7 +1462,7 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
 pub fn mapa() -> String {
     let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match mapa_em(&guarda) {
         Ok(linhas) => linhas,
@@ -1473,7 +1473,7 @@ pub fn mapa() -> String {
 /// Sinais do tipo do objeto (para o painel, T33).
 pub fn sinais_de(chave: &str) -> Result<Vec<String>, String> {
     use ustudio_core::catalog::Catalogo;
-    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
     let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
     let alvo = estado
         .alvos
@@ -1545,7 +1545,7 @@ pub fn criar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String>
 pub fn criar(nome: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match criar_em(&mut guarda, nome) {
         Ok(arquivo) => format!("ok|{arquivo}"),
@@ -1602,7 +1602,7 @@ pub fn apagar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<(String, Strin
 pub fn apagar(nome: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match apagar_em(&mut guarda, nome) {
         Ok((_, nova)) => format!("ok|{nova}"),
@@ -1617,7 +1617,7 @@ pub fn codigo_ler_em(estado: &EstadoCanvas) -> Result<String, String> {
 
 /// Texto pelo `PRONTO`.
 pub fn codigo_ler() -> Result<String, String> {
-    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
     let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
     codigo_ler_em(&estado)
 }
@@ -1635,7 +1635,7 @@ pub fn codigo_ler_pagina_em(estado: &EstadoCanvas, nome: &str) -> Result<String,
 
 /// Texto de outra página pelo `PRONTO`.
 pub fn codigo_ler_pagina(nome: &str) -> Result<String, String> {
-    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
     let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
     codigo_ler_pagina_em(&estado, nome)
 }
@@ -1652,7 +1652,7 @@ pub fn codigo_linha_em(estado: &EstadoCanvas, chave: &str) -> Result<usize, Stri
 
 /// Linha pelo `PRONTO`.
 pub fn codigo_linha(chave: &str) -> Result<usize, String> {
-    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
     let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
     codigo_linha_em(&estado, chave)
 }
@@ -1701,7 +1701,7 @@ pub fn codigo_objeto_em(estado: &EstadoCanvas, linha: usize) -> Result<String, S
 
 /// Chave pelo `PRONTO`.
 pub fn codigo_objeto(linha: usize) -> Result<String, String> {
-    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
     let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
     codigo_objeto_em(&estado, linha)
 }
@@ -1721,7 +1721,7 @@ pub fn codigo_salvar_em(estado: &mut EstadoCanvas, texto: &str) -> Result<(), St
 pub fn codigo_salvar(texto: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match codigo_salvar_em(&mut guarda, texto) {
         Ok(()) => "ok".to_string(),
@@ -1753,7 +1753,7 @@ pub fn indice_soltar(caixas: &str, ponto: f64, tol: f64) -> i32 {
 pub fn inserir(chave_pai: &str, indice_visual: usize, componente: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match inserir_em(&mut guarda, chave_pai, indice_visual, componente) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
@@ -1765,7 +1765,7 @@ pub fn inserir(chave_pai: &str, indice_visual: usize, componente: &str) -> Strin
 pub fn mover(chave_obj: &str, chave_pai: &str, indice_visual: usize) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
         Some(guarda) => guarda,
-        None => return "erro: staging ausente".to_string(),
+        None => return "erro: sessão de edição ausente".to_string(),
     };
     match mover_em(&mut guarda, chave_obj, chave_pai, indice_visual) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),

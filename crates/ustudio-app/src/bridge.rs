@@ -257,7 +257,7 @@ impl ponte::Ponte {
             .and_then(|estado| raiz_projeto(&estado.origem))
         {
             Some(raiz) => raiz,
-            None => return QString::from("erro: staging ausente"),
+            None => return QString::from("erro: sessão de edição ausente"),
         };
         let projeto = match crate::projeto::abrir(&raiz) {
             Ok(projeto) => projeto,
@@ -288,7 +288,7 @@ impl ponte::Ponte {
             .and_then(|estado| raiz_projeto(&estado.origem))
         {
             Some(raiz) => raiz,
-            None => return QString::from("erro: staging ausente"),
+            None => return QString::from("erro: sessão de edição ausente"),
         };
         match crate::projeto::marcar_inicial(&raiz, &nome) {
             Ok(()) => QString::from("ok"),
@@ -586,7 +586,7 @@ impl ponte::Ponte {
                 Ok(log) => format!("ok|{log}"),
                 Err(e) => e,
             },
-            None => "erro: staging ausente".to_string(),
+            None => "erro: sessão de edição ausente".to_string(),
         };
         QString::from(&r)
     }
