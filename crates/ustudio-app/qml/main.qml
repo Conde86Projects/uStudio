@@ -241,6 +241,11 @@ Window {
                     text: "+ Novo"
                     onClicked: novo.abrir()
                 }
+                Button {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Dispositivos"
+                    onClicked: dispositivos.abrir()
+                }
                 }
             }
 
@@ -382,6 +387,17 @@ Window {
         anchors.fill: parent
         ponte: ponte
         lista: lista
+        camada: camada
+    }
+
+    PonteDispositivos {
+        id: disp
+    }
+
+    Dispositivos {
+        id: dispositivos
+        anchors.fill: parent
+        ponte: disp
         camada: camada
     }
 }

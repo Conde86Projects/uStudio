@@ -1,0 +1,1008 @@
+//! Gerente de dispositivos (T4): perfis de fábrica de `doc/dispositivos.md`,
+//! registro em disco, ciclo de vida do fluxo 10 e linha do QEMU.
+//!
+//! Regras de teste: o que decide (perfis, transição, argumentos) é função
+//! pura; o que toca em processo ou socket tem gêmea `_em` com a base
+//! explícita, e os testes usam servidores Unix falsos e `qemu-img` falso no
+//! `PATH` — nenhum teste boota QEMU de verdade.
+
+use std::path::{Path, PathBuf};
+
+/// Perfil de fábrica (`doc/dispositivos.md`): resolução `None` = "a confirmar"
+/// (não chutamos); `alvos` vazio = combina com tudo até confirmarem.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Perfil {
+    /// `id` (`fp5`).
+    pub id: &'static str,
+    /// Nome de exibição (`Fairphone 5`).
+    pub nome: &'static str,
+    /// Grupo (`Comunidade` ou `Volla`).
+    pub grupo: &'static str,
+    /// Tela em px (`largura, altura`).
+    pub tela: Option<(u32, u32)>,
+    /// Versões do UT que o aparelho real roda (`24.04`, `20.04`).
+    pub alvos: &'static [&'static str],
+    /// RAM padrão da VM (MB).
+    pub ram_mb: u32,
+    /// CPUs padrão da VM.
+    pub cpus: u32,
+}
+
+/// Os 6 perfis de fábrica (T4.1 passo 1, `billie2` incluso).
+pub const PERFIS: &[Perfil] = &[
+    Perfil {
+        id: "fp5",
+        nome: "Fairphone 5",
+        grupo: "Comunidade",
+        tela: Some((1224, 2700)),
+        alvos: &["24.04", "20.04"],
+        ram_mb: 3072,
+        cpus: 4,
+    },
+    Perfil {
+        id: "fp4",
+        nome: "Fairphone 4",
+        grupo: "Comunidade",
+        tela: Some((1080, 2340)),
+        alvos: &["24.04", "20.04"],
+        ram_mb: 3072,
+        cpus: 4,
+    },
+    Perfil {
+        id: "billie2",
+        nome: "OnePlus Nord N100",
+        grupo: "Comunidade",
+        tela: None,
+        alvos: &[],
+        ram_mb: 3072,
+        cpus: 4,
+    },
+    Perfil {
+        id: "mimameid",
+        nome: "Volla Phone 22",
+        grupo: "Volla",
+        tela: Some((1080, 2340)),
+        alvos: &["20.04"],
+        ram_mb: 3072,
+        cpus: 4,
+    },
+    Perfil {
+        id: "algiz",
+        nome: "Volla Phone Quintus",
+        grupo: "Volla",
+        tela: None,
+        alvos: &["20.04"],
+        ram_mb: 3072,
+        cpus: 4,
+    },
+    Perfil {
+        id: "mimir",
+        nome: "Volla Tablet",
+        grupo: "Volla",
+        tela: None,
+        alvos: &[],
+        ram_mb: 3072,
+        cpus: 4,
+    },
+];
+
+/// Perfil pelo `id` (`None` = desconhecido).
+#[must_use]
+pub fn perfil(id: &str) -> Option<&'static Perfil> {
+    PERFIS.iter().find(|p| p.id == id)
+}
+
+/// Nome de exibição (`None` = desconhecido).
+#[must_use]
+pub fn nome_aparelho(id: &str) -> Option<&'static str> {
+    perfil(id).map(|p| p.nome)
+}
+
+/// Se o perfil roda a versão (`24.04`/`20.04`); sem alvos = combina.
+#[must_use]
+pub fn combina(perfil_id: &str, versao: &str) -> bool {
+    match perfil(perfil_id) {
+        None => false,
+        Some(p) => p.alvos.is_empty() || p.alvos.contains(&versao),
+    }
+}
+
+/// Estado do ciclo de vida (fluxo 10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Estado {
+    /// Criado no registro, sem imagem.
+    SemImagem,
+    /// Imagem + overlay prontos, nunca ligado ou restaurado de fábrica.
+    Criado,
+    /// Processo subiu, QMP/SSH ainda não responde.
+    Ligando,
+    /// QMP responde, pronto para instalar/abrir.
+    Pronto,
+    /// Instalando ou abrindo app.
+    Ocupado,
+    /// `system_powerdown` enviado, esperando o QEMU sair.
+    Desligando,
+    /// Processo morto, overlay intacto.
+    Desligado,
+    /// Falha (timeout ou QEMU saiu): limpar volta a `Desligado`.
+    Erro,
+}
+
+/// Nome estável do estado (ponte e QML).
+#[must_use]
+pub const fn estado_nome(estado: Estado) -> &'static str {
+    match estado {
+        Estado::SemImagem => "SemImagem",
+        Estado::Criado => "Criado",
+        Estado::Ligando => "Ligando",
+        Estado::Pronto => "Pronto",
+        Estado::Ocupado => "Ocupado",
+        Estado::Desligando => "Desligando",
+        Estado::Desligado => "Desligado",
+        Estado::Erro => "Erro",
+    }
+}
+
+/// Evento do ciclo de vida (fluxo 10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Evento {
+    /// Imagem baixada + checksum ok + overlay criado.
+    ImagemPronta,
+    /// `start` no `Criado` ou `Desligado` (ou `RestaurarFoto` no `Desligado`).
+    Iniciar,
+    /// QMP conectou e SSH responde.
+    QmpOk,
+    /// `install`/`launch` começou.
+    Ocupar,
+    /// Terminou.
+    Liberar,
+    /// `stop` (`system_powerdown`).
+    Parar,
+    /// QEMU saiu.
+    Saiu,
+    /// Força após 20 s (`quit`).
+    Forcar,
+    /// Timeout (90 s no `Ligando`, QEMU sumiu).
+    Falha,
+    /// Salvar foto (fica `Pronto`).
+    Foto,
+    /// Restaurar foto (só `Desligado`, volta `Ligando`).
+    RestaurarFoto,
+    /// Restaurar de fábrica (só `Desligado`, apaga o overlay).
+    Fabrica,
+    /// Apagar o dispositivo (só `Desligado`, some do registro).
+    Apagar,
+    /// Limpar o erro (volta `Desligado`).
+    Limpar,
+}
+
+/// Transição do fluxo 10 (`None` = evento inválido nesse estado).
+#[must_use]
+pub const fn transicao(de: Estado, evento: Evento) -> Option<Estado> {
+    match (de, evento) {
+        (Estado::SemImagem, Evento::ImagemPronta) => Some(Estado::Criado),
+        (Estado::Criado, Evento::Iniciar) | (Estado::Desligado, Evento::Iniciar) => {
+            Some(Estado::Ligando)
+        }
+        (Estado::Desligado, Evento::RestaurarFoto) => Some(Estado::Ligando),
+        (Estado::Ligando, Evento::QmpOk) => Some(Estado::Pronto),
+        (Estado::Ligando, Evento::Falha) => Some(Estado::Erro),
+        (Estado::Pronto, Evento::Ocupar) => Some(Estado::Ocupado),
+        (Estado::Ocupado, Evento::Liberar) => Some(Estado::Pronto),
+        (Estado::Pronto, Evento::Parar) => Some(Estado::Desligando),
+        (Estado::Desligando, Evento::Saiu) | (Estado::Desligando, Evento::Forcar) => {
+            Some(Estado::Desligado)
+        }
+        (Estado::Pronto, Evento::Foto) => Some(Estado::Pronto),
+        (Estado::Desligado, Evento::Fabrica) => Some(Estado::Criado),
+        (Estado::Desligado, Evento::Apagar) => Some(Estado::SemImagem),
+        (Estado::Erro, Evento::Limpar) => Some(Estado::Desligado),
+        _ => None,
+    }
+}
+
+/// Dispositivo registrado (`devices/<nome>/dispositivo.json`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Dispositivo {
+    /// Nome no registro (`fp5`, único).
+    pub nome: String,
+    /// Perfil de fábrica.
+    pub perfil: String,
+    /// Canal da imagem (`noble` ou `focal`).
+    pub canal: String,
+    /// RAM da VM (MB).
+    pub ram_mb: u32,
+    /// CPUs da VM.
+    pub cpus: u32,
+    /// Tela VNC (`:n`).
+    pub vnc: u32,
+    /// Porta SSH no host.
+    pub ssh: u32,
+}
+
+/// Base do registro (`~/.local/share/ustudio`, `doc/emulador.md` §2).
+pub fn pasta_base() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| "sem HOME para o registro de dispositivos".to_string())?;
+    Ok(home.join(".local/share/ustudio"))
+}
+
+/// Pasta do dispositivo.
+fn pasta_disp(base: &Path, nome: &str) -> PathBuf {
+    base.join("devices").join(nome)
+}
+
+/// Pasta das imagens (`images/<canal>/`).
+fn pasta_imagens(base: &Path, canal: &str) -> PathBuf {
+    base.join("images").join(canal)
+}
+
+/// Arquivo da imagem base (`.raw` do CI ou `.qcow2` convertido).
+fn base_imagem(base: &Path, canal: &str) -> Option<PathBuf> {
+    for arq in ["base.qcow2", "base.raw"] {
+        let caminho = pasta_imagens(base, canal).join(arq);
+        if caminho.is_file() {
+            return Some(caminho);
+        }
+    }
+    None
+}
+
+/// Se a imagem do canal está baixada.
+#[must_use]
+pub fn imagem_pronta(base: &Path, canal: &str) -> bool {
+    base_imagem(base, canal).is_some()
+}
+
+/// Socket QMP do dispositivo (`$XDG_RUNTIME_DIR` ou `/tmp`).
+fn sock_qmp(nome: &str) -> PathBuf {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"));
+    runtime.join(format!("ustudio-{nome}.qmp"))
+}
+
+/// Lê `"chave": valor` raso (uma chave por linha; número ou texto entre aspas).
+fn ler_campo(texto: &str, chave: &str) -> Option<String> {
+    let (_, depois) = texto.split_once(&format!("\"{chave}\""))?;
+    let (_, valor) = depois.split_once(':')?;
+    let valor = valor.lines().next().unwrap_or("").trim().trim_end_matches([',', '}']).trim();
+    Some(
+        valor
+            .strip_prefix('"')
+            .and_then(|v| v.strip_suffix('"'))
+            .unwrap_or(valor)
+            .to_string(),
+    )
+}
+
+/// Nome válido no registro (minúsculas, dígitos e `-`).
+fn validar_nome(nome: &str) -> Result<(), String> {
+    let ok = !nome.is_empty()
+        && nome
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("nome inválido (minúsculas, dígitos e `-`): {nome}"))
+    }
+}
+
+/// Cria o dispositivo no registro (T4.1 sem o download: a imagem chega por
+/// `instalar_imagem`, e `ligar` recusa sem ela explicando o `fetch`).
+///
+/// # Erros
+///
+/// Nome, perfil, canal, RAM/CPUs ou pasta inválidos; nome já registrado.
+pub fn criar_em(
+    base: &Path,
+    nome: &str,
+    perfil_id: &str,
+    canal: &str,
+    ram_mb: u32,
+    cpus: u32,
+) -> Result<Dispositivo, String> {
+    validar_nome(nome)?;
+    let _perfil = perfil(perfil_id)
+        .ok_or_else(|| format!("aparelho desconhecido: {perfil_id}"))?;
+    if canal != "noble" && canal != "focal" {
+        return Err(format!("canal desconhecido (noble|focal): {canal}"));
+    }
+    if !(1024..=16384).contains(&ram_mb) {
+        return Err(format!("RAM inválida (1024–16384 MB): {ram_mb}"));
+    }
+    if !(1..=16).contains(&cpus) {
+        return Err(format!("CPUs inválidas (1–16): {cpus}"));
+    }
+    let pasta = pasta_disp(base, nome);
+    if pasta.exists() {
+        return Err(format!("dispositivo já existe: {nome}"));
+    }
+    let existentes = listar_em(base);
+    let vnc = existentes.iter().map(|d| d.vnc).max().unwrap_or(0) + 1;
+    let ssh = existentes.iter().map(|d| d.ssh).max().unwrap_or(22200) + 1;
+    std::fs::create_dir_all(&pasta).map_err(|e| format!("criar {nome}: {e}"))?;
+    let json = format!(
+        "{{\n    \"nome\": \"{nome}\",\n    \"perfil\": \"{perfil_id}\",\n    \"canal\": \"{canal}\",\n    \"ram_mb\": {ram_mb},\n    \"cpus\": {cpus},\n    \"vnc\": {vnc},\n    \"ssh\": {ssh}\n}}\n"
+    );
+    std::fs::write(pasta.join("dispositivo.json"), json)
+        .map_err(|e| format!("gravar {nome}: {e}"))?;
+    Ok(Dispositivo {
+        nome: nome.to_string(),
+        perfil: perfil_id.to_string(),
+        canal: canal.to_string(),
+        ram_mb,
+        cpus,
+        vnc,
+        ssh,
+    })
+}
+
+/// Lê um dispositivo do registro (`None` = fora do registro).
+fn ler_em(base: &Path, nome: &str) -> Option<Dispositivo> {
+    let texto = std::fs::read_to_string(pasta_disp(base, nome).join("dispositivo.json")).ok()?;
+    let numero = |chave: &str| ler_campo(&texto, chave)?.parse().ok();
+    Some(Dispositivo {
+        nome: ler_campo(&texto, "nome")?,
+        perfil: ler_campo(&texto, "perfil")?,
+        canal: ler_campo(&texto, "canal")?,
+        ram_mb: numero("ram_mb")?,
+        cpus: numero("cpus")?,
+        vnc: numero("vnc")?,
+        ssh: numero("ssh")?,
+    })
+}
+
+/// Todos os registrados, por nome (pasta sem `dispositivo.json` é ignorada).
+pub fn listar_em(base: &Path) -> Vec<Dispositivo> {
+    let Ok(entradas) = std::fs::read_dir(base.join("devices")) else {
+        return Vec::new();
+    };
+    let mut nomes: Vec<String> = entradas
+        .filter_map(|e| e.ok().map(|e| e.file_name()))
+        .filter_map(|n| n.into_string().ok())
+        .collect();
+    nomes.sort();
+    nomes.into_iter().filter_map(|n| ler_em(base, &n)).collect()
+}
+
+/// Copia a imagem local para o registro (`images/<canal>/`, por extensão).
+/// O download com progresso (T4.1 passo 2) é follow-up: aqui entra arquivo.
+///
+/// # Erros
+///
+/// Canal desconhecido, origem ausente ou cópia impossível.
+pub fn instalar_imagem_em(base: &Path, canal: &str, origem: &Path) -> Result<PathBuf, String> {
+    if canal != "noble" && canal != "focal" {
+        return Err(format!("canal desconhecido (noble|focal): {canal}"));
+    }
+    if !origem.is_file() {
+        return Err(format!("imagem ausente: {}", origem.display()));
+    }
+    let destino = match origem.extension().and_then(|e| e.to_str()) {
+        Some("qcow2") => "base.qcow2",
+        _ => "base.raw",
+    };
+    let pasta = pasta_imagens(base, canal);
+    std::fs::create_dir_all(&pasta).map_err(|e| format!("criar images/{canal}: {e}"))?;
+    let destino = pasta.join(destino);
+    std::fs::copy(origem, &destino).map_err(|e| format!("copiar imagem: {e}"))?;
+    Ok(destino)
+}
+
+/// Apaga o dispositivo (só parado: recusa com o processo vivo).
+///
+/// # Erros
+///
+/// Fora do registro, ligado, ou falha de disco.
+pub fn apagar_em(base: &Path, nome: &str) -> Result<(), String> {
+    let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    let _ = disp;
+    if pid_vivo(base, nome).is_some() {
+        return Err(format!("pare o {nome} antes de apagar"));
+    }
+    std::fs::remove_dir_all(pasta_disp(base, nome)).map_err(|e| format!("apagar {nome}: {e}"))
+}
+
+/// Restaura de fábrica (só parado: apaga o overlay, volta a `Criado`).
+///
+/// # Erros
+///
+/// Fora do registro, ligado, ou falha de disco.
+pub fn fabrica_em(base: &Path, nome: &str) -> Result<(), String> {
+    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    if pid_vivo(base, nome).is_some() {
+        return Err(format!("pare o {nome} antes de restaurar"));
+    }
+    let overlay = pasta_disp(base, nome).join("disk.qcow2");
+    if overlay.exists() {
+        std::fs::remove_file(&overlay).map_err(|e| format!("apagar overlay: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Linha do QEMU (`doc/emulador.md` §2), função pura: resolução só quando o
+/// perfil a confirma; sem ela, o QEMU escolhe.
+#[must_use]
+pub fn args_qemu(disp: &Dispositivo, overlay: &Path, sock: &Path) -> Vec<String> {
+    let mut args = vec![
+        "-name".to_string(),
+        format!("ustudio-{}", disp.nome),
+        "-machine".to_string(),
+        "q35".to_string(),
+        "-accel".to_string(),
+        "kvm".to_string(),
+        "-cpu".to_string(),
+        "host".to_string(),
+        "-smp".to_string(),
+        disp.cpus.to_string(),
+        "-m".to_string(),
+        disp.ram_mb.to_string(),
+    ];
+    let vga = match perfil(&disp.perfil).and_then(|p| p.tela) {
+        Some((larg, alt)) => format!("virtio-vga-gl,xres={larg},yres={alt}"),
+        None => "virtio-vga-gl".to_string(),
+    };
+    args.extend(["-device".to_string(), vga, "-display".to_string(), "egl-headless".to_string()]);
+    args.extend([
+        "-vnc".to_string(),
+        format!("127.0.0.1:{}", disp.vnc),
+        "-device".to_string(),
+        "virtio-multitouch-pci".to_string(),
+        "-drive".to_string(),
+        format!("file={},if=virtio,format=qcow2", overlay.display()),
+        "-netdev".to_string(),
+        format!("user,id=n0,hostfwd=tcp:127.0.0.1:{}-:22", disp.ssh),
+        "-device".to_string(),
+        "virtio-net-pci,netdev=n0".to_string(),
+        "-qmp".to_string(),
+        format!("unix:{},server=on,wait=off", sock.display()),
+    ]);
+    args
+}
+
+/// Cria o overlay sobre a base (restaura de fábrica = apagar ele).
+///
+/// # Erros
+///
+/// Sem imagem no canal, sem `qemu-img`, ou falha de disco.
+pub fn garantir_overlay(base: &Path, disp: &Dispositivo) -> Result<PathBuf, String> {
+    let overlay = pasta_disp(base, &disp.nome).join("disk.qcow2");
+    if overlay.is_file() {
+        return Ok(overlay);
+    }
+    let origem = base_imagem(base, &disp.canal).ok_or_else(|| {
+        format!(
+            "sem imagem {}: baixe com poc/emulator/fetch-image.sh --canal {}",
+            disp.canal, disp.canal
+        )
+    })?;
+    let formato = if origem.extension().and_then(|e| e.to_str()) == Some("qcow2") {
+        "qcow2"
+    } else {
+        "raw"
+    };
+    let saida = std::process::Command::new("qemu-img")
+        .args(["create", "-f", "qcow2", "-F", formato, "-b"])
+        .arg(&origem)
+        .arg(&overlay)
+        .output()
+        .map_err(|_| "sem qemu-img: instale o qemu-utils".to_string())?;
+    if !saida.status.success() {
+        return Err(format!(
+            "qemu-img falhou: {}",
+            String::from_utf8_lossy(&saida.stderr).trim()
+        ));
+    }
+    Ok(overlay)
+}
+
+/// `cmdline` do processo contém a marca (`false` = morreu ou é outro).
+fn cmdline_tem(pid: u32, marca: &str) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/cmdline"))
+        .is_ok_and(|linha| linha.contains(marca))
+}
+
+/// Procura o QEMU pela `-name ustudio-<nome>` (acha mesmo o do `boot.sh`).
+fn procurar_pid(marca: &str) -> Option<u32> {
+    let entradas = std::fs::read_dir("/proc").ok()?;
+    let mut pids: Vec<u32> = entradas
+        .filter_map(|e| e.ok().map(|e| e.file_name()))
+        .filter_map(|n| n.into_string().ok())
+        .filter_map(|n| n.parse().ok())
+        .collect();
+    pids.sort_unstable();
+    pids.into_iter().find(|pid| cmdline_tem(*pid, marca))
+}
+
+/// PID do QEMU (`None` = sem processo vivo): valida o `qemu.pid` e, sem
+/// ele, varre o `/proc` (e grava o achado).
+fn pid_vivo(base: &Path, nome: &str) -> Option<u32> {
+    let marca = format!("ustudio-{nome}");
+    let pid_arq = pasta_disp(base, nome).join("qemu.pid");
+    if let Ok(texto) = std::fs::read_to_string(&pid_arq) {
+        if let Ok(pid) = texto.trim().parse() {
+            if cmdline_tem(pid, &marca) {
+                return Some(pid);
+            }
+        }
+    }
+    let pid = procurar_pid(&marca)?;
+    let _ = std::fs::write(&pid_arq, pid.to_string());
+    Some(pid)
+}
+
+/// Envia um comando QMP e devolve o `return` cru (`Err` quando há `error`).
+///
+/// Fala o mínimo do protocolo: saudação, `qmp_capabilities`, comando.
+pub fn qmp_comando(sock: &Path, comando: &str) -> Result<String, String> {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixStream;
+    let prazo = Some(std::time::Duration::from_secs(5));
+    let mut tentativa: Option<UnixStream> = None;
+    for _ in 0..10 {
+        match UnixStream::connect(sock) {
+            Ok(tubo) => {
+                tentativa = Some(tubo);
+                break;
+            }
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
+        }
+    }
+    let tubo = tentativa.ok_or_else(|| format!("sem QMP: {}", sock.display()))?;
+    tubo.set_read_timeout(prazo).map_err(|e| format!("QMP: {e}"))?;
+    tubo.set_write_timeout(prazo).map_err(|e| format!("QMP: {e}"))?;
+    let mut leitor = BufReader::new(tubo.try_clone().map_err(|e| format!("QMP: {e}"))?);
+    let mut linha = String::new();
+    leitor.read_line(&mut linha).map_err(|e| format!("QMP saudação: {e}"))?;
+    let mut tubo = leitor.into_inner();
+    let fala = |tubo: &mut UnixStream, texto: &str| -> Result<String, String> {
+        tubo.write_all(texto.as_bytes()).map_err(|e| format!("QMP enviar: {e}"))?;
+        tubo.write_all(b"\n").map_err(|e| format!("QMP enviar: {e}"))?;
+        let mut resposta = String::new();
+        BufReader::new(tubo.try_clone().map_err(|e| format!("QMP: {e}"))?)
+            .read_line(&mut resposta)
+            .map_err(|e| format!("QMP ler: {e}"))?;
+        Ok(resposta)
+    };
+    fala(&mut tubo, r#"{"execute": "qmp_capabilities"}"#)?;
+    let resposta = fala(&mut tubo, comando)?;
+    if resposta.contains("\"error\"") {
+        return Err(format!("QMP recusou: {}", resposta.trim()));
+    }
+    Ok(resposta.trim().to_string())
+}
+
+/// Estado real por sondagem (overlay, processo, QMP).
+pub fn estado_em(base: &Path, nome: &str) -> Result<(Estado, String), String> {
+    let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    let _ = disp;
+    if !pasta_disp(base, nome).join("disk.qcow2").is_file() {
+        return Ok((Estado::SemImagem, "sem imagem: instale a do canal".to_string()));
+    }
+    if pid_vivo(base, nome).is_none() {
+        if pasta_disp(base, nome).join("qemu.pid").is_file() {
+            return Ok((Estado::Desligado, "parado".to_string()));
+        }
+        return Ok((Estado::Criado, "pronto para ligar".to_string()));
+    }
+    let sock = sock_qmp(nome);
+    match qmp_comando(&sock, r#"{"execute": "query-status"}"#) {
+        Ok(resposta) if resposta.contains("\"running\"") => {
+            Ok((Estado::Pronto, "ligado".to_string()))
+        }
+        Ok(_) => Ok((Estado::Ligando, "subindo".to_string())),
+        Err(_) => Ok((Estado::Ligando, "subindo".to_string())),
+    }
+}
+
+/// Liga o dispositivo (sobe o QEMU destacado, como o `boot.sh start`).
+/// Devolve `Ligando`: o `Pronto` chega quando QMP/SSH responderem.
+///
+/// # Erros
+///
+/// Fora do registro, já ligado, sem imagem, sem QEMU, ou falha de spawn.
+pub fn ligar_em(base: &Path, nome: &str) -> Result<Estado, String> {
+    let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    // O diagrama (transicao) exige `Criado`; aqui o `SemImagem` com imagem
+    // no canal dobra `ImagemPronta` + `Iniciar` (o overlay sai no `garantir`).
+    match estado_em(base, nome)?.0 {
+        Estado::Criado | Estado::Desligado | Estado::SemImagem => {}
+        outro => return Err(format!("{} não liga de {}", nome, estado_nome(outro))),
+    }
+    let overlay = garantir_overlay(base, &disp)?;
+    let qemu_bin = std::env::var_os("USTUDIO_QEMU")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("qemu-system-x86_64"));
+    let tem_qemu = std::process::Command::new(&qemu_bin)
+        .arg("--version")
+        .output()
+        .is_ok_and(|saida| saida.status.success());
+    if !tem_qemu {
+        return Err("sem qemu-system-x86_64: instale o qemu-system-x86".to_string());
+    }
+    let pasta = pasta_disp(base, nome);
+    let sock = sock_qmp(nome);
+    let _ = std::fs::remove_file(&sock);
+    let log = std::fs::File::create(pasta.join("qemu.log")).map_err(|e| format!("log: {e}"))?;
+    let filho = std::process::Command::new("setsid")
+        .arg("-f")
+        .arg(&qemu_bin)
+        .args(args_qemu(&disp, &overlay, &sock))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::from(
+            log.try_clone().map_err(|e| format!("log: {e}"))?,
+        ))
+        .stderr(std::process::Stdio::from(log))
+        .current_dir(&pasta)
+        .spawn()
+        .map_err(|e| format!("sem setsid/qemu: {e}"))?;
+    drop(filho);
+    for _ in 0..30 {
+        if sock.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    match procurar_pid(&format!("ustudio-{nome}")) {
+        Some(pid) => {
+            let _ = std::fs::write(pasta.join("qemu.pid"), pid.to_string());
+            Ok(Estado::Ligando)
+        }
+        None => Err(format!(
+            "o QEMU de {nome} saiu cedo: veja {}",
+            pasta.join("qemu.log").display()
+        )),
+    }
+}
+
+/// Desliga limpo via QMP (`system_powerdown`), com força após 20 s.
+///
+/// # Erros
+///
+/// Fora do registro ou já parado.
+pub fn parar_em(base: &Path, nome: &str) -> Result<Estado, String> {
+    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    let pid = pid_vivo(base, nome).ok_or_else(|| format!("{nome} já está parado"))?;
+    let sock = sock_qmp(nome);
+    if sock.exists() {
+        let _ = qmp_comando(&sock, r#"{"execute": "system_powerdown"}"#);
+        for _ in 0..20 {
+            if pid_vivo(base, nome).is_none() {
+                let _ = std::fs::remove_file(&sock);
+                return Ok(Estado::Desligado);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    }
+    let _ = std::process::Command::new("kill").arg("-9").arg(pid.to_string()).output();
+    let _ = std::fs::remove_file(&sock);
+    Ok(Estado::Desligado)
+}
+
+/// Salva a foto via QMP (só ligado).
+pub fn foto_em(base: &Path, nome: &str, rotulo: &str) -> Result<(), String> {
+    valido_foto(rotulo)?;
+    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    if pid_vivo(base, nome).is_none() {
+        return Err(format!("{nome} está parado: ligue para fotografar"));
+    }
+    qmp_comando(
+        &sock_qmp(nome),
+        &format!(r#"{{"execute": "savevm", "arguments": {{"name": "{rotulo}"}}}}"#),
+    )?;
+    Ok(())
+}
+
+/// Restaura a foto via QMP (só parado: volta `Ligando` pelo `ligar`).
+pub fn voltar_em(base: &Path, nome: &str, rotulo: &str) -> Result<(), String> {
+    valido_foto(rotulo)?;
+    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    if pid_vivo(base, nome).is_some() {
+        return Err(format!("pare o {nome} antes de restaurar a foto"));
+    }
+    qmp_comando(
+        &sock_qmp(nome),
+        &format!(r#"{{"execute": "loadvm", "arguments": {{"name": "{rotulo}"}}}}"#),
+    )?;
+    Ok(())
+}
+
+/// Rótulo da foto (o QMP aceita pouco: letras, dígitos, `-` e `_`).
+fn valido_foto(rotulo: &str) -> Result<(), String> {
+    let ok = !rotulo.is_empty()
+        && rotulo.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("foto inválida: {rotulo}"))
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use std::os::unix::net::UnixListener;
+
+    fn base_temp(nome: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(nome);
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("base temp");
+        base
+    }
+
+    fn disp_novo(base: &Path, nome: &str) -> Dispositivo {
+        criar_em(base, nome, "fp5", "noble", 3072, 4).expect("cria")
+    }
+
+    /// T4: 6 perfis de fábrica, sem resolução chutada (`billie2` sem tela).
+    #[test]
+    fn perfis_seis_e_sem_chute() {
+        assert_eq!(PERFIS.len(), 6, "fábrica: {:?}", PERFIS.iter().map(|p| p.id).collect::<Vec<_>>());
+        assert_eq!(nome_aparelho("billie2"), Some("OnePlus Nord N100"));
+        assert_eq!(perfil("billie2").and_then(|p| p.tela), None);
+        assert_eq!(perfil("fp5").and_then(|p| p.tela), Some((1224, 2700)));
+        assert_eq!(perfil("nokia"), None);
+    }
+
+    /// T4: compatibilidade aparelho ↔ versão (vazio = a confirmar, combina).
+    #[test]
+    fn combina_versao() {
+        assert!(combina("fp5", "24.04"));
+        assert!(combina("fp5", "20.04"));
+        assert!(!combina("mimameid", "24.04"));
+        assert!(combina("mimameid", "20.04"));
+        assert!(combina("mimir", "24.04"));
+        assert!(combina("billie2", "20.04"));
+        assert!(!combina("nokia", "24.04"));
+    }
+
+    /// T4: o fluxo 10 inteiro passa nas transições, e inválida recusa.
+    #[test]
+    fn transicao_cobre_fluxo10() {
+        use Estado::*;
+        use Evento::*;
+        let vai = |de: Estado, ev: Evento| transicao(de, ev).expect("transição válida");
+        assert_eq!(vai(SemImagem, ImagemPronta), Criado);
+        assert_eq!(vai(Criado, Iniciar), Ligando);
+        assert_eq!(vai(Desligado, Iniciar), Ligando);
+        assert_eq!(vai(Desligado, RestaurarFoto), Ligando);
+        assert_eq!(vai(Ligando, QmpOk), Pronto);
+        assert_eq!(vai(Ligando, Falha), Erro);
+        assert_eq!(vai(Pronto, Ocupar), Ocupado);
+        assert_eq!(vai(Ocupado, Liberar), Pronto);
+        assert_eq!(vai(Pronto, Foto), Pronto);
+        assert_eq!(vai(Pronto, Parar), Desligando);
+        assert_eq!(vai(Desligando, Saiu), Desligado);
+        assert_eq!(vai(Desligando, Forcar), Desligado);
+        assert_eq!(vai(Desligado, Fabrica), Criado);
+        assert_eq!(vai(Desligado, Apagar), SemImagem);
+        assert_eq!(vai(Erro, Limpar), Desligado);
+        for invalida in [
+            (Criado, Parar),
+            (Pronto, Iniciar),
+            (Ligando, Apagar),
+            (SemImagem, Iniciar),
+            (Desligado, QmpOk),
+            (Criado, Fabrica),
+        ] {
+            assert_eq!(transicao(invalida.0, invalida.1), None, "{invalida:?}");
+        }
+    }
+
+    /// T4: criar lista reler; recusas não escrevem nada.
+    #[test]
+    fn criar_listar_apagar() {
+        let base = base_temp("ustudio-t4-registro");
+        assert!(listar_em(&base).is_empty());
+        let disp = disp_novo(&base, "fp5");
+        assert_eq!((disp.vnc, disp.ssh), (1, 22201));
+        let segundo = criar_em(&base, "volla22", "mimameid", "focal", 2048, 2).expect("cria");
+        assert_eq!((segundo.vnc, segundo.ssh), (2, 22202));
+        let nomes: Vec<_> = listar_em(&base).iter().map(|d| d.nome.clone()).collect();
+        assert_eq!(nomes, vec!["fp5".to_string(), "volla22".to_string()]);
+        assert!(criar_em(&base, "fp5", "fp5", "noble", 3072, 4).is_err_and(|e| e.contains("já existe")));
+        assert!(criar_em(&base, "FP5", "fp5", "noble", 3072, 4).is_err());
+        assert!(criar_em(&base, "novo", "nokia", "noble", 3072, 4).is_err_and(|e| e.contains("desconhecido")));
+        assert!(criar_em(&base, "novo", "fp5", "jammy", 3072, 4).is_err_and(|e| e.contains("canal")));
+        assert!(criar_em(&base, "novo", "fp5", "noble", 512, 4).is_err_and(|e| e.contains("RAM")));
+        assert!(criar_em(&base, "novo", "fp5", "noble", 3072, 32).is_err_and(|e| e.contains("CPU")));
+        apagar_em(&base, "fp5").expect("apaga");
+        assert_eq!(listar_em(&base).len(), 1);
+        apagar_em(&base, "fp5").expect_err("fora do registro");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T4: instala a imagem local e o overlay sai do `qemu-img` falso no PATH.
+    #[test]
+    fn instalar_imagem_e_overlay() {
+        let base = base_temp("ustudio-t4-imagem");
+        let falsa = base.join("base-falsa.raw");
+        std::fs::write(&falsa, b"raw falsa").expect("falsa");
+        let destino = instalar_imagem_em(&base, "noble", &falsa).expect("instala");
+        assert!(destino.ends_with("images/noble/base.raw"));
+        assert!(imagem_pronta(&base, "noble"));
+        assert!(!imagem_pronta(&base, "focal"));
+        instalar_imagem_em(&base, "jammy", &falsa).expect_err("canal");
+        instalar_imagem_em(&base, "noble", &base.join("sem-arquivo.raw")).expect_err("ausente");
+
+        // `qemu-img` falso: só materializa o overlay.
+        let bin = base.join("bin");
+        std::fs::create_dir_all(&bin).expect("bin");
+        std::fs::write(&bin.join("qemu-img"), "#!/bin/sh\ntouch \"$8\"\n").expect("falso");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = std::fs::metadata(bin.join("qemu-img")).expect("meta").permissions();
+            perm.set_mode(0o755);
+            std::fs::set_permissions(bin.join("qemu-img"), perm).expect("chmod");
+        }
+        let caminho = std::env::var_os("PATH").unwrap_or_default();
+        let novo = format!("{}:{}", bin.display(), Path::new(&caminho).display());
+        std::env::set_var("PATH", &novo);
+        let disp = disp_novo(&base, "fp5");
+        let overlay = garantir_overlay(&base, &disp).expect("overlay");
+        assert!(overlay.is_file());
+        assert_eq!(garantir_overlay(&base, &disp).expect("de novo"), overlay);
+        std::env::set_var("PATH", &caminho);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T4: sem imagem no canal, o overlay explica o `fetch`.
+    #[test]
+    fn overlay_sem_imagem_explica() {
+        let base = base_temp("ustudio-t4-sem-imagem");
+        let disp = disp_novo(&base, "fp5");
+        let erro = garantir_overlay(&base, &disp).expect_err("sem base");
+        assert!(erro.contains("fetch-image.sh"), "{erro}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T4: linha do QEMU segue a spec, com e sem resolução confirmada.
+    #[test]
+    fn args_qemu_golden() {
+        let base = base_temp("ustudio-t4-args");
+        let disp = disp_novo(&base, "fp5");
+        let overlay = PathBuf::from("/b/fp5/disk.qcow2");
+        let sock = PathBuf::from("/run/u/ustudio-fp5.qmp");
+        let args = args_qemu(&disp, &overlay, &sock);
+        let linha = args.join(" ");
+        assert!(linha.contains("-name ustudio-fp5"), "{linha}");
+        assert!(linha.contains("-machine q35 -accel kvm -cpu host -smp 4 -m 3072"), "{linha}");
+        assert!(linha.contains("virtio-vga-gl,xres=1224,yres=2700"), "{linha}");
+        assert!(linha.contains("-vnc 127.0.0.1:1"), "{linha}");
+        assert!(linha.contains("hostfwd=tcp:127.0.0.1:22201-:22"), "{linha}");
+        assert!(linha.contains("unix:/run/u/ustudio-fp5.qmp,server=on,wait=off"), "{linha}");
+        let sem_tela = criar_em(&base, "tab", "mimir", "noble", 3072, 4).expect("mimir");
+        let linha2 = args_qemu(&sem_tela, &overlay, &sock).join(" ");
+        assert!(linha2.contains("-device virtio-vga-gl -display"), "{linha2}");
+        assert!(!linha2.contains("xres="), "{linha2}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Servidor QMP falso: saudação, capacidades, e as respostas na ordem.
+    fn servidor_qmp(sock: PathBuf, respostas: Vec<String>) -> std::thread::JoinHandle<()> {
+        let _ = std::fs::remove_file(&sock);
+        std::thread::spawn(move || {
+            let ouvido = UnixListener::bind(&sock).expect("bind falso");
+            let (mut tubo, _) = ouvido.accept().expect("accept falso");
+            use std::io::{BufRead, BufReader, Write};
+            let mut leitor = BufReader::new(tubo.try_clone().expect("clone"));
+            let mut linha = String::new();
+            tubo.write_all(br#"{"QMP": {"version": {"qemu": {"micro": 0}}}}"#).expect("saudar");
+            tubo.write_all(b"\n").expect("nl");
+            for resposta in respostas {
+                linha.clear();
+                leitor.read_line(&mut linha).expect("ler comando");
+                tubo.write_all(resposta.as_bytes()).expect("responder");
+                tubo.write_all(b"\n").expect("nl");
+            }
+        })
+    }
+
+    /// T4: o QMP mínimo fala com servidor de verdade (falso) e recusa erro.
+    #[test]
+    fn qmp_fala_e_recusa() {
+        let sock = std::env::temp_dir().join("ustudio-t4-qmp.sock");
+        let junta = servidor_qmp(
+            sock.clone(),
+            vec![
+                r#"{"return": {}}"#.to_string(),
+                r#"{"return": {"status": "running"}}"#.to_string(),
+            ],
+        );
+        let r = qmp_comando(&sock, r#"{"execute": "query-status"}"#).expect("fala");
+        assert!(r.contains("running"), "{r}");
+        // Segunda conexão: capabilities + comando com erro.
+        let junta2 = servidor_qmp(sock.clone(), vec![r#"{"return": {}}"#.to_string(), r#"{"error": {}}"#.to_string()]);
+        let erro = qmp_comando(&sock, r#"{"execute": "savevm"}"#).expect_err("recusa");
+        assert!(erro.contains("recusou"), "{erro}");
+        junta.join().expect("servidor 1");
+        junta2.join().expect("servidor 2");
+        let _ = std::fs::remove_file(&sock);
+    }
+
+    /// Processo falso: `argv[0]` com a marca (o `/proc` o entrega).
+    fn proc_falso(marca: &str) -> std::process::Child {
+        std::process::Command::new("bash")
+            .args(["-c", &format!("exec -a {marca} sleep 120")])
+            .spawn()
+            .expect("sleep falso")
+    }
+
+    /// T4: sondagem real — overlay+processo+QMP viram `Pronto`; sem socket, `Ligando`.
+    #[test]
+    fn estado_sonda_processo_e_qmp() {
+        let base = base_temp("ustudio-t4-sonda");
+        let _disp = disp_novo(&base, "sonda");
+        assert_eq!(estado_em(&base, "sonda").expect("estado").0, Estado::SemImagem);
+        std::fs::write(pasta_disp(&base, "sonda").join("disk.qcow2"), b"falso").expect("overlay");
+        assert_eq!(estado_em(&base, "sonda").expect("estado").0, Estado::Criado);
+        estado_em(&base, "fantasma").expect_err("fora do registro");
+
+        let marca = "ustudio-sonda";
+        let mut falso = proc_falso(marca);
+        // Sem socket: processo vivo, QMP mudo = Ligando.
+        assert_eq!(estado_em(&base, "sonda").expect("estado").0, Estado::Ligando);
+        // Com QMP `running`: Pronto.
+        let sock = sock_qmp("sonda");
+        let junta = servidor_qmp(
+            sock.clone(),
+            vec![
+                r#"{"return": {}}"#.to_string(),
+                r#"{"return": {"status": "running", "singlestep": false}}"#.to_string(),
+            ],
+        );
+        assert_eq!(estado_em(&base, "sonda").expect("estado").0, Estado::Pronto);
+        junta.join().expect("servidor");
+        let _ = falso.kill();
+        let _ = falso.wait();
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_file(sock_qmp("sonda"));
+    }
+
+    /// T4: fábrica apaga só o overlay; com processo vivo, recusa.
+    #[test]
+    fn fabrica_apaga_overlay() {
+        let base = base_temp("ustudio-t4-fabrica");
+        let disp = disp_novo(&base, "faca");
+        let _ = disp;
+        std::fs::write(pasta_disp(&base, "faca").join("disk.qcow2"), b"falso").expect("overlay");
+        let mut falso = proc_falso("ustudio-faca");
+        fabrica_em(&base, "faca").expect_err("ligado recusa");
+        let _ = falso.kill();
+        let _ = falso.wait();
+        // Sem o processo, o pid some do /proc: limpar o resto e restaurar.
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        fabrica_em(&base, "faca").expect("restaura");
+        assert!(!pasta_disp(&base, "faca").join("disk.qcow2").exists());
+        apagar_em(&base, "faca").expect("apaga parado");
+        assert!(listar_em(&base).is_empty());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T4: ligar recusa fora do registro, sem imagem e sem QEMU (rápido).
+    #[test]
+    fn ligar_recusas_rapidas() {
+        let base = base_temp("ustudio-t4-ligar");
+        ligar_em(&base, "fantasma").expect_err("fora do registro");
+        let _ = disp_novo(&base, "novo");
+        let erro = ligar_em(&base, "novo").expect_err("sem imagem");
+        assert!(erro.contains("fetch-image.sh"), "{erro}");
+        // `false --version` sai 1: sem QEMU, sem esperar 30 s.
+        std::env::set_var("USTUDIO_QEMU", "/bin/false");
+        std::fs::write(pasta_disp(&base, "novo").join("disk.qcow2"), b"falso").expect("overlay");
+        let erro = ligar_em(&base, "novo").expect_err("sem qemu");
+        assert!(erro.contains("qemu-system"), "{erro}");
+        std::env::remove_var("USTUDIO_QEMU");
+        // Foto e voltar com o dispositivo parado recusam explicando.
+        foto_em(&base, "novo", "antes").expect_err("parado");
+        voltar_em(&base, "novo", "antes").expect_err("parado");
+        foto_em(&base, "novo", "tem espaço").expect_err("rótulo");
+        parar_em(&base, "novo").expect_err("já parado");
+        parar_em(&base, "fantasma").expect_err("fora do registro");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

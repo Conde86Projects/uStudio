@@ -1,0 +1,56 @@
+//! Ponte dos dispositivos (T4): o Device Manager fala aqui; o outro `Ponte`
+//! (em `bridge.rs`) continua só com a sessão de edição.
+
+/// Implementação Rust do `PonteDispositivos` (sem estado: lê o disco a cada chamada).
+#[derive(Default)]
+pub struct PonteDispositivosRust;
+
+/// Ponte dos dispositivos (T4).
+#[cxx_qt::bridge]
+pub mod ponte_disp {
+    unsafe extern "C++" {
+        include!("cxx-qt-lib/qstring.h");
+        /// Texto das respostas.
+        type QString = cxx_qt_lib::QString;
+    }
+
+    extern "RustQt" {
+        /// QObject criado em Rust, visível no QML como `PonteDispositivos`.
+        #[qobject]
+        #[qml_element]
+        type PonteDispositivos = super::PonteDispositivosRust;
+
+        /// Dispositivos (`"nome|Aparelho|Estado|detalhe"`, um por linha).
+        #[qinvokable]
+        fn listar(self: Pin<&mut Self>) -> QString;
+
+        /// Perfis de fábrica (`"id|nome|grupo|alvos|ram|cpus"`, um por linha).
+        #[qinvokable]
+        fn perfis(self: Pin<&mut Self>) -> QString;
+
+        /// Cria no registro (`"ok|nome"` ou `"erro: …"`).
+        #[qinvokable]
+        fn criar(self: Pin<&mut Self>, nome: QString, perfil: QString, canal: QString, ram: QString, cpus: QString) -> QString;
+
+        /// Liga (`"ok|Ligando"` ou `"erro: …"`; pode demorar com o QEMU).
+        #[qinvokable]
+        fn ligar(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Desliga limpo (`"ok|Desligado"` ou `"erro: …"`).
+        #[qinvokable]
+        fn parar(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Estado atual (`"Estado|detalhe"` ou `"erro: …"`).
+        #[qinvokable]
+        fn estado_de(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Restaura de fábrica (`"ok|Criado"` ou `"erro: …"`).
+        #[qinvokable]
+        fn restaurar(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Apaga do registro (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn apagar(self: Pin<&mut Self>, nome: QString) -> QString;
+    }
+}
+

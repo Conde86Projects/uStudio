@@ -242,27 +242,20 @@ fn validar_app_id(app_id: &str) -> Result<(), String> {
 /// Nome de exibição do perfil do canvas (`None` = desconhecido).
 #[must_use]
 pub fn nome_aparelho(aparelho: &str) -> Option<&'static str> {
-    match aparelho {
-        "fp5" => Some("Fairphone 5"),
-        "fp4" => Some("Fairphone 4"),
-        "mimameid" => Some("Volla Phone 22"),
-        "algiz" => Some("Volla Phone Quintus"),
-        "mimir" => Some("Volla Tablet"),
-        _ => None,
-    }
+    crate::dispositivos::nome_aparelho(aparelho)
 }
 
 /// Avisa quando o aparelho não roda a versão do projeto (`None` = combina).
-/// O Volla Tablet (`mimir`) está "a confirmar" e nunca avisa.
+/// Tabela canônica em `dispositivos` (o `mimir` está "a confirmar" e combina).
 #[must_use]
 pub fn aviso_aparelho(aparelho: &str, framework: &str) -> Option<String> {
-    let nome = nome_aparelho(aparelho)?;
-    let roda = match aparelho {
-        "fp5" | "fp4" => framework == "ubuntu-touch-24.04-1.x",
-        "mimameid" | "algiz" => framework == "ubuntu-sdk-20.04.1",
-        _ => true,
+    let nome = crate::dispositivos::nome_aparelho(aparelho)?;
+    let versao = match framework {
+        "ubuntu-sdk-20.04.1" => "20.04",
+        "ubuntu-touch-24.04-1.x" => "24.04",
+        _ => framework,
     };
-    if roda {
+    if crate::dispositivos::combina(aparelho, versao) {
         None
     } else {
         Some(format!("{nome} não roda essa versão do UT"))
@@ -457,17 +450,20 @@ mod tests {
     }
 
     /// T2: aviso só quando o aparelho não roda a versão (mimir nunca avisa).
+    /// Alvos canônicos em `dispositivos` (`doc/dispositivos.md`: fp5 mira
+    /// 24.04 e 20.04; Volla 22/Quintus só 20.04).
     #[test]
     fn aviso_aparelho_compativel() {
         assert_eq!(aviso_aparelho("fp5", "ubuntu-touch-24.04-1.x"), None);
+        assert_eq!(aviso_aparelho("fp5", "ubuntu-sdk-20.04.1"), None);
         assert_eq!(aviso_aparelho("mimameid", "ubuntu-sdk-20.04.1"), None);
         assert_eq!(aviso_aparelho("mimir", "ubuntu-sdk-20.04.1"), None);
         assert_eq!(aviso_aparelho("mimir", "ubuntu-touch-24.04-1.x"), None);
-        let aviso = aviso_aparelho("fp5", "ubuntu-sdk-20.04.1").expect("fp5 é 24.04");
-        assert!(aviso.contains("Fairphone 5"), "{aviso}");
         let aviso =
             aviso_aparelho("mimameid", "ubuntu-touch-24.04-1.x").expect("volla é 20.04");
         assert!(aviso.contains("Volla Phone 22"), "{aviso}");
+        let aviso = aviso_aparelho("algiz", "ubuntu-touch-24.04-1.x").expect("quintus é 20.04");
+        assert!(aviso.contains("Volla Phone Quintus"), "{aviso}");
     }
 
     /// Marcar a inicial depois de ignorar avisos não apaga os ignorados.

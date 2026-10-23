@@ -700,6 +700,149 @@ fn recarregar_lista(mut ponte: Pin<&mut ponte::Ponte>) {
     ponte.as_mut().set_pagina_atual(QString::from(&atual));
 }
 
+impl crate::ponte_disp::ponte_disp::PonteDispositivos {
+    /// Base do registro (`Err` vira `"erro: …"` no QML).
+    fn base() -> Result<std::path::PathBuf, String> {
+        crate::dispositivos::pasta_base()
+    }
+
+    /// Dispositivos (`"nome|Aparelho|Estado|detalhe"`, um por linha).
+    pub fn listar(self: Pin<&mut Self>) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let linhas: Vec<String> = crate::dispositivos::listar_em(&base)
+            .iter()
+            .map(|d| {
+                let nome = crate::dispositivos::nome_aparelho(&d.perfil).unwrap_or(d.perfil.as_str());
+                match crate::dispositivos::estado_em(&base, &d.nome) {
+                    Ok((estado, detalhe)) => format!(
+                        "{}|{nome}|{}|{detalhe}",
+                        d.nome,
+                        crate::dispositivos::estado_nome(estado)
+                    ),
+                    Err(e) => format!("{}|{nome}|Erro|{e}", d.nome),
+                }
+            })
+            .collect();
+        QString::from(&linhas.join("\n"))
+    }
+
+    /// Perfis de fábrica (`"id|nome|grupo|alvos|ram|cpus"`, um por linha).
+    pub fn perfis(self: Pin<&mut Self>) -> QString {
+        let linhas: Vec<String> = crate::dispositivos::PERFIS
+            .iter()
+            .map(|p| {
+                format!(
+                    "{}|{}|{}|{}|{}|{}",
+                    p.id,
+                    p.nome,
+                    p.grupo,
+                    p.alvos.join("+"),
+                    p.ram_mb,
+                    p.cpus
+                )
+            })
+            .collect();
+        QString::from(&linhas.join("\n"))
+    }
+
+    /// Cria no registro (`"ok|nome"` ou `"erro: …"`).
+    pub fn criar(self: Pin<&mut Self>,
+        nome: QString,
+        perfil: QString,
+        canal: QString,
+        ram: QString,
+        cpus: QString,
+    ) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let ram: u32 = String::from(&ram).parse().unwrap_or(0);
+        let cpus: u32 = String::from(&cpus).parse().unwrap_or(0);
+        match crate::dispositivos::criar_em(
+            &base,
+            &String::from(&nome),
+            &String::from(&perfil),
+            &String::from(&canal),
+            ram,
+            cpus,
+        ) {
+            Ok(d) => QString::from(&format!("ok|{}", d.nome)),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Liga (`"ok|Ligando"` ou `"erro: …"`).
+    pub fn ligar(self: Pin<&mut Self>, nome: QString) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        match crate::dispositivos::ligar_em(&base, &String::from(&nome)) {
+            Ok(estado) => {
+                QString::from(&format!("ok|{}", crate::dispositivos::estado_nome(estado)))
+            }
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Desliga limpo (`"ok|Desligado"` ou `"erro: …"`).
+    pub fn parar(self: Pin<&mut Self>, nome: QString) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        match crate::dispositivos::parar_em(&base, &String::from(&nome)) {
+            Ok(estado) => {
+                QString::from(&format!("ok|{}", crate::dispositivos::estado_nome(estado)))
+            }
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Estado atual (`"Estado|detalhe"` ou `"erro: …"`).
+    pub fn estado_de(self: Pin<&mut Self>, nome: QString) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        match crate::dispositivos::estado_em(&base, &String::from(&nome)) {
+            Ok((estado, detalhe)) => QString::from(&format!(
+                "{}|{detalhe}",
+                crate::dispositivos::estado_nome(estado)
+            )),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Restaura de fábrica (`"ok|Criado"` ou `"erro: …"`).
+    pub fn restaurar(self: Pin<&mut Self>, nome: QString) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        match crate::dispositivos::fabrica_em(&base, &String::from(&nome)) {
+            Ok(()) => QString::from("ok|Criado"),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Apaga do registro (`"ok"` ou `"erro: …"`).
+    pub fn apagar(self: Pin<&mut Self>, nome: QString) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        match crate::dispositivos::apagar_em(&base, &String::from(&nome)) {
+            Ok(()) => QString::from("ok"),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+}
+
 /// Aponta a casca para a versão nova (o `Loader` recarrega pelo `onPaginaChanged`).
 fn recarregar(mut ponte: Pin<&mut ponte::Ponte>) {
     ponte
