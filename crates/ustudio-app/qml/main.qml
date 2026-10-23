@@ -331,6 +331,7 @@ Window {
             }
 
             Propriedades {
+                id: propriedades
                 width: parent.width
                 ponte: ponte
                 camada: camada
@@ -341,6 +342,7 @@ Window {
                 width: parent.width
                 ponte: ponte
                 camada: camada
+                propriedades: propriedades
             }
         }
 

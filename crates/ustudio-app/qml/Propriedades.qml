@@ -3,6 +3,11 @@ import QtQuick 2.15
 // Painel de propriedades (T32): edita texto, número, bool e cor do
 // selecionado via `SetProperty`; grava, recarrega e mantém a seleção.
 // Sem valor atual (o painel oferece, não espelha — como o POC).
+//
+// Campos de texto gravam sozinhos: 1 s depois de parar de digitar, no
+// Enter, ao trocar a seleção e antes do Desfazer. Cada campo guarda a
+// chave do objeto em que nasceu, então o pendente nunca vai parar no
+// objeto selecionado depois. Vazio ou sem mudança não grava.
 Column {
     id: painel
     spacing: 4
@@ -56,23 +61,70 @@ Column {
     }
 
     function aplicar(nome, texto) {
-        if (!ponte || !camada) return;
-        var r = ponte.definir(camada.chaveSel, nome, texto);
+        if (!camada) return false;
+        return gravar(camada.chaveSel, nome, texto);
+    }
+
+    // Grava no objeto `chave`; só re-seleciona se ele ainda é o selecionado.
+    function gravar(chave, nome, texto) {
+        if (!ponte || !camada || chave === "") return false;
+        var r = ponte.definir(chave, nome, texto);
         print("PROPS: " + r);
         if (r.indexOf("ok|") !== 0) {
             camada.mensagem = r;
-            return;
+            return false;
         }
-        camada.pendente = r.split("|")[1];
+        if (chave === camada.chaveSel) camada.pendente = r.split("|")[1];
         camada.mensagem = r.split("|")[2];
+        return true;
     }
+
+    // Campos com texto ainda não gravado (cada um sabe o seu objeto).
+    property var pendentes: []
+
+    function registrar(campo) {
+        if (pendentes.indexOf(campo) < 0) pendentes.push(campo);
+    }
+
+    // Sai da lista quando já gravou (ou não tem o que gravar) e ao ser
+    // destruído: a lista nunca guarda campo morto.
+    function esquecer(campo) {
+        var i = pendentes.indexOf(campo);
+        if (i >= 0) pendentes.splice(i, 1);
+    }
+
+    // Grava o que estiver digitado e ainda não gravado (o Desfazer chama).
+    function gravarPendentes() {
+        var lista = pendentes;
+        pendentes = [];
+        for (var i = 0; i < lista.length; i++) {
+            // Campo cujo contexto já morreu (recriado numa recarga): pula.
+            if (typeof lista[i].gravarPendente !== "function") continue;
+            lista[i].gravarPendente();
+        }
+    }
+
+    // Trocar a seleção grava antes o que ficou digitado no objeto anterior.
+    property string selecao: camada ? camada.chaveSel : ""
+    onSelecaoChanged: gravarPendentes()
 
     Repeater {
         model: painel.linhas()
         delegate: Column {
+            id: linha
             width: painel.width
             spacing: 2
             property var item: modelData
+            // Objeto, propriedade e tipo em que o campo nasceu: na destruição
+            // (trocar a seleção) o modelo já mudou e o item saiu da tela.
+            property string chave: ""
+            property string nome: ""
+            property string tipo: ""
+            Component.onCompleted: {
+                chave = camada ? camada.chaveSel : "";
+                nome = item.nome;
+                tipo = item.tipo;
+            }
 
             Text {
                 text: item.rotulo
@@ -80,12 +132,35 @@ Column {
                 font.bold: true
             }
 
-            // Texto e número: Enter aplica (o Rust cita/valida).
+            // Texto e número: grava sozinho (o Rust cita/valida).
             TextInput {
+                id: campoTexto
                 visible: item.tipo === "texto" || item.tipo === "numero"
                 width: parent.width
                 color: "white"
-                onAccepted: painel.aplicar(item.nome, text)
+                selectByMouse: true
+                property string gravado: ""
+                function gravarPendente() {
+                    esperaTexto.stop();
+                    var usado = linha.tipo === "texto" || linha.tipo === "numero";
+                    if (usado && text !== "" && text !== gravado
+                            && painel.gravar(linha.chave, linha.nome, text)) {
+                        gravado = text;
+                    }
+                    if (text === gravado || text === "") painel.esquecer(campoTexto);
+                }
+                onTextChanged: {
+                    if (text === gravado) return;
+                    esperaTexto.restart();
+                    painel.registrar(campoTexto);
+                }
+                onAccepted: gravarPendente()
+                Component.onDestruction: painel.esquecer(campoTexto)
+                Timer {
+                    id: esperaTexto
+                    interval: 1000
+                    onTriggered: campoTexto.gravarPendente()
+                }
             }
             Rectangle {
                 visible: item.tipo === "texto" || item.tipo === "numero"
@@ -170,11 +245,34 @@ Column {
                     }
                 }
             }
+            // Hex livre: grava sozinho, citado.
             TextInput {
+                id: campoHex
                 visible: item.tipo === "cor"
                 width: parent.width
                 color: "white"
-                onAccepted: painel.aplicar(item.nome, "\"" + text + "\"")
+                selectByMouse: true
+                property string gravado: ""
+                function gravarPendente() {
+                    esperaHex.stop();
+                    if (linha.tipo === "cor" && text !== "" && text !== gravado
+                            && painel.gravar(linha.chave, linha.nome, "\"" + text + "\"")) {
+                        gravado = text;
+                    }
+                    if (text === gravado || text === "") painel.esquecer(campoHex);
+                }
+                onTextChanged: {
+                    if (text === gravado) return;
+                    esperaHex.restart();
+                    painel.registrar(campoHex);
+                }
+                onAccepted: gravarPendente()
+                Component.onDestruction: painel.esquecer(campoHex)
+                Timer {
+                    id: esperaHex
+                    interval: 1000
+                    onTriggered: campoHex.gravarPendente()
+                }
             }
             Rectangle {
                 visible: item.tipo === "cor"

@@ -9,6 +9,8 @@ Column {
 
     property var ponte: null
     property var camada: null
+    // Painel Propriedades: o Desfazer grava o que estiver digitado antes.
+    property var propriedades: null
 
     Text {
         text: "Ações"
@@ -29,6 +31,8 @@ Column {
         MouseArea {
             anchors.fill: parent
             onClicked: {
+                // O que está digitado e não gravou entra antes de desfazer.
+                if (propriedades) propriedades.gravarPendentes();
                 var r = ponte.desfazer();
                 print("DESFAZER: " + r);
                 if (r.indexOf("ok|") !== 0) {
