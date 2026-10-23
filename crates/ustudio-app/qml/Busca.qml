@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import Lomiri.Components 1.3
 
 // Busca global (T38): Ctrl+K abre, filtra por id, tipo, texto visível,
 // cor, página ou ação; escolher abre a página e seleciona o objeto.
@@ -60,6 +61,8 @@ Rectangle {
         }
     }
 
+    // Fundo que fecha ao clicar fora: camada de dispensa, não ação —
+    // mantém MouseArea (um Button invisível de tela cheia seria o improviso).
     MouseArea {
         anchors.fill: parent
         onClicked: busca.fechar()
@@ -91,13 +94,11 @@ Rectangle {
                         if (r.length > 0) busca.escolher(r[0].pagina, r[0].chave);
                     }
                 }
-                Text {
+                Button {
+                    width: 90
+                    height: 26
                     text: "× fechar"
-                    color: "white"
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: busca.fechar()
-                    }
+                    onClicked: busca.fechar()
                 }
             }
 
@@ -110,20 +111,11 @@ Rectangle {
 
             Repeater {
                 model: busca.resultados(campo.text).slice(0, 12)
-                delegate: Item {
+                delegate: Button {
                     width: parent.width
                     height: 26
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width
-                        text: (modelData.motivo + " · " + modelData.rotulo).slice(0, 60)
-                        elide: Text.ElideRight
-                        color: "white"
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: busca.escolher(modelData.pagina, modelData.chave)
-                    }
+                    text: (modelData.motivo + " · " + modelData.rotulo).slice(0, 60)
+                    onClicked: busca.escolher(modelData.pagina, modelData.chave)
                 }
             }
         }

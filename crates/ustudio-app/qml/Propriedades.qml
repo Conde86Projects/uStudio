@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import Lomiri.Components 1.3
 
 // Painel de propriedades (T32): edita texto, número, bool e cor do
 // selecionado via `SetProperty`; grava, recarrega e mantém a seleção.
@@ -24,16 +25,14 @@ Column {
             font.bold: true
             color: "white"
         }
-        Text {
+        Button {
+            width: 44
+            height: 26
             text: "</>"
-            color: "white"
             opacity: (camada && camada.chaveSel !== "" && codigo) ? 1.0 : 0.4
-            MouseArea {
-                anchors.fill: parent
-                onClicked: {
-                    if (camada && camada.chaveSel !== "" && codigo) {
-                        codigo.ir_para(camada.chaveSel);
-                    }
+            onClicked: {
+                if (camada && camada.chaveSel !== "" && codigo) {
+                    codigo.ir_para(camada.chaveSel);
                 }
             }
         }
@@ -191,25 +190,17 @@ Column {
             }
 
             // Bool: liga/desliga aplica na hora.
-            Rectangle {
+            Button {
                 visible: item.tipo === "bool"
                 width: parent.width
                 height: 30
                 color: "#3a3a3a"
-                border.color: "#555555"
                 property string valor: "true"
-                Text {
-                    anchors.centerIn: parent
-                    text: parent.valor === "true" ? "verdadeiro" : "falso"
-                    color: "white"
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        var v = parent.valor === "true" ? "false" : "true";
-                        parent.valor = v;
-                        painel.aplicar(item.nome, v);
-                    }
+                text: valor === "true" ? "verdadeiro" : "falso"
+                onClicked: {
+                    var v = valor === "true" ? "false" : "true";
+                    valor = v;
+                    painel.aplicar(item.nome, v);
                 }
             }
 
@@ -250,20 +241,13 @@ Column {
                 }
                 Repeater {
                     model: parent.montar(ponte.versao)
-                    delegate: Rectangle {
-                        width: (painel.width - 4) / 2
-                        height: 30
-                        color: modelData.amostra
-                        Text {
-                            anchors.centerIn: parent
-                            text: modelData.nome
-                            color: "white"
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: painel.aplicar(item.nome, modelData.valor)
-                        }
-                    }
+                    delegate: Button {
+                    width: (painel.width - 4) / 2
+                    height: 30
+                    color: modelData.amostra
+                    text: modelData.nome
+                    onClicked: painel.aplicar(item.nome, modelData.valor)
+                }
                 }
             }
             // Hex livre: grava sozinho, citado.

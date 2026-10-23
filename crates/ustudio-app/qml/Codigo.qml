@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import Lomiri.Components 1.3
 
 // Editor de código (T37): texto da página aberta, salva no disco (o
 // observador recarrega), pula para a linha do objeto e seleciona o objeto
@@ -30,22 +31,16 @@ Column {
             color: "white"
             opacity: 0.7
         }
-        Text {
+        Button {
+            height: 28
             text: "Salvar"
-            color: "white"
             font.bold: true
-            MouseArea {
-                anchors.fill: parent
-                onClicked: codigo.salvar()
-            }
+            onClicked: codigo.salvar()
         }
-        Text {
+        Button {
+            height: 28
             text: "◉ Selecionar"
-            color: "white"
-            MouseArea {
-                anchors.fill: parent
-                onClicked: codigo.selecionarDoCodigo()
-            }
+            onClicked: codigo.selecionarDoCodigo()
         }
     }
 
@@ -90,27 +85,21 @@ Column {
         width: parent.width
         spacing: 8
         visible: codigo.conflito
-        Text {
+        Button {
+            height: 28
             text: "Salvar por cima"
-            color: "white"
             font.bold: true
-            MouseArea {
-                anchors.fill: parent
-                onClicked: {
-                    codigo.conflito = false;
-                    codigo.salvar();
-                }
+            onClicked: {
+                codigo.conflito = false;
+                codigo.salvar();
             }
         }
-        Text {
+        Button {
+            height: 28
             text: "Recarregar"
-            color: "white"
-            MouseArea {
-                anchors.fill: parent
-                onClicked: {
-                    codigo.conflito = false;
-                    codigo.ler();
-                }
+            onClicked: {
+                codigo.conflito = false;
+                codigo.ler();
             }
         }
     }

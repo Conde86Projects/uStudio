@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import Lomiri.Components 1.3
 
 // Tema do projeto (T39): base (Ambiance/SuruDark grava `theme.name` no
 // `MainView`) e cores do `qml/Theme.qml` (cria, renomeia com os usos,
@@ -28,16 +29,14 @@ Column {
         }
         Repeater {
             model: ["Ambiance", "SuruDark"]
-            delegate: Text {
+            delegate: Button {
                 anchors.verticalCenter: parent.verticalCenter
+                width: 100
+                height: 26
                 text: modelData
-                color: "white"
                 font.bold: tema.baseAtual(ponte.versao) === modelData
                 opacity: tema.baseAtual(ponte.versao) === modelData ? 1.0 : 0.5
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: tema.escolherBase(modelData)
-                }
+                onClicked: tema.escolherBase(modelData)
             }
         }
     }
@@ -99,16 +98,14 @@ Column {
                         selectByMouse: true
                         onAccepted: tema.renomear(modelData.nome, text)
                     }
-                    Text {
+                    Button {
                         anchors.verticalCenter: parent.verticalCenter
+                        width: 64
+                        height: 24
                         text: "usos"
-                        color: "white"
                         opacity: 0.6
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                if (busca) busca.buscarPor("Theme." + modelData.nome);
-                            }
+                        onClicked: {
+                            if (busca) busca.buscarPor("Theme." + modelData.nome);
                         }
                     }
                 }
@@ -134,15 +131,13 @@ Column {
             selectByMouse: true
             onAccepted: tema.criar()
         }
-        Text {
+        Button {
             anchors.verticalCenter: parent.verticalCenter
+            width: 40
+            height: 26
             text: "＋"
-            color: "white"
             font.bold: true
-            MouseArea {
-                anchors.fill: parent
-                onClicked: tema.criar()
-            }
+            onClicked: tema.criar()
         }
     }
 

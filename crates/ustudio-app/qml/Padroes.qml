@@ -1,7 +1,8 @@
 import QtQuick 2.15
+import Lomiri.Components 1.3
 
-// Verificador de padrões (T40): avisos da página aberta. Clicar na
-// mensagem seleciona o objeto; Corrigir aplica edição desfazível;
+// Verificador de padrões (T40): avisos da página aberta. "Ver no
+// canvas" seleciona o objeto; Corrigir aplica edição desfazível;
 // Por quê? mostra a seção do padrão; Ignorar grava em designer.json.
 Column {
     id: padroes
@@ -73,51 +74,43 @@ Column {
                 model: padroes.avisos(chaveAtual())
                 delegate: Column {
                     width: padroes.width
-                    spacing: 2
+                    spacing: 4
                     Text {
                         width: parent.width
                         text: modelData.mensagem
                         wrapMode: Text.WordWrap
                         color: "white"
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                print("PADRÕES: ver " + modelData.chave);
-                                if (camada) camada.selecionar(modelData.chave);
-                            }
+                    }
+                    Button {
+                        width: parent.width
+                        height: 26
+                        text: "Ver no canvas"
+                        onClicked: {
+                            print("PADRÕES: ver " + modelData.chave);
+                            if (camada) camada.selecionar(modelData.chave);
                         }
                     }
-                    Row {
+                    Button {
                         width: parent.width
-                        spacing: 8
-                        Text {
-                            visible: modelData.fix === "1"
-                            text: "Corrigir"
-                            color: "white"
-                            font.bold: true
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: padroes.corrigir(modelData.chave, modelData.regra)
-                            }
-                        }
-                        Text {
-                            text: "Por quê?"
-                            color: "white"
-                            opacity: 0.7
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: { if (camada) camada.mensagem = modelData.mais; }
-                            }
-                        }
-                        Text {
-                            text: "Ignorar aqui"
-                            color: "white"
-                            opacity: 0.7
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: padroes.ignorar(modelData.chave, modelData.regra)
-                            }
-                        }
+                        height: 26
+                        visible: modelData.fix === "1"
+                        text: "Corrigir"
+                        font.bold: true
+                        onClicked: padroes.corrigir(modelData.chave, modelData.regra)
+                    }
+                    Button {
+                        width: parent.width
+                        height: 26
+                        text: "Por quê?"
+                        opacity: 0.7
+                        onClicked: { if (camada) camada.mensagem = modelData.mais; }
+                    }
+                    Button {
+                        width: parent.width
+                        height: 26
+                        text: "Ignorar aqui"
+                        opacity: 0.7
+                        onClicked: padroes.ignorar(modelData.chave, modelData.regra)
                     }
                 }
             }

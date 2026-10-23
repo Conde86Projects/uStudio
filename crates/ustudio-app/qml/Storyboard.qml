@@ -1,8 +1,9 @@
 import QtQuick 2.15
+import Lomiri.Components 1.3
 
 // Storyboard (T43): mapa somente leitura das navegações (`push`/`pop`
-// lidos dos handlers). Clicar na caixa abre a página; clicar no rótulo
-// da seta seleciona o botão no canvas.
+// lidos dos handlers). Clicar na caixa abre a página; clicar no botão
+// do rótulo da seta seleciona o botão no canvas.
 Item {
     id: mapa
 
@@ -82,44 +83,24 @@ Item {
         // Caixas das páginas.
         Repeater {
             model: mapa.nos
-            delegate: Rectangle {
+            delegate: Button {
                 x: mapa.caixaX(index)
                 y: 10
                 width: 170
                 height: 64
-                color: "#3a3a3a"
-                border.color: modelData.inicial ? "#FFD54F" : "#555555"
-                border.width: modelData.inicial ? 3 : 1
-                Text {
-                    x: 8
-                    y: 6
-                    width: parent.width - 16
-                    text: (modelData.inicial ? "⌂ " : "") + modelData.nome
-                    font.bold: true
-                    color: "white"
-                    elide: Text.ElideRight
-                }
-                Text {
-                    x: 8
-                    y: 36
-                    width: parent.width - 16
-                    text: modelData.itens + " itens" + (modelData.voltar ? " · ↩" : "")
-                    color: "white"
-                    opacity: 0.7
-                    elide: Text.ElideRight
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        var r = ponte.abrir_pagina(modelData.nome);
-                        print("MAPA: " + r);
-                        if (r !== "ok") {
-                            camada.mensagem = r;
-                            return;
-                        }
-                        if (lista) lista.atual = modelData.nome;
-                        if (janela) janela.modo = "canvas";
+                color: modelData.inicial ? "#5a4a1f" : "#3a3a3a"
+                text: ((modelData.inicial ? "⌂ " : "") + modelData.nome + "\n"
+                    + modelData.itens + " itens" + (modelData.voltar ? " · ↩" : ""))
+                font.bold: true
+                onClicked: {
+                    var r = ponte.abrir_pagina(modelData.nome);
+                    print("MAPA: " + r);
+                    if (r !== "ok") {
+                        camada.mensagem = r;
+                        return;
                     }
+                    if (lista) lista.atual = modelData.nome;
+                    if (janela) janela.modo = "canvas";
                 }
             }
         }
@@ -159,22 +140,17 @@ Item {
                     color: "#FFD54F"
                     font.bold: true
                 }
-                Text {
+                Button {
                     x: (parent.x1 + parent.x2) / 2 - 80
                     y: parent.faixaY - 17
                     width: 160
+                    height: 24
                     text: modelData.rotulo
-                    color: "white"
                     opacity: 0.85
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignHCenter
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: {
-                            print("MAPA: seleciona " + modelData.chave);
-                            if (janela) janela.modo = "canvas";
-                            camada.selecionar(modelData.chave);
-                        }
+                    onClicked: {
+                        print("MAPA: seleciona " + modelData.chave);
+                        if (janela) janela.modo = "canvas";
+                        camada.selecionar(modelData.chave);
                     }
                 }
             }

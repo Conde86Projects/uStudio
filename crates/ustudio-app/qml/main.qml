@@ -1,5 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Window 2.15
+import Lomiri.Components 1.3
 import com.ustudio.app 1.0
 
 // Casca do Designer (T27): janela com o `Host.qml` instrumentado num
@@ -203,57 +204,37 @@ Window {
                     id: barra
                     anchors.fill: parent
                     spacing: 8
-                Text {
+                Button {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Canvas"
-                    color: "white"
                     font.bold: modo === "canvas"
                     opacity: modo === "canvas" ? 1.0 : 0.5
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: modo = "canvas"
-                    }
+                    onClicked: modo = "canvas"
                 }
-                Text {
+                Button {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Teste"
-                    color: "white"
                     font.bold: modo === "teste"
                     opacity: modo === "teste" ? 1.0 : 0.5
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: entrarTeste()
-                    }
+                    onClicked: entrarTeste()
                 }
-                Text {
+                Button {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Mapa"
-                    color: "white"
                     font.bold: modo === "mapa"
                     opacity: modo === "mapa" ? 1.0 : 0.5
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: { modo = "mapa"; roteiro.recarregar(); }
-                    }
+                    onClicked: { modo = "mapa"; roteiro.recarregar(); }
                 }
-                Text {
+                Button {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "🔍 Buscar (Ctrl+K)"
-                    color: "white"
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: busca.abrir()
-                    }
+                    onClicked: busca.abrir()
                 }
-                Text {
+                Button {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "▶ Rodar"
-                    color: "white"
                     font.bold: true
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: rodarAgora()
-                    }
+                    onClicked: rodarAgora()
                 }
                 }
             }

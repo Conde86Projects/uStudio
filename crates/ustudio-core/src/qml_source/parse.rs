@@ -532,4 +532,18 @@ mod tests {
         assert_eq!(alvo.handlers[0].signal, "onMedido");
         assert!(alvo.handlers[0].code.contains("console.log(valor)"));
     }
+
+    /// Botão Lomiri (`Button { text; onClicked }`) parseia como objeto com handler.
+    #[test]
+    fn botao_lomiri() {
+        let texto = "import QtQuick 2.15\nimport Lomiri.Components 1.3\n\nColumn {\n    Button {\n        id: salvar\n        text: \"Salvar\"\n        color: \"#3a3a3a\"\n        onClicked: codigo.salvar()\n    }\n}\n";
+        let doc = parse(Path::new("painel.qml"), texto).expect("button parseia");
+        let botao = doc.objeto(doc.por_id("salvar").expect("botão existe"));
+        assert_eq!(botao.type_name, "Button");
+        let texto_prop = botao.props.iter().find(|p| p.name == "text").expect("texto");
+        assert_eq!(texto_prop.text, "\"Salvar\"");
+        assert_eq!(botao.handlers.len(), 1);
+        assert_eq!(botao.handlers[0].signal, "onClicked");
+        assert!(botao.handlers[0].code.contains("codigo.salvar()"));
+    }
 }
