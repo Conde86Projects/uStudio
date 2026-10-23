@@ -4,7 +4,10 @@
 /poc/emulator/keys/
 /poc/emulator/qemu.log
 poc/emulator/capturas/*.ppm
+poc/emulator/capturas/*.png
 /target/
 /poc/app/target/
 *.qcow2
 *.click
+# Artefatos gerados pelo editor/IDE (recriados sozinhos, fora do git)
+*.qmlls.ini
