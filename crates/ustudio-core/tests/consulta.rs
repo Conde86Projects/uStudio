@@ -22,11 +22,11 @@ fn carregar() -> Vec<toml::Value> {
         .expect("dataset tem [[hexagrama]]")
 }
 
-/// Amostragem inicial válida e ordenada por número.
+/// Dataset completo e ordenado por número (1–64).
 #[test]
 fn esquema_valido() {
     let entradas = carregar();
-    assert!(!entradas.is_empty(), "amostragem não vazia");
+    assert_eq!(entradas.len(), 64, "dataset completo");
     let mut numeros = HashSet::new();
     let mut anterior = 0;
     for e in &entradas {
