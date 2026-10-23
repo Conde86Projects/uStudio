@@ -7,6 +7,7 @@ pub mod bridge;
 mod observar;
 pub mod projeto;
 mod rodar;
+mod sessao;
 mod stage;
 
 use cxx_qt::casting::Upcast;

@@ -1,0 +1,443 @@
+//! Sessão de edição: os `.qml` reais que o Designer está editando.
+//!
+//! Dona do texto de cada arquivo com o seu `Historico`, da ordem global do
+//! desfazer (que atravessa arquivos), do hash que o observador compara e da
+//! trava de arquivo quebrado. Grava no disco e devolve o arquivo gravado;
+//! não sabe nada de staging (quem chama reestagia).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use ustudio_core::qml_source::{EditOp, Historico, QmlDocument};
+
+/// Erro de uma operação da sessão.
+#[derive(Debug, PartialEq)]
+pub enum ErroSessao {
+    /// Algum `.qml` está quebrado (`Arq.qml:linha`): nada edita até corrigir.
+    Travado {
+        /// Onde está o erro de sintaxe.
+        onde: String,
+    },
+    /// A ordem do desfazer está vazia.
+    NadaADesfazer,
+    /// A edição foi recusada (alvo, operação ou texto inválido).
+    Edicao(String),
+    /// Ler ou gravar no disco falhou.
+    Disco(String),
+}
+
+/// Resultado de uma passada do observador.
+#[derive(Debug, PartialEq)]
+pub enum Observado {
+    /// Nada mudou fora da sessão.
+    Igual,
+    /// Um `.qml` mudou fora da sessão e parseia (a pilha dele foi zerada).
+    Mudou(PathBuf),
+    /// Algum `.qml` está quebrado (`Arq.qml:linha`): a sessão travou.
+    Quebrou(String),
+}
+
+/// Sessão de edição sobre a pasta `qml` do app.
+pub struct SessaoEdicao {
+    raiz: PathBuf,
+    historicos: HashMap<PathBuf, Historico>,
+    ordem: Vec<PathBuf>,
+    visto: HashMap<PathBuf, u64>,
+    trava: Option<String>,
+}
+
+impl SessaoEdicao {
+    /// Abre a sessão: foto inicial dos hashes de todos os `.qml` da pasta.
+    ///
+    /// # Erros
+    ///
+    /// [`ErroSessao::Disco`] se a pasta não pode ser lida.
+    pub fn abrir(raiz: &Path) -> Result<Self, ErroSessao> {
+        Ok(Self {
+            raiz: raiz.to_path_buf(),
+            historicos: HashMap::new(),
+            ordem: Vec::new(),
+            visto: crate::observar::instantaneo(raiz).map_err(ErroSessao::Disco)?,
+            trava: None,
+        })
+    }
+
+    /// Edita pelo canvas: a sessão lê e faz o parse do texto real, `montar`
+    /// devolve a operação sobre esse mesmo `doc`, e o resultado é gravado.
+    ///
+    /// # Erros
+    ///
+    /// [`ErroSessao::Travado`], [`ErroSessao::Edicao`] (inclui o erro de
+    /// `montar`) ou [`ErroSessao::Disco`].
+    pub fn editar<F>(&mut self, arquivo: &Path, montar: F) -> Result<PathBuf, ErroSessao>
+    where
+        F: FnOnce(&QmlDocument) -> Result<EditOp, String>,
+    {
+        self.travada()?;
+        let atual = ler(arquivo)?;
+        let doc = ustudio_core::qml_source::parse(arquivo, &atual)
+            .map_err(|e| ErroSessao::Edicao(format!("parse: {e}")))?;
+        let op = montar(&doc).map_err(ErroSessao::Edicao)?;
+        let hist = self.historico(arquivo, atual);
+        hist.aplicar(&doc, &op)
+            .map_err(|e| ErroSessao::Edicao(format!("editar: {e}")))?;
+        let novo = hist.atual().to_string();
+        self.gravar(arquivo, &novo)?;
+        self.ordem.push(arquivo.to_path_buf());
+        Ok(arquivo.to_path_buf())
+    }
+
+    /// Troca o texto inteiro (editor de código, troca de tema).
+    ///
+    /// # Erros
+    ///
+    /// [`ErroSessao::Travado`], [`ErroSessao::Edicao`] (texto que não
+    /// parseia) ou [`ErroSessao::Disco`].
+    pub fn substituir(&mut self, arquivo: &Path, texto: &str) -> Result<PathBuf, ErroSessao> {
+        self.travada()?;
+        ustudio_core::qml_source::parse(arquivo, texto)
+            .map_err(|e| ErroSessao::Edicao(format!("código: {e}")))?;
+        let atual = ler(arquivo)?;
+        self.historico(arquivo, atual).substituir(texto.to_string());
+        self.gravar(arquivo, texto)?;
+        self.ordem.push(arquivo.to_path_buf());
+        Ok(arquivo.to_path_buf())
+    }
+
+    /// Cria um `.qml` novo (fora do desfazer).
+    ///
+    /// # Erros
+    ///
+    /// [`ErroSessao::Travado`], [`ErroSessao::Edicao`] (já existe ou não
+    /// parseia) ou [`ErroSessao::Disco`].
+    pub fn criar(&mut self, arquivo: &Path, texto: &str) -> Result<PathBuf, ErroSessao> {
+        self.travada()?;
+        if arquivo.exists() {
+            return Err(ErroSessao::Edicao(format!(
+                "já existe: {}",
+                arquivo.display()
+            )));
+        }
+        ustudio_core::qml_source::parse(arquivo, texto)
+            .map_err(|e| ErroSessao::Edicao(format!("molde quebrou: {e}")))?;
+        if let Some(pai) = arquivo.parent() {
+            std::fs::create_dir_all(pai).map_err(|e| ErroSessao::Disco(format!("criar: {e}")))?;
+        }
+        self.gravar(arquivo, texto)?;
+        Ok(arquivo.to_path_buf())
+    }
+
+    /// Apaga um `.qml` (fora do desfazer) e o tira da ordem do desfazer.
+    ///
+    /// # Erros
+    ///
+    /// [`ErroSessao::Travado`] ou [`ErroSessao::Disco`].
+    pub fn apagar(&mut self, arquivo: &Path) -> Result<(), ErroSessao> {
+        self.travada()?;
+        std::fs::remove_file(arquivo).map_err(|e| ErroSessao::Disco(format!("apagar: {e}")))?;
+        self.visto.remove(arquivo);
+        self.historicos.remove(arquivo);
+        self.ordem.retain(|c| c != arquivo);
+        Ok(())
+    }
+
+    /// Desfaz a última gravação da sessão, em qualquer arquivo.
+    ///
+    /// # Erros
+    ///
+    /// [`ErroSessao::Travado`], [`ErroSessao::NadaADesfazer`] ou
+    /// [`ErroSessao::Disco`].
+    pub fn desfazer(&mut self) -> Result<PathBuf, ErroSessao> {
+        self.travada()?;
+        let arquivo = self
+            .ordem
+            .last()
+            .cloned()
+            .ok_or(ErroSessao::NadaADesfazer)?;
+        let texto = self
+            .historicos
+            .get_mut(&arquivo)
+            .and_then(Historico::desfazer)
+            .ok_or(ErroSessao::NadaADesfazer)?;
+        // Só sai da ordem quando desfez de verdade.
+        self.ordem.pop();
+        self.gravar(&arquivo, &texto)?;
+        Ok(arquivo)
+    }
+
+    /// Uma passada do observador: compara os hashes com o disco.
+    ///
+    /// # Erros
+    ///
+    /// [`ErroSessao::Disco`] se a pasta não pode ser lida.
+    pub fn observar(&mut self) -> Result<Observado, ErroSessao> {
+        use crate::observar::{verificar, Veredito};
+        let (veredito, atual) = verificar(&self.raiz, &self.visto).map_err(ErroSessao::Disco)?;
+        match veredito {
+            Veredito::Igual => {
+                // Voltou ao conteúdo visto (que parseava): destrava.
+                self.visto = atual;
+                self.trava = None;
+                Ok(Observado::Igual)
+            }
+            Veredito::Mudou(arquivo) => {
+                // A pilha desse arquivo zera (sem desfazer por cima do
+                // externo); a dos outros continua.
+                match std::fs::read_to_string(&arquivo) {
+                    Ok(texto) => {
+                        if let Some(hist) = self.historicos.get_mut(&arquivo) {
+                            hist.zerar(texto);
+                        }
+                    }
+                    Err(_) => {
+                        self.historicos.remove(&arquivo);
+                    }
+                }
+                self.ordem.retain(|c| c != &arquivo);
+                self.visto = atual;
+                self.trava = None;
+                Ok(Observado::Mudou(arquivo))
+            }
+            // O visto não avança: a passada seguinte confere de novo.
+            Veredito::Quebrou(_, onde) => {
+                self.trava = Some(onde.clone());
+                Ok(Observado::Quebrou(onde))
+            }
+        }
+    }
+
+    /// O `Arq.qml:linha` que trava a sessão, se houver.
+    #[must_use]
+    pub fn trava(&self) -> Option<&str> {
+        self.trava.as_deref()
+    }
+
+    /// Pilha do arquivo a partir do texto real. Se o disco divergiu dela
+    /// (edição externa ainda não observada), zera a pilha e tira o arquivo
+    /// da ordem: o desfazer nunca volta por cima do texto externo.
+    fn historico(&mut self, arquivo: &Path, atual: String) -> &mut Historico {
+        let divergiu = self
+            .historicos
+            .get(arquivo)
+            .is_some_and(|h| h.atual() != atual);
+        if divergiu {
+            self.ordem.retain(|c| c != arquivo);
+        }
+        let hist = self
+            .historicos
+            .entry(arquivo.to_path_buf())
+            .or_insert_with(|| Historico::novo(atual.clone()));
+        if divergiu {
+            hist.zerar(atual);
+        }
+        hist
+    }
+
+    /// Recusa quando algum `.qml` está quebrado.
+    fn travada(&self) -> Result<(), ErroSessao> {
+        match &self.trava {
+            Some(onde) => Err(ErroSessao::Travado { onde: onde.clone() }),
+            None => Ok(()),
+        }
+    }
+
+    /// Grava e marca o hash visto (a gravação da sessão não é mudança externa).
+    fn gravar(&mut self, arquivo: &Path, texto: &str) -> Result<(), ErroSessao> {
+        std::fs::write(arquivo, texto).map_err(|e| ErroSessao::Disco(format!("gravar: {e}")))?;
+        self.visto.insert(
+            arquivo.to_path_buf(),
+            crate::observar::hash_bytes(texto.as_bytes()),
+        );
+        Ok(())
+    }
+}
+
+/// Lê o texto real do arquivo.
+fn ler(arquivo: &Path) -> Result<String, ErroSessao> {
+    std::fs::read_to_string(arquivo).map_err(|e| ErroSessao::Disco(format!("ler: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ustudio_core::qml_source::ObjectRef;
+
+    const A: &str = "import QtQuick 2.15\n\nItem {\n    id: a\n    width: 10\n}\n";
+    const B: &str = "import QtQuick 2.15\n\nItem {\n    id: b\n    width: 10\n}\n";
+
+    /// Pasta temporária própria do teste, com os arquivos dados.
+    fn pasta(nome: &str, arquivos: &[(&str, &str)]) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("ustudio-sessao-{nome}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("pasta temporária");
+        for (nome, texto) in arquivos {
+            std::fs::write(dir.join(nome), texto).expect("arquivo");
+        }
+        dir
+    }
+
+    fn ler(dir: &Path, nome: &str) -> String {
+        std::fs::read_to_string(dir.join(nome)).expect("lê")
+    }
+
+    /// `width` do objeto `id` passa a `valor`.
+    fn largura(id: &str, valor: &str) -> impl FnOnce(&QmlDocument) -> Result<EditOp, String> {
+        let (id, valor) = (id.to_string(), valor.to_string());
+        move |_doc| {
+            Ok(EditOp::SetProperty {
+                obj: ObjectRef::Id(id),
+                name: "width".to_string(),
+                value: valor,
+            })
+        }
+    }
+
+    /// Editar grava no disco e devolve o arquivo; desfazer volta ao original.
+    #[test]
+    fn editar_grava_e_desfazer_volta() {
+        let dir = pasta("editar", &[("A.qml", A)]);
+        let mut sessao = SessaoEdicao::abrir(&dir).expect("abre");
+        let gravado = sessao
+            .editar(&dir.join("A.qml"), largura("a", "20"))
+            .expect("edita");
+        assert_eq!(gravado, dir.join("A.qml"));
+        assert!(ler(&dir, "A.qml").contains("width: 20"));
+        assert_eq!(sessao.desfazer(), Ok(dir.join("A.qml")));
+        assert_eq!(ler(&dir, "A.qml"), A);
+        assert_eq!(sessao.desfazer(), Err(ErroSessao::NadaADesfazer));
+    }
+
+    /// O desfazer volta pelas gravações na ordem inversa, entre arquivos.
+    #[test]
+    fn desfazer_atravessa_arquivos() {
+        let dir = pasta("ordem", &[("A.qml", A), ("B.qml", B)]);
+        let mut sessao = SessaoEdicao::abrir(&dir).expect("abre");
+        sessao
+            .editar(&dir.join("A.qml"), largura("a", "20"))
+            .expect("A");
+        sessao
+            .editar(&dir.join("B.qml"), largura("b", "30"))
+            .expect("B");
+        sessao
+            .editar(&dir.join("A.qml"), largura("a", "40"))
+            .expect("A de novo");
+        assert_eq!(sessao.desfazer(), Ok(dir.join("A.qml")));
+        assert!(ler(&dir, "A.qml").contains("width: 20"));
+        assert_eq!(sessao.desfazer(), Ok(dir.join("B.qml")));
+        assert_eq!(ler(&dir, "B.qml"), B);
+        assert_eq!(sessao.desfazer(), Ok(dir.join("A.qml")));
+        assert_eq!(ler(&dir, "A.qml"), A);
+    }
+
+    /// Edição externa zera só a pilha daquele arquivo.
+    #[test]
+    fn edicao_externa_zera_so_o_arquivo() {
+        let dir = pasta("externa", &[("A.qml", A), ("B.qml", B)]);
+        let mut sessao = SessaoEdicao::abrir(&dir).expect("abre");
+        sessao
+            .editar(&dir.join("A.qml"), largura("a", "20"))
+            .expect("A");
+        sessao
+            .editar(&dir.join("B.qml"), largura("b", "30"))
+            .expect("B");
+        let externo = A.replace("width: 10", "width: 99");
+        std::fs::write(dir.join("A.qml"), &externo).expect("edição externa");
+        assert_eq!(sessao.observar(), Ok(Observado::Mudou(dir.join("A.qml"))));
+        assert_eq!(sessao.observar(), Ok(Observado::Igual));
+        assert_eq!(sessao.desfazer(), Ok(dir.join("B.qml")));
+        assert_eq!(sessao.desfazer(), Err(ErroSessao::NadaADesfazer));
+        assert_eq!(ler(&dir, "A.qml"), externo);
+    }
+
+    /// Com um `.qml` quebrado, nada edita, substitui nem desfaz.
+    #[test]
+    fn arquivo_quebrado_trava_tudo() {
+        let dir = pasta("trava", &[("A.qml", A), ("B.qml", B)]);
+        let mut sessao = SessaoEdicao::abrir(&dir).expect("abre");
+        sessao
+            .editar(&dir.join("A.qml"), largura("a", "20"))
+            .expect("A");
+        std::fs::write(dir.join("B.qml"), "import QtQuick 2.15\n\nItem {\n").expect("quebra B");
+        let Ok(Observado::Quebrou(onde)) = sessao.observar() else {
+            panic!("B quebrado não travou");
+        };
+        assert!(onde.starts_with("B.qml:"), "onde: {onde}");
+        let travado = Err(ErroSessao::Travado { onde: onde.clone() });
+        let antes = ler(&dir, "A.qml");
+        assert_eq!(
+            sessao.editar(&dir.join("A.qml"), largura("a", "30")),
+            travado
+        );
+        assert_eq!(sessao.substituir(&dir.join("A.qml"), A), travado);
+        assert_eq!(sessao.desfazer(), travado);
+        assert_eq!(ler(&dir, "A.qml"), antes, "nada gravado");
+        assert_eq!(sessao.trava(), Some(onde.as_str()));
+    }
+
+    /// Substituir grava texto válido (desfazível) e recusa o que não parseia.
+    #[test]
+    fn substituir_valida_o_parse() {
+        let dir = pasta("substituir", &[("A.qml", A)]);
+        let mut sessao = SessaoEdicao::abrir(&dir).expect("abre");
+        let novo = A.replace("width: 10", "width: 50");
+        assert_eq!(
+            sessao.substituir(&dir.join("A.qml"), &novo),
+            Ok(dir.join("A.qml"))
+        );
+        assert_eq!(ler(&dir, "A.qml"), novo);
+        let quebrado = "import QtQuick 2.15\n\nItem {\n";
+        assert!(matches!(
+            sessao.substituir(&dir.join("A.qml"), quebrado),
+            Err(ErroSessao::Edicao(_))
+        ));
+        assert_eq!(ler(&dir, "A.qml"), novo, "inválido não grava");
+        assert_eq!(sessao.desfazer(), Ok(dir.join("A.qml")));
+        assert_eq!(ler(&dir, "A.qml"), A);
+    }
+
+    /// Edição externa ainda não observada: editar parte do texto externo
+    /// (zera a pilha de A) e o desfazer pula a vez antiga de A até B.
+    #[test]
+    fn desfazer_pula_arquivo_zerado() {
+        let dir = pasta("pula", &[("A.qml", A), ("B.qml", B)]);
+        let mut sessao = SessaoEdicao::abrir(&dir).expect("abre");
+        sessao
+            .editar(&dir.join("B.qml"), largura("b", "30"))
+            .expect("B");
+        sessao
+            .editar(&dir.join("A.qml"), largura("a", "20"))
+            .expect("A");
+        let externo = A.replace("width: 10", "width: 99");
+        std::fs::write(dir.join("A.qml"), &externo).expect("edição externa");
+        sessao
+            .editar(&dir.join("A.qml"), largura("a", "40"))
+            .expect("A sobre o externo");
+        assert_eq!(sessao.desfazer(), Ok(dir.join("A.qml")));
+        assert_eq!(ler(&dir, "A.qml"), externo);
+        assert_eq!(sessao.desfazer(), Ok(dir.join("B.qml")));
+        assert_eq!(ler(&dir, "B.qml"), B);
+        assert_eq!(sessao.desfazer(), Err(ErroSessao::NadaADesfazer));
+    }
+
+    /// Criar e apagar não acusam "mudou" no observador; apagar um arquivo
+    /// editado o tira do desfazer.
+    #[test]
+    fn criar_e_apagar_sem_alarme() {
+        let dir = pasta("criar", &[("A.qml", A)]);
+        let mut sessao = SessaoEdicao::abrir(&dir).expect("abre");
+        let c = dir.join("C.qml");
+        assert_eq!(sessao.criar(&c, B), Ok(c.clone()));
+        assert_eq!(ler(&dir, "C.qml"), B);
+        assert_eq!(sessao.observar(), Ok(Observado::Igual));
+        assert!(
+            matches!(sessao.criar(&c, B), Err(ErroSessao::Edicao(_))),
+            "já existe"
+        );
+        sessao.editar(&c, largura("b", "30")).expect("edita C");
+        sessao.apagar(&c).expect("apaga");
+        assert!(!c.exists());
+        assert_eq!(sessao.observar(), Ok(Observado::Igual));
+        assert_eq!(sessao.desfazer(), Err(ErroSessao::NadaADesfazer));
+    }
+}
