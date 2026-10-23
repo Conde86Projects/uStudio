@@ -1,0 +1,375 @@
+//! Configurações (T7): `~/.config/ustudio/config.toml` (`doc/telas.md`).
+//!
+//! O arquivo é TOML lido pelo `toml` (mesmo do catálogo) e gravado à mão em
+//! ordem fixa; campo ausente volta ao padrão, valor inválido recusa explicando.
+
+use std::path::{Path, PathBuf};
+
+/// Configurações globais do uStudio (uma por campo da T7).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Configuracao {
+    /// Pasta onde nascem os projetos (`~/uStudio`).
+    pub pasta_projetos: String,
+    /// `pt-BR` ou `en`.
+    pub idioma: String,
+    /// `claro` ou `escuro`.
+    pub tema: String,
+    /// `gu` ou `px`.
+    pub unidade: String,
+    /// Mostra `id · Tipo` sempre.
+    pub etiquetas: bool,
+    /// Salva o arquivo a cada edição.
+    pub salvar_auto: bool,
+    /// Pasta das imagens (`""` = padrão do registro).
+    pub pasta_imagens: String,
+    /// RAM padrão da VM (MB).
+    pub ram_padrao: u32,
+    /// CPUs padrão da VM.
+    pub cpus_padrao: u32,
+    /// `virgl` ou `software`.
+    pub gpu: String,
+    /// Desliga as VMs ao sair.
+    pub desligar_vms: bool,
+    /// Binário do clickable.
+    pub clickable: String,
+    /// `all` ou `amd64`.
+    pub arch: String,
+}
+
+impl Default for Configuracao {
+    fn default() -> Self {
+        Self {
+            pasta_projetos: "~/uStudio".to_string(),
+            idioma: "pt-BR".to_string(),
+            tema: "escuro".to_string(),
+            unidade: "gu".to_string(),
+            etiquetas: true,
+            salvar_auto: true,
+            pasta_imagens: String::new(),
+            ram_padrao: 3072,
+            cpus_padrao: 4,
+            gpu: "virgl".to_string(),
+            desligar_vms: true,
+            clickable: "clickable".to_string(),
+            arch: "all".to_string(),
+        }
+    }
+}
+
+/// Chaves na ordem do arquivo (a ponte lista nessa ordem).
+pub const CHAVES: &[&str] = &[
+    "pasta_projetos",
+    "idioma",
+    "tema",
+    "unidade",
+    "etiquetas",
+    "salvar_auto",
+    "pasta_imagens",
+    "ram_padrao",
+    "cpus_padrao",
+    "gpu",
+    "desligar_vms",
+    "clickable",
+    "arch",
+];
+
+/// Caminho do arquivo (`~/.config/ustudio/config.toml`).
+pub fn caminho() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| "sem HOME para as configurações".to_string())?;
+    Ok(home.join(".config/ustudio/config.toml"))
+}
+
+/// Valor do campo (`None` = chave desconhecida).
+#[must_use]
+pub fn valor_da(cfg: &Configuracao, chave: &str) -> Option<String> {
+    match chave {
+        "pasta_projetos" => Some(cfg.pasta_projetos.clone()),
+        "idioma" => Some(cfg.idioma.clone()),
+        "tema" => Some(cfg.tema.clone()),
+        "unidade" => Some(cfg.unidade.clone()),
+        "etiquetas" => Some(verdade(cfg.etiquetas)),
+        "salvar_auto" => Some(verdade(cfg.salvar_auto)),
+        "pasta_imagens" => Some(cfg.pasta_imagens.clone()),
+        "ram_padrao" => Some(cfg.ram_padrao.to_string()),
+        "cpus_padrao" => Some(cfg.cpus_padrao.to_string()),
+        "gpu" => Some(cfg.gpu.clone()),
+        "desligar_vms" => Some(verdade(cfg.desligar_vms)),
+        "clickable" => Some(cfg.clickable.clone()),
+        "arch" => Some(cfg.arch.clone()),
+        _ => None,
+    }
+}
+
+fn verdade(valor: bool) -> String {
+    if valor { "true".to_string() } else { "false".to_string() }
+}
+
+/// Troca um campo validando (`Err` explica; nada muda quando recusa).
+pub fn definir(cfg: &mut Configuracao, chave: &str, valor: &str) -> Result<(), String> {
+    match chave {
+        "pasta_projetos" => {
+            if valor.trim().is_empty() {
+                return Err("pasta de projetos vazia".to_string());
+            }
+            cfg.pasta_projetos = valor.trim().to_string();
+        }
+        "idioma" => {
+            if valor != "pt-BR" && valor != "en" {
+                return Err(format!("idioma desconhecido (pt-BR|en): {valor}"));
+            }
+            cfg.idioma = valor.to_string();
+        }
+        "tema" => {
+            if valor != "claro" && valor != "escuro" {
+                return Err(format!("tema desconhecido (claro|escuro): {valor}"));
+            }
+            cfg.tema = valor.to_string();
+        }
+        "unidade" => {
+            if valor != "gu" && valor != "px" {
+                return Err(format!("unidade desconhecida (gu|px): {valor}"));
+            }
+            cfg.unidade = valor.to_string();
+        }
+        "etiquetas" => cfg.etiquetas = logico(chave, valor)?,
+        "salvar_auto" => cfg.salvar_auto = logico(chave, valor)?,
+        "pasta_imagens" => cfg.pasta_imagens = valor.trim().to_string(),
+        "ram_padrao" => cfg.ram_padrao = faixa(chave, valor, 1024, 16384)? as u32,
+        "cpus_padrao" => cfg.cpus_padrao = faixa(chave, valor, 1, 16)? as u32,
+        "gpu" => {
+            if valor != "virgl" && valor != "software" {
+                return Err(format!("GPU desconhecida (virgl|software): {valor}"));
+            }
+            cfg.gpu = valor.to_string();
+        }
+        "desligar_vms" => cfg.desligar_vms = logico(chave, valor)?,
+        "clickable" => {
+            if valor.trim().is_empty() {
+                return Err("caminho do clickable vazio".to_string());
+            }
+            cfg.clickable = valor.trim().to_string();
+        }
+        "arch" => {
+            if valor != "all" && valor != "amd64" {
+                return Err(format!("arch desconhecido (all|amd64): {valor}"));
+            }
+            cfg.arch = valor.to_string();
+        }
+        _ => return Err(format!("configuração desconhecida: {chave}")),
+    }
+    Ok(())
+}
+
+/// `true`/`false` (`Err` no resto).
+fn logico(chave: &str, valor: &str) -> Result<bool, String> {
+    match valor {
+        "true" => Ok(true),
+        "false" => Ok(false),
+        _ => Err(format!("{chave} quer true|false: {valor}")),
+    }
+}
+
+/// Inteiro na faixa (`Err` fora dela ou ilegível).
+fn faixa(chave: &str, valor: &str, min: i64, max: i64) -> Result<i64, String> {
+    let numero: i64 = valor
+        .trim()
+        .parse()
+        .map_err(|_| format!("{chave} quer número: {valor}"))?;
+    if (min..=max).contains(&numero) {
+        Ok(numero)
+    } else {
+        Err(format!("{chave} quer {min}–{max}: {valor}"))
+    }
+}
+
+/// Lê o arquivo (ausente = padrão).
+///
+/// # Erros
+///
+/// TOML ilegível.
+pub fn carregar_em(caminho: &Path) -> Result<Configuracao, String> {
+    let Ok(texto) = std::fs::read_to_string(caminho) else {
+        return Ok(Configuracao::default());
+    };
+    let valor: toml::Value =
+        toml::from_str(&texto).map_err(|e| format!("config.toml ilegível: {e}"))?;
+    let mut cfg = Configuracao::default();
+    let texto_de = |chave: &str| valor.get(chave).and_then(|v| v.as_str());
+    let numero_de = |chave: &str| valor.get(chave).and_then(|v| v.as_integer());
+    let logico_de = |chave: &str| valor.get(chave).and_then(|v| v.as_bool());
+    if let Some(v) = texto_de("pasta_projetos") {
+        definir(&mut cfg, "pasta_projetos", v)?;
+    }
+    if let Some(v) = texto_de("idioma") {
+        definir(&mut cfg, "idioma", v)?;
+    }
+    if let Some(v) = texto_de("tema") {
+        definir(&mut cfg, "tema", v)?;
+    }
+    if let Some(v) = texto_de("unidade") {
+        definir(&mut cfg, "unidade", v)?;
+    }
+    if let Some(v) = logico_de("etiquetas") {
+        cfg.etiquetas = v;
+    }
+    if let Some(v) = logico_de("salvar_auto") {
+        cfg.salvar_auto = v;
+    }
+    if let Some(v) = texto_de("pasta_imagens") {
+        definir(&mut cfg, "pasta_imagens", v)?;
+    }
+    if let Some(v) = numero_de("ram_padrao") {
+        definir(&mut cfg, "ram_padrao", &v.to_string())?;
+    }
+    if let Some(v) = numero_de("cpus_padrao") {
+        definir(&mut cfg, "cpus_padrao", &v.to_string())?;
+    }
+    if let Some(v) = texto_de("gpu") {
+        definir(&mut cfg, "gpu", v)?;
+    }
+    if let Some(v) = logico_de("desligar_vms") {
+        cfg.desligar_vms = v;
+    }
+    if let Some(v) = texto_de("clickable") {
+        definir(&mut cfg, "clickable", v)?;
+    }
+    if let Some(v) = texto_de("arch") {
+        definir(&mut cfg, "arch", v)?;
+    }
+    Ok(cfg)
+}
+
+/// Grava o arquivo (cria a pasta).
+///
+/// # Erros
+///
+/// Pasta ou arquivo impossíveis.
+pub fn salvar_em(caminho: &Path, cfg: &Configuracao) -> Result<(), String> {
+    if let Some(pasta) = caminho.parent() {
+        std::fs::create_dir_all(pasta).map_err(|e| format!("criar config: {e}"))?;
+    }
+    let mut texto = String::from("# uStudio — edite pelo painel Configurações (T7).\n");
+    for chave in CHAVES {
+        let valor = valor_da(cfg, chave).unwrap_or_default();
+        match *chave {
+            "etiquetas" | "salvar_auto" | "desligar_vms" | "ram_padrao" | "cpus_padrao" => {
+                texto.push_str(&format!("{chave} = {valor}\n"));
+            }
+            _ => texto.push_str(&format!("{chave} = \"{valor}\"\n")),
+        }
+    }
+    std::fs::write(caminho, texto).map_err(|e| format!("gravar config.toml: {e}"))
+}
+
+/// Lê do caminho padrão (ausente = padrão).
+pub fn carregar() -> Result<Configuracao, String> {
+    carregar_em(&caminho()?)
+}
+
+/// Grava no caminho padrão.
+pub fn salvar(cfg: &Configuracao) -> Result<(), String> {
+    salvar_em(&caminho()?, cfg)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// T7: o padrão segue a spec (pt-BR, gu, virgl, all).
+    #[test]
+    fn padrao_da_spec() {
+        let cfg = Configuracao::default();
+        assert_eq!(cfg.pasta_projetos, "~/uStudio");
+        assert_eq!(cfg.idioma, "pt-BR");
+        assert_eq!(cfg.tema, "escuro");
+        assert_eq!(cfg.unidade, "gu");
+        assert!(cfg.etiquetas && cfg.salvar_auto && cfg.desligar_vms);
+        assert_eq!((cfg.ram_padrao, cfg.cpus_padrao), (3072, 4));
+        assert_eq!(cfg.gpu, "virgl");
+        assert_eq!((cfg.clickable.as_str(), cfg.arch.as_str()), ("clickable", "all"));
+        assert_eq!(CHAVES.len(), 13);
+        assert!(CHAVES.iter().all(|c| valor_da(&cfg, c).is_some()));
+        assert_eq!(valor_da(&cfg, "inexiste"), None);
+    }
+
+    /// T7: volta redonda em arquivo temporário.
+    #[test]
+    fn volta_redonda() {
+        let base = std::env::temp_dir().join("ustudio-t7-volta");
+        let _ = std::fs::remove_dir_all(&base);
+        let caminho = base.join("config.toml");
+        assert_eq!(carregar_em(&caminho).expect("ausente vira padrão"), Configuracao::default());
+        let mut cfg = Configuracao::default();
+        definir(&mut cfg, "idioma", "en").expect("en");
+        definir(&mut cfg, "ram_padrao", "2048").expect("ram");
+        definir(&mut cfg, "etiquetas", "false").expect("etiquetas");
+        salvar_em(&caminho, &cfg).expect("salva");
+        assert_eq!(carregar_em(&caminho).expect("relê"), cfg);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T7: cada regra recusa o inválido e aceita o válido sem tocar o resto.
+    #[test]
+    fn definir_valida_tudo() {
+        let mut cfg = Configuracao::default();
+        for (chave, ruim) in [
+            ("pasta_projetos", ""),
+            ("idioma", "fr"),
+            ("tema", "mormacil"),
+            ("unidade", "pxx"),
+            ("etiquetas", "sim"),
+            ("ram_padrao", "512"),
+            ("ram_padrao", "dez"),
+            ("cpus_padrao", "0"),
+            ("gpu", "metal"),
+            ("clickable", "  "),
+            ("arch", "arm64"),
+            ("inexiste", "x"),
+        ] {
+            let antes = cfg.clone();
+            definir(&mut cfg, chave, ruim).expect_err(format!("{chave}={ruim}").as_str());
+            assert_eq!(cfg, antes, "{chave} intacta");
+        }
+        for (chave, bom) in [
+            ("pasta_projetos", "~/Apps"),
+            ("idioma", "en"),
+            ("tema", "claro"),
+            ("unidade", "px"),
+            ("etiquetas", "false"),
+            ("salvar_auto", "false"),
+            ("pasta_imagens", "/img"),
+            ("ram_padrao", "1024"),
+            ("cpus_padrao", "16"),
+            ("gpu", "software"),
+            ("desligar_vms", "false"),
+            ("clickable", "/usr/bin/clickable"),
+            ("arch", "amd64"),
+        ] {
+            definir(&mut cfg, chave, bom).expect(format!("{chave}={bom}").as_str());
+        }
+        assert_eq!(cfg.idioma, "en");
+        assert_eq!(cfg.arch, "amd64");
+    }
+
+    /// T7: TOML corrompido explica; parcial completa com o padrão.
+    #[test]
+    fn corrompido_e_parcial() {
+        let base = std::env::temp_dir().join("ustudio-t7-ruim");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("base");
+        let ruim = base.join("ruim.toml");
+        std::fs::write(&ruim, "idioma = [").expect("ruim");
+        carregar_em(&ruim).expect_err("corrompido");
+        let parcial = base.join("parcial.toml");
+        std::fs::write(&parcial, "idioma = \"en\"\nram_padrao = 2048\n").expect("parcial");
+        let cfg = carregar_em(&parcial).expect("parcial");
+        assert_eq!((cfg.idioma.as_str(), cfg.ram_padrao), ("en", 2048));
+        assert_eq!(cfg.tema, "escuro");
+        let valor_invalido = base.join("invalido.toml");
+        std::fs::write(&valor_invalido, "gpu = \"metal\"\n").expect("invalido");
+        carregar_em(&valor_invalido).expect_err("valor inválido");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

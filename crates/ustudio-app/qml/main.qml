@@ -256,6 +256,11 @@ Window {
                     text: "Console"
                     onClicked: consola.visivel = !consola.visivel
                 }
+                Button {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Configurações"
+                    onClicked: ajustes.abrir()
+                }
                 }
             }
 
@@ -421,6 +426,17 @@ Window {
 
     PonteConsole {
         id: consolas
+    }
+
+    PonteConfig {
+        id: conf
+    }
+
+    Configuracoes {
+        id: ajustes
+        anchors.fill: parent
+        ponte: conf
+        camada: camada
     }
 
     Dispositivos {

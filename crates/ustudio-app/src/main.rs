@@ -4,9 +4,11 @@
 //! teste por ambiente (`USTUDIO_TEST_*`) ficam no POC.
 
 pub mod bridge;
+pub mod configuracao;
 pub mod console;
 pub mod dispositivos;
 mod observar;
+mod ponte_conf;
 mod ponte_cons;
 mod ponte_disp;
 pub mod projeto;
