@@ -20,6 +20,11 @@ Item {
     property bool paisagem: false
     property int telaLarg: 0
     property int telaAlt: 0
+    property real ix0: 0
+    property real iy0: 0
+    property bool comCtrl: false
+    property bool gesto: false
+    property bool pressEnviado: false
 
     function escolher() {
         var r = ponte.listar();
@@ -68,6 +73,16 @@ Item {
         }
         aplicarVista(r);
         atualizar();
+    }
+
+    function eBorda(x, y) {
+        return x < 0.08 || y < 0.08;
+    }
+
+    function dist(nx, ny) {
+        var dx = nx - ix0;
+        var dy = ny - iy0;
+        return Math.sqrt(dx * dx + dy * dy);
     }
 
     function fechar() {
@@ -166,10 +181,44 @@ Item {
                     cache: false
                     MouseArea {
                         anchors.fill: parent
-                        onPressed: ponte.toque(nome, mouse.x / width, mouse.y / height, "1")
-                        onReleased: ponte.toque(nome, mouse.x / width, mouse.y / height, "0")
+                        onPressed: {
+                            emu.ix0 = mouse.x / width;
+                            emu.iy0 = mouse.y / height;
+                            emu.comCtrl = (mouse.modifiers & Qt.ControlModifier) !== 0;
+                            emu.gesto = false;
+                            emu.pressEnviado = false;
+                            if (!emu.eBorda(emu.ix0, emu.iy0) && !emu.comCtrl) {
+                                ponte.toque(nome, mouse.x / width, mouse.y / height, "1");
+                                emu.pressEnviado = true;
+                            }
+                        }
                         onPositionChanged: {
-                            if (pressed) ponte.toque(nome, mouse.x / width, mouse.y / height, "1");
+                            if (!pressed) return;
+                            var nx = mouse.x / width;
+                            var ny = mouse.y / height;
+                            if (!emu.pressEnviado && !emu.gesto && emu.dist(nx, ny) > 0.02) {
+                                emu.gesto = true;
+                            }
+                            if (emu.pressEnviado) ponte.toque(nome, nx, ny, "1");
+                        }
+                        onReleased: {
+                            var nx = mouse.x / width;
+                            var ny = mouse.y / height;
+                            if (!emu.pressEnviado) {
+                                if (emu.gesto) {
+                                    // Ctrl vence a borda: pinça centrada no pressionar.
+                                    if (emu.comCtrl) {
+                                        ponte.pinca(nome, emu.ix0, emu.iy0, "0.02", emu.dist(nx, ny));
+                                    } else {
+                                        ponte.deslize(nome, emu.ix0, emu.iy0, nx, ny);
+                                    }
+                                } else {
+                                    ponte.toque(nome, emu.ix0, emu.iy0, "1");
+                                    ponte.toque(nome, nx, ny, "0");
+                                }
+                            } else {
+                                ponte.toque(nome, nx, ny, "0");
+                            }
                         }
                     }
                 }

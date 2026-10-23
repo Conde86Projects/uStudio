@@ -88,5 +88,27 @@ pub mod ponte_disp {
         /// Gira a vista retrato↔paisagem (mesmo protocolo do `orientacao`, com o estado novo).
         #[qinvokable]
         fn girar(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Deslize do dedo (0..1 sobre a vista atual): `"ok"` ou `"erro: …"`.
+        #[qinvokable]
+        fn deslize(
+            self: Pin<&mut Self>,
+            nome: QString,
+            x0: QString,
+            y0: QString,
+            x1: QString,
+            y1: QString,
+        ) -> QString;
+
+        /// Pinça (centro e raios 0..1 sobre a vista atual): `"ok"` ou `"erro: …"`.
+        #[qinvokable]
+        fn pinca(
+            self: Pin<&mut Self>,
+            nome: QString,
+            cx: QString,
+            cy: QString,
+            r0: QString,
+            r1: QString,
+        ) -> QString;
     }
 }

@@ -828,6 +828,105 @@ pub fn toque_json(
     ))
 }
 
+/// Um passo absoluto (`abs` x/y) na rajada de eventos.
+fn empurra_abs(eventos: &mut String, coord: &str, valor: u32) {
+    eventos.push_str(&format!(
+        "{{\"type\": \"abs\", \"data\": {{\"axis\": \"{coord}\", \"value\": {valor}}}}}, "
+    ));
+}
+
+/// Monta o deslize (arrasto com o dedo embaixo): uma rajada só de
+/// `input-send-event` — `down` no início, 5 pontos interpolados e `up` no fim
+/// (atômico: sem idas e vindas por ponto como no arrasto transmitido). A
+/// borda esquerda abre o launcher e a de cima, as notificações (a T5 decide).
+/// Como no toque, a vista girada corre sobre o quadro exibido.
+pub fn deslize_json(
+    perfil_id: &str,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    paisagem: bool,
+) -> Result<String, String> {
+    let (larg, alt) = perfil(perfil_id)
+        .and_then(|p| p.tela)
+        .ok_or_else(|| format!("sem resolução confirmada para {perfil_id}"))?;
+    let ponto = |x: f64, y: f64| {
+        let (xn, yn) = if paisagem { (y, 1.0 - x) } else { (x, y) };
+        (
+            (xn.clamp(0.0, 1.0) * larg as f64).round() as u32,
+            (yn.clamp(0.0, 1.0) * alt as f64).round() as u32,
+        )
+    };
+    let mut eventos = String::new();
+    let (ax, ay) = ponto(x0, y0);
+    empurra_abs(&mut eventos, "x", ax);
+    empurra_abs(&mut eventos, "y", ay);
+    eventos.push_str("{\"type\": \"btn\", \"data\": {\"down\": true, \"button\": \"left\"}}, ");
+    for i in 1..=5 {
+        let t = f64::from(i) / 5.0;
+        let (px, py) = ponto(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        empurra_abs(&mut eventos, "x", px);
+        empurra_abs(&mut eventos, "y", py);
+    }
+    eventos.push_str("{\"type\": \"btn\", \"data\": {\"down\": false, \"button\": \"left\"}}");
+    Ok(format!(
+        "{{\"execute\": \"input-send-event\", \"arguments\": {{\"events\": [{eventos}]}}}}"
+    ))
+}
+
+/// Monta a pinça (dois dedos se abrindo/fechando na horizontal em torno do
+/// centro): uma rajada só de `input-send-event` com `mtt` em dois slots —
+/// `begin`, 4 passos de `update` e `end`. O formato segue o esquema do QEMU
+/// real (`query-qmp-schema`: `type`, `slot`, `tracking-id`, `axis`, `value`).
+/// Como no toque, a vista girada corre sobre o quadro exibido.
+pub fn pinca_json(
+    perfil_id: &str,
+    cx: f64,
+    cy: f64,
+    raio_ini: f64,
+    raio_fim: f64,
+    paisagem: bool,
+) -> Result<String, String> {
+    let (larg, alt) = perfil(perfil_id)
+        .and_then(|p| p.tela)
+        .ok_or_else(|| format!("sem resolução confirmada para {perfil_id}"))?;
+    let ponto = |x: f64, y: f64| {
+        let (xn, yn) = if paisagem { (y, 1.0 - x) } else { (x, y) };
+        (
+            (xn.clamp(0.0, 1.0) * larg as f64).round() as u32,
+            (yn.clamp(0.0, 1.0) * alt as f64).round() as u32,
+        )
+    };
+    let mtt = |tipo: &str, slot: u32, tid: u32, eixo: &str, valor: u32| {
+        format!("{{\"type\": \"mtt\", \"data\": {{\"type\": \"{tipo}\", \"slot\": {slot}, \"tracking-id\": {tid}, \"axis\": \"{eixo}\", \"value\": {valor}}}}}")
+    };
+    let dedo = |lado: f64, raio: f64| ponto(cx + lado * raio.clamp(0.0, 1.0), cy);
+    let mut eventos = Vec::new();
+    let (ax0, ay0) = dedo(-1.0, raio_ini);
+    let (bx0, by0) = dedo(1.0, raio_ini);
+    eventos.push(mtt("begin", 0, 1, "x", ax0));
+    eventos.push(mtt("update", 0, 1, "y", ay0));
+    eventos.push(mtt("begin", 1, 2, "x", bx0));
+    eventos.push(mtt("update", 1, 2, "y", by0));
+    for i in 1..=4 {
+        let t = f64::from(i) / 4.0;
+        let raio = raio_ini + (raio_fim - raio_ini) * t;
+        let (ax, ay) = dedo(-1.0, raio);
+        let (bx, by) = dedo(1.0, raio);
+        eventos.push(mtt("update", 0, 1, "x", ax));
+        eventos.push(mtt("update", 0, 1, "y", ay));
+        eventos.push(mtt("update", 1, 2, "x", bx));
+        eventos.push(mtt("update", 1, 2, "y", by));
+    }
+    eventos.push(mtt("end", 0, 1, "x", ax0));
+    eventos.push(mtt("end", 1, 2, "x", bx0));
+    let eventos = eventos.join(", ");
+    Ok(format!(
+        "{{\"execute\": \"input-send-event\", \"arguments\": {{\"events\": [{eventos}]}}}}"
+    ))
+}
+
 /// Monta a tecla (`volume_up`, `power`, …) para o `input-send-event`.
 pub fn tecla_json(codigo: &str, baixo: bool) -> Result<String, String> {
     let ok = !codigo.is_empty()
@@ -1388,6 +1487,58 @@ mod testes {
             "{centro_retrato}"
         );
         toque_json("algiz", 0.5, 0.5, true, true).expect_err("sem resolução girada");
+    }
+
+    /// M5.2: deslize vira uma rajada só (`down`, interpolados, `up`); sem
+    /// resolução, recusa sem chutar.
+    #[test]
+    fn deslize_json_golden() {
+        let ida = deslize_json("fp5", 0.1, 0.1, 0.5, 0.9, false).expect("fp5");
+        assert_eq!(ida.matches("input-send-event").count(), 1, "{ida}");
+        assert!(ida.contains(r#""axis": "x", "value": 122"#), "{ida}");
+        assert!(ida.contains(r#""axis": "y", "value": 270"#), "{ida}");
+        assert!(ida.contains(r#""axis": "y", "value": 2430"#), "{ida}");
+        assert!(ida.contains(r#""down": true"#), "{ida}");
+        assert!(ida.contains(r#""down": false"#), "{ida}");
+        // Interpola de verdade (t=3/5), não só os extremos.
+        assert!(ida.contains(r#""axis": "x", "value": 416"#), "{ida}");
+        assert!(ida.contains(r#""axis": "y", "value": 1566"#), "{ida}");
+        // Na vista girada, o 0..1 corre sobre o quadro exibido.
+        let girado = deslize_json("fp5", 0.1, 0.1, 0.5, 0.9, true).expect("paisagem");
+        assert!(girado.contains(r#""axis": "x", "value": 122"#), "{girado}");
+        assert!(girado.contains(r#""axis": "y", "value": 2430"#), "{girado}");
+        assert!(girado.contains(r#""axis": "x", "value": 1102"#), "{girado}");
+        assert!(girado.contains(r#""axis": "y", "value": 1350"#), "{girado}");
+        deslize_json("algiz", 0.1, 0.1, 0.5, 0.9, false).expect_err("sem resolução");
+        deslize_json("algiz", 0.1, 0.1, 0.5, 0.9, true).expect_err("sem resolução girada");
+    }
+
+    /// M5.2: pinça vira `mtt` de dois slots (o QEMU 11 aceita `begin`/`update`/
+    /// `end` com `slot`, `tracking-id`, `axis` e `value` — verificado no
+    /// `query-qmp-schema` do binário real).
+    #[test]
+    fn pinca_json_golden() {
+        let abre = pinca_json("fp5", 0.5, 0.5, 0.05, 0.2, false).expect("fp5");
+        assert!(abre.contains(r#""type": "mtt""#), "{abre}");
+        assert!(abre.contains(r#""type": "begin""#), "{abre}");
+        assert!(abre.contains(r#""tracking-id": 1"#), "{abre}");
+        assert!(abre.contains(r#""tracking-id": 2"#), "{abre}");
+        // Dedos em r0 (0,45/0,55) e no fim em r1 (0,3/0,7), y no centro.
+        assert!(abre.contains(r#""axis": "x", "value": 551"#), "{abre}");
+        assert!(abre.contains(r#""axis": "x", "value": 673"#), "{abre}");
+        assert!(abre.contains(r#""axis": "x", "value": 367"#), "{abre}");
+        assert!(abre.contains(r#""axis": "x", "value": 857"#), "{abre}");
+        assert!(abre.contains(r#""axis": "y", "value": 1350"#), "{abre}");
+        assert!(abre.contains(r#""type": "end""#), "{abre}");
+        // Na vista girada, o centro não se move e os dedos trocam de eixo.
+        let girada = pinca_json("fp5", 0.5, 0.5, 0.05, 0.2, true).expect("paisagem");
+        assert!(girada.contains(r#""axis": "x", "value": 612"#), "{girada}");
+        assert!(girada.contains(r#""axis": "y", "value": 1485"#), "{girada}");
+        assert!(girada.contains(r#""axis": "y", "value": 1215"#), "{girada}");
+        assert!(girada.contains(r#""axis": "y", "value": 1890"#), "{girada}");
+        assert!(girada.contains(r#""axis": "y", "value": 810"#), "{girada}");
+        pinca_json("algiz", 0.5, 0.5, 0.05, 0.2, false).expect_err("sem resolução");
+        pinca_json("algiz", 0.5, 0.5, 0.05, 0.2, true).expect_err("sem resolução girada");
     }
 
     /// M5.1: girar um PPM P6 90° no sentido horário, byte a byte.

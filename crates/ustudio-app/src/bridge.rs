@@ -934,6 +934,70 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
         Self::vista(&String::from(&nome), true)
     }
 
+    /// Monta e envia um gesto de 4 coordenadas (`pinca`/`deslize`): perfil e
+    /// vista do registro, `"ok"` ou `"erro: …"`.
+    fn gesto(
+        nome: &str,
+        textos: [&QString; 4],
+        monta: impl FnOnce(&str, f64, f64, f64, f64, bool) -> Result<String, String>,
+    ) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let nome = nome.to_string();
+        let Some(perfil) = crate::dispositivos::perfil_de(&base, &nome) else {
+            return QString::from(&format!("erro: fora do registro: {nome}"));
+        };
+        let mut nums = [0.0; 4];
+        for (i, texto) in textos.iter().enumerate() {
+            nums[i] = match String::from(*texto).parse::<f64>() {
+                Ok(valor) => valor,
+                Err(_) => return QString::from("erro: coordenada inválida"),
+            };
+        }
+        let paisagem = crate::dispositivos::orientacao_em(&base, &nome).unwrap_or(false);
+        match monta(&perfil, nums[0], nums[1], nums[2], nums[3], paisagem) {
+            Ok(evento) => match crate::dispositivos::entrada_em(&base, &nome, &evento) {
+                Ok(()) => QString::from("ok"),
+                Err(e) => QString::from(&format!("erro: {e}")),
+            },
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Deslize do dedo (0..1 sobre a vista atual): `"ok"` ou `"erro: …"`.
+    pub fn deslize(
+        self: Pin<&mut Self>,
+        nome: QString,
+        x0: QString,
+        y0: QString,
+        x1: QString,
+        y1: QString,
+    ) -> QString {
+        Self::gesto(
+            &String::from(&nome),
+            [&x0, &y0, &x1, &y1],
+            crate::dispositivos::deslize_json,
+        )
+    }
+
+    /// Pinça (centro e raios 0..1 sobre a vista atual): `"ok"` ou `"erro: …"`.
+    pub fn pinca(
+        self: Pin<&mut Self>,
+        nome: QString,
+        cx: QString,
+        cy: QString,
+        r0: QString,
+        r1: QString,
+    ) -> QString {
+        Self::gesto(
+            &String::from(&nome),
+            [&cx, &cy, &r0, &r1],
+            crate::dispositivos::pinca_json,
+        )
+    }
+
     /// Tecla (`volume_up`, `power`): `"ok"` ou `"erro: …"`.
     pub fn tecla(self: Pin<&mut Self>, nome: QString, codigo: QString, baixo: QString) -> QString {
         let base = match Self::base() {
