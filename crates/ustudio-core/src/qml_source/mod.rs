@@ -9,6 +9,7 @@ mod instrument;
 mod parse;
 mod patch;
 mod soltar;
+mod storyboard;
 mod style_rules;
 
 pub use crate::catalog::{marcavel, snippet_catalogo};
@@ -19,4 +20,8 @@ pub use instrument::{instrumentar, rotulo, Instrumentado, ItemInstrumentado};
 pub use parse::parse;
 pub use patch::TextPatch;
 pub use soltar::{indice, Alvo};
+pub use storyboard::{
+    montar as montar_storyboard, Alerta as AlertaMapa, Mapa as MapaStoryboard, No as NoMapa,
+    Seta as SetaMapa,
+};
 pub use style_rules::{verificar, Aviso};

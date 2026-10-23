@@ -98,4 +98,53 @@ Column {
             }
         }
     }
+
+    Text {
+        visible: acoes.temSinal()
+        text: "Navegar"
+        font.bold: true
+        color: "white"
+    }
+
+    // Destinos: páginas do projeto + voltar (usa o primeiro sinal).
+    Repeater {
+        model: acoes.destinos()
+        delegate: Rectangle {
+            width: acoes.width
+            height: 30
+            color: "#3a3a3a"
+            border.color: "#555555"
+            Text {
+                anchors.centerIn: parent
+                text: modelData === "voltar" ? "↩ Voltar" : "→ " + modelData
+                color: "white"
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    var r = ponte.adicionar_navegar(camada.chaveSel, acoes.linhas()[0], modelData);
+                    print("NAVEGAR: " + r);
+                    if (r.indexOf("ok|") !== 0) {
+                        camada.mensagem = r;
+                        return;
+                    }
+                    camada.pendente = r.split("|")[1];
+                    camada.mensagem = modelData === "voltar"
+                        ? "Volta criada no " + acoes.linhas()[0] + "."
+                        : "Navega para " + modelData + ".";
+                }
+            }
+        }
+    }
+
+    function temSinal() {
+        return camada && camada.chaveSel !== "" && acoes.linhas().length > 0;
+    }
+
+    function destinos() {
+        if (!acoes.temSinal() || !ponte) return [];
+        var pags = ponte.paginas.split("\n").filter(function(nome) { return nome !== ""; });
+        pags.push("voltar");
+        return pags;
+    }
 }

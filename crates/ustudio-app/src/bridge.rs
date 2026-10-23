@@ -120,6 +120,20 @@ pub mod ponte {
         #[qinvokable]
         fn adicionar_acao(self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString;
 
+        /// Navegar/Voltar no handler: `"ok|chave|rotulo"` (`destino` é
+        /// `Nome.qml` ou `voltar`).
+        #[qinvokable]
+        fn adicionar_navegar(
+            self: Pin<&mut Self>,
+            chave: QString,
+            sinal: QString,
+            destino: QString,
+        ) -> QString;
+
+        /// Mapa do storyboard (`pag|…`, `seta|…`, `alerta|…` por linha).
+        #[qinvokable]
+        fn storyboard(self: Pin<&mut Self>) -> QString;
+
         /// Desfaz a última edição: `"ok|Arq.qml"`.
         #[qinvokable]
         fn desfazer(self: Pin<&mut Self>) -> QString;
@@ -445,6 +459,29 @@ impl ponte::Ponte {
             recarregar(self.as_mut());
         }
         QString::from(&r)
+    }
+
+    /// Navegar/Voltar no handler: `"ok|chave|rotulo"`.
+    pub fn adicionar_navegar(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        sinal: QString,
+        destino: QString,
+    ) -> QString {
+        let r = crate::stage::navegar(
+            &String::from(&chave),
+            &String::from(&sinal),
+            &String::from(&destino),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Mapa do storyboard (linhas ou `"erro: …"`).
+    pub fn storyboard(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::mapa())
     }
 
     /// Define a propriedade (valor cru do painel): `"ok|chave|rotulo"`.

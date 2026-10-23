@@ -1397,6 +1397,134 @@ pub fn acao(chave: &str, sinal: &str) -> String {
     }
 }
 
+/// Linha de navegação do destino (`push`) ou voltar (`pop`, T43).
+fn codigo_navegar(destino: &str) -> Result<String, String> {
+    if destino == "voltar" {
+        return Ok("pageStack.pop()".to_string());
+    }
+    let base = normalizar_pagina(destino)?;
+    Ok(format!("pageStack.push(Qt.resolvedUrl(\"{base}\"))"))
+}
+
+/// Ação Navegar/Voltar (T43): escreve o `push`/`pop` no handler do sinal,
+/// completando o bloco existente. Idempotente: a linha já presente não
+/// grava de novo. Devolve a chave e o rótulo.
+pub fn navegar_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    sinal: &str,
+    destino: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::catalog::Catalogo;
+    use ustudio_core::qml_source::EditOp;
+    if sinal.is_empty() {
+        return Err("sinal vazio".to_string());
+    }
+    let codigo = codigo_navegar(destino)?;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let handler_nome = Catalogo::nome_handler(sinal);
+    let ja_tem = doc
+        .objeto(obj)
+        .handlers
+        .iter()
+        .find(|h| h.signal == handler_nome)
+        .is_some_and(|h| h.code.contains(&codigo));
+    if !ja_tem {
+        let op = EditOp::SetHandler {
+            obj: doc.referencia(obj),
+            signal: handler_nome,
+            code: codigo,
+        };
+        aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    }
+    let rotulo = estado
+        .mapa
+        .get(chave)
+        .cloned()
+        .ok_or("ação sumiu do mapa".to_string())?;
+    Ok((chave.to_string(), rotulo))
+}
+
+/// Navegar/Voltar pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
+pub fn navegar(chave: &str, sinal: &str, destino: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match navegar_em(&mut guarda, chave, sinal, destino) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Mapa do storyboard (T43): linhas `pag|…`, `seta|…`, `alerta|…`.
+/// Erro quando alguma página não parseia (o observador já avisa a quebra).
+pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
+    use ustudio_core::qml_source::{montar_storyboard, parse};
+    let mut arquivos: Vec<std::path::PathBuf> = Vec::new();
+    let paginas_dir = estado.origem.join("pages");
+    let entradas = std::fs::read_dir(&paginas_dir).map_err(|e| format!("listar pages: {e}"))?;
+    for entrada in entradas {
+        let caminho = entrada.map_err(|e| format!("listar: {e}"))?.path();
+        if caminho.extension().and_then(|e| e.to_str()) == Some("qml") {
+            arquivos.push(caminho);
+        }
+    }
+    arquivos.sort();
+    if arquivos.is_empty() {
+        return Err("sem páginas em qml/pages".to_string());
+    }
+    let mut paginas = Vec::new();
+    for caminho in &arquivos {
+        let nome = nome_arquivo(caminho)?;
+        let texto = std::fs::read_to_string(caminho).map_err(|e| format!("ler: {e}"))?;
+        let doc = parse(caminho, &texto).map_err(|e| format!("parse {nome}: {e}"))?;
+        paginas.push((nome, doc));
+    }
+    let raiz = estado
+        .origem
+        .parent()
+        .ok_or("sem raiz do projeto".to_string())?;
+    let projeto = crate::projeto::abrir(raiz).map_err(|e| format!("projeto: {e}"))?;
+    let inicial = projeto
+        .home
+        .or_else(|| paginas.first().map(|(n, _)| n.clone()))
+        .ok_or("sem páginas".to_string())?;
+    let mapa = montar_storyboard(&paginas, &inicial);
+    let mut linhas = Vec::new();
+    for no in &mapa.nos {
+        linhas.push(format!(
+            "pag|{}|{}|{}|{}",
+            no.pagina,
+            if no.inicial { "1" } else { "0" },
+            no.n_itens,
+            if no.tem_voltar { "1" } else { "0" }
+        ));
+    }
+    for seta in &mapa.setas {
+        linhas.push(format!(
+            "seta|{}|{}|{}|us:{}#{}",
+            seta.de, seta.para, seta.rotulo, seta.de, seta.objeto
+        ));
+    }
+    for alerta in &mapa.alertas {
+        linhas.push(format!("alerta|{}|{}", alerta.tipo, alerta.detalhe));
+    }
+    Ok(linhas.join("\n"))
+}
+
+/// Mapa do storyboard pelo `PRONTO` (linhas ou `"erro: …"`).
+pub fn mapa() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match mapa_em(&guarda) {
+        Ok(linhas) => linhas,
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Sinais do tipo do objeto (para o painel, T33).
 pub fn sinais_de(chave: &str) -> Result<Vec<String>, String> {
     use ustudio_core::catalog::Catalogo;
@@ -2119,6 +2247,46 @@ mod tests {
             );
         }
         assert_eq!(estado.pagina, aberta, "aberta intacta");
+    }
+
+    /// T43: navegar escreve o push, voltar o pop, repetir não duplica; mapa lê.
+    #[test]
+    fn navegar_e_mapa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("navegar");
+        let mut estado = estado_local(origem);
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let (c, _) = super::navegar_em(&mut estado, &chave, "clicked", "Sobre").expect("navega");
+        assert_eq!(c, chave);
+        let texto = std::fs::read_to_string(&arq).expect("lê");
+        assert!(
+            texto.contains("pageStack.push(Qt.resolvedUrl(\"Sobre.qml\"))"),
+            "{texto}"
+        );
+        super::navegar_em(&mut estado, &chave, "clicked", "Sobre").expect("repete");
+        let texto2 = std::fs::read_to_string(&arq).expect("lê2");
+        assert_eq!(texto2.matches("pageStack.push").count(), 1, "não duplica");
+        super::navegar_em(&mut estado, &chave, "clicked", "voltar").expect("volta");
+        let texto3 = std::fs::read_to_string(&arq).expect("lê3");
+        assert!(texto3.contains("pageStack.pop()"), "{texto3}");
+        super::navegar_em(&mut estado, &chave, "clicked", "123").expect_err("nome ruim");
+        let mapa = super::mapa_em(&estado).expect("mapa");
+        assert!(mapa.contains("pag|LoginPage.qml|1|"), "{mapa}");
+        assert!(
+            mapa.contains("seta|LoginPage.qml|Sobre.qml|enterButton · onClicked|us:LoginPage.qml#"),
+            "{mapa}"
+        );
+        assert!(
+            mapa.contains("alerta|destino-quebrado|LoginPage.qml → Sobre.qml"),
+            "{mapa}"
+        );
     }
 
     /// T29: mover o `button1` para o início reordena o arquivo.

@@ -224,6 +224,17 @@ Window {
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
+                    text: "Mapa"
+                    color: "white"
+                    font.bold: modo === "mapa"
+                    opacity: modo === "mapa" ? 1.0 : 0.5
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: { modo = "mapa"; roteiro.recarregar(); }
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
                     text: "🔍 Buscar (Ctrl+K)"
                     color: "white"
                     MouseArea {
@@ -275,6 +286,16 @@ Window {
                     anchors.fill: parent
                     visible: modo === "teste"
                     ponte: ponte
+                }
+
+                Storyboard {
+                    id: roteiro
+                    anchors.fill: parent
+                    visible: modo === "mapa"
+                    ponte: ponte
+                    camada: camada
+                    lista: lista
+                    janela: janela
                 }
             }
 
@@ -349,6 +370,12 @@ Window {
     Shortcut {
         sequence: "Escape"
         enabled: modo === "teste" && !busca.visible
+        onActivated: modo = "canvas"
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: modo === "mapa" && !busca.visible
         onActivated: modo = "canvas"
     }
 
