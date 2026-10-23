@@ -96,6 +96,10 @@ pub mod ponte {
         #[qinvokable]
         fn teste_fonte(self: Pin<&mut Self>) -> QString;
 
+        /// Roda no alvo (`"ok|log"`, `"erro-sintaxe|…"` ou `"erro: …"`).
+        #[qinvokable]
+        fn rodar(self: Pin<&mut Self>) -> QString;
+
         /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).
         #[qinvokable]
         fn componentes(self: Pin<&mut Self>) -> QString;
@@ -135,6 +139,10 @@ pub mod ponte {
         /// Texto da página (`"erro: …"` se falhar).
         #[qinvokable]
         fn codigo_ler(self: Pin<&mut Self>) -> QString;
+
+        /// Texto de outra página sem trocar a aberta (`"erro: …"` se falhar).
+        #[qinvokable]
+        fn codigo_ler_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
 
         /// Linha do objeto (-1 se ruína).
         #[qinvokable]
@@ -387,6 +395,14 @@ impl ponte::Ponte {
         }
     }
 
+    /// Texto de outra página sem trocar a aberta (`"erro: …"` se falhar).
+    pub fn codigo_ler_pagina(self: Pin<&mut Self>, nome: QString) -> QString {
+        match crate::stage::codigo_ler_pagina(&String::from(&nome)) {
+            Ok(texto) => QString::from(&texto),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
     /// Linha do objeto (-1 se ruína).
     pub fn codigo_linha(self: Pin<&mut Self>, chave: QString) -> i32 {
         let chave = String::from(&chave);
@@ -524,6 +540,18 @@ impl ponte::Ponte {
     /// URL do `Main.qml` para o Modo Teste (T41).
     pub fn teste_fonte(self: Pin<&mut Self>) -> QString {
         QString::from(&crate::stage::teste_fonte())
+    }
+
+    /// Roda no alvo (T42).
+    pub fn rodar(self: Pin<&mut Self>) -> QString {
+        let r = match crate::stage::PRONTO.get().and_then(|m| m.lock().ok()) {
+            Some(guarda) => match crate::rodar::rodar_em(&guarda, "clickable") {
+                Ok(log) => format!("ok|{log}"),
+                Err(e) => e,
+            },
+            None => "erro: staging ausente".to_string(),
+        };
+        QString::from(&r)
     }
 
     /// Ignora o aviso aqui (T40).

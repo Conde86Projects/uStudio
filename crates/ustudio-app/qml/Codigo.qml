@@ -13,6 +13,8 @@ Column {
     property string base: ""
     property bool sujo: false
     property bool conflito: false
+    // Página mostrada (o Rodar pode mostrar outra sem trocar a aberta).
+    property string pagina: ""
 
     Text {
         text: "Código"
@@ -47,11 +49,17 @@ Column {
         }
     }
 
-    Flickable {
-        id: vista
+    Item {
         width: parent.width
         height: parent.height - 80
-        clip: true
+        Rectangle {
+            anchors.fill: parent
+            color: "#2C001E"
+        }
+        Flickable {
+            id: vista
+            anchors.fill: parent
+            clip: true
         contentWidth: texto.paintedWidth
         contentHeight: texto.paintedHeight
         flickableDirection: Flickable.VerticalFlick
@@ -66,6 +74,7 @@ Column {
                 codigo.sujo = (text !== codigo.base);
                 autoSalvar.restart();
             }
+        }
         }
     }
 
@@ -126,6 +135,12 @@ Column {
         }
     }
 
+    // Nome do arquivo no fim da URL (`…/qml/pages/Nome.qml`).
+    function baseDaUrl(url) {
+        var u = String(url);
+        return u.slice(u.lastIndexOf("/") + 1);
+    }
+
     function ler() {
         if (!ponte) return false;
         var r = ponte.codigo_ler();
@@ -133,6 +148,23 @@ Column {
             camada.mensagem = r;
             return false;
         }
+        pagina = baseDaUrl(ponte.pagina);
+        base = r;
+        texto.text = r;
+        sujo = false;
+        autoSalvar.stop();
+        return true;
+    }
+
+    // Mostra outra página sem trocar a aberta (o salvar trava até voltar).
+    function lerPagina(nome) {
+        if (!ponte) return false;
+        var r = ponte.codigo_ler_pagina(nome);
+        if (r.indexOf("erro: ") === 0) {
+            camada.mensagem = r;
+            return false;
+        }
+        pagina = nome;
         base = r;
         texto.text = r;
         sujo = false;
@@ -142,6 +174,10 @@ Column {
 
     function salvar() {
         if (!ponte || !sujo) return true;
+        if (pagina !== "" && pagina !== baseDaUrl(ponte.pagina)) {
+            camada.mensagem = "Mostrando " + pagina + ": corrija no disco e abra a página.";
+            return false;
+        }
         var r = ponte.codigo_salvar(texto.text);
         print("CÓDIGO: " + r);
         if (r !== "ok") {

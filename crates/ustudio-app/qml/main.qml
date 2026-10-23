@@ -79,6 +79,31 @@ Window {
         }
     }
 
+    // ▶ Rodar (T42): grava o pendente, checa tudo, roda `clickable desktop`.
+    function rodarAgora() {
+        if (!codigo.salvar()) return;
+        var r = ponte.rodar();
+        print("RODAR: " + r);
+        if (r.indexOf("ok|") === 0) {
+            camada.mensagem = "Rodando no desktop (log em " + r.slice(3) + ").";
+            return;
+        }
+        if (r.indexOf("erro-sintaxe|") === 0) {
+            var resto = r.slice("erro-sintaxe|".length);
+            var i1 = resto.indexOf("|");
+            var i2 = resto.indexOf("|", i1 + 1);
+            var pag = resto.slice(0, i1);
+            var lin = resto.slice(i1 + 1, i2);
+            var msg = resto.slice(i2 + 1);
+            if (!codigo.lerPagina(pag)) return;
+            lista.atual = pag;
+            codigo.gotoLinha(parseInt(lin, 10));
+            camada.mensagem = msg;
+            return;
+        }
+        camada.mensagem = r;
+    }
+
     Component.onCompleted: {
         fonte = ponte.pagina;
     }
@@ -164,11 +189,17 @@ Window {
             width: parent.width - esquerda.width - direita.width - codigoCol.width
             height: parent.height
 
-            Row {
-                id: barra
+            Item {
                 width: parent.width
                 height: 28
-                spacing: 8
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#2C001E"
+                }
+                Row {
+                    id: barra
+                    anchors.fill: parent
+                    spacing: 8
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Canvas"
@@ -199,6 +230,17 @@ Window {
                         anchors.fill: parent
                         onClicked: busca.abrir()
                     }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "▶ Rodar"
+                    color: "white"
+                    font.bold: true
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: rodarAgora()
+                    }
+                }
                 }
             }
 
@@ -236,12 +278,20 @@ Window {
                 }
             }
 
-            Text {
-                id: faixa
+            Item {
                 width: parent.width
-                text: camada.mensagem
-                elide: Text.ElideRight
-                color: "white"
+                height: faixa.height
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#2C001E"
+                }
+                Text {
+                    id: faixa
+                    width: parent.width
+                    text: camada.mensagem
+                    elide: Text.ElideRight
+                    color: "white"
+                }
             }
         }
 

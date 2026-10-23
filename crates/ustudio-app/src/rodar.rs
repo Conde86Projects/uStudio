@@ -1,0 +1,216 @@
+//! ▶ Rodar no alvo (T42): checa sintaxe e roda `clickable desktop`.
+//!
+//! Sem etapa de geração: roda exatamente os arquivos do disco. O processo
+//! é destacado (não trava o Designer); o PID fica em `/tmp/ustudio-rodar.pid`
+//! e a saída em `/tmp/ustudio-rodar.log`.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use crate::stage::{coletar_qml, nome_arquivo, EstadoCanvas};
+
+/// Arquivo do PID do `clickable desktop` em execução.
+const PID_ARQUIVO: &str = "/tmp/ustudio-rodar.pid";
+/// Saída do `clickable desktop`.
+const LOG_ARQUIVO: &str = "/tmp/ustudio-rodar.log";
+/// Espera curta para falha imediata (2 s em fatias de 100 ms).
+const ESPERA_FALHA: u32 = 20;
+
+/// PID em execução (`None` quando ausente, ilegível ou morto).
+fn pid_vivo() -> Option<u32> {
+    let texto = std::fs::read_to_string(PID_ARQUIVO).ok()?;
+    let pid: u32 = texto.trim().parse().ok()?;
+    Path::new(&format!("/proc/{pid}")).exists().then_some(pid)
+}
+
+/// Linha do `erro de sintaxe na linha L, coluna C` (1 quando some).
+fn extrair_linha(mensagem: &str) -> usize {
+    mensagem
+        .find("linha ")
+        .and_then(|i| mensagem[i + 6..].split(',').next())
+        .and_then(|n| n.trim().parse().ok())
+        .unwrap_or(1)
+}
+
+/// Checa a sintaxe de todos os `.qml` (primeiro erro para).
+///
+/// `Err` é `"pagina|linha|mensagem"` (sintaxe) ou `"erro: causa"`.
+pub fn checar_tudo(estado: &EstadoCanvas) -> Result<(), String> {
+    use ustudio_core::qml_source::parse;
+    let mut arquivos = coletar_qml(&estado.origem).map_err(|e| format!("erro: {e}"))?;
+    arquivos.sort();
+    for caminho in arquivos {
+        let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("erro: ler: {e}"))?;
+        if let Err(e) = parse(&caminho, &texto) {
+            let mensagem = e.to_string();
+            let linha = extrair_linha(&mensagem);
+            let pagina = nome_arquivo(&caminho).unwrap_or_else(|_| "?".to_string());
+            return Err(format!("{pagina}|{linha}|{mensagem}"));
+        }
+    }
+    Ok(())
+}
+
+/// Roda `bin desktop` na raiz destacado (T42). Devolve o log.
+///
+/// Falha cedo (morto em 2 s) vira erro com a última linha da saída.
+pub fn rodar_em(estado: &EstadoCanvas, bin: &str) -> Result<String, String> {
+    checar_tudo(estado).map_err(|e| {
+        if e.starts_with("erro: ") {
+            e
+        } else {
+            format!("erro-sintaxe|{e}")
+        }
+    })?;
+    if let Some(pid) = pid_vivo() {
+        return Err(format!("erro: já rodando (pid {pid})"));
+    }
+    let raiz: PathBuf = estado
+        .origem
+        .parent()
+        .map(Path::to_path_buf)
+        .ok_or("erro: sem raiz do projeto".to_string())?;
+    let log = std::fs::File::create(LOG_ARQUIVO).map_err(|e| format!("erro: log: {e}"))?;
+    let mut filho = Command::new(bin)
+        .arg("desktop")
+        .current_dir(&raiz)
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(
+            log.try_clone().map_err(|e| format!("erro: log: {e}"))?,
+        ))
+        .stderr(Stdio::from(log))
+        .spawn()
+        .map_err(|_| format!("erro: sem {bin}: instale o clickable"))?;
+    for _ in 0..ESPERA_FALHA {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        match filho
+            .try_wait()
+            .map_err(|e| format!("erro: esperar: {e}"))?
+        {
+            None => {} // vivo por enquanto: continua observando
+            Some(saida) => {
+                let cauda = ultimas_linhas(LOG_ARQUIVO, 3);
+                let codigo = saida.code().map_or("sinal".to_string(), |c| c.to_string());
+                return Err(format!("erro: saiu cedo (código {codigo}): {cauda}"));
+            }
+        }
+    }
+    std::fs::write(PID_ARQUIVO, filho.id().to_string()).map_err(|e| format!("erro: pid: {e}"))?;
+    Ok(LOG_ARQUIVO.to_string())
+}
+
+/// Últimas linhas do arquivo (uma linha quando vazio/ilegível).
+fn ultimas_linhas(caminho: &str, n: usize) -> String {
+    let texto = std::fs::read_to_string(caminho).unwrap_or_default();
+    let linhas: Vec<&str> = texto.lines().rev().take(n).collect();
+    if linhas.is_empty() {
+        return "sem saída".to_string();
+    }
+    linhas.into_iter().rev().collect::<Vec<_>>().join(" / ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    /// Copia a amostra para pasta temporária (igual ao `stage`, sem PRONTO).
+    fn copia_amostra(nome: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(format!("ustudio-t42-{nome}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let fonte = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample/qml");
+        copiar(&fonte, &base).expect("copia a amostra");
+        base
+    }
+
+    /// Copia a árvore (`qmldir` e o resto vão juntos).
+    fn copiar(origem: &Path, destino: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(destino)?;
+        for entrada in std::fs::read_dir(origem)? {
+            let caminho = entrada?.path();
+            let alvo = destino.join(caminho.file_name().expect("nome"));
+            if caminho.is_dir() {
+                copiar(&caminho, &alvo)?;
+            } else {
+                std::fs::copy(&caminho, &alvo)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Estado mínimo para checar (sem staging).
+    fn estado_em(origem: PathBuf) -> EstadoCanvas {
+        EstadoCanvas {
+            versao: 0,
+            origem,
+            pagina: "qml/pages/LoginPage.qml".to_string(),
+            mapa: HashMap::new(),
+            todos: Vec::new(),
+            alvos: HashMap::new(),
+            historicos: HashMap::new(),
+            ordem: Vec::new(),
+            visto: HashMap::new(),
+            aviso: None,
+        }
+    }
+
+    /// T42: amostra íntegra passa; `{{{` recusa com página e linha.
+    #[test]
+    fn checar_tudo_ok_e_quebra() {
+        let origem = copia_amostra("checar");
+        assert!(checar_tudo(&estado_em(origem.clone())).is_ok());
+        std::fs::write(origem.join("pages/Ruim.qml"), "Page {\n{{{\n}\n").expect("página quebrada");
+        let erro = checar_tudo(&estado_em(origem)).expect_err("quebra");
+        assert!(erro.starts_with("Ruim.qml|2|"), "{erro}");
+    }
+
+    /// T42: binário ausente recusa explicando.
+    #[test]
+    fn rodar_recusa_sem_bin() {
+        let origem = copia_amostra("sem-bin");
+        let erro = rodar_em(&estado_em(origem), "/bin/inexistente-xyz").expect_err("sem bin");
+        assert!(erro.starts_with("erro: sem "), "{erro}");
+    }
+
+    /// T42: despacha destacado; saída cedo vira erro com a cauda.
+    #[test]
+    fn rodar_despacha_e_falha_cedo() {
+        let base = std::env::temp_dir().join(format!("ustudio-t42-bins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta");
+        let dorme = base.join("dorme");
+        std::fs::write(&dorme, "#!/bin/sh\nsleep 30\n").expect("script");
+        let cai = base.join("cai");
+        std::fs::write(&cai, "#!/bin/sh\necho quebrou-tudo\nexit 3\n").expect("script");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for bin in [&dorme, &cai] {
+                let mut perm = std::fs::metadata(bin).expect("meta").permissions();
+                perm.set_mode(0o755);
+                std::fs::set_permissions(bin, perm).expect("x");
+            }
+        }
+        let origem = copia_amostra("despacha");
+        let log =
+            rodar_em(&estado_em(origem.clone()), dorme.to_str().expect("texto")).expect("despacha");
+        assert_eq!(log, LOG_ARQUIVO);
+        let pid: u32 = std::fs::read_to_string(PID_ARQUIVO)
+            .expect("pid")
+            .trim()
+            .parse()
+            .expect("número");
+        assert!(Path::new(&format!("/proc/{pid}")).exists(), "vivo");
+        let _ = std::process::Command::new("kill")
+            .arg(pid.to_string())
+            .output();
+        let _ = std::fs::remove_file(PID_ARQUIVO);
+        let erro =
+            rodar_em(&estado_em(origem), cai.to_str().expect("texto")).expect_err("cai cedo");
+        assert!(
+            erro.contains("código 3") && erro.contains("quebrou-tudo"),
+            "{erro}"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

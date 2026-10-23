@@ -1565,6 +1565,24 @@ pub fn codigo_ler() -> Result<String, String> {
     codigo_ler_em(&estado)
 }
 
+/// Texto de outra página (só leitura, sem trocar a aberta): o Rodar mostra a
+/// quebrada na linha sem reestagiar (reestagiar parseia tudo e recusaria).
+/// Recusa nome com separador, escondido ou fora de `pages/`.
+pub fn codigo_ler_pagina_em(estado: &EstadoCanvas, nome: &str) -> Result<String, String> {
+    if nome.contains(['/', '\\']) || nome.starts_with('.') || !nome.ends_with(".qml") {
+        return Err(format!("página fora de qml/pages: {nome}"));
+    }
+    let caminho = estado.origem.join("pages").join(nome);
+    std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))
+}
+
+/// Texto de outra página pelo `PRONTO`.
+pub fn codigo_ler_pagina(nome: &str) -> Result<String, String> {
+    let guarda = PRONTO.get().ok_or("staging ausente")?;
+    let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    codigo_ler_pagina_em(&estado, nome)
+}
+
 /// Linha 1-based do objeto (o `</>` pula para ela, T37).
 pub fn codigo_linha_em(estado: &EstadoCanvas, chave: &str) -> Result<usize, String> {
     estado
@@ -2076,6 +2094,31 @@ mod tests {
             .expect_err("quebrado");
         assert!(e.contains("linha 3"), "erro: {e}");
         assert_eq!(std::fs::read_to_string(&arq).expect("lê4"), antes);
+    }
+
+    /// T42: ler outra página não troca a aberta e recusa fora de `pages/`.
+    #[test]
+    fn codigo_le_outra_pagina() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("pagina");
+        let estado = estado_local(origem);
+        let aberta = estado.pagina.clone();
+        let texto = super::codigo_ler_pagina_em(&estado, "LoginPage.qml").expect("lê");
+        assert!(texto.contains("loginPage"), "tem login");
+        for ruim in [
+            "../Main.qml",
+            "pages/LoginPage.qml",
+            ".oculto.qml",
+            "LoginPage.txt",
+            "..",
+            "Nada.qml",
+        ] {
+            assert!(
+                super::codigo_ler_pagina_em(&estado, ruim).is_err(),
+                "recusa {ruim}"
+            );
+        }
+        assert_eq!(estado.pagina, aberta, "aberta intacta");
     }
 
     /// T29: mover o `button1` para o início reordena o arquivo.
