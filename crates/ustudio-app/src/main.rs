@@ -4,6 +4,7 @@
 //! teste por ambiente (`USTUDIO_TEST_*`) ficam no POC.
 
 pub mod bridge;
+mod observar;
 pub mod projeto;
 mod stage;
 

@@ -1,0 +1,153 @@
+//! Observador da pasta (T34, fluxo do POC T10): sem dependências, por hash.
+//!
+//! Um `Timer` no QML chama `ponte.conferir()` a cada 1 s; aqui cada `.qml`
+//! real é relido e o hash comparado com o `visto` do estado:
+//!
+//! - mudou e parseia → reestagia (URL nova = recarrega), zera o desfazer
+//!   só desse arquivo e limpa o aviso;
+//! - mudou e não parseia → mantém a última versão boa, mostra o aviso
+//!   (`Arq.qml:linha`) e trava as edições visuais;
+//! - voltou a parsear → reestagia e limpa o aviso.
+//!
+//! Escritas do próprio canvas atualizam o `visto`, então nunca disparam o
+//! observador. Portado de `poc/app/src/watch.rs`.
+
+use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
+
+use ustudio_core::qml_source::parse;
+
+/// Resultado de uma passada do observador.
+pub enum Veredito {
+    /// Nada mudou.
+    Igual,
+    /// Reestagiado após edição externa (devolve o arquivo).
+    Mudou(PathBuf),
+    /// Sintaxe quebrou (caminho + `Arq.qml:linha` para o aviso).
+    Quebrou(PathBuf, String),
+}
+
+/// Hash dos bytes (o observador compara conteúdo, não data).
+#[must_use]
+pub fn hash_bytes(bytes: &[u8]) -> u64 {
+    let mut h = DefaultHasher::new();
+    bytes.hash(&mut h);
+    h.finish()
+}
+
+/// Instantâneo inicial: um hash por `.qml` real.
+pub fn instantaneo(raiz: &Path) -> Result<HashMap<PathBuf, u64>, String> {
+    let mut mapa = HashMap::new();
+    for caminho in crate::stage::coletar_qml(raiz)? {
+        let bytes = std::fs::read(&caminho).map_err(|e| format!("ler: {e}"))?;
+        mapa.insert(caminho, hash_bytes(&bytes));
+    }
+    Ok(mapa)
+}
+
+/// Uma passada: compara, valida a sintaxe e diz o que fazer.
+pub fn verificar(
+    raiz: &Path,
+    visto: &HashMap<PathBuf, u64>,
+) -> Result<(Veredito, HashMap<PathBuf, u64>), String> {
+    let mut atual = HashMap::new();
+    let mut mudado: Option<PathBuf> = None;
+    let mut arquivos = crate::stage::coletar_qml(raiz)?;
+    arquivos.sort();
+    for caminho in &arquivos {
+        let bytes = match std::fs::read(caminho) {
+            Ok(b) => b,
+            Err(e) => return Err(format!("ler: {e}")),
+        };
+        let h = hash_bytes(&bytes);
+        atual.insert(caminho.clone(), h);
+        if visto.get(caminho) != Some(&h) && mudado.is_none() {
+            mudado = Some(caminho.clone());
+        }
+    }
+    // Apagado: estava no visto e sumiu do disco.
+    if mudado.is_none() {
+        let mut sumidos: Vec<&PathBuf> = visto.keys().filter(|c| !atual.contains_key(*c)).collect();
+        sumidos.sort();
+        mudado = sumidos.first().map(|c| (*c).clone());
+    }
+    let Some(caminho) = mudado else {
+        return Ok((Veredito::Igual, atual));
+    };
+    // O reestaging relê TODOS os arquivos: qualquer um quebrado (o mudado,
+    // outro mudado na mesma passada ou um que segue quebrado) vence.
+    for arquivo in &arquivos {
+        let texto = std::fs::read_to_string(arquivo).map_err(|e| format!("ler: {e}"))?;
+        if let Err(e) = parse(arquivo, &texto) {
+            let nome = crate::stage::nome_arquivo(arquivo)?;
+            let onde = match e {
+                ustudio_core::qml_source::Error::Sintaxe { line, .. } => {
+                    format!("{nome}:{line}")
+                }
+                outra => format!("{nome} ({outra})"),
+            };
+            return Ok((Veredito::Quebrou(arquivo.clone(), onde), atual));
+        }
+    }
+    Ok((Veredito::Mudou(caminho), atual))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Pasta temporária própria do teste (limpa no começo).
+    fn pasta(nome: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("ustudio-observar-{nome}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("pasta temporária");
+        dir
+    }
+
+    const BOM: &str = "import QtQuick 2.15\n\nItem {\n}\n";
+    const QUEBRADO: &str = "import QtQuick 2.15\n\nItem {\n";
+
+    /// Um arquivo segue quebrado e outro muda: o aviso do quebrado não some.
+    #[test]
+    fn outro_arquivo_muda_com_um_ainda_quebrado() {
+        let dir = pasta("quebrado");
+        std::fs::write(dir.join("A.qml"), BOM).unwrap();
+        std::fs::write(dir.join("B.qml"), QUEBRADO).unwrap();
+        // B já foi visto quebrado (o aviso dele está de pé).
+        let visto = instantaneo(&dir).unwrap();
+        std::fs::write(
+            dir.join("A.qml"),
+            "import QtQuick 2.15\n\nItem {\n    width: 1\n}\n",
+        )
+        .unwrap();
+        let (veredito, _) = verificar(&dir, &visto).unwrap();
+        match veredito {
+            Veredito::Quebrou(caminho, onde) => {
+                assert_eq!(caminho, dir.join("B.qml"));
+                assert_eq!(onde, "B.qml:3");
+            }
+            Veredito::Mudou(c) => panic!("Mudou({}) com B.qml quebrado", c.display()),
+            Veredito::Igual => panic!("Igual com A.qml mudado"),
+        }
+    }
+
+    /// Apagar um `.qml` também é mudança (o staging precisa refazer).
+    #[test]
+    fn arquivo_apagado_muda() {
+        let dir = pasta("apagado");
+        std::fs::write(dir.join("A.qml"), BOM).unwrap();
+        std::fs::write(dir.join("C.qml"), BOM).unwrap();
+        let visto = instantaneo(&dir).unwrap();
+        std::fs::remove_file(dir.join("C.qml")).unwrap();
+        let (veredito, atual) = verificar(&dir, &visto).unwrap();
+        match veredito {
+            Veredito::Mudou(caminho) => assert_eq!(caminho, dir.join("C.qml")),
+            Veredito::Quebrou(c, _) => panic!("Quebrou({c})", c = c.display()),
+            Veredito::Igual => panic!("Igual com C.qml apagado"),
+        }
+        assert!(!atual.contains_key(&dir.join("C.qml")));
+    }
+}

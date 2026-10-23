@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use ustudio_core::qml_source::{
-    instrumentar, marcavel, parse, rotulo, ItemInstrumentado, QmlDocument,
+    instrumentar, marcavel, parse, rotulo, Historico, ItemInstrumentado, QmlDocument,
 };
 
 /// Base do staging versionado (`v1`, `v2`, …).
@@ -46,6 +46,14 @@ pub struct EstadoCanvas {
     pub todos: Vec<ItemInstrumentado>,
     /// Mapa chave → alvo no arquivo real.
     pub alvos: HashMap<String, Alvo>,
+    /// Pilha de desfazer por arquivo real (M1 `Historico`).
+    pub historicos: HashMap<PathBuf, Historico>,
+    /// Ordem global das edições (para o desfazer atravessar arquivos).
+    pub ordem: Vec<PathBuf>,
+    /// Hash visto por `.qml` real (o observador compara).
+    pub visto: HashMap<PathBuf, u64>,
+    /// Arquivo quebrado (`Arq.qml:linha`); trava as edições até corrigir.
+    pub aviso: Option<String>,
 }
 
 /// Partilha staging → ponte.
@@ -64,6 +72,10 @@ pub fn preparar(origem: &Path, pagina: &str) -> Result<(), String> {
         mapa: HashMap::new(),
         todos: Vec::new(),
         alvos: HashMap::new(),
+        historicos: HashMap::new(),
+        ordem: Vec::new(),
+        visto: HashMap::new(),
+        aviso: None,
     };
     let antes = hash_fontes(&estado.origem)?;
     reestagiar(&mut estado)?;
@@ -71,6 +83,8 @@ pub fn preparar(origem: &Path, pagina: &str) -> Result<(), String> {
     if antes != depois {
         return Err("o original mudou durante o staging (recusado)".to_string());
     }
+    estado.visto =
+        crate::observar::instantaneo(&estado.origem).map_err(|e| format!("observar: {e}"))?;
     PRONTO
         .set(Mutex::new(estado))
         .map_err(|_| "staging duplicado".to_string())?;
@@ -112,11 +126,16 @@ pub struct NoArvore {
     pub rotulo: String,
 }
 
-/// Árvore da página aberta em pré-ordem (só marcados, T30).
-pub fn arvore_em(estado: &EstadoCanvas) -> Result<Vec<NoArvore>, String> {
+/// Caminho real da página aberta (a `pagina` é relativa à versão).
+fn caminho_pagina(estado: &EstadoCanvas) -> PathBuf {
     // A `pagina` é relativa à versão (`qml/pages/…`); a origem JÁ é a `qml`.
     let dentro = estado.pagina.strip_prefix("qml/").unwrap_or(&estado.pagina);
-    let caminho = estado.origem.join(dentro);
+    estado.origem.join(dentro)
+}
+
+/// Árvore da página aberta em pré-ordem (só marcados, T30).
+pub fn arvore_em(estado: &EstadoCanvas) -> Result<Vec<NoArvore>, String> {
+    let caminho = caminho_pagina(estado);
     let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler página: {e}"))?;
     let doc = parse(&caminho, &texto).map_err(|e| format!("parse página: {e}"))?;
     let nome = nome_arquivo(&caminho)?;
@@ -227,7 +246,7 @@ fn item_n(chave: &str) -> usize {
 }
 
 /// Nome do arquivo para a chave (`LoginPage.qml`, como no critério da T8).
-fn nome_arquivo(caminho: &Path) -> Result<String, String> {
+pub(crate) fn nome_arquivo(caminho: &Path) -> Result<String, String> {
     caminho
         .file_name()
         .and_then(|n| n.to_str())
@@ -236,7 +255,7 @@ fn nome_arquivo(caminho: &Path) -> Result<String, String> {
 }
 
 /// Todos os `.qml` sob a pasta (o resto — `qmldir`, imagens — copia sem tocar).
-fn coletar_qml(raiz: &Path) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn coletar_qml(raiz: &Path) -> Result<Vec<PathBuf>, String> {
     let mut saida = Vec::new();
     let mut pilha = vec![raiz.to_path_buf()];
     while let Some(dir) = pilha.pop() {
@@ -382,6 +401,149 @@ fn marcados_no_staging(
         .collect())
 }
 
+/// Recusa edição visual com arquivo quebrado (o observador avisa na faixa).
+fn travado(estado: &EstadoCanvas) -> Result<(), String> {
+    match &estado.aviso {
+        Some(onde) => Err(format!(
+            "{onde} com erro de sintaxe; corrija fora do Designer"
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Aplica pelo `Historico` (M1), grava, marca o visto e reestagia (T34).
+///
+/// Centraliza o que todo `_em` fazia à mão: a trava, a pilha por arquivo
+/// (mudança externa entre passadas zera só a pilha desse arquivo) e o
+/// hash que o observador compara.
+fn aplicar_e_gravar(
+    estado: &mut EstadoCanvas,
+    alvo: &Alvo,
+    doc: &QmlDocument,
+    op: &ustudio_core::qml_source::EditOp,
+) -> Result<(), String> {
+    use ustudio_core::qml_source::apply;
+    travado(estado)?;
+    let atual = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
+    let divergiu = estado
+        .historicos
+        .get(&alvo.caminho)
+        .is_some_and(|h| h.atual() != atual);
+    let hist = estado
+        .historicos
+        .entry(alvo.caminho.clone())
+        .or_insert_with(|| Historico::novo(atual.clone()));
+    if divergiu {
+        hist.zerar(atual.clone());
+    }
+    hist.aplicar(doc, op).map_err(|e| format!("editar: {e}"))?;
+    let novo = hist.atual().to_string();
+    estado.ordem.push(alvo.caminho.clone());
+    std::fs::write(&alvo.caminho, &novo).map_err(|e| format!("gravar: {e}"))?;
+    estado.visto.insert(
+        alvo.caminho.clone(),
+        crate::observar::hash_bytes(novo.as_bytes()),
+    );
+    reestagiar(estado)?;
+    Ok(())
+}
+
+/// Desfaz a última edição (qualquer arquivo) e reestagia (T34).
+pub fn desfazer_em(estado: &mut EstadoCanvas) -> Result<String, String> {
+    travado(estado)?;
+    let caminho = estado.ordem.pop().ok_or("nada a desfazer")?;
+    let texto = estado
+        .historicos
+        .get_mut(&caminho)
+        .and_then(Historico::desfazer)
+        .ok_or("nada a desfazer")?;
+    std::fs::write(&caminho, &texto).map_err(|e| format!("gravar: {e}"))?;
+    estado.visto.insert(
+        caminho.clone(),
+        crate::observar::hash_bytes(texto.as_bytes()),
+    );
+    reestagiar(estado)?;
+    Ok(nome_arquivo(&caminho)?)
+}
+
+/// Desfaz pelo `PRONTO` (`"ok|Arq.qml"` ou `"erro: …"`).
+pub fn desfazer() -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    match desfazer_em(&mut guarda) {
+        Ok(nome) => format!("ok|{nome}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Uma passada do observador (o QML chama a cada 1 s, T34).
+///
+/// Devolve `igual`, `mudou Nome`, `quebrou Arq.qml:linha` ou `erro: …`.
+/// Edição externa parseável reestagia (e zera só a pilha desse arquivo);
+/// quebrada trava as edições até corrigir fora do Designer.
+pub fn conferir_em(estado: &mut EstadoCanvas) -> String {
+    use crate::observar::{verificar, Veredito};
+    let (veredito, atual) = match verificar(&estado.origem, &estado.visto) {
+        Ok(v) => v,
+        Err(e) => return format!("erro: {e}"),
+    };
+    match veredito {
+        Veredito::Igual => {
+            estado.visto = atual;
+            // Voltou ao conteúdo visto (que parseava): limpa o aviso.
+            estado.aviso = None;
+            "igual".to_string()
+        }
+        Veredito::Mudou(caminho) => {
+            if let Ok(texto) = std::fs::read_to_string(&caminho) {
+                if let Some(h) = estado.historicos.get_mut(&caminho) {
+                    h.zerar(texto);
+                }
+            }
+            estado.ordem.retain(|c| c != &caminho);
+            estado.visto = atual;
+            estado.aviso = None;
+            // A página aberta sumiu? Cai para a primeira que restou.
+            if !caminho_pagina(estado).is_file() {
+                let mut paginas: Vec<String> = Vec::new();
+                if let Ok(arquivos) = coletar_qml(&estado.origem) {
+                    for a in arquivos {
+                        if let Ok(rel) = a.strip_prefix(&estado.origem) {
+                            paginas.push(format!("qml/{}", rel.to_string_lossy()));
+                        }
+                    }
+                }
+                paginas.sort();
+                if let Some(primeira) = paginas.first() {
+                    estado.pagina = primeira.clone();
+                }
+            }
+            match reestagiar(estado) {
+                Ok(()) => match nome_arquivo(&caminho) {
+                    Ok(nome) => format!("mudou {nome}"),
+                    Err(e) => format!("erro: {e}"),
+                },
+                Err(e) => format!("erro: {e}"),
+            }
+        }
+        Veredito::Quebrou(_, onde) => {
+            estado.aviso = Some(onde.clone());
+            format!("quebrou {onde}")
+        }
+    }
+}
+
+/// Confere pelo `PRONTO` (mesmo protocolo do `conferir_em`).
+pub fn conferir() -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: staging ausente".to_string(),
+    };
+    conferir_em(&mut guarda)
+}
+
 /// Insere o componente no (pai, índice visual) e reestagia.
 ///
 /// Devolve a chave e o rótulo do inserido. O índice visual conta só os
@@ -393,7 +555,7 @@ pub fn inserir_em(
     componente: &str,
 ) -> Result<(String, String), String> {
     use ustudio_core::catalog::Catalogo;
-    use ustudio_core::qml_source::{apply, EditOp};
+    use ustudio_core::qml_source::EditOp;
     let (_alvo, doc, pai) = alvo_por_chave(estado, chave_pai)?;
     let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
     // Mesma base do `molde` (`nome.to_lowercase()`): o id nasce do componente.
@@ -414,11 +576,7 @@ pub fn inserir_em(
         index: real,
         snippet,
     };
-    let patch = apply(&doc, &op).map_err(|e| format!("inserir: {e}"))?;
-    let texto = std::fs::read_to_string(&_alvo.caminho).map_err(|e| format!("ler: {e}"))?;
-    let novo = patch.aplicar(&texto).map_err(|e| format!("patch: {e}"))?;
-    std::fs::write(&_alvo.caminho, novo).map_err(|e| format!("gravar: {e}"))?;
-    reestagiar(estado)?;
+    aplicar_e_gravar(estado, &_alvo, &doc, &op)?;
     let chave = estado
         .todos
         .iter()
@@ -443,7 +601,7 @@ pub fn mover_em(
     chave_pai: &str,
     indice_visual: usize,
 ) -> Result<(String, String), String> {
-    use ustudio_core::qml_source::{apply, EditOp};
+    use ustudio_core::qml_source::EditOp;
     let (alvo_obj, doc, obj) = alvo_por_chave(estado, chave_obj)?;
     let (_alvo_pai, _, pai) = alvo_por_chave(estado, chave_pai)?;
     let relativo: PathBuf = alvo_obj
@@ -469,11 +627,7 @@ pub fn mover_em(
         new_parent: doc.referencia(pai),
         index: real,
     };
-    let patch = apply(&doc, &op).map_err(|e| format!("mover: {e}"))?;
-    let texto = std::fs::read_to_string(&alvo_obj.caminho).map_err(|e| format!("ler: {e}"))?;
-    let novo = patch.aplicar(&texto).map_err(|e| format!("patch: {e}"))?;
-    std::fs::write(&alvo_obj.caminho, novo).map_err(|e| format!("gravar: {e}"))?;
-    reestagiar(estado)?;
+    aplicar_e_gravar(estado, &alvo_obj, &doc, &op)?;
     let chave = match alvo_obj.id.clone() {
         Some(id) => estado
             .todos
@@ -557,7 +711,7 @@ pub fn definir_em(
     texto: &str,
 ) -> Result<(String, String), String> {
     use ustudio_core::catalog::Catalogo;
-    use ustudio_core::qml_source::{apply, EditOp};
+    use ustudio_core::qml_source::EditOp;
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
     let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
     let tipo_objeto = doc.objeto(obj).type_name.clone();
@@ -571,11 +725,7 @@ pub fn definir_em(
         name: nome.to_string(),
         value: valor,
     };
-    let patch = apply(&doc, &op).map_err(|e| format!("definir: {e}"))?;
-    let atual = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
-    let novo = patch.aplicar(&atual).map_err(|e| format!("patch: {e}"))?;
-    std::fs::write(&alvo.caminho, novo).map_err(|e| format!("gravar: {e}"))?;
-    reestagiar(estado)?;
+    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
     let rotulo = estado
         .mapa
         .get(chave)
@@ -606,7 +756,7 @@ pub fn acao_em(
     sinal: &str,
 ) -> Result<(String, String), String> {
     use ustudio_core::catalog::Catalogo;
-    use ustudio_core::qml_source::{apply, EditOp};
+    use ustudio_core::qml_source::EditOp;
     if sinal.is_empty() {
         return Err("sinal vazio".to_string());
     }
@@ -625,11 +775,7 @@ pub fn acao_em(
         signal: handler,
         code: String::new(),
     };
-    let patch = apply(&doc, &op).map_err(|e| format!("ação: {e}"))?;
-    let atual = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
-    let novo = patch.aplicar(&atual).map_err(|e| format!("patch: {e}"))?;
-    std::fs::write(&alvo.caminho, novo).map_err(|e| format!("gravar: {e}"))?;
-    reestagiar(estado)?;
+    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
     let rotulo = estado
         .mapa
         .get(chave)
@@ -733,8 +879,13 @@ mod tests {
             mapa: HashMap::new(),
             todos: Vec::new(),
             alvos: HashMap::new(),
+            historicos: HashMap::new(),
+            ordem: Vec::new(),
+            visto: HashMap::new(),
+            aviso: None,
         };
         reestagiar(&mut estado).expect("estagia a cópia");
+        estado.visto = crate::observar::instantaneo(&estado.origem).expect("visto da cópia");
         estado
     }
 
@@ -910,6 +1061,69 @@ mod tests {
         assert_eq!(antes, depois, "não tocou no disco");
         let e = super::acao_em(&mut estado, &chave_botao, "").expect_err("sinal vazio");
         assert!(e.contains("vazio"), "erro: {e}");
+    }
+
+    /// T34: desfazer volta o texto e esvazia a pilha.
+    #[test]
+    fn desfazer_volta_o_texto() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("desfazer");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        super::definir_em(&mut estado, &chave_botao, "text", "Vai").expect("edita");
+        assert_ne!(std::fs::read_to_string(&arq).expect("lê2"), antes);
+        let nome = super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(nome, "LoginPage.qml", "nome: {nome}");
+        assert_eq!(std::fs::read_to_string(&arq).expect("lê3"), antes);
+        let e = super::desfazer_em(&mut estado).expect_err("pilha vazia");
+        assert!(e.contains("nada a desfazer"), "erro: {e}");
+    }
+
+    /// T34: edição externa reestagia; quebrada trava e some ao corrigir.
+    #[test]
+    fn observador_fora_e_quebra() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("observador");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        // Externa parseável: reestagia e mostra o conteúdo novo na árvore.
+        let mut texto = std::fs::read_to_string(&arq).expect("lê");
+        texto = texto.replace("E-mail", "Correio");
+        std::fs::write(&arq, &texto).expect("escreve fora");
+        assert_eq!(super::conferir_em(&mut estado), "mudou LoginPage.qml");
+        let rotulos: Vec<String> = super::arvore_em(&estado)
+            .expect("arvore")
+            .iter()
+            .map(|n| n.rotulo.clone())
+            .collect();
+        assert!(
+            rotulos.iter().any(|r| r.contains("emailField")),
+            "{rotulos:?}"
+        );
+        // Externa quebrada: avisa e trava a edição visual.
+        std::fs::write(&arq, "import QtQuick 2.15\n\nPage {\n").expect("quebra fora");
+        assert_eq!(super::conferir_em(&mut estado), "quebrou LoginPage.qml:3");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        let e = super::definir_em(&mut estado, &chave_botao, "text", "X").expect_err("travado");
+        assert!(e.contains("sintaxe"), "erro: {e}");
+        // Corrigiu fora (igual ao visto): limpa o aviso e volta a aceitar.
+        std::fs::write(&arq, &texto).expect("corrige fora");
+        assert_eq!(super::conferir_em(&mut estado), "igual");
+        super::definir_em(&mut estado, &chave_botao, "text", "X").expect("destrava");
     }
 
     /// T29: mover o `button1` para o início reordena o arquivo.

@@ -75,6 +75,14 @@ pub mod ponte {
         /// Cria o handler vazio do sinal: `"ok|chave|rotulo"`.
         #[qinvokable]
         fn adicionar_acao(self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString;
+
+        /// Desfaz a última edição: `"ok|Arq.qml"`.
+        #[qinvokable]
+        fn desfazer(self: Pin<&mut Self>) -> QString;
+
+        /// Uma passada do observador (`igual`, `mudou Nome`, `quebrou …`).
+        #[qinvokable]
+        fn conferir(self: Pin<&mut Self>) -> QString;
     }
 }
 
@@ -259,6 +267,24 @@ impl ponte::Ponte {
             ),
             Err(e) => QString::from(&format!("erro: {e}")),
         }
+    }
+
+    /// Desfaz a última edição: `"ok|Arq.qml"`.
+    pub fn desfazer(mut self: Pin<&mut Self>) -> QString {
+        let r = crate::stage::desfazer();
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Uma passada do observador (`igual`, `mudou Nome`, `quebrou …`).
+    pub fn conferir(mut self: Pin<&mut Self>) -> QString {
+        let r = crate::stage::conferir();
+        if r.starts_with("mudou ") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
     }
 
     /// Sinais do tipo do objeto (um por linha).

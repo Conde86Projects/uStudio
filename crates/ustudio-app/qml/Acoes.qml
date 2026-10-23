@@ -16,6 +16,32 @@ Column {
         color: "white"
     }
 
+    Rectangle {
+        width: acoes.width
+        height: 30
+        color: "#3a3a3a"
+        border.color: "#555555"
+        Text {
+            anchors.centerIn: parent
+            text: "Desfazer"
+            color: "white"
+        }
+        MouseArea {
+            anchors.fill: parent
+            onClicked: {
+                var r = ponte.desfazer();
+                print("DESFAZER: " + r);
+                if (r.indexOf("ok|") !== 0) {
+                    camada.mensagem = r;
+                    return;
+                }
+                // Reseleciona após recarregar (o objeto pode ter sumido).
+                camada.pendente = camada.chaveSel;
+                camada.mensagem = "Desfeito em " + r.split("|")[1] + ".";
+            }
+        }
+    }
+
     Text {
         width: acoes.width
         visible: !camada || camada.chaveSel === ""

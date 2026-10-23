@@ -73,6 +73,25 @@ Window {
         }
     }
 
+    // Observador (T34): cada 1 s confere edição fora do Designer.
+    Timer {
+        interval: 1000
+        running: true
+        repeat: true
+        onTriggered: {
+            if (!ponte) return;
+            var r = ponte.conferir();
+            if (r === "igual" || r === "") return;
+            if (r.indexOf("mudou ") === 0) {
+                camada.pendente = camada.chaveSel;
+                camada.mensagem = "Arquivo atualizado de fora: " + r.slice(6) + ".";
+            } else {
+                camada.mensagem = r;
+            }
+            print("OLHAR: " + r);
+        }
+    }
+
     Text {
         anchors.centerIn: parent
         visible: ponte.erro_inicial !== ""
