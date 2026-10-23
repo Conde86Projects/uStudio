@@ -64,6 +64,7 @@ Rectangle {
         anchors.centerIn: parent
         color: "#2b2b2b"
         border.color: "white"
+        border.width: 2
 
         Column {
             anchors.fill: parent

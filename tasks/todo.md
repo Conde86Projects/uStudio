@@ -715,7 +715,147 @@ número-herói exigem tela; formato de tema respondido).
 **Tamanho:** S
 
 ## ✅ Checkpoint M2
-- [ ] App abre projeto real; canvas seleciona, move e insere com tolerância
-- [ ] Painéis por tipo (propriedades, ações) e Storyboard lendo o fluxo 6
-- [ ] Quebra desfaz sozinha com o motivo na faixa; criar/renomear/apagar página
-- [ ] Revisão com você antes do M3
+- [x] App abre projeto real; canvas seleciona, move e insere com tolerância
+- [x] Painéis por tipo (propriedades, ações); Storyboard fica para o M3 (T43)
+- [x] Quebra desfaz sozinha com o motivo na faixa; criar/renomear/apagar página
+- [x] Revisão com você antes do M3 (relatório `docs/m2-relatorio.md`)
+
+# M3 · Designer completo (busca, tema, verificador, teste, rodar)
+
+> Status: detalhado em 2026-10-23, aprovado antes de codar (plano: editor de código primeiro, depois o resto).
+> Regras do M0/M1/M2 continuam valendo: teste antes do código nos mesmos seams, `cargo fmt --all`, `cargo clippy --workspace --all-targets`, `cargo test --workspace` antes de cada commit, commits em branch próprio, sem push sem OK. Fluxo de tela só fecha com demonstração ao vivo combinada.
+> Escopo: T3.8 editor de código, T3.9 busca global, T3.7 cores do projeto + seletor de tema, T3.10 verificador, T3.6 Modo Teste, ▶ Rodar no alvo, dívidas M2 opt-in (Storyboard + Navegar), relatório.
+> Fora do escopo: T4 dispositivos, T5 emulador com tela, T6 console completo, T7 configurações (vão em M4+).
+
+## Fase 12 · Código e busca
+
+### T37: Editor de código (T3.8)
+
+**Descrição:** Texto da página aberta, salva no disco (parseia antes; quebrado recusa com a linha), `</>` pula para a linha do objeto, `◉ Selecionar` marca no canvas o objeto da linha do cursor, autosave 1,5 s, conflito com edição externa pede escolha.
+
+**Critérios de aceite:**
+- [x] Clique + `</>` abre o código na linha; cursor + Selecionar marca no canvas
+- [x] Digitar + autosave grava; `{{{` no fim recusa com `linha 51, coluna 1`, arquivo intacto
+
+**Verificação:**
+- [x] Demonstração ao vivo com você (clique→código, selecionar, salvar, recusa)
+
+**Dependências:** T34
+**Arquivos:** `crates/ustudio-app/qml/Codigo.qml`, `crates/ustudio-app/src/stage.rs` (`codigo_*`), `src/bridge.rs`
+**Tamanho:** M
+
+### T38: Busca global (T3.9)
+
+**Descrição:** `busca_em` no `stage` (id, tipo, texto visível, cor, nome de página, ação; máx. 50), `ponte.busca` (`"pagina|chave|rotulo|motivo"`), painel `Busca.qml` (Ctrl+K, Escape fecha); escolher abre a página e seleciona na volta do `Loader`.
+
+**Critérios de aceite:**
+- [x] `enterb` acha o `enterButton`; `print` acha a ação; página casa com chave vazia
+- [x] Escolher abre a página certa com o objeto selecionado
+
+**Verificação:**
+- [x] `cargo test -p ustudio-app busca` + demonstração ao vivo com você (mouse e Ctrl+K)
+
+**Dependências:** T37
+**Arquivos:** `crates/ustudio-app/src/stage.rs` (`busca_em`, `busca`), `src/bridge.rs`, `qml/Busca.qml`, `qml/main.qml`, `build.rs`
+**Tamanho:** M
+
+## Fase 13 · Tema e verificador
+
+### T39: Cores do projeto + seletor de tema (T3.7)
+
+**Descrição:** Ler `qml/Theme.qml` (propriedades `color`); painel lista, cria, renomeia (atualiza `Theme.<nome>` nos arquivos) e mostra "onde é usada" (abre a busca); seletor Ambiance/SuruDark grava `theme.name` no `MainView`.
+
+**Critérios de aceite:**
+- [ ] Criar cor aparece no seletor de cor do T32; renomear atualiza os usos
+- [ ] Trocar o tema base grava só `theme.name`
+
+**Verificação:**
+- [ ] Uso ao vivo com você
+
+**Dependências:** T32, T38
+**Arquivos:** `crates/ustudio-app/src/tema.rs`, `crates/ustudio-app/qml/Tema.qml`
+**Tamanho:** M
+
+### T40: Verificador de padrões (T3.10)
+
+**Descrição:** Regras sobre o documento (`px` em medida, fonte em `px`, cor fixa onde há papel do tema, diálogo com duas ações coloridas); painel lista avisos, clicar seleciona, "Corrigir" aplica edição desfazível, "Ignorar aqui" grava em `.ustudio/designer.json`.
+
+**Critérios de aceite:**
+- [ ] `color: "#0E8420"` avisa e corrige para `theme.palette.normal.positive`
+- [ ] Ignorar grava a exceção sem tocar no código
+
+**Verificação:**
+- [ ] Uso ao vivo com você
+
+**Dependências:** T29
+**Arquivos:** `crates/ustudio-core/src/qml_source/style_rules.rs`, `crates/ustudio-app/qml/Padroes.qml`
+**Tamanho:** M
+
+## Fase 14 · Teste e rodar
+
+### T41: Modo Teste (T3.6)
+
+**Descrição:** Aba ao lado do Canvas que roda o app de verdade (QML real, sem VM), começando na inicial; clique e navegação funcionam; `Esc` volta ao Canvas (sem salvar nada, só usa o disco).
+
+**Critérios de aceite:**
+- [ ] Navegar no Modo Teste atravessa páginas; `Esc` volta ao Canvas com a seleção
+- [ ] Edição visual travada no Modo Teste (só usa)
+
+**Verificação:**
+- [ ] Uso ao vivo com você
+
+**Dependências:** T29
+**Arquivos:** `crates/ustudio-app/qml/ModoTeste.qml`, `qml/main.qml`
+**Tamanho:** M
+
+### T42: Rodar no alvo (▶ Rodar)
+
+**Descrição:** Botão ▶ espera gravações pendentes, checa sintaxe de todos os `.qml` (erro abre o código na linha), roda `clickable desktop` na pasta e mostra o resultado na faixa; sem `clickable`, recusa explicando.
+
+**Critérios de aceite:**
+- [ ] Erro de sintaxe abre o código na linha em vez de rodar
+- [ ] `clickable desktop` roda os arquivos do disco (sem etapa de geração)
+
+**Verificação:**
+- [ ] Uso ao vivo com você
+
+**Dependências:** T37, T41
+**Arquivos:** `crates/ustudio-app/src/rodar.rs`, `qml/main.qml`
+**Tamanho:** M
+
+## Fase 15 · Dívidas e saída
+
+### T43: Dívidas M2 opt-in (Storyboard + Navegar)
+
+**Descrição:** Storyboard somente leitura (miniaturas, setas lidas das ações, alertas de inalcançável/sem saída/destino quebrado; clicar abre a página) + ação Navegar/Voltar escolhendo a página (completa o T33).
+
+**Critérios de aceite:**
+- [ ] Navegar cria a seta; destino quebrado aparece no alerta
+- [ ] Clicar na miniatura abre a página; clicar no rótulo seleciona o botão
+
+**Verificação:**
+- [ ] Uso ao vivo com você
+
+**Dependências:** T33
+**Arquivos:** `crates/ustudio-app/qml/Storyboard.qml`, `crates/ustudio-core/src/qml_source/storyboard.rs`
+**Tamanho:** M
+
+### T44: Relatório e revisão do M3
+
+**Descrição:** Consolidar tempos e achados em `docs/m3-relatorio.md`, conferir o roteiro ao vivo (código, busca, tema, padrões, teste, rodar, storyboard) e revisar com o usuário. Veredito: merge `m3-designer` → `main` + push.
+
+**Critérios de aceite:**
+- [ ] Roteiro ao vivo executado sem travar
+- [ ] Relatório atualizado
+
+**Verificação:**
+- [ ] Revisão do relatório com você (aprovação explícita antes de merge/push)
+
+**Dependências:** T37–T43
+**Arquivos:** `docs/m3-relatorio.md`, `tasks/todo.md`
+**Tamanho:** S
+
+## ✅ Checkpoint M3
+- [ ] Editor de código, busca global, tema, verificador, modo teste e rodar
+- [ ] Storyboard lendo as ações (dívida M2 paga)
+- [ ] Revisão com você antes do merge no `main`

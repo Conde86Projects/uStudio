@@ -224,6 +224,12 @@ Window {
         onActivated: busca.abrir()
     }
 
+    Shortcut {
+        sequence: "Escape"
+        enabled: busca.visible
+        onActivated: busca.fechar()
+    }
+
     Busca {
         id: busca
         ponte: ponte
