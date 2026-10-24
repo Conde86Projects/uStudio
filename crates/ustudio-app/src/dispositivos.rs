@@ -358,12 +358,8 @@ pub fn criar_em(
     if canal != "noble" && canal != "focal" {
         return Err(format!("canal desconhecido (noble|focal): {canal}"));
     }
-    if !(1024..=16384).contains(&ram_mb) {
-        return Err(format!("RAM inválida (1024–16384 MB): {ram_mb}"));
-    }
-    if !(1..=16).contains(&cpus) {
-        return Err(format!("CPUs inválidas (1–16): {cpus}"));
-    }
+    let ram_mb = crate::configuracao::validar_ram_mb(ram_mb)?;
+    let cpus = crate::configuracao::validar_cpus(cpus)?;
     let pasta = pasta_disp(base, nome);
     if pasta.exists() {
         return Err(format!("dispositivo já existe: {nome}"));
@@ -1244,6 +1240,31 @@ mod testes {
         apagar_em(&base, "fp5").expect("apaga");
         assert_eq!(listar_em(&base).len(), 1);
         apagar_em(&base, "fp5").expect_err("fora do registro");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M6.1: bordas das faixas no criar travadas byte a byte.
+    #[test]
+    fn criar_faixas_travadas() {
+        let base = base_temp("ustudio-m61-faixas");
+        criar_em(&base, "min", "fp5", "noble", 1024, 1).expect("mínimos");
+        criar_em(&base, "max", "fp5", "noble", 16384, 16).expect("máximos");
+        assert_eq!(
+            criar_em(&base, "rc", "fp5", "noble", 512, 4).expect_err("ram abaixo"),
+            "RAM inválida (1024–16384 MB): 512"
+        );
+        assert_eq!(
+            criar_em(&base, "ra", "fp5", "noble", 32768, 4).expect_err("ram acima"),
+            "RAM inválida (1024–16384 MB): 32768"
+        );
+        assert_eq!(
+            criar_em(&base, "cb", "fp5", "noble", 2048, 0).expect_err("cpus abaixo"),
+            "CPUs inválidas (1–16): 0"
+        );
+        assert_eq!(
+            criar_em(&base, "ca", "fp5", "noble", 2048, 17).expect_err("cpus acima"),
+            "CPUs inválidas (1–16): 17"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 

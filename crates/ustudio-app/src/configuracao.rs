@@ -81,6 +81,39 @@ pub fn caminho() -> Result<PathBuf, String> {
     Ok(home.join(".config/ustudio/config.toml"))
 }
 
+/// Faixas canônicas de RAM (MB) e CPUs — fonte única (M6.1). Valores vigentes
+/// desde o M5; cada mensagem foi preservada byte a byte para não quebrar goldens.
+pub const FAIXA_RAM_MB: std::ops::RangeInclusive<u32> = 1024..=16384;
+/// Faixa canônica de CPUs — fonte única (M6.1); vale o mesmo que diz a
+/// `FAIXA_RAM_MB` sobre valores vigentes e mensagens preservadas.
+pub const FAIXA_CPUS: std::ops::RangeInclusive<u32> = 1..=16;
+
+/// RAM em MB dentro da faixa (`Err` em português, mesma mensagem do `criar_em`).
+pub fn validar_ram_mb(ram: u32) -> Result<u32, String> {
+    if FAIXA_RAM_MB.contains(&ram) {
+        Ok(ram)
+    } else {
+        Err(format!(
+            "RAM inválida ({}–{} MB): {ram}",
+            FAIXA_RAM_MB.start(),
+            FAIXA_RAM_MB.end()
+        ))
+    }
+}
+
+/// CPUs dentro da faixa (`Err` em português, mesma mensagem do `criar_em`).
+pub fn validar_cpus(cpus: u32) -> Result<u32, String> {
+    if FAIXA_CPUS.contains(&cpus) {
+        Ok(cpus)
+    } else {
+        Err(format!(
+            "CPUs inválidas ({}–{}): {cpus}",
+            FAIXA_CPUS.start(),
+            FAIXA_CPUS.end()
+        ))
+    }
+}
+
 /// RAM/CPUs para criar: vazio (ou só branco) cai no padrão da config;
 /// número vale nas faixas do `criar_em`; o resto explica sem chutar.
 pub fn ram_cpus(cfg: &Configuracao, ram_txt: &str, cpus_txt: &str) -> Result<(u32, u32), String> {
@@ -95,13 +128,7 @@ pub fn ram_cpus(cfg: &Configuracao, ram_txt: &str, cpus_txt: &str) -> Result<(u3
     };
     let ram = numero(ram_txt, cfg.ram_padrao, "RAM")?;
     let cpus = numero(cpus_txt, cfg.cpus_padrao, "CPUs")?;
-    if !(1024..=16384).contains(&ram) {
-        return Err(format!("RAM inválida (1024–16384 MB): {ram}"));
-    }
-    if !(1..=16).contains(&cpus) {
-        return Err(format!("CPUs inválidas (1–16): {cpus}"));
-    }
-    Ok((ram, cpus))
+    Ok((validar_ram_mb(ram)?, validar_cpus(cpus)?))
 }
 
 /// Valor do campo (`None` = chave desconhecida).
@@ -159,8 +186,8 @@ pub fn definir(cfg: &mut Configuracao, chave: &str, valor: &str) -> Result<(), S
         "etiquetas" => cfg.etiquetas = logico(chave, valor)?,
         "salvar_auto" => cfg.salvar_auto = logico(chave, valor)?,
         "pasta_imagens" => cfg.pasta_imagens = valor.trim().to_string(),
-        "ram_padrao" => cfg.ram_padrao = faixa(chave, valor, 1024, 16384)? as u32,
-        "cpus_padrao" => cfg.cpus_padrao = faixa(chave, valor, 1, 16)? as u32,
+        "ram_padrao" => cfg.ram_padrao = faixa(chave, valor, &FAIXA_RAM_MB)?,
+        "cpus_padrao" => cfg.cpus_padrao = faixa(chave, valor, &FAIXA_CPUS)?,
         "gpu" => {
             if valor != "virgl" && valor != "software" {
                 return Err(format!("GPU desconhecida (virgl|software): {valor}"));
@@ -194,14 +221,15 @@ fn logico(chave: &str, valor: &str) -> Result<bool, String> {
     }
 }
 
-/// Inteiro na faixa (`Err` fora dela ou ilegível).
-fn faixa(chave: &str, valor: &str, min: i64, max: i64) -> Result<i64, String> {
+/// Inteiro na faixa canônica (`Err` fora dela ou ilegível).
+fn faixa(chave: &str, valor: &str, limites: &std::ops::RangeInclusive<u32>) -> Result<u32, String> {
     let numero: i64 = valor
         .trim()
         .parse()
         .map_err(|_| format!("{chave} quer número: {valor}"))?;
+    let (min, max) = (*limites.start() as i64, *limites.end() as i64);
     if (min..=max).contains(&numero) {
-        Ok(numero)
+        Ok(numero as u32)
     } else {
         Err(format!("{chave} quer {min}–{max}: {valor}"))
     }
@@ -333,6 +361,68 @@ mod testes {
         definir(&mut outra, "ram_padrao", "2048").expect("ram");
         definir(&mut outra, "cpus_padrao", "2").expect("cpus");
         assert_eq!(ram_cpus(&outra, "", "").expect("padrão novo"), (2048, 2));
+    }
+
+    /// M6.1: bordas das faixas travadas byte a byte (fonte da centralização).
+    #[test]
+    fn faixas_bordas_travadas() {
+        let cfg = Configuracao::default();
+        assert_eq!(ram_cpus(&cfg, "1024", "1").expect("mínimos"), (1024, 1));
+        assert_eq!(ram_cpus(&cfg, "16384", "16").expect("máximos"), (16384, 16));
+        assert_eq!(
+            ram_cpus(&cfg, "1023", "4").expect_err("ram abaixo"),
+            "RAM inválida (1024–16384 MB): 1023"
+        );
+        assert_eq!(
+            ram_cpus(&cfg, "32768", "4").expect_err("ram acima"),
+            "RAM inválida (1024–16384 MB): 32768"
+        );
+        assert_eq!(
+            ram_cpus(&cfg, "2048", "0").expect_err("cpus abaixo"),
+            "CPUs inválidas (1–16): 0"
+        );
+        assert_eq!(
+            ram_cpus(&cfg, "2048", "17").expect_err("cpus acima"),
+            "CPUs inválidas (1–16): 17"
+        );
+        assert_eq!(
+            ram_cpus(&cfg, "-5", "4").expect_err("ram negativa"),
+            "RAM inválida: -5"
+        );
+        assert_eq!(ram_cpus(&cfg, "", "2").expect("ram vazia isola"), (3072, 2));
+        assert_eq!(ram_cpus(&cfg, "2048", "").expect("cpus vazias isolam"), (2048, 4));
+        let mut cfg = Configuracao::default();
+        assert_eq!(
+            definir(&mut cfg, "ram_padrao", "512").expect_err("ram curta"),
+            "ram_padrao quer 1024–16384: 512"
+        );
+        assert_eq!(
+            definir(&mut cfg, "ram_padrao", "dez").expect_err("ram texto"),
+            "ram_padrao quer número: dez"
+        );
+        assert_eq!(
+            definir(&mut cfg, "cpus_padrao", "0").expect_err("cpus abaixo"),
+            "cpus_padrao quer 1–16: 0"
+        );
+        assert_eq!(
+            definir(&mut cfg, "cpus_padrao", "duas").expect_err("cpus texto"),
+            "cpus_padrao quer número: duas"
+        );
+    }
+
+    /// M6.1: validadores canônicos, fonte única das faixas (red antes de existir).
+    #[test]
+    fn faixas_fonte_canonica() {
+        assert_eq!(validar_ram_mb(2048).expect("dentro"), 2048);
+        assert_eq!(
+            validar_ram_mb(512).expect_err("fora"),
+            "RAM inválida (1024–16384 MB): 512"
+        );
+        assert_eq!(validar_cpus(4).expect("dentro"), 4);
+        assert_eq!(
+            validar_cpus(32).expect_err("fora"),
+            "CPUs inválidas (1–16): 32"
+        );
     }
 
     /// T7: volta redonda em arquivo temporário.
