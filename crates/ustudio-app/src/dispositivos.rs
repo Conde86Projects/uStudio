@@ -1468,22 +1468,44 @@ mod testes {
     }
 
     /// Servidor QMP falso: saudação, capacidades, e as respostas na ordem.
-    fn servidor_qmp(sock: PathBuf, respostas: Vec<String>) -> std::thread::JoinHandle<()> {
+    /// Teto de comandos por conexão no servidor falso (todos os clientes
+    /// mandam 2: `capabilities` + comando; folga para o futuro sem loop cego).
+    const MAX_COMANDOS: usize = 4;
+
+    /// Servidor QMP falso único (M6.4): até `conexoes` conexões; cada comando
+    /// não-vazio passa por `rotear`, que devolve os bytes da resposta. O
+    /// screendump e a coleta de eventos vivem no `rotear` de cada teste.
+    fn servidor_qmp_unico(
+        sock: PathBuf,
+        conexoes: usize,
+        rotear: impl Fn(&str) -> Vec<u8> + Send + 'static,
+    ) -> std::thread::JoinHandle<()> {
         let _ = std::fs::remove_file(&sock);
         std::thread::spawn(move || {
-            let ouvido = UnixListener::bind(&sock).expect("bind falso");
-            let (mut tubo, _) = ouvido.accept().expect("accept falso");
             use std::io::{BufRead, BufReader, Write};
-            let mut leitor = BufReader::new(tubo.try_clone().expect("clone"));
-            let mut linha = String::new();
-            tubo.write_all(br#"{"QMP": {"version": {"qemu": {"micro": 0}}}}"#)
-                .expect("saudar");
-            tubo.write_all(b"\n").expect("nl");
-            for resposta in respostas {
-                linha.clear();
-                leitor.read_line(&mut linha).expect("ler comando");
-                tubo.write_all(resposta.as_bytes()).expect("responder");
+            let ouvido = UnixListener::bind(&sock).expect("bind falso");
+            for _ in 0..conexoes {
+                let Ok((mut tubo, _)) = ouvido.accept() else {
+                    break;
+                };
+                let mut leitor = BufReader::new(tubo.try_clone().expect("clone"));
+                tubo.write_all(br#"{"QMP": {"version": {"qemu": {"micro": 0}}}}"#)
+                    .expect("saudar");
                 tubo.write_all(b"\n").expect("nl");
+                for _ in 0..MAX_COMANDOS {
+                    let mut linha = String::new();
+                    match leitor.read_line(&mut linha) {
+                        Ok(0) => break,
+                        Ok(_) => {}
+                        Err(_) => break,
+                    }
+                    if linha.trim().is_empty() {
+                        break;
+                    }
+                    let resposta = rotear(linha.trim());
+                    tubo.write_all(&resposta).expect("responder");
+                    tubo.write_all(b"\n").expect("nl");
+                }
             }
         })
     }
@@ -1491,28 +1513,23 @@ mod testes {
     /// T4: o QMP mínimo fala com servidor de verdade (falso) e recusa erro.
     #[test]
     fn qmp_fala_e_recusa() {
-        let sock = std::env::temp_dir().join("ustudio-t4-qmp.sock");
-        let junta = servidor_qmp(
-            sock.clone(),
-            vec![
-                r#"{"return": {}}"#.to_string(),
-                r#"{"return": {"status": "running"}}"#.to_string(),
-            ],
-        );
+        let sock = std::env::temp_dir().join(format!("ustudio-t4-qmp-{}.sock", std::process::id()));
+        // Red (M6.4): um servidor falso para os dois testes (some o duplo).
+        let junta = servidor_qmp_unico(sock.clone(), 2, |pedido| {
+            if pedido.contains("savevm") {
+                br#"{"error": {}}"#.to_vec()
+            } else if pedido.contains("query-status") {
+                br#"{"return": {"status": "running"}}"#.to_vec()
+            } else {
+                br#"{"return": {}}"#.to_vec()
+            }
+        });
         let r = qmp_comando(&sock, r#"{"execute": "query-status"}"#).expect("fala");
         assert!(r.contains("running"), "{r}");
         // Segunda conexão: capabilities + comando com erro.
-        let junta2 = servidor_qmp(
-            sock.clone(),
-            vec![
-                r#"{"return": {}}"#.to_string(),
-                r#"{"error": {}}"#.to_string(),
-            ],
-        );
         let erro = qmp_comando(&sock, r#"{"execute": "savevm"}"#).expect_err("recusa");
         assert!(erro.contains("recusou"), "{erro}");
-        junta.join().expect("servidor 1");
-        junta2.join().expect("servidor 2");
+        junta.join().expect("servidor");
         let _ = std::fs::remove_file(&sock);
     }
 
@@ -1546,13 +1563,13 @@ mod testes {
         );
         // Com QMP `running`: Pronto.
         let sock = sock_qmp("sonda");
-        let junta = servidor_qmp(
-            sock.clone(),
-            vec![
-                r#"{"return": {}}"#.to_string(),
-                r#"{"return": {"status": "running", "singlestep": false}}"#.to_string(),
-            ],
-        );
+        let junta = servidor_qmp_unico(sock.clone(), 1, |pedido| {
+            if pedido.contains("query-status") {
+                br#"{"return": {"status": "running", "singlestep": false}}"#.to_vec()
+            } else {
+                br#"{"return": {}}"#.to_vec()
+            }
+        });
         assert_eq!(estado_em(&base, "sonda").expect("estado").0, Estado::Pronto);
         junta.join().expect("servidor");
         let _ = falso.kill();
@@ -1584,6 +1601,10 @@ mod testes {
     /// T4: ligar recusa fora do registro, sem imagem e sem QEMU (rápido).
     #[test]
     fn ligar_recusas_rapidas() {
+        // Trava o ambiente global (M6.4: `USTUDIO_QEMU` é processo todo).
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let base = base_temp("ustudio-t4-ligar");
         ligar_em(&base, "fantasma", "virgl", &dir_imagens(&base, ""))
             .expect_err("fora do registro");
@@ -1854,87 +1875,137 @@ mod testes {
         let _ = std::fs::remove_file(sock_qmp("tela"));
     }
 
-    /// Servidor QMP da cadeia: `query-status` ligado, `screendump` materializa
-    /// a tela e `input-send-event` registra as rajadas (5 conexões no total).
-    fn servidor_cadeia(sock: PathBuf, tela: Vec<u8>) -> std::thread::JoinHandle<Vec<String>> {
-        let _ = std::fs::remove_file(&sock);
-        std::thread::spawn(move || {
-            use std::io::{BufRead, BufReader, Write};
-            let ouvido = UnixListener::bind(&sock).expect("bind cadeia");
-            let mut entradas = Vec::new();
-            for _ in 0..5 {
-                let (mut tubo, _) = ouvido.accept().expect("accept cadeia");
-                let mut leitor = BufReader::new(tubo.try_clone().expect("clone"));
-                tubo.write_all(br#"{"QMP": {"version": {"qemu": {"micro": 0}}}}"#)
-                    .expect("saudar");
-                tubo.write_all(b"\n").expect("nl");
-                for _ in 0..2 {
-                    let mut linha = String::new();
-                    match leitor.read_line(&mut linha) {
-                        Ok(0) => break,
-                        Ok(_) => {}
-                        Err(_) => break,
-                    }
-                    if linha.trim().is_empty() {
-                        break;
-                    }
-                    let pedida = linha.trim().to_string();
-                    if pedida.contains("query-status") {
-                        tubo.write_all(br#"{"return": {"status": "running", "running": true}}"#)
-                            .expect("responder");
-                    } else if let Some(inicio) = pedida.find("\"filename\": \"") {
-                        let resto = &pedida[inicio + 13..];
-                        if let Some(fim) = resto.find('"') {
-                            std::fs::write(&resto[..fim], &tela).expect("tela");
-                        }
-                        tubo.write_all(br#"{"return": {}}"#).expect("responder");
-                    } else if pedida.contains("input-send-event") {
-                        entradas.push(pedida);
-                        tubo.write_all(br#"{"return": {}}"#).expect("responder");
-                    } else {
-                        tubo.write_all(br#"{"return": {}}"#).expect("responder");
-                    }
-                    tubo.write_all(b"\n").expect("nl");
-                }
+    /// Espera o arquivo aparecer (poll de 50 ms até o prazo, sem sleep cego).
+    fn esperar_arquivo(caminho: &Path, prazo: std::time::Duration) -> bool {
+        let voltas = prazo.as_millis() / 50 + 1;
+        for _ in 0..voltas {
+            if caminho.exists() {
+                return true;
             }
-            entradas
-        })
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        caminho.exists()
     }
 
-    /// Copia a amostra para o projeto da cadeia (como o T6, sem o helper).
-    fn copiar_cadeia(origem: &Path, destino: &Path) {
-        std::fs::create_dir_all(destino).expect("dir");
-        for ent in std::fs::read_dir(origem).expect("ler") {
-            let ent = ent.expect("ent");
-            let alvo = destino.join(ent.file_name());
-            if ent.file_type().expect("tipo").is_dir() {
-                copiar_cadeia(&ent.path(), &alvo);
-            } else {
-                std::fs::copy(ent.path(), &alvo).expect("copiar");
+    /// Guarda da cadeia (M6.4): mata o falso pelo pid, remove o socket,
+    /// restaura o ambiente e apaga a casa — inclusive em pânico (o `drop`
+    /// nunca panica: tudo com `let _ =`).
+    struct GuardaCadeia {
+        base: PathBuf,
+        nome: String,
+        casa: PathBuf,
+        sock: PathBuf,
+        home_antigo: Option<std::ffi::OsString>,
+        qemu_antigo: Option<std::ffi::OsString>,
+    }
+
+    impl GuardaCadeia {
+        fn limpar(&self) {
+            if let Ok(pid) =
+                std::fs::read_to_string(pasta_disp(&self.base, &self.nome).join("qemu.pid"))
+            {
+                let _ = std::process::Command::new("kill")
+                    .args(["-9", pid.trim()])
+                    .status();
             }
+            let _ = std::fs::remove_file(&self.sock);
+            match &self.home_antigo {
+                Some(v) => std::env::set_var("HOME", v),
+                None => std::env::remove_var("HOME"),
+            }
+            match &self.qemu_antigo {
+                Some(v) => std::env::set_var("USTUDIO_QEMU", v),
+                None => std::env::remove_var("USTUDIO_QEMU"),
+            }
+            let _ = std::fs::remove_dir_all(&self.casa);
         }
     }
 
-    /// M5.3: a cadeia T4→T5→T6 com a config dirigindo (ram/cpus/gpu/pasta).
-    /// O QEMU é falso (registra os args e dorme com o nome certo); o QMP é
-    /// falso (5 conexões); o resto é o código real. O falso morre no fim
-    /// pelo `qemu.pid` (nomes fixos poluiriam a próxima execução).
+    impl Drop for GuardaCadeia {
+        fn drop(&mut self) {
+            self.limpar();
+        }
+    }
+
+    /// M6.4: registro corrompido vira `Err`, nunca pânico (barreira da cadeia).
+    #[test]
+    fn cadeia_registro_corrompido_nao_panica() {
+        let base = base_temp("ustudio-m64-corrompido");
+        disp_novo(&base, "ruim");
+        std::fs::write(pasta_disp(&base, "ruim").join("dispositivo.json"), b"{lixo")
+            .expect("corrompe");
+        assert!(criar_em(&base, "ruim", "fp5", "noble", 2048, 2)
+            .is_err_and(|e| e.contains("já existe")));
+        assert!(orientacao_em(&base, "ruim").is_err());
+        assert!(ligar_em(&base, "ruim", "virgl", &dir_imagens(&base, "")).is_err());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M6.4: QEMU que sai cedo vira `Err` sem deixar socket nem processo
+    /// (interrupção abrupta não polui a próxima execução; ~30 s pelo prazo).
+    #[test]
+    fn ligar_morre_cedo_e_limpo() {
+        // Trava o ambiente global (M6.4: `USTUDIO_QEMU` é processo todo).
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let base = base_temp("ustudio-m64-cai");
+        disp_novo(&base, "cai");
+        std::fs::write(pasta_disp(&base, "cai").join("disk.qcow2"), b"falso").expect("overlay");
+        let bin = base.join("bin");
+        std::fs::create_dir_all(&bin).expect("bin");
+        std::fs::write(
+            bin.join("qemu-system-x86_64"),
+            "#!/bin/bash\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nexit 3\n",
+        )
+        .expect("falso");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = std::fs::metadata(bin.join("qemu-system-x86_64"))
+                .expect("meta")
+                .permissions();
+            perm.set_mode(0o755);
+            std::fs::set_permissions(bin.join("qemu-system-x86_64"), perm).expect("chmod");
+        }
+        let qemu_antigo = std::env::var_os("USTUDIO_QEMU");
+        std::env::set_var("USTUDIO_QEMU", bin.join("qemu-system-x86_64"));
+        let dir = dir_imagens(&base, "");
+        let erro = ligar_em(&base, "cai", "virgl", &dir).expect_err("morre cedo");
+        assert!(erro.contains("saiu cedo"), "{erro}");
+        assert!(!sock_qmp("cai").exists(), "sem socket vazado");
+        assert!(procurar_pid("ustudio-cai").is_none(), "sem processo vazado");
+        match qemu_antigo {
+            Some(v) => std::env::set_var("USTUDIO_QEMU", v),
+            None => std::env::remove_var("USTUDIO_QEMU"),
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M6.4: a cadeia T4→T5→T6 hermética — nomes únicos por execução (pid),
+    /// teardown pela guarda (vale em pânico), sem `pkill` nem sleep cego;
+    /// o QMP é o servidor único e a cópia é a compartilhada com o T6.
     #[test]
     fn cadeia_integrada_t4_t5_t6() {
         let _serie = crate::stage::tests::SERIE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let casa = base_temp("ustudio-m53-casa");
-        // Execução anterior pode ter deixado sleep/socket para trás (o nome é
-        // fixo e o `/proc` acha pelo argv; o `^` não casa a nossa própria linha).
-        let _ = std::process::Command::new("pkill")
-            .args(["-f", "^ustudio-cadeia"])
-            .status();
+        let nome = format!("cadeia-{}", std::process::id());
+        let casa = base_temp("ustudio-m64-casa");
         let _ = std::fs::remove_dir_all(&casa);
-        let _ = std::fs::remove_file(sock_qmp("cadeia"));
-        let anterior = std::env::var_os("HOME");
+        let home_antigo = std::env::var_os("HOME");
+        let qemu_antigo = std::env::var_os("USTUDIO_QEMU");
         std::env::set_var("HOME", &casa);
         let base = pasta_base().expect("base");
+        let sock = sock_qmp(&nome);
+        let _guarda = GuardaCadeia {
+            base: base.clone(),
+            nome: nome.clone(),
+            casa: casa.clone(),
+            sock: sock.clone(),
+            home_antigo,
+            qemu_antigo,
+        };
         // 1. T7 dirige a VM (o ausente vira padrão, como no #22).
         let mut cfg = crate::configuracao::Configuracao::default();
         crate::configuracao::definir(&mut cfg, "gpu", "software").expect("gpu");
@@ -1948,17 +2019,17 @@ mod testes {
         );
         let (ram, cpus) = crate::configuracao::ram_cpus(&lida, "", "").expect("padrão");
         // 2. T4 cria com os padrões (a forma envia vazio).
-        let disp = criar_em(&base, "cadeia", "fp5", "noble", ram, cpus).expect("cria");
+        let disp = criar_em(&base, &nome, "fp5", "noble", ram, cpus).expect("cria");
         assert_eq!((disp.ram_mb, disp.cpus), (2048, 2));
-        // 3. Overlay pronto + QEMU falso (loga os args, dorme nomeado).
-        std::fs::write(pasta_disp(&base, "cadeia").join("disk.qcow2"), b"falso").expect("overlay");
+        // 3. Overlay pronto + QEMU falso (loga os args, dorme nomeado único).
+        std::fs::write(pasta_disp(&base, &nome).join("disk.qcow2"), b"falso").expect("overlay");
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).expect("bin");
         let args_log = base.join("args.txt");
         std::fs::write(
             bin.join("qemu-system-x86_64"),
             format!(
-                "#!/bin/bash\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\necho \"$@\" > {}\nshift $#\nexec -a ustudio-cadeia sleep 30\n",
+                "#!/bin/bash\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\necho \"$@\" > {}\nshift $#\nexec -a ustudio-{nome} sleep 30\n",
                 args_log.display()
             ),
         )
@@ -1978,12 +2049,37 @@ mod testes {
             1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
         ]);
         // 4. T4 liga com a GPU e a pasta da config; o QMP sobe depois do
-        // spawn, como o QEMU real (o `ligar` remove o socket antes).
+        // spawn, como o QEMU real (o `ligar` remove o socket antes). O poll
+        // espera o falso spawnar (prazo, sem sleep cego).
         let dir = dir_imagens(&base, &lida.pasta_imagens);
+        let tela = ppm.clone();
+        let entradas = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let rotear_entradas = entradas.clone();
         let junta = std::thread::scope(|s| {
-            let liga = s.spawn(|| ligar_em(&base, "cadeia", &lida.gpu, &dir));
-            std::thread::sleep(std::time::Duration::from_secs(2));
-            let junta = servidor_cadeia(sock_qmp("cadeia"), ppm.clone());
+            let liga = s.spawn(|| ligar_em(&base, &nome, &lida.gpu, &dir));
+            assert!(
+                esperar_arquivo(&args_log, std::time::Duration::from_secs(10)),
+                "qemu falso não spawnou"
+            );
+            let junta = servidor_qmp_unico(sock.clone(), 5, move |pedido| {
+                if pedido.contains("query-status") {
+                    br#"{"return": {"status": "running", "running": true}}"#.to_vec()
+                } else if let Some(inicio) = pedido.find("\"filename\": \"") {
+                    let resto = &pedido[inicio + 13..];
+                    if let Some(fim) = resto.find('"') {
+                        std::fs::write(&resto[..fim], &tela).expect("tela");
+                    }
+                    br#"{"return": {}}"#.to_vec()
+                } else if pedido.contains("input-send-event") {
+                    rotear_entradas
+                        .lock()
+                        .expect("cadeado")
+                        .push(pedido.to_string());
+                    br#"{"return": {}}"#.to_vec()
+                } else {
+                    br#"{"return": {}}"#.to_vec()
+                }
+            });
             assert_eq!(liga.join().expect("thread"), Ok(Estado::Ligando));
             junta
         });
@@ -1993,19 +2089,18 @@ mod testes {
         assert!(linha.contains("virtio-vga,xres=1224,yres=2700"), "{linha}");
         assert!(!linha.contains("virtio-vga-gl"), "{linha}");
         // 5. T5 vê, toca, desliza e pinça pelo QMP.
-        assert_eq!(
-            estado_em(&base, "cadeia").expect("estado").0,
-            Estado::Pronto
-        );
-        let destino = retrato_em(&base, "cadeia").expect("retrato");
+        assert_eq!(estado_em(&base, &nome).expect("estado").0, Estado::Pronto);
+        let destino = retrato_em(&base, &nome).expect("retrato");
         assert_eq!(std::fs::read(&destino).expect("lê"), ppm);
         let evento = toque_json("fp5", 0.1, 0.1, true, false).expect("toque");
-        entrada_em(&base, "cadeia", &evento).expect("toque passa");
+        entrada_em(&base, &nome, &evento).expect("toque passa");
         let evento = deslize_json("fp5", 0.03, 0.5, 0.3, 0.5, false).expect("deslize");
-        entrada_em(&base, "cadeia", &evento).expect("deslize passa");
+        entrada_em(&base, &nome, &evento).expect("deslize passa");
         let evento = pinca_json("fp5", 0.5, 0.5, 0.02, 0.2, false).expect("pinça");
-        entrada_em(&base, "cadeia", &evento).expect("pinça passa");
-        let entradas = junta.join().expect("junta");
+        entrada_em(&base, &nome, &evento).expect("pinça passa");
+        junta.join().expect("servidor");
+        let coletadas = entradas.lock().expect("cadeado");
+        let entradas = coletadas.as_slice();
         assert_eq!(entradas.len(), 3);
         assert!(entradas[0].contains("input-send-event"), "{:?}", entradas);
         assert!(entradas[2].contains("\"type\": \"mtt\""), "{:?}", entradas);
@@ -2016,7 +2111,7 @@ mod testes {
         // 7. T6: o log chega e vira Botão clicável.
         let projeto = casa.join("app");
         let amostra = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample");
-        copiar_cadeia(&amostra, &projeto);
+        crate::console::copiar_dir(&amostra, &projeto).expect("copiar");
         let origem = projeto.join("qml");
         if crate::stage::PRONTO.get().is_none() {
             crate::stage::preparar(&origem, "qml/pages/LoginPage.qml").expect("prepara");
@@ -2037,20 +2132,7 @@ mod testes {
         assert!(chave.starts_with("us:LoginPage.qml#"), "{chave}");
         let rotulo = crate::stage::descrever_chave(&chave).unwrap_or_default();
         assert!(rotulo.contains("enterButton"), "{rotulo} <- {chave}");
-        // 8. Limpa o que é nosso (mata o QEMU falso pelo pid que o ligar gravou).
-        if let Ok(pid) = std::fs::read_to_string(pasta_disp(&base, "cadeia").join("qemu.pid")) {
-            let _ = std::process::Command::new("kill")
-                .args(["-9", pid.trim()])
-                .status();
-        }
-        std::env::remove_var("USTUDIO_QEMU");
-        if let Some(casa_antiga) = anterior {
-            std::env::set_var("HOME", casa_antiga);
-        } else {
-            std::env::remove_var("HOME");
-        }
-        let _ = std::fs::remove_file(sock_qmp("cadeia"));
-        let _ = std::fs::remove_dir_all(&casa);
+        // 8. A guarda apaga tudo no `drop` (inclusive em pânico): nada manual.
     }
 
     /// M5.1: com a vista em paisagem, o retrato sai com o PPM girado.
@@ -2095,6 +2177,10 @@ mod testes {
     /// T5: pasta de capturas nasce sob o HOME.
     #[test]
     fn pasta_capturas_sob_home() {
+        // Trava o ambiente global (M6.4: `HOME` é processo todo).
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let casa = std::env::temp_dir().join("ustudio-t5-casa");
         let _ = std::fs::remove_dir_all(&casa);
         let antes = std::env::var_os("HOME");

@@ -86,6 +86,23 @@ pub fn ir_para(pagina: &str, linha: usize) -> Result<String, String> {
     crate::stage::codigo_objeto(linha)
 }
 
+/// Copia recursiva para os testes (T6 e cadeia M6.4 compartilham; fora dos
+/// testes não há chamador).
+#[cfg(test)]
+pub(crate) fn copiar_dir(origem: &Path, destino: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(destino)?;
+    for entrada in std::fs::read_dir(origem)? {
+        let caminho = entrada?.path();
+        let alvo = destino.join(caminho.file_name().expect("nome"));
+        if caminho.is_dir() {
+            copiar_dir(&caminho, &alvo)?;
+        } else {
+            std::fs::copy(&caminho, &alvo)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -121,24 +138,11 @@ mod testes {
     /// Copia a `qml` da amostra para pasta temporária (o teste nunca escreve
     /// na amostra real: outro teste pode estar copiando ela em paralelo).
     fn copia_amostra_t6(nome: &str) -> PathBuf {
-        fn copiar(origem: &Path, destino: &Path) -> std::io::Result<()> {
-            std::fs::create_dir_all(destino)?;
-            for entrada in std::fs::read_dir(origem)? {
-                let caminho = entrada?.path();
-                let alvo = destino.join(caminho.file_name().expect("nome"));
-                if caminho.is_dir() {
-                    copiar(&caminho, &alvo)?;
-                } else {
-                    std::fs::copy(&caminho, &alvo)?;
-                }
-            }
-            Ok(())
-        }
         let base = std::env::temp_dir().join(nome);
         let _ = std::fs::remove_dir_all(&base);
         let fonte =
             std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample");
-        copiar(&fonte, &base).expect("copia a amostra");
+        copiar_dir(&fonte, &base).expect("copia a amostra");
         base.join("qml")
     }
 
