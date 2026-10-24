@@ -81,6 +81,29 @@ pub fn caminho() -> Result<PathBuf, String> {
     Ok(home.join(".config/ustudio/config.toml"))
 }
 
+/// RAM/CPUs para criar: vazio (ou só branco) cai no padrão da config;
+/// número vale nas faixas do `criar_em`; o resto explica sem chutar.
+pub fn ram_cpus(cfg: &Configuracao, ram_txt: &str, cpus_txt: &str) -> Result<(u32, u32), String> {
+    let numero = |texto: &str, padrao: u32, nome: &str| -> Result<u32, String> {
+        let limpo = texto.trim();
+        if limpo.is_empty() {
+            return Ok(padrao);
+        }
+        limpo
+            .parse::<u32>()
+            .map_err(|_| format!("{nome} inválida: {texto}"))
+    };
+    let ram = numero(ram_txt, cfg.ram_padrao, "RAM")?;
+    let cpus = numero(cpus_txt, cfg.cpus_padrao, "CPUs")?;
+    if !(1024..=16384).contains(&ram) {
+        return Err(format!("RAM inválida (1024–16384 MB): {ram}"));
+    }
+    if !(1..=16).contains(&cpus) {
+        return Err(format!("CPUs inválidas (1–16): {cpus}"));
+    }
+    Ok((ram, cpus))
+}
+
 /// Valor do campo (`None` = chave desconhecida).
 #[must_use]
 pub fn valor_da(cfg: &Configuracao, chave: &str) -> Option<String> {
@@ -292,6 +315,24 @@ mod testes {
         assert_eq!(CHAVES.len(), 13);
         assert!(CHAVES.iter().all(|c| valor_da(&cfg, c).is_some()));
         assert_eq!(valor_da(&cfg, "inexiste"), None);
+    }
+
+    /// M5.3: vazio usa o padrão da config; número vale nas faixas do criar;
+    /// resto explica sem chutar.
+    #[test]
+    fn ram_cpus_cai_no_padrao() {
+        let cfg = Configuracao::default();
+        assert_eq!(ram_cpus(&cfg, "", "").expect("vazio"), (3072, 4));
+        assert_eq!(ram_cpus(&cfg, "2048", "2").expect("digits"), (2048, 2));
+        assert_eq!(ram_cpus(&cfg, "  ", " ").expect("branco"), (3072, 4));
+        ram_cpus(&cfg, "512", "2").expect_err("ram curta");
+        ram_cpus(&cfg, "2048", "32").expect_err("cpus demais");
+        ram_cpus(&cfg, "dez", "2").expect_err("ram texto");
+        ram_cpus(&cfg, "2048", "duas").expect_err("cpus texto");
+        let mut outra = Configuracao::default();
+        definir(&mut outra, "ram_padrao", "2048").expect("ram");
+        definir(&mut outra, "cpus_padrao", "2").expect("cpus");
+        assert_eq!(ram_cpus(&outra, "", "").expect("padrão novo"), (2048, 2));
     }
 
     /// T7: volta redonda em arquivo temporário.

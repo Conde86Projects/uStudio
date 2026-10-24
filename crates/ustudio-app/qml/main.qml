@@ -803,6 +803,7 @@ Window {
         anchors.fill: parent
         ponte: disp
         camada: camada
+        conf: conf
     }
 
     Emulador {

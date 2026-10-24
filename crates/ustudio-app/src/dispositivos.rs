@@ -264,10 +264,25 @@ fn pasta_imagens(base: &Path, canal: &str) -> PathBuf {
     base.join("images").join(canal)
 }
 
-/// Arquivo da imagem base (`.raw` do CI ou `.qcow2` convertido).
-fn base_imagem(base: &Path, canal: &str) -> Option<PathBuf> {
+/// Pasta das imagens honrando a config (`""` = padrão do registro;
+/// `~` = HOME). O instalar segue no padrão (sem chamador produtivo ainda).
+pub fn dir_imagens(base: &Path, cfg_pasta: &str) -> PathBuf {
+    let limpa = cfg_pasta.trim();
+    if limpa.is_empty() {
+        return base.join("images");
+    }
+    if let Some(resto) = limpa.strip_prefix("~/") {
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home).join(resto);
+        }
+    }
+    PathBuf::from(limpa)
+}
+
+/// Arquivo da imagem base (`.raw` do CI ou `.qcow2` convertido) sob `imgs`.
+fn base_imagem(canal: &str, imgs: &Path) -> Option<PathBuf> {
     for arq in ["base.qcow2", "base.raw"] {
-        let caminho = pasta_imagens(base, canal).join(arq);
+        let caminho = imgs.join(canal).join(arq);
         if caminho.is_file() {
             return Some(caminho);
         }
@@ -275,10 +290,12 @@ fn base_imagem(base: &Path, canal: &str) -> Option<PathBuf> {
     None
 }
 
-/// Se a imagem do canal está baixada.
+/// Se a imagem do canal está baixada (sempre no padrão do registro; a pasta
+/// customizada de `dir_imagens` afeta só boot/overlay até haver chamador
+/// produtivo que passe a pasta — ver #28).
 #[must_use]
 pub fn imagem_pronta(base: &Path, canal: &str) -> bool {
-    base_imagem(base, canal).is_some()
+    base_imagem(canal, &base.join("images")).is_some()
 }
 
 /// Socket QMP do dispositivo (`$XDG_RUNTIME_DIR` ou `/tmp`).
@@ -491,8 +508,23 @@ pub fn fabrica_em(base: &Path, nome: &str) -> Result<(), String> {
 
 /// Linha do QEMU (`doc/emulador.md` §2), função pura: resolução só quando o
 /// perfil a confirma; sem ela, o QEMU escolhe.
+/// VGA pela GPU da config (`virgl` = GL do host, `software` = llvmpipe).
+/// Total por construção: o `ligar_em` recusa GPU desconhecida antes de
+/// chegar aqui, então o `else` nunca recebe valor inválido por esse caminho.
+fn vga_para(gpu: &str, tela: Option<(u32, u32)>) -> String {
+    let base = if gpu == "software" {
+        "virtio-vga"
+    } else {
+        "virtio-vga-gl"
+    };
+    match tela {
+        Some((larg, alt)) => format!("{base},xres={larg},yres={alt}"),
+        None => base.to_string(),
+    }
+}
+
 #[must_use]
-pub fn args_qemu(disp: &Dispositivo, overlay: &Path, sock: &Path) -> Vec<String> {
+pub fn args_qemu(disp: &Dispositivo, overlay: &Path, sock: &Path, gpu: &str) -> Vec<String> {
     let mut args = vec![
         "-name".to_string(),
         format!("ustudio-{}", disp.nome),
@@ -507,10 +539,7 @@ pub fn args_qemu(disp: &Dispositivo, overlay: &Path, sock: &Path) -> Vec<String>
         "-m".to_string(),
         disp.ram_mb.to_string(),
     ];
-    let vga = match perfil(&disp.perfil).and_then(|p| p.tela) {
-        Some((larg, alt)) => format!("virtio-vga-gl,xres={larg},yres={alt}"),
-        None => "virtio-vga-gl".to_string(),
-    };
+    let vga = vga_para(gpu, perfil(&disp.perfil).and_then(|p| p.tela));
     args.extend([
         "-device".to_string(),
         vga,
@@ -535,16 +564,17 @@ pub fn args_qemu(disp: &Dispositivo, overlay: &Path, sock: &Path) -> Vec<String>
 }
 
 /// Cria o overlay sobre a base (restaura de fábrica = apagar ele).
+/// `imgs` é a raiz das imagens já resolvida (`dir_imagens`).
 ///
 /// # Erros
 ///
 /// Sem imagem no canal, sem `qemu-img`, ou falha de disco.
-pub fn garantir_overlay(base: &Path, disp: &Dispositivo) -> Result<PathBuf, String> {
+pub fn garantir_overlay(base: &Path, disp: &Dispositivo, imgs: &Path) -> Result<PathBuf, String> {
     let overlay = pasta_disp(base, &disp.nome).join("disk.qcow2");
     if overlay.is_file() {
         return Ok(overlay);
     }
-    let origem = base_imagem(base, &disp.canal).ok_or_else(|| {
+    let origem = base_imagem(&disp.canal, imgs).ok_or_else(|| {
         format!(
             "sem imagem {}: baixe com poc/emulator/fetch-image.sh --canal {}",
             disp.canal, disp.canal
@@ -683,15 +713,18 @@ pub fn estado_em(base: &Path, nome: &str) -> Result<(Estado, String), String> {
 /// # Erros
 ///
 /// Fora do registro, já ligado, sem imagem, sem QEMU, ou falha de spawn.
-pub fn ligar_em(base: &Path, nome: &str) -> Result<Estado, String> {
+pub fn ligar_em(base: &Path, nome: &str, gpu: &str, pasta: &str) -> Result<Estado, String> {
     let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    if gpu != "virgl" && gpu != "software" {
+        return Err(format!("gpu desconhecida (virgl|software): {gpu}"));
+    }
     // O diagrama (transicao) exige `Criado`; aqui o `SemImagem` com imagem
     // no canal dobra `ImagemPronta` + `Iniciar` (o overlay sai no `garantir`).
     match estado_em(base, nome)?.0 {
         Estado::Criado | Estado::Desligado | Estado::SemImagem => {}
         outro => return Err(format!("{} não liga de {}", nome, estado_nome(outro))),
     }
-    let overlay = garantir_overlay(base, &disp)?;
+    let overlay = garantir_overlay(base, &disp, &dir_imagens(base, pasta))?;
     let qemu_bin = std::env::var_os("USTUDIO_QEMU")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("qemu-system-x86_64"));
@@ -709,7 +742,7 @@ pub fn ligar_em(base: &Path, nome: &str) -> Result<Estado, String> {
     let filho = std::process::Command::new("setsid")
         .arg("-f")
         .arg(&qemu_bin)
-        .args(args_qemu(&disp, &overlay, &sock))
+        .args(args_qemu(&disp, &overlay, &sock, gpu))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::from(
             log.try_clone().map_err(|e| format!("log: {e}"))?,
@@ -1244,9 +1277,12 @@ mod testes {
         let novo = format!("{}:{}", bin.display(), Path::new(&caminho).display());
         std::env::set_var("PATH", &novo);
         let disp = disp_novo(&base, "fp5");
-        let overlay = garantir_overlay(&base, &disp).expect("overlay");
+        let overlay = garantir_overlay(&base, &disp, &dir_imagens(&base, "")).expect("overlay");
         assert!(overlay.is_file());
-        assert_eq!(garantir_overlay(&base, &disp).expect("de novo"), overlay);
+        assert_eq!(
+            garantir_overlay(&base, &disp, &dir_imagens(&base, "")).expect("de novo"),
+            overlay
+        );
         std::env::set_var("PATH", &caminho);
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -1256,7 +1292,7 @@ mod testes {
     fn overlay_sem_imagem_explica() {
         let base = base_temp("ustudio-t4-sem-imagem");
         let disp = disp_novo(&base, "fp5");
-        let erro = garantir_overlay(&base, &disp).expect_err("sem base");
+        let erro = garantir_overlay(&base, &disp, &dir_imagens(&base, "")).expect_err("sem base");
         assert!(erro.contains("fetch-image.sh"), "{erro}");
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -1268,7 +1304,7 @@ mod testes {
         let disp = disp_novo(&base, "fp5");
         let overlay = PathBuf::from("/b/fp5/disk.qcow2");
         let sock = PathBuf::from("/run/u/ustudio-fp5.qmp");
-        let args = args_qemu(&disp, &overlay, &sock);
+        let args = args_qemu(&disp, &overlay, &sock, "virgl");
         let linha = args.join(" ");
         assert!(linha.contains("-name ustudio-fp5"), "{linha}");
         assert!(
@@ -1287,13 +1323,54 @@ mod testes {
         );
         // O Quintus segue sem resolução confirmada (a página não informa).
         let sem_tela = criar_em(&base, "quintus", "algiz", "focal", 3072, 4).expect("algiz");
-        let linha2 = args_qemu(&sem_tela, &overlay, &sock).join(" ");
+        let linha2 = args_qemu(&sem_tela, &overlay, &sock, "virgl").join(" ");
         assert!(
             linha2.contains("-device virtio-vga-gl -display"),
             "{linha2}"
         );
         assert!(!linha2.contains("xres="), "{linha2}");
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M5.3: `software` troca o VGA (llvmpipe) mantendo o resto da linha.
+    #[test]
+    fn args_qemu_gpu_software() {
+        let base = base_temp("ustudio-m53-gpu");
+        let disp = disp_novo(&base, "fp5");
+        let overlay = PathBuf::from("/b/fp5/disk.qcow2");
+        let sock = PathBuf::from("/run/u/ustudio-fp5.qmp");
+        let linha = args_qemu(&disp, &overlay, &sock, "software").join(" ");
+        assert!(linha.contains("virtio-vga,xres=1224,yres=2700"), "{linha}");
+        assert!(!linha.contains("virtio-vga-gl"), "{linha}");
+        assert!(linha.contains("-display egl-headless"), "{linha}");
+        assert!(
+            linha.contains("-machine q35 -accel kvm -cpu host -smp 4 -m 3072"),
+            "{linha}"
+        );
+        ligar_em(&base, "fp5", "metal", "").expect_err("gpu desconhecida");
+        ligar_em(&base, "fantasma", "virgl", "").expect_err("fora do registro");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M5.3: a pasta de imagens da config vale no lookup; vazio é o registro.
+    #[test]
+    fn dir_imagens_honra_config() {
+        let base = base_temp("ustudio-m53-pasta");
+        assert_eq!(dir_imagens(&base, ""), base.join("images"));
+        assert_eq!(dir_imagens(&base, "  "), base.join("images"));
+        let fora = std::env::temp_dir().join("ustudio-m53-pasta-imgs");
+        let _ = std::fs::remove_dir_all(&fora);
+        std::fs::create_dir_all(fora.join("noble")).expect("dir");
+        std::fs::write(fora.join("noble").join("base.raw"), b"raw").expect("raw");
+        let fora_txt = fora.to_str().expect("utf8");
+        assert_eq!(dir_imagens(&base, fora_txt), fora);
+        assert_eq!(
+            base_imagem("noble", &dir_imagens(&base, fora_txt)).expect("acha"),
+            fora.join("noble").join("base.raw")
+        );
+        assert!(base_imagem("noble", &dir_imagens(&base, "")).is_none());
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&fora);
     }
 
     /// Servidor QMP falso: saudação, capacidades, e as respostas na ordem.
@@ -1414,14 +1491,14 @@ mod testes {
     #[test]
     fn ligar_recusas_rapidas() {
         let base = base_temp("ustudio-t4-ligar");
-        ligar_em(&base, "fantasma").expect_err("fora do registro");
+        ligar_em(&base, "fantasma", "virgl", "").expect_err("fora do registro");
         let _ = disp_novo(&base, "novo");
-        let erro = ligar_em(&base, "novo").expect_err("sem imagem");
+        let erro = ligar_em(&base, "novo", "virgl", "").expect_err("sem imagem");
         assert!(erro.contains("fetch-image.sh"), "{erro}");
         // `false --version` sai 1: sem QEMU, sem esperar 30 s.
         std::env::set_var("USTUDIO_QEMU", "/bin/false");
         std::fs::write(pasta_disp(&base, "novo").join("disk.qcow2"), b"falso").expect("overlay");
-        let erro = ligar_em(&base, "novo").expect_err("sem qemu");
+        let erro = ligar_em(&base, "novo", "virgl", "").expect_err("sem qemu");
         assert!(erro.contains("qemu-system"), "{erro}");
         std::env::remove_var("USTUDIO_QEMU");
         // Foto e voltar com o dispositivo parado recusam explicando.
@@ -1679,6 +1756,204 @@ mod testes {
         let _ = falso.wait();
         let _ = std::fs::remove_dir_all(&base);
         let _ = std::fs::remove_file(sock_qmp("tela"));
+    }
+
+    /// Servidor QMP da cadeia: `query-status` ligado, `screendump` materializa
+    /// a tela e `input-send-event` registra as rajadas (5 conexões no total).
+    fn servidor_cadeia(sock: PathBuf, tela: Vec<u8>) -> std::thread::JoinHandle<Vec<String>> {
+        let _ = std::fs::remove_file(&sock);
+        std::thread::spawn(move || {
+            use std::io::{BufRead, BufReader, Write};
+            let ouvido = UnixListener::bind(&sock).expect("bind cadeia");
+            let mut entradas = Vec::new();
+            for _ in 0..5 {
+                let (mut tubo, _) = ouvido.accept().expect("accept cadeia");
+                let mut leitor = BufReader::new(tubo.try_clone().expect("clone"));
+                tubo.write_all(br#"{"QMP": {"version": {"qemu": {"micro": 0}}}}"#)
+                    .expect("saudar");
+                tubo.write_all(b"\n").expect("nl");
+                for _ in 0..2 {
+                    let mut linha = String::new();
+                    match leitor.read_line(&mut linha) {
+                        Ok(0) => break,
+                        Ok(_) => {}
+                        Err(_) => break,
+                    }
+                    if linha.trim().is_empty() {
+                        break;
+                    }
+                    let pedida = linha.trim().to_string();
+                    if pedida.contains("query-status") {
+                        tubo.write_all(br#"{"return": {"status": "running", "running": true}}"#)
+                            .expect("responder");
+                    } else if let Some(inicio) = pedida.find("\"filename\": \"") {
+                        let resto = &pedida[inicio + 13..];
+                        if let Some(fim) = resto.find('"') {
+                            std::fs::write(&resto[..fim], &tela).expect("tela");
+                        }
+                        tubo.write_all(br#"{"return": {}}"#).expect("responder");
+                    } else if pedida.contains("input-send-event") {
+                        entradas.push(pedida);
+                        tubo.write_all(br#"{"return": {}}"#).expect("responder");
+                    } else {
+                        tubo.write_all(br#"{"return": {}}"#).expect("responder");
+                    }
+                    tubo.write_all(b"\n").expect("nl");
+                }
+            }
+            entradas
+        })
+    }
+
+    /// Copia a amostra para o projeto da cadeia (como o T6, sem o helper).
+    fn copiar_cadeia(origem: &Path, destino: &Path) {
+        std::fs::create_dir_all(destino).expect("dir");
+        for ent in std::fs::read_dir(origem).expect("ler") {
+            let ent = ent.expect("ent");
+            let alvo = destino.join(ent.file_name());
+            if ent.file_type().expect("tipo").is_dir() {
+                copiar_cadeia(&ent.path(), &alvo);
+            } else {
+                std::fs::copy(ent.path(), &alvo).expect("copiar");
+            }
+        }
+    }
+
+    /// M5.3: a cadeia T4→T5→T6 com a config dirigindo (ram/cpus/gpu/pasta).
+    /// O QEMU é falso (registra os args e dorme com o nome certo); o QMP é
+    /// falso (5 conexões); o resto é o código real. O falso morre no fim
+    /// pelo `qemu.pid` (nomes fixos poluiriam a próxima execução).
+    #[test]
+    fn cadeia_integrada_t4_t5_t6() {
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let casa = base_temp("ustudio-m53-casa");
+        // Execução anterior pode ter deixado sleep/socket para trás (o nome é
+        // fixo e o `/proc` acha pelo argv; o `^` não casa a nossa própria linha).
+        let _ = std::process::Command::new("pkill")
+            .args(["-f", "^ustudio-cadeia"])
+            .status();
+        let _ = std::fs::remove_dir_all(&casa);
+        let _ = std::fs::remove_file(sock_qmp("cadeia"));
+        let anterior = std::env::var_os("HOME");
+        std::env::set_var("HOME", &casa);
+        let base = pasta_base().expect("base");
+        // 1. T7 dirige a VM (o ausente vira padrão, como no #22).
+        let mut cfg = crate::configuracao::Configuracao::default();
+        crate::configuracao::definir(&mut cfg, "gpu", "software").expect("gpu");
+        crate::configuracao::definir(&mut cfg, "ram_padrao", "2048").expect("ram");
+        crate::configuracao::definir(&mut cfg, "cpus_padrao", "2").expect("cpus");
+        crate::configuracao::salvar(&cfg).expect("salva");
+        let lida = crate::configuracao::carregar().expect("lê");
+        assert_eq!(
+            (lida.gpu.as_str(), lida.ram_padrao, lida.cpus_padrao),
+            ("software", 2048, 2)
+        );
+        let (ram, cpus) = crate::configuracao::ram_cpus(&lida, "", "").expect("padrão");
+        // 2. T4 cria com os padrões (a forma envia vazio).
+        let disp = criar_em(&base, "cadeia", "fp5", "noble", ram, cpus).expect("cria");
+        assert_eq!((disp.ram_mb, disp.cpus), (2048, 2));
+        // 3. Overlay pronto + QEMU falso (loga os args, dorme nomeado).
+        std::fs::write(pasta_disp(&base, "cadeia").join("disk.qcow2"), b"falso").expect("overlay");
+        let bin = base.join("bin");
+        std::fs::create_dir_all(&bin).expect("bin");
+        let args_log = base.join("args.txt");
+        std::fs::write(
+            bin.join("qemu-system-x86_64"),
+            format!(
+                "#!/bin/bash\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\necho \"$@\" > {}\nshift $#\nexec -a ustudio-cadeia sleep 30\n",
+                args_log.display()
+            ),
+        )
+        .expect("falso");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = std::fs::metadata(bin.join("qemu-system-x86_64"))
+                .expect("meta")
+                .permissions();
+            perm.set_mode(0o755);
+            std::fs::set_permissions(bin.join("qemu-system-x86_64"), perm).expect("chmod");
+        }
+        std::env::set_var("USTUDIO_QEMU", bin.join("qemu-system-x86_64"));
+        let mut ppm = b"P6\n2 3\n255\n".to_vec();
+        ppm.extend_from_slice(&[
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+        ]);
+        // 4. T4 liga com a GPU e a pasta da config; o QMP sobe depois do
+        // spawn, como o QEMU real (o `ligar` remove o socket antes).
+        let junta = std::thread::scope(|s| {
+            let liga = s.spawn(|| ligar_em(&base, "cadeia", &lida.gpu, &lida.pasta_imagens));
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let junta = servidor_cadeia(sock_qmp("cadeia"), ppm.clone());
+            assert_eq!(liga.join().expect("thread"), Ok(Estado::Ligando));
+            junta
+        });
+        let linha = std::fs::read_to_string(&args_log).expect("args");
+        assert!(linha.contains("-m 2048"), "{linha}");
+        assert!(linha.contains("-smp 2"), "{linha}");
+        assert!(linha.contains("virtio-vga,xres=1224,yres=2700"), "{linha}");
+        assert!(!linha.contains("virtio-vga-gl"), "{linha}");
+        // 5. T5 vê, toca, desliza e pinça pelo QMP.
+        assert_eq!(
+            estado_em(&base, "cadeia").expect("estado").0,
+            Estado::Pronto
+        );
+        let destino = retrato_em(&base, "cadeia").expect("retrato");
+        assert_eq!(std::fs::read(&destino).expect("lê"), ppm);
+        let evento = toque_json("fp5", 0.1, 0.1, true, false).expect("toque");
+        entrada_em(&base, "cadeia", &evento).expect("toque passa");
+        let evento = deslize_json("fp5", 0.03, 0.5, 0.3, 0.5, false).expect("deslize");
+        entrada_em(&base, "cadeia", &evento).expect("deslize passa");
+        let evento = pinca_json("fp5", 0.5, 0.5, 0.02, 0.2, false).expect("pinça");
+        entrada_em(&base, "cadeia", &evento).expect("pinça passa");
+        let entradas = junta.join().expect("junta");
+        assert_eq!(entradas.len(), 3);
+        assert!(entradas[0].contains("input-send-event"), "{:?}", entradas);
+        assert!(entradas[2].contains("\"type\": \"mtt\""), "{:?}", entradas);
+        // 6. T5 captura onde a spec manda.
+        let pasta = pasta_capturas().expect("pasta");
+        assert!(pasta.ends_with("Imagens/uStudio"), "{}", pasta.display());
+        assert!(pasta.is_dir());
+        // 7. T6: o log chega e vira Botão clicável.
+        let projeto = casa.join("app");
+        let amostra = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample");
+        copiar_cadeia(&amostra, &projeto);
+        let origem = projeto.join("qml");
+        if crate::stage::PRONTO.get().is_none() {
+            crate::stage::preparar(&origem, "qml/pages/LoginPage.qml").expect("prepara");
+        } else {
+            crate::stage::trocar_origem(&origem, "qml/pages/LoginPage.qml").expect("troca");
+        }
+        let log = casa.join("console.log");
+        std::fs::write(
+            &log,
+            "ustudio rodando\nqml/pages/LoginPage.qml:31: ReferenceError: vai is not defined\n",
+        )
+        .expect("log");
+        let cauda = crate::console::ler_cauda(&log, 4).expect("cauda");
+        let (pagina, linha) =
+            crate::console::extrair_referencia(cauda.last().expect("tem")).expect("ref");
+        assert_eq!((pagina.as_str(), linha), ("LoginPage.qml", 31));
+        let chave = crate::console::ir_para(&pagina, linha).expect("ir");
+        assert!(chave.starts_with("us:LoginPage.qml#"), "{chave}");
+        let rotulo = crate::stage::descrever_chave(&chave).unwrap_or_default();
+        assert!(rotulo.contains("enterButton"), "{rotulo} <- {chave}");
+        // 8. Limpa o que é nosso (mata o QEMU falso pelo pid que o ligar gravou).
+        if let Ok(pid) = std::fs::read_to_string(pasta_disp(&base, "cadeia").join("qemu.pid")) {
+            let _ = std::process::Command::new("kill")
+                .args(["-9", pid.trim()])
+                .status();
+        }
+        std::env::remove_var("USTUDIO_QEMU");
+        if let Some(casa_antiga) = anterior {
+            std::env::set_var("HOME", casa_antiga);
+        } else {
+            std::env::remove_var("HOME");
+        }
+        let _ = std::fs::remove_file(sock_qmp("cadeia"));
+        let _ = std::fs::remove_dir_all(&casa);
     }
 
     /// M5.1: com a vista em paisagem, o retrato sai com o PPM girado.

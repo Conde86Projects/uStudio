@@ -796,8 +796,12 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             Ok(base) => base,
             Err(e) => return QString::from(&format!("erro: {e}")),
         };
-        let ram: u32 = String::from(&ram).parse().unwrap_or(0);
-        let cpus: u32 = String::from(&cpus).parse().unwrap_or(0);
+        let cfg = crate::configuracao::carregar().unwrap_or_default();
+        let (ram, cpus) =
+            match crate::configuracao::ram_cpus(&cfg, &String::from(&ram), &String::from(&cpus)) {
+                Ok(par) => par,
+                Err(e) => return QString::from(&format!("erro: {e}")),
+            };
         match crate::dispositivos::criar_em(
             &base,
             &String::from(&nome),
@@ -811,13 +815,20 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
         }
     }
 
-    /// Liga (`"ok|Ligando"` ou `"erro: …"`).
+    /// Liga (`"ok|Ligando"` ou `"erro: …"`; GPU vem da config, `virgl` se ausente).
     pub fn ligar(self: Pin<&mut Self>, nome: QString) -> QString {
         let base = match Self::base() {
             Ok(base) => base,
             Err(e) => return QString::from(&format!("erro: {e}")),
         };
-        match crate::dispositivos::ligar_em(&base, &String::from(&nome)) {
+        let cfg = crate::configuracao::carregar().unwrap_or_default();
+        let resposta = crate::dispositivos::ligar_em(
+            &base,
+            &String::from(&nome),
+            &cfg.gpu,
+            &cfg.pasta_imagens,
+        );
+        match resposta {
             Ok(estado) => {
                 QString::from(&format!("ok|{}", crate::dispositivos::estado_nome(estado)))
             }

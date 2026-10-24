@@ -11,6 +11,7 @@ Item {
 
     property var ponte
     property var camada
+    property var conf
 
     property var linhas: []
     property string erro: ""
@@ -28,8 +29,27 @@ Item {
 
     function abrir() {
         erro = "";
+        padroes();
         atualizar();
         visible = true;
+    }
+
+    function padroes() {
+        if (conf === undefined || conf === null) return;
+        var r = conf.ler();
+        if (r.indexOf("erro: ") === 0) return;
+        var mapa = {};
+        var linhas = r.split("\n");
+        for (var i = 0; i < linhas.length; i++) {
+            var p = linhas[i].split("|");
+            mapa[p[0]] = p.slice(1).join("|");
+        }
+        if (mapa["ram_padrao"] !== undefined && mapa["ram_padrao"] !== "") {
+            ram.text = mapa["ram_padrao"];
+        }
+        if (mapa["cpus_padrao"] !== undefined && mapa["cpus_padrao"] !== "") {
+            cpus.text = mapa["cpus_padrao"];
+        }
     }
 
     function fechar() {
