@@ -711,9 +711,9 @@ pub fn estado_em(base: &Path, nome: &str) -> Result<(Estado, String), String> {
 /// Fora do registro, já ligado, sem imagem, sem QEMU, ou falha de spawn.
 pub fn ligar_em(base: &Path, nome: &str, gpu: &str, pasta: &str) -> Result<Estado, String> {
     let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
-    if gpu != "virgl" && gpu != "software" {
-        return Err(format!("gpu desconhecida (virgl|software): {gpu}"));
-    }
+    // Regra única em `validar_gpu`; a mensagem canônica (maiúscula) vale aqui
+    // também — nenhum teste ou tela travava a minúscula antiga.
+    crate::configuracao::validar_gpu(gpu)?;
     // O diagrama (transicao) exige `Criado`; aqui o `SemImagem` com imagem
     // no canal dobra `ImagemPronta` + `Iniciar` (o overlay sai no `garantir`).
     match estado_em(base, nome)?.0 {
@@ -1370,6 +1370,18 @@ mod testes {
         );
         ligar_em(&base, "fp5", "metal", "").expect_err("gpu desconhecida");
         ligar_em(&base, "fantasma", "virgl", "").expect_err("fora do registro");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M6.2: recusa da GPU no ligar travada byte a byte.
+    #[test]
+    fn ligar_gpu_travada() {
+        let base = base_temp("ustudio-m62-gpu");
+        disp_novo(&base, "fp5");
+        assert_eq!(
+            ligar_em(&base, "fp5", "metal", "").expect_err("desconhecida"),
+            "GPU desconhecida (virgl|software): metal"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 

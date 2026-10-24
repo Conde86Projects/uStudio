@@ -114,6 +114,20 @@ pub fn validar_cpus(cpus: u32) -> Result<u32, String> {
     }
 }
 
+/// GPUs conhecidas — fonte única (M6.2). As mensagens de cada chamador foram
+/// preservadas byte a byte; a lista aparece uma vez e cada mensagem a cita
+/// via `join` em vez de repetir literais.
+pub const GPUS: &[&str] = &["virgl", "software"];
+
+/// GPU conhecida (`Err` em português, mesma mensagem do `definir`).
+pub fn validar_gpu(valor: &str) -> Result<(), String> {
+    if GPUS.contains(&valor) {
+        Ok(())
+    } else {
+        Err(format!("GPU desconhecida ({}): {valor}", GPUS.join("|")))
+    }
+}
+
 /// RAM/CPUs para criar: vazio (ou só branco) cai no padrão da config;
 /// número vale nas faixas do `criar_em`; o resto explica sem chutar.
 pub fn ram_cpus(cfg: &Configuracao, ram_txt: &str, cpus_txt: &str) -> Result<(u32, u32), String> {
@@ -189,9 +203,7 @@ pub fn definir(cfg: &mut Configuracao, chave: &str, valor: &str) -> Result<(), S
         "ram_padrao" => cfg.ram_padrao = faixa(chave, valor, &FAIXA_RAM_MB)?,
         "cpus_padrao" => cfg.cpus_padrao = faixa(chave, valor, &FAIXA_CPUS)?,
         "gpu" => {
-            if valor != "virgl" && valor != "software" {
-                return Err(format!("GPU desconhecida (virgl|software): {valor}"));
-            }
+            validar_gpu(valor)?;
             cfg.gpu = valor.to_string();
         }
         "desligar_vms" => cfg.desligar_vms = logico(chave, valor)?,
@@ -390,7 +402,10 @@ mod testes {
             "RAM inválida: -5"
         );
         assert_eq!(ram_cpus(&cfg, "", "2").expect("ram vazia isola"), (3072, 2));
-        assert_eq!(ram_cpus(&cfg, "2048", "").expect("cpus vazias isolam"), (2048, 4));
+        assert_eq!(
+            ram_cpus(&cfg, "2048", "").expect("cpus vazias isolam"),
+            (2048, 4)
+        );
         let mut cfg = Configuracao::default();
         assert_eq!(
             definir(&mut cfg, "ram_padrao", "512").expect_err("ram curta"),
@@ -422,6 +437,21 @@ mod testes {
         assert_eq!(
             validar_cpus(32).expect_err("fora"),
             "CPUs inválidas (1–16): 32"
+        );
+    }
+
+    /// M6.2: parse canônico da GPU, fonte única (red antes de existir).
+    #[test]
+    fn gpu_fonte_canonica() {
+        validar_gpu("virgl").expect("virgl entra");
+        validar_gpu("software").expect("software entra");
+        assert_eq!(
+            validar_gpu("").expect_err("vazia"),
+            "GPU desconhecida (virgl|software): "
+        );
+        assert_eq!(
+            validar_gpu("x").expect_err("desconhecida"),
+            "GPU desconhecida (virgl|software): x"
         );
     }
 
@@ -482,6 +512,22 @@ mod testes {
         }
         assert_eq!(cfg.idioma, "en");
         assert_eq!(cfg.arch, "amd64");
+    }
+
+    /// M6.2: mensagens da GPU travadas byte a byte (fonte da centralização).
+    #[test]
+    fn gpu_mensagens_travadas() {
+        let mut cfg = Configuracao::default();
+        assert_eq!(
+            definir(&mut cfg, "gpu", "metal").expect_err("desconhecida"),
+            "GPU desconhecida (virgl|software): metal"
+        );
+        assert_eq!(
+            definir(&mut cfg, "gpu", "").expect_err("vazia"),
+            "GPU desconhecida (virgl|software): "
+        );
+        definir(&mut cfg, "gpu", "software").expect("software entra");
+        assert_eq!(cfg.gpu, "software");
     }
 
     /// T7: TOML corrompido explica; parcial completa com o padrão.
