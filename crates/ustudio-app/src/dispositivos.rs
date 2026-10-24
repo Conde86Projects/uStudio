@@ -260,12 +260,8 @@ fn pasta_disp(base: &Path, nome: &str) -> PathBuf {
 }
 
 /// Pasta das imagens (`images/<canal>/`).
-fn pasta_imagens(base: &Path, canal: &str) -> PathBuf {
-    base.join("images").join(canal)
-}
-
 /// Pasta das imagens honrando a config (`""` = padrão do registro;
-/// `~` = HOME). O instalar segue no padrão (sem chamador produtivo ainda).
+/// `~` = HOME). É a raiz que instalar, estado e boot compartilham (M6.5).
 pub fn dir_imagens(base: &Path, cfg_pasta: &str) -> PathBuf {
     let limpa = cfg_pasta.trim();
     if limpa.is_empty() {
@@ -282,7 +278,7 @@ pub fn dir_imagens(base: &Path, cfg_pasta: &str) -> PathBuf {
 /// Arquivo da imagem base (`.raw` do CI ou `.qcow2` convertido) sob `imgs`.
 fn base_imagem(canal: &str, imgs: &Path) -> Option<PathBuf> {
     for arq in ["base.qcow2", "base.raw"] {
-        let caminho = imgs.join(canal).join(arq);
+        let caminho = pasta_canal(imgs, canal).join(arq);
         if caminho.is_file() {
             return Some(caminho);
         }
@@ -290,12 +286,18 @@ fn base_imagem(canal: &str, imgs: &Path) -> Option<PathBuf> {
     None
 }
 
-/// Se a imagem do canal está baixada (sempre no padrão do registro; a pasta
-/// customizada de `dir_imagens` afeta só boot/overlay até haver chamador
-/// produtivo que passe a pasta — ver #28).
+/// `<imgs>/<canal>/`: o layout que instalar, estado e boot compartilham
+/// (M6.5, fonte única do sufixo por canal).
+fn pasta_canal(imgs: &Path, canal: &str) -> PathBuf {
+    imgs.join(canal)
+}
+
+/// Se a imagem do canal está baixada na pasta dada (M6.5, Opção A: estado e
+/// boot concordam na mesma raiz resolvida — `dir_imagens`; sem `base`
+/// implícito, sem sobreposição entre pastas).
 #[must_use]
-pub fn imagem_pronta(base: &Path, canal: &str) -> bool {
-    base_imagem(canal, &base.join("images")).is_some()
+pub fn imagem_pronta(imgs: &Path, canal: &str) -> bool {
+    base_imagem(canal, imgs).is_some()
 }
 
 /// Socket QMP do dispositivo (`$XDG_RUNTIME_DIR` ou `/tmp`).
@@ -487,13 +489,14 @@ pub fn listar_em(base: &Path) -> Vec<Dispositivo> {
     nomes.into_iter().filter_map(|n| ler_em(base, &n)).collect()
 }
 
-/// Copia a imagem local para o registro (`images/<canal>/`, por extensão).
+/// Copia a imagem local para a pasta dada (`<imgs>/<canal>/`, por extensão;
+/// M6.5, Opção A: a mesma raiz resolvida que o boot usa — `dir_imagens`).
 /// O download com progresso (T4.1 passo 2) é follow-up: aqui entra arquivo.
 ///
 /// # Erros
 ///
 /// Canal desconhecido, origem ausente ou cópia impossível.
-pub fn instalar_imagem_em(base: &Path, canal: &str, origem: &Path) -> Result<PathBuf, String> {
+pub fn instalar_imagem_em(imgs: &Path, canal: &str, origem: &Path) -> Result<PathBuf, String> {
     if canal != "noble" && canal != "focal" {
         return Err(format!("canal desconhecido (noble|focal): {canal}"));
     }
@@ -504,8 +507,8 @@ pub fn instalar_imagem_em(base: &Path, canal: &str, origem: &Path) -> Result<Pat
         Some("qcow2") => "base.qcow2",
         _ => "base.raw",
     };
-    let pasta = pasta_imagens(base, canal);
-    std::fs::create_dir_all(&pasta).map_err(|e| format!("criar images/{canal}: {e}"))?;
+    let pasta = pasta_canal(imgs, canal);
+    std::fs::create_dir_all(&pasta).map_err(|e| format!("criar {}: {e}", pasta.display()))?;
     let destino = pasta.join(destino);
     std::fs::copy(origem, &destino).map_err(|e| format!("copiar imagem: {e}"))?;
     Ok(destino)
@@ -1308,18 +1311,45 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// M6.5: instalar + estado concordam na mesma pasta (fio único, Opção A;
+    /// red antes da nova assinatura). Pastas distintas não se enxergam.
+    #[test]
+    fn instalar_estado_mesma_pasta() {
+        let base = base_temp("ustudio-m65-pasta");
+        let padrao = dir_imagens(&base, "");
+        let fora = base.join("fora");
+        let falsa = base.join("falsa.raw");
+        std::fs::write(&falsa, b"raw").expect("falsa");
+        // Custom primeiro: o padrão continua sem a imagem (sem sobreposição).
+        let destino_fora = instalar_imagem_em(&fora, "noble", &falsa).expect("instala fora");
+        assert!(
+            destino_fora.ends_with("fora/noble/base.raw"),
+            "{}",
+            destino_fora.display()
+        );
+        assert!(imagem_pronta(&fora, "noble"));
+        assert!(!imagem_pronta(&padrao, "noble"));
+        // Padrão: comportamento antigo preservado no fio único.
+        let destino = instalar_imagem_em(&padrao, "noble", &falsa).expect("instala");
+        assert!(destino.ends_with("images/noble/base.raw"));
+        assert!(imagem_pronta(&padrao, "noble"));
+        assert!(!imagem_pronta(&padrao, "focal"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     /// T4: instala a imagem local e o overlay sai do `qemu-img` falso no PATH.
     #[test]
     fn instalar_imagem_e_overlay() {
         let base = base_temp("ustudio-t4-imagem");
         let falsa = base.join("base-falsa.raw");
         std::fs::write(&falsa, b"raw falsa").expect("falsa");
-        let destino = instalar_imagem_em(&base, "noble", &falsa).expect("instala");
+        let padrao = dir_imagens(&base, "");
+        let destino = instalar_imagem_em(&padrao, "noble", &falsa).expect("instala");
         assert!(destino.ends_with("images/noble/base.raw"));
-        assert!(imagem_pronta(&base, "noble"));
-        assert!(!imagem_pronta(&base, "focal"));
-        instalar_imagem_em(&base, "jammy", &falsa).expect_err("canal");
-        instalar_imagem_em(&base, "noble", &base.join("sem-arquivo.raw")).expect_err("ausente");
+        assert!(imagem_pronta(&padrao, "noble"));
+        assert!(!imagem_pronta(&padrao, "focal"));
+        instalar_imagem_em(&padrao, "jammy", &falsa).expect_err("canal");
+        instalar_imagem_em(&padrao, "noble", &base.join("sem-arquivo.raw")).expect_err("ausente");
 
         // `qemu-img` falso: só materializa o overlay.
         let bin = base.join("bin");
