@@ -230,10 +230,48 @@ int main(int argc, char **argv) {
         double ey = (a.y() - origem.y()) / tela->height();
         double d = std::abs((b.y() - a.y()) / tela->height());
         QStringList p = ponte->property("ultimoPinca").toString().split("|");
-        bool ok = listaToques().size() == antes && p.size() == 4 && p[2] == "0.02"
+        bool ok = listaToques().size() == antes && p.size() == 4
                   && std::abs(p[0].toDouble() - ex) < 0.02 && std::abs(p[1].toDouble() - ey) < 0.02
-                  && std::abs(p[3].toDouble() - d) < 0.02;
+                  && std::abs(p[2].toDouble()) < 0.02 && std::abs(p[3].toDouble() - d) < 0.02;
         relatar("pinca-ctrl", ok, ponte->property("ultimoPinca").toString());
+    }
+
+    // Ctrl+diagonal: a pinça leva o vetor (dx, dy), não só a horizontal.
+    {
+        int antes = listaToques().size();
+        QPoint origem = tela->mapToScene(QPointF(0, 0)).toPoint();
+        QPoint a = pontoConteudo(tela, 0.4, 0.4, 122, 270);
+        QPoint b = pontoConteudo(tela, 0.6, 0.7, 122, 270);
+        QTest::mousePress(&view, Qt::LeftButton, Qt::ControlModifier, a);
+        QTest::mouseMove(&view, b);
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, b);
+        QTest::qWait(200);
+        double ex = (a.x() - origem.x()) / tela->width();
+        double ey = (a.y() - origem.y()) / tela->height();
+        double edx = (b.x() - a.x()) / tela->width();
+        double edy = (b.y() - a.y()) / tela->height();
+        QStringList p = ponte->property("ultimoPinca").toString().split("|");
+        bool ok = listaToques().size() == antes && p.size() == 4
+                  && std::abs(p[0].toDouble() - ex) < 0.02 && std::abs(p[1].toDouble() - ey) < 0.02
+                  && std::abs(p[2].toDouble() - edx) < 0.02 && std::abs(p[3].toDouble() - edy) < 0.02;
+        relatar("pinca-diagonal", ok, ponte->property("ultimoPinca").toString());
+    }
+
+    // Borda direita: pela regra atual (só topo/esquerda deslizam) transmite
+    // toques, sem deslize — trava o comportamento vigente, não o ideal.
+    {
+        int antes = listaToques().size();
+        QPoint origem = tela->mapToScene(QPointF(0, 0)).toPoint();
+        QPoint a = origem + QPoint(int(0.97 * tela->width()), int(0.5 * tela->height()));
+        QPoint b = origem + QPoint(int(0.7 * tela->width()), int(0.5 * tela->height()));
+        QString antesDeslize = ponte->property("ultimoDeslize").toString();
+        QTest::mousePress(&view, Qt::LeftButton, {}, a);
+        QTest::mouseMove(&view, b);
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, b);
+        QTest::qWait(200);
+        bool ok = listaToques().size() > antes
+                  && ponte->property("ultimoDeslize").toString() == antesDeslize;
+        relatar("borda-direita-toca", ok, ponte->property("ultimoDeslize").toString());
     }
 
     // Borda esquerda: vira deslize até soltar, sem toque transmitido.

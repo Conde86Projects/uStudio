@@ -26,8 +26,8 @@ Item {
         function toque(nome, x, y, baixo) { registrar(toques, x + "|" + y + "|" + baixo); return "ok"; }
         function tecla(nome, codigo, baixo) { return "ok"; }
         function pasta_capturas() { return "ok|/tmp"; }
-        function pinca(nome, cx, cy, r0, r1) {
-            ultimoPinca = cx + "|" + cy + "|" + r0 + "|" + r1;
+        function pinca(nome, cx, cy, dx, dy) {
+            ultimoPinca = cx + "|" + cy + "|" + dx + "|" + dy;
             return "ok";
         }
         function deslize(nome, x0, y0, x1, y1) {

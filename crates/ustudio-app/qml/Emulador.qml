@@ -20,11 +20,15 @@ Item {
     property bool paisagem: false
     property int telaLarg: 0
     property int telaAlt: 0
-    property real ix0: 0
-    property real iy0: 0
+    property real inicioX: 0
+    property real inicioY: 0
     property bool comCtrl: false
     property bool gesto: false
     property bool pressEnviado: false
+    // Constantes de gesto (M6.6, F4+F6): borda que vira deslize e distância
+    // mínima que vira gesto — nomes separados, valores independentes.
+    property real bordaLimiar: 0.08
+    property real limiarGesto: 0.02
 
     function escolher() {
         var r = ponte.listar();
@@ -76,12 +80,12 @@ Item {
     }
 
     function eBorda(x, y) {
-        return x < 0.08 || y < 0.08;
+        return x < bordaLimiar || y < bordaLimiar;
     }
 
-    function dist(nx, ny) {
-        var dx = nx - ix0;
-        var dy = ny - iy0;
+    function distancia(fimX, fimY) {
+        var dx = fimX - inicioX;
+        var dy = fimY - inicioY;
         return Math.sqrt(dx * dx + dy * dy);
     }
 
@@ -182,42 +186,43 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         onPressed: {
-                            emu.ix0 = mouse.x / width;
-                            emu.iy0 = mouse.y / height;
+                            emu.inicioX = mouse.x / width;
+                            emu.inicioY = mouse.y / height;
                             emu.comCtrl = (mouse.modifiers & Qt.ControlModifier) !== 0;
                             emu.gesto = false;
                             emu.pressEnviado = false;
-                            if (!emu.eBorda(emu.ix0, emu.iy0) && !emu.comCtrl) {
+                            if (!emu.eBorda(emu.inicioX, emu.inicioY) && !emu.comCtrl) {
                                 ponte.toque(nome, mouse.x / width, mouse.y / height, "1");
                                 emu.pressEnviado = true;
                             }
                         }
                         onPositionChanged: {
                             if (!pressed) return;
-                            var nx = mouse.x / width;
-                            var ny = mouse.y / height;
-                            if (!emu.pressEnviado && !emu.gesto && emu.dist(nx, ny) > 0.02) {
+                            var fimX = mouse.x / width;
+                            var fimY = mouse.y / height;
+                            if (!emu.pressEnviado && !emu.gesto && emu.distancia(fimX, fimY) > emu.limiarGesto) {
                                 emu.gesto = true;
                             }
-                            if (emu.pressEnviado) ponte.toque(nome, nx, ny, "1");
+                            if (emu.pressEnviado) ponte.toque(nome, fimX, fimY, "1");
                         }
                         onReleased: {
-                            var nx = mouse.x / width;
-                            var ny = mouse.y / height;
+                            var fimX = mouse.x / width;
+                            var fimY = mouse.y / height;
                             if (!emu.pressEnviado) {
                                 if (emu.gesto) {
-                                    // Ctrl vence a borda: pinça centrada no pressionar.
+                                    // Ctrl vence a borda: pinça centrada no pressionar,
+                                    // vetor euclidiano até soltar (sem raio inicial).
                                     if (emu.comCtrl) {
-                                        ponte.pinca(nome, emu.ix0, emu.iy0, "0.02", emu.dist(nx, ny));
+                                        ponte.pinca(nome, emu.inicioX, emu.inicioY, fimX - emu.inicioX, fimY - emu.inicioY);
                                     } else {
-                                        ponte.deslize(nome, emu.ix0, emu.iy0, nx, ny);
+                                        ponte.deslize(nome, emu.inicioX, emu.inicioY, fimX, fimY);
                                     }
                                 } else {
-                                    ponte.toque(nome, emu.ix0, emu.iy0, "1");
-                                    ponte.toque(nome, nx, ny, "0");
+                                    ponte.toque(nome, emu.inicioX, emu.inicioY, "1");
+                                    ponte.toque(nome, fimX, fimY, "0");
                                 }
                             } else {
-                                ponte.toque(nome, nx, ny, "0");
+                                ponte.toque(nome, fimX, fimY, "0");
                             }
                         }
                     }

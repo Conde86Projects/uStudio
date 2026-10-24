@@ -100,15 +100,15 @@ pub mod ponte_disp {
             y1: QString,
         ) -> QString;
 
-        /// Pinça (centro e raios 0..1 sobre a vista atual): `"ok"` ou `"erro: …"`.
+        /// Pinça (centro e vetor 0..1 sobre a vista atual): `"ok"` ou `"erro: …"`.
         #[qinvokable]
         fn pinca(
             self: Pin<&mut Self>,
             nome: QString,
             cx: QString,
             cy: QString,
-            r0: QString,
-            r1: QString,
+            dx: QString,
+            dy: QString,
         ) -> QString;
     }
 }

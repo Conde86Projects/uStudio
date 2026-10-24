@@ -945,8 +945,9 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
         Self::vista(&String::from(&nome), true)
     }
 
-    /// Monta e envia um gesto de 4 coordenadas (`pinca`/`deslize`): perfil e
-    /// vista do registro, `"ok"` ou `"erro: …"`.
+    /// Monta e envia um gesto de 4 coordenadas (`pinca`: centro+vetor;
+    /// `deslize`: dois cantos): perfil e vista do registro, `"ok"` ou
+    /// `"erro: …"`. O quarteto é a forma dos dois gestos, não um acidente.
     fn gesto(
         nome: &str,
         textos: [&QString; 4],
@@ -999,12 +1000,12 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
         nome: QString,
         cx: QString,
         cy: QString,
-        r0: QString,
-        r1: QString,
+        dx: QString,
+        dy: QString,
     ) -> QString {
         Self::gesto(
             &String::from(&nome),
-            [&cx, &cy, &r0, &r1],
+            [&cx, &cy, &dx, &dy],
             crate::dispositivos::pinca_json,
         )
     }
