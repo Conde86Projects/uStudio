@@ -27,34 +27,37 @@ Item {
     property string clickable: ""
     property string arch: ""
 
+    // Campos pela ponte (M6.3): um por chamada, sem interpretar protocolo
+    // interno no QML (a contagem de campos saiu com o parser).
     function abrir() {
         erro = "";
-        var r = ponte.ler();
-        print("CONFIG: " + r.split("\n").length + " campos");
-        if (r.indexOf("erro: ") === 0) {
-            erro = r;
-            visible = true;
-            return;
+        var campos = [ponte.valor("pasta_projetos"), ponte.valor("idioma"),
+                      ponte.valor("tema"), ponte.valor("unidade"),
+                      ponte.valor("etiquetas"), ponte.valor("salvar_auto"),
+                      ponte.valor("pasta_imagens"), ponte.valor("ram_padrao"),
+                      ponte.valor("cpus_padrao"), ponte.valor("gpu"),
+                      ponte.valor("desligar_vms"), ponte.valor("clickable"),
+                      ponte.valor("arch")];
+        for (var i = 0; i < campos.length; i++) {
+            if (campos[i].indexOf("erro: ") === 0) {
+                erro = campos[i];
+                visible = true;
+                return;
+            }
         }
-        var mapa = {};
-        var linhas = r.split("\n");
-        for (var i = 0; i < linhas.length; i++) {
-            var p = linhas[i].split("|");
-            mapa[p[0]] = p.slice(1).join("|");
-        }
-        pastaProjetos = mapa["pasta_projetos"] || "";
-        idioma = mapa["idioma"] || "";
-        tema = mapa["tema"] || "";
-        unidade = mapa["unidade"] || "";
-        etiquetas = mapa["etiquetas"] === "true";
-        salvarAuto = mapa["salvar_auto"] === "true";
-        pastaImagens = mapa["pasta_imagens"] || "";
-        ramPadrao = mapa["ram_padrao"] || "";
-        cpusPadrao = mapa["cpus_padrao"] || "";
-        gpu = mapa["gpu"] || "";
-        desligarVms = mapa["desligar_vms"] === "true";
-        clickable = mapa["clickable"] || "";
-        arch = mapa["arch"] || "";
+        pastaProjetos = campos[0];
+        idioma = campos[1];
+        tema = campos[2];
+        unidade = campos[3];
+        etiquetas = campos[4] === "true";
+        salvarAuto = campos[5] === "true";
+        pastaImagens = campos[6];
+        ramPadrao = campos[7];
+        cpusPadrao = campos[8];
+        gpu = campos[9];
+        desligarVms = campos[10] === "true";
+        clickable = campos[11];
+        arch = campos[12];
         visible = true;
     }
 

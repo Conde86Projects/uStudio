@@ -34,22 +34,16 @@ Item {
         visible = true;
     }
 
+    // Padrões pela ponte (M6.3): um campo por chamada, sem interpretar
+    // protocolo interno no QML. Tudo-ou-nada no erro (como o `ler` antigo):
+    // busca os dois antes de aplicar qualquer um.
     function padroes() {
         if (conf === undefined || conf === null) return;
-        var r = conf.ler();
-        if (r.indexOf("erro: ") === 0) return;
-        var mapa = {};
-        var linhas = r.split("\n");
-        for (var i = 0; i < linhas.length; i++) {
-            var p = linhas[i].split("|");
-            mapa[p[0]] = p.slice(1).join("|");
-        }
-        if (mapa["ram_padrao"] !== undefined && mapa["ram_padrao"] !== "") {
-            ram.text = mapa["ram_padrao"];
-        }
-        if (mapa["cpus_padrao"] !== undefined && mapa["cpus_padrao"] !== "") {
-            cpus.text = mapa["cpus_padrao"];
-        }
+        var r = conf.valor("ram_padrao");
+        var c = conf.valor("cpus_padrao");
+        if (r.indexOf("erro: ") === 0 || c.indexOf("erro: ") === 0) return;
+        if (r !== "") ram.text = r;
+        if (c !== "") cpus.text = c;
     }
 
     function fechar() {
@@ -217,6 +211,7 @@ Item {
                     Text { text: "RAM (MB)"; color: "white" }
                     TextInput {
                         id: ram
+                        objectName: "campoRam"
                         width: 60
                         color: "white"
                         text: "3072"
@@ -224,6 +219,7 @@ Item {
                     Text { text: "CPUs"; color: "white" }
                     TextInput {
                         id: cpus
+                        objectName: "campoCpus"
                         width: 40
                         color: "white"
                         text: "4"

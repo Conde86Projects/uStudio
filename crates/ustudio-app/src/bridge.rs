@@ -797,18 +797,22 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             Err(e) => return QString::from(&format!("erro: {e}")),
         };
         let cfg = crate::configuracao::carregar().unwrap_or_default();
-        let (ram, cpus) =
-            match crate::configuracao::ram_cpus(&cfg, &String::from(&ram), &String::from(&cpus)) {
-                Ok(par) => par,
-                Err(e) => return QString::from(&format!("erro: {e}")),
-            };
+        let op = match crate::dispositivos::opcoes_vm(
+            &base,
+            &cfg,
+            &String::from(&ram),
+            &String::from(&cpus),
+        ) {
+            Ok(op) => op,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
         match crate::dispositivos::criar_em(
             &base,
             &String::from(&nome),
             &String::from(&perfil),
             &String::from(&canal),
-            ram,
-            cpus,
+            op.ram_mb,
+            op.cpus,
         ) {
             Ok(d) => QString::from(&format!("ok|{}", d.nome)),
             Err(e) => QString::from(&format!("erro: {e}")),
@@ -822,12 +826,8 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             Err(e) => return QString::from(&format!("erro: {e}")),
         };
         let cfg = crate::configuracao::carregar().unwrap_or_default();
-        let resposta = crate::dispositivos::ligar_em(
-            &base,
-            &String::from(&nome),
-            &cfg.gpu,
-            &cfg.pasta_imagens,
-        );
+        let op = crate::dispositivos::opcoes_ligar(&base, &cfg);
+        let resposta = crate::dispositivos::ligar_em(&base, &String::from(&nome), &op.gpu, &op.dir);
         match resposta {
             Ok(estado) => {
                 QString::from(&format!("ok|{}", crate::dispositivos::estado_nome(estado)))

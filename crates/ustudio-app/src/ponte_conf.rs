@@ -26,6 +26,10 @@ pub mod ponte_conf {
         /// Troca e grava (`"ok"` ou `"erro: …"`).
         #[qinvokable]
         fn definir(self: Pin<&mut Self>, chave: QString, valor: QString) -> QString;
+
+        /// Um campo (`valor`, `""` quando ausente, `"erro: …"` se falhar).
+        #[qinvokable]
+        fn valor(self: Pin<&mut Self>, chave: QString) -> QString;
     }
 }
 
@@ -49,6 +53,18 @@ impl crate::ponte_conf::ponte_conf::PonteConfig {
                     .collect();
                 QString::from(&linhas.join("\n"))
             }
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Um campo (`valor`, `""` quando ausente, `"erro: …"` se falhar).
+    pub fn valor(self: Pin<&mut Self>, chave: QString) -> QString {
+        let caminho = match crate::configuracao::caminho() {
+            Ok(c) => c,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        match crate::configuracao::valor_em(&caminho, &String::from(&chave)) {
+            Ok(v) => QString::from(&v),
             Err(e) => QString::from(&format!("erro: {e}")),
         }
     }

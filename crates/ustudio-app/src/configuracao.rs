@@ -166,6 +166,15 @@ pub fn valor_da(cfg: &Configuracao, chave: &str) -> Option<String> {
     }
 }
 
+/// Um campo do arquivo explícito (`""` quando ausente; `Err` se ilegível).
+///
+/// É a lógica por trás do `valor` da ponte: a ponte só embrulha em `QString`
+/// (a ponte é intestável sem Qt e sem `HOME` real; aqui o caminho é explícito).
+pub fn valor_em(caminho: &Path, chave: &str) -> Result<String, String> {
+    let cfg = carregar_em(caminho)?;
+    Ok(valor_da(&cfg, chave).unwrap_or_default())
+}
+
 fn verdade(valor: bool) -> String {
     if valor { "true".to_string() } else { "false".to_string() }
 }
@@ -468,6 +477,29 @@ mod testes {
         definir(&mut cfg, "etiquetas", "false").expect("etiquetas");
         salvar_em(&caminho, &cfg).expect("salva");
         assert_eq!(carregar_em(&caminho).expect("relê"), cfg);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M6.3: um campo por vez, arquivo explícito (red antes de existir).
+    #[test]
+    fn valor_em_campo() {
+        let base = std::env::temp_dir().join("ustudio-m63-valor");
+        let _ = std::fs::remove_dir_all(&base);
+        let caminho = base.join("config.toml");
+        assert_eq!(
+            valor_em(&caminho, "ram_padrao").expect("ausente vira padrão"),
+            "3072"
+        );
+        assert_eq!(
+            valor_em(&caminho, "inexiste").expect("desconhecida vira vazio"),
+            ""
+        );
+        let mut cfg = Configuracao::default();
+        definir(&mut cfg, "ram_padrao", "2048").expect("ram");
+        salvar_em(&caminho, &cfg).expect("salva");
+        assert_eq!(valor_em(&caminho, "ram_padrao").expect("relê"), "2048");
+        std::fs::write(&caminho, "idioma = [").expect("ruim");
+        valor_em(&caminho, "ram_padrao").expect_err("corrompido");
         let _ = std::fs::remove_dir_all(&base);
     }
 

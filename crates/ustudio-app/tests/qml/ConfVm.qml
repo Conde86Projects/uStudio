@@ -1,0 +1,67 @@
+import QtQuick 2.15
+import "../../qml" as Designer
+
+// Cena da M6.3: Dispositivos e Configuracoes reais, conf/ponte/camada falsas
+// falando valor()/listar(). Prova que a forma mostra os mesmos padrões sem
+// interpretar protocolo interno no QML.
+Item {
+    id: raiz
+    width: 640; height: 560
+
+    QtObject {
+        id: confFalsa
+        property bool falhar: false
+        function valor(chave) {
+            if (falhar && chave === "cpus_padrao") return "erro: falha";
+            var mapa = {
+                "pasta_projetos": "~/uStudio", "idioma": "pt-BR", "tema": "escuro",
+                "unidade": "gu", "etiquetas": "true", "salvar_auto": "true",
+                "pasta_imagens": "", "ram_padrao": "2048", "cpus_padrao": "2",
+                "gpu": "software", "desligar_vms": "true",
+                "clickable": "clickable", "arch": "all"
+            };
+            return mapa[chave] === undefined ? "" : mapa[chave];
+        }
+    }
+    QtObject {
+        id: ponteFalsa
+        function listar() { return ""; }
+        function criar(n, p, c, r, u) { return "ok|" + n; }
+    }
+    QtObject {
+        id: camadaFalsa
+        property string mensagem: ""
+    }
+    Designer.Dispositivos {
+        id: disp
+        anchors.fill: parent
+        ponte: ponteFalsa
+        camada: camadaFalsa
+        conf: confFalsa
+    }
+    Designer.Configuracoes {
+        id: ajust
+        anchors.fill: parent
+        ponte: confFalsa
+        camada: camadaFalsa
+    }
+    function abrirDisp() { disp.abrir(); }
+    function abrirDispErro() {
+        confFalsa.falhar = true;
+        disp.abrir();
+        confFalsa.falhar = false;
+    }
+    function abrirAjustesErro() {
+        confFalsa.falhar = true;
+        ajust.abrir();
+        confFalsa.falhar = false;
+        return ajust.erro + "|" + ajust.ramPadrao;
+    }
+    function abrirAjustes() {
+        ajust.abrir();
+        return [ajust.pastaProjetos, ajust.idioma, ajust.tema, ajust.unidade,
+                ajust.etiquetas, ajust.salvarAuto, ajust.pastaImagens,
+                ajust.ramPadrao, ajust.cpusPadrao, ajust.gpu, ajust.desligarVms,
+                ajust.clickable, ajust.arch].join("|");
+    }
+}

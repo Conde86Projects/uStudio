@@ -339,6 +339,46 @@ fn validar_nome(nome: &str) -> Result<(), String> {
     }
 }
 
+/// Opções da VM montadas num lugar só (M6.3): o que `criar`/`ligar` precisam
+/// sem que a ponte conheça campos internos da `Configuracao`.
+#[derive(Debug)]
+pub struct OpcoesVm {
+    /// RAM em MB já validada.
+    pub ram_mb: u32,
+    /// CPUs já validadas.
+    pub cpus: u32,
+    /// GPU (`virgl`/`software`; a recusa mora no `ligar_em`).
+    pub gpu: String,
+    /// Pasta das imagens já resolvida (`dir_imagens`).
+    pub dir: PathBuf,
+}
+
+/// Monta as opções da config + texto da forma (`Err` em português).
+pub fn opcoes_vm(
+    base: &Path,
+    cfg: &crate::configuracao::Configuracao,
+    ram_txt: &str,
+    cpus_txt: &str,
+) -> Result<OpcoesVm, String> {
+    let (ram_mb, cpus) = crate::configuracao::ram_cpus(cfg, ram_txt, cpus_txt)?;
+    Ok(OpcoesVm {
+        ram_mb,
+        cpus,
+        gpu: cfg.gpu.clone(),
+        dir: dir_imagens(base, &cfg.pasta_imagens),
+    })
+}
+
+/// Monta as opções do ligar (infalível: GPU e pasta vêm validadas da config).
+pub fn opcoes_ligar(base: &Path, cfg: &crate::configuracao::Configuracao) -> OpcoesVm {
+    OpcoesVm {
+        ram_mb: cfg.ram_padrao,
+        cpus: cfg.cpus_padrao,
+        gpu: cfg.gpu.clone(),
+        dir: dir_imagens(base, &cfg.pasta_imagens),
+    }
+}
+
 /// Cria o dispositivo no registro (T4.1 sem o download: a imagem chega por
 /// `instalar_imagem`, e `ligar` recusa sem ela explicando o `fetch`).
 ///
@@ -709,7 +749,7 @@ pub fn estado_em(base: &Path, nome: &str) -> Result<(Estado, String), String> {
 /// # Erros
 ///
 /// Fora do registro, já ligado, sem imagem, sem QEMU, ou falha de spawn.
-pub fn ligar_em(base: &Path, nome: &str, gpu: &str, pasta: &str) -> Result<Estado, String> {
+pub fn ligar_em(base: &Path, nome: &str, gpu: &str, dir: &Path) -> Result<Estado, String> {
     let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
     // Regra única em `validar_gpu`; a mensagem canônica (maiúscula) vale aqui
     // também — nenhum teste ou tela travava a minúscula antiga.
@@ -720,7 +760,7 @@ pub fn ligar_em(base: &Path, nome: &str, gpu: &str, pasta: &str) -> Result<Estad
         Estado::Criado | Estado::Desligado | Estado::SemImagem => {}
         outro => return Err(format!("{} não liga de {}", nome, estado_nome(outro))),
     }
-    let overlay = garantir_overlay(base, &disp, &dir_imagens(base, pasta))?;
+    let overlay = garantir_overlay(base, &disp, dir)?;
     let qemu_bin = std::env::var_os("USTUDIO_QEMU")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("qemu-system-x86_64"));
@@ -1368,8 +1408,9 @@ mod testes {
             linha.contains("-machine q35 -accel kvm -cpu host -smp 4 -m 3072"),
             "{linha}"
         );
-        ligar_em(&base, "fp5", "metal", "").expect_err("gpu desconhecida");
-        ligar_em(&base, "fantasma", "virgl", "").expect_err("fora do registro");
+        ligar_em(&base, "fp5", "metal", &dir_imagens(&base, "")).expect_err("gpu desconhecida");
+        ligar_em(&base, "fantasma", "virgl", &dir_imagens(&base, ""))
+            .expect_err("fora do registro");
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -1379,9 +1420,29 @@ mod testes {
         let base = base_temp("ustudio-m62-gpu");
         disp_novo(&base, "fp5");
         assert_eq!(
-            ligar_em(&base, "fp5", "metal", "").expect_err("desconhecida"),
+            ligar_em(&base, "fp5", "metal", &base.join("images")).expect_err("desconhecida"),
             "GPU desconhecida (virgl|software): metal"
         );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M6.3: montagem única das opções (red antes de existir).
+    #[test]
+    fn opcoes_vm_monta_tudo() {
+        let base = base_temp("ustudio-m63-opcoes");
+        let cfg = crate::configuracao::Configuracao::default();
+        let op = opcoes_vm(&base, &cfg, "", "").expect("padrões");
+        assert_eq!((op.ram_mb, op.cpus), (3072, 4));
+        assert_eq!(op.gpu, "virgl");
+        assert_eq!(op.dir, base.join("images"));
+        let op = opcoes_vm(&base, &cfg, "2048", "2").expect("forma");
+        assert_eq!((op.ram_mb, op.cpus), (2048, 2));
+        opcoes_vm(&base, &cfg, "512", "2").expect_err("ram curta");
+        let mut cfg2 = crate::configuracao::Configuracao::default();
+        crate::configuracao::definir(&mut cfg2, "gpu", "software").expect("gpu");
+        let liga = opcoes_ligar(&base, &cfg2);
+        assert_eq!(liga.gpu, "software");
+        assert_eq!(liga.dir, base.join("images"));
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -1524,14 +1585,16 @@ mod testes {
     #[test]
     fn ligar_recusas_rapidas() {
         let base = base_temp("ustudio-t4-ligar");
-        ligar_em(&base, "fantasma", "virgl", "").expect_err("fora do registro");
+        ligar_em(&base, "fantasma", "virgl", &dir_imagens(&base, ""))
+            .expect_err("fora do registro");
         let _ = disp_novo(&base, "novo");
-        let erro = ligar_em(&base, "novo", "virgl", "").expect_err("sem imagem");
+        let erro =
+            ligar_em(&base, "novo", "virgl", &dir_imagens(&base, "")).expect_err("sem imagem");
         assert!(erro.contains("fetch-image.sh"), "{erro}");
         // `false --version` sai 1: sem QEMU, sem esperar 30 s.
         std::env::set_var("USTUDIO_QEMU", "/bin/false");
         std::fs::write(pasta_disp(&base, "novo").join("disk.qcow2"), b"falso").expect("overlay");
-        let erro = ligar_em(&base, "novo", "virgl", "").expect_err("sem qemu");
+        let erro = ligar_em(&base, "novo", "virgl", &dir_imagens(&base, "")).expect_err("sem qemu");
         assert!(erro.contains("qemu-system"), "{erro}");
         std::env::remove_var("USTUDIO_QEMU");
         // Foto e voltar com o dispositivo parado recusam explicando.
@@ -1916,8 +1979,9 @@ mod testes {
         ]);
         // 4. T4 liga com a GPU e a pasta da config; o QMP sobe depois do
         // spawn, como o QEMU real (o `ligar` remove o socket antes).
+        let dir = dir_imagens(&base, &lida.pasta_imagens);
         let junta = std::thread::scope(|s| {
-            let liga = s.spawn(|| ligar_em(&base, "cadeia", &lida.gpu, &lida.pasta_imagens));
+            let liga = s.spawn(|| ligar_em(&base, "cadeia", &lida.gpu, &dir));
             std::thread::sleep(std::time::Duration::from_secs(2));
             let junta = servidor_cadeia(sock_qmp("cadeia"), ppm.clone());
             assert_eq!(liga.join().expect("thread"), Ok(Estado::Ligando));
