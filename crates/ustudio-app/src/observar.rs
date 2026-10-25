@@ -26,7 +26,9 @@ pub enum Veredito {
     /// Reestagiado após edição externa (devolve o arquivo).
     Mudou(PathBuf),
     /// Sintaxe quebrou (caminho + `Arq.qml:linha` para o aviso).
-    Quebrou(PathBuf, String),
+    /// O caminho só é lido pelos testes (fixa o arquivo quebrado); o
+    /// aviso ao usuário usa o `Arq.qml:linha`.
+    Quebrou(#[allow(dead_code)] PathBuf, String),
 }
 
 /// Hash dos bytes (o observador compara conteúdo, não data).
