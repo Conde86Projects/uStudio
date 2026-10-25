@@ -2,12 +2,13 @@ import QtQuick 2.15
 import Lomiri.Components 1.3
 import com.ustudio.app 1.0
 
-// Tela de Início (T1, #38): boas-vindas, projetos recentes e ações rápidas.
-// Abrir um recente cai no canvas; fechar volta para o Designer.
-Item {
+// Tela de Início (T1, #38): tela inteira ao lado da barra lateral, com os
+// projetos recentes em cartões e as ações. Abrir um recente cai no canvas.
+Rectangle {
     id: tela
     visible: false
-    z: 600
+    z: 500
+    color: "#2c2c2c"
 
     property var ponte
     property var inicio
@@ -107,182 +108,199 @@ Item {
         }
     }
 
-    Rectangle {
+    // Clique no fundo não passa para o Designer embaixo.
+    MouseArea {
         anchors.fill: parent
-        color: "black"
-        opacity: 0.5
-        MouseArea {
-            anchors.fill: parent
-            onClicked: tela.fechar()
-        }
     }
 
-    Column {
-        anchors.centerIn: parent
-        width: 460
-        spacing: 8
+    Flickable {
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: conteudo.height + 64
+        clip: true
 
-        Rectangle {
-            width: parent.width
-            height: coluna.height + 24
-            color: "#2c2c2c"
-            border.color: "#E95420"
-            border.width: 1
+        Column {
+            id: conteudo
+            x: 40
+            y: 32
+            width: Math.min(parent.width - 80, 960)
+            spacing: 14
 
-            Flickable {
-                x: 12
-                y: 12
-                width: parent.width - 24
-                height: Math.min(coluna.height, 560)
-                contentWidth: width
-                contentHeight: coluna.height
-                clip: true
+            // Título e ações principais.
+            Item {
+                width: parent.width
+                height: 40
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "uStudio"
+                    color: "#f0f0f0"
+                    font.pixelSize: 24
+                    font.bold: true
+                }
+                Row {
+                    anchors {
+                        right: parent.right
+                        verticalCenter: parent.verticalCenter
+                    }
+                    spacing: 8
+                    BotaoPlano {
+                        text: "Abrir…"
+                        onClicked: tela.abrirSeletor()
+                    }
+                    BotaoPlano {
+                        text: "+ Novo projeto"
+                        primario: true
+                        onClicked: { if (aoNovo) aoNovo(); }
+                    }
+                }
+            }
+
+            // Seletor de pasta do Abrir…
+            Rectangle {
+                visible: escolhendo
+                width: parent.width
+                height: seletor.height + 24
+                radius: 8
+                color: "#2a2a2a"
+                border.color: "#3d3d3d"
 
                 Column {
-                    id: coluna
-                    width: parent.width
+                    id: seletor
+                    x: 12
+                    y: 12
+                    width: parent.width - 24
                     spacing: 6
-
                     Text {
-                        text: "uStudio"
-                        font.bold: true
-                        color: "white"
-                    }
-
-                    Text {
-                        text: "Recentes"
-                        font.bold: true
-                        color: "white"
-                    }
-
-                    Text {
-                        visible: linhas.length === 0
-                        text: "Nenhum projeto recente. Crie um novo projeto ou abra um recente."
-                        color: "#bdbdbd"
-                        wrapMode: Text.Wrap
                         width: parent.width
+                        text: "Abrir pasta: " + pastaAtual
+                        color: "#e6e6e6"
+                        elide: Text.ElideMiddle
                     }
-
-                    Column {
-                        id: lista
-                        objectName: "linhasInicio"
-                        width: parent.width
-                        spacing: 4
-
-                        Repeater {
-                            model: linhas
-                            delegate: Column {
-                                width: lista.width
-                                spacing: 1
-
-                                Text {
-                                    text: (modelData.existe ? "▸ " : "✖ ") + modelData.nome
-                                    font.bold: true
-                                    color: modelData.existe ? "white" : "#8a8a8a"
-                                    wrapMode: Text.Wrap
-                                    width: parent.width
-                                }
-                                Text {
-                                    text: modelData.existe ? modelData.caminho
-                                         : modelData.caminho + " (pasta não encontrada)"
-                                    color: "#bdbdbd"
-                                    wrapMode: Text.Wrap
-                                    width: parent.width
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: tela.abrirRecente(modelData.caminho, modelData.existe)
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        objectName: "erroInicio"
-                        visible: erro !== ""
-                        text: erro
-                        color: "red"
-                        wrapMode: Text.Wrap
-                        width: parent.width
-                    }
-
-                    Text {
-                        text: "Ações rápidas"
-                        font.bold: true
-                        color: "white"
-                    }
-
                     Row {
                         spacing: 8
-                        Button {
-                            text: "+ Novo projeto"
-                            onClicked: { if (aoNovo) aoNovo(); }
+                        BotaoPlano {
+                            text: "↑ Subir"
+                            onClicked: tela.subir()
                         }
-                        Button {
-                            text: "Abrir…"
-                            onClicked: tela.abrirSeletor()
+                        BotaoPlano {
+                            text: "Abrir esta pasta"
+                            primario: true
+                            onClicked: tela.confirmarPasta()
                         }
-                        Button {
-                            text: "Dispositivos"
-                            onClicked: { if (aoDispositivos) aoDispositivos(); }
+                        BotaoPlano {
+                            text: "Cancelar"
+                            onClicked: { escolhendo = false; }
                         }
                     }
-                    Column {
-                        visible: escolhendo
-                        width: parent.width
-                        spacing: 4
-                        Text {
-                            text: "Pasta: " + pastaAtual
-                            color: "white"
-                            wrapMode: Text.Wrap
-                            width: parent.width
+                    Repeater {
+                        model: subpastas
+                        delegate: BotaoPlano {
+                            width: seletor.width
+                            aEsquerda: true
+                            text: "▸ " + modelData
+                            onClicked: tela.entrar(modelData)
                         }
-                        Row {
-                            spacing: 8
-                            Button {
-                                text: "Subir"
-                                onClicked: tela.subir()
-                            }
-                            Button {
-                                text: "Abrir esta pasta"
-                                onClicked: tela.confirmarPasta()
-                            }
-                            Button {
-                                text: "Cancelar"
-                                onClicked: { escolhendo = false; }
-                            }
-                        }
-                        Repeater {
-                            model: subpastas
-                            delegate: Text {
-                                text: "▸ " + modelData
-                                color: "white"
+                    }
+                }
+            }
+
+            Text {
+                text: "Recentes"
+                color: "#f0f0f0"
+                font.bold: true
+                font.pixelSize: 15
+            }
+
+            Text {
+                visible: linhas.length === 0
+                width: parent.width
+                text: "Nenhum projeto recente. Crie um projeto novo ou abra a pasta de um que já existe."
+                color: "#9a9a9a"
+                wrapMode: Text.Wrap
+            }
+
+            // Recentes em cartões.
+            Flow {
+                id: lista
+                objectName: "linhasInicio"
+                width: parent.width
+                spacing: 12
+
+                Repeater {
+                    model: linhas
+                    delegate: Rectangle {
+                        width: 220
+                        height: 92
+                        radius: 8
+                        color: toqueCartao.containsMouse ? "#333333" : "#2a2a2a"
+                        border.color: toqueCartao.containsMouse && modelData.existe ? "#6cb2ff" : "#3d3d3d"
+
+                        Column {
+                            x: 14
+                            y: 14
+                            width: parent.width - 28
+                            spacing: 4
+                            Text {
                                 width: parent.width
-                                wrapMode: Text.Wrap
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: tela.entrar(modelData)
-                                }
+                                text: modelData.nome
+                                color: modelData.existe ? "#f0f0f0" : "#7a7a7a"
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                width: parent.width
+                                text: modelData.caminho
+                                color: "#9a9a9a"
+                                font.pixelSize: 12
+                                elide: Text.ElideMiddle
+                            }
+                            Text {
+                                visible: !modelData.existe
+                                text: "pasta não encontrada"
+                                color: "#ff6b6b"
+                                font.pixelSize: 12
                             }
                         }
-                    }
-                    Row {
-                        spacing: 8
-                        Button {
-                            text: "Verificar ambiente"
-                            onClicked: { if (aoAmbiente) aoAmbiente(); }
-                        }
-                        Button {
-                            text: "Configurações"
-                            onClicked: { if (aoAjustes) aoAjustes(); }
+                        MouseArea {
+                            id: toqueCartao
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: tela.abrirRecente(modelData.caminho, modelData.existe)
                         }
                     }
-                    Button {
-                        text: "Voltar ao Designer"
-                        onClicked: tela.fechar()
-                    }
+                }
+            }
+
+            Text {
+                objectName: "erroInicio"
+                visible: erro !== ""
+                width: parent.width
+                text: erro
+                color: "#ff6b6b"
+                wrapMode: Text.Wrap
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: "#3d3d3d"
+            }
+
+            // Atalhos.
+            Row {
+                spacing: 8
+                BotaoPlano {
+                    text: "▣ Dispositivos"
+                    onClicked: { if (aoDispositivos) aoDispositivos(); }
+                }
+                BotaoPlano {
+                    text: "✔ Verificar ambiente"
+                    onClicked: { if (aoAmbiente) aoAmbiente(); }
+                }
+                BotaoPlano {
+                    text: "⚙ Configurações"
+                    onClicked: { if (aoAjustes) aoAjustes(); }
                 }
             }
         }

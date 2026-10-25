@@ -2,16 +2,20 @@ import QtQuick 2.15
 import Lomiri.Components 1.3
 import com.ustudio.app 1.0
 
-// Device Manager (T4): lista, cria, liga, para, restaura e apaga virtuais.
-// O Emulador visual (T5) chega na #20; aqui vai o ciclo de vida do fluxo 10.
-Item {
+// Device Manager (T4): tela inteira ao lado da barra lateral. Lista os
+// virtuais (ligar, parar, ver, restaurar, apagar); criar é o diálogo T4.1
+// (aparelho → sistema e imagem → recursos).
+Rectangle {
     id: disp
     visible: false
-    z: 600
+    z: 500
+    color: "#2c2c2c"
 
     property var ponte
     property var camada
     property var conf
+    // Abre o Emulador (T5) num dispositivo (⤢ Ver).
+    property var aoVer: null
 
     property var linhas: []
     property string erro: ""
@@ -125,183 +129,292 @@ Item {
         }
         erro = "";
         nome.text = "";
+        criando.visible = false;
         camada.mensagem = "Dispositivo criado.";
         atualizar();
     }
 
-    Rectangle {
+    // Cor da bolinha de estado.
+    function corEstado(estado) {
+        if (estado === "Pronto") return "#3eb34f";
+        if (estado === "Ligando" || estado === "Desligando" || estado === "Ocupado") return "#f0a020";
+        if (estado === "Erro") return "#ff6b6b";
+        return "#6a6a6a";
+    }
+
+    // Clique no fundo não passa para o Designer embaixo.
+    MouseArea {
         anchors.fill: parent
-        color: "black"
-        opacity: 0.5
-        MouseArea {
-            anchors.fill: parent
-            onClicked: disp.fechar()
+    }
+
+    Flickable {
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: conteudo.height + 64
+        clip: true
+
+        Column {
+            id: conteudo
+            x: 40
+            y: 32
+            width: Math.min(parent.width - 80, 960)
+            spacing: 14
+
+            Item {
+                width: parent.width
+                height: 40
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Dispositivos"
+                    color: "#f0f0f0"
+                    font.pixelSize: 24
+                    font.bold: true
+                }
+                BotaoPlano {
+                    anchors {
+                        right: parent.right
+                        verticalCenter: parent.verticalCenter
+                    }
+                    text: "+ Criar dispositivo"
+                    primario: true
+                    onClicked: { erro = ""; criando.visible = true; }
+                }
+            }
+
+            Text {
+                visible: linhas.length === 0
+                width: parent.width
+                text: "Nenhum dispositivo ainda. Crie o primeiro para rodar o app num Ubuntu Touch virtual."
+                color: "#9a9a9a"
+                wrapMode: Text.Wrap
+            }
+
+            // Lista: uma linha por dispositivo.
+            Rectangle {
+                visible: linhas.length > 0
+                width: parent.width
+                height: listaDisp.height
+                radius: 8
+                color: "#2a2a2a"
+                border.color: "#3d3d3d"
+                clip: true
+
+                Column {
+                    id: listaDisp
+                    width: parent.width
+
+                    Repeater {
+                        model: linhas
+                        delegate: Item {
+                            property var partes: modelData.split("|")
+                            property bool ligado: partes[2] === "Pronto" || partes[2] === "Ligando"
+                            width: listaDisp.width
+                            height: 52
+
+                            Rectangle {
+                                visible: index > 0
+                                width: parent.width
+                                height: 1
+                                color: "#3d3d3d"
+                            }
+                            Row {
+                                anchors {
+                                    left: parent.left
+                                    leftMargin: 16
+                                    verticalCenter: parent.verticalCenter
+                                }
+                                spacing: 12
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 10
+                                    height: 10
+                                    radius: 5
+                                    color: disp.corEstado(partes[2])
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 140
+                                    text: partes[0]
+                                    color: "#f0f0f0"
+                                    font.bold: true
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 180
+                                    text: partes[1]
+                                    color: "#bdbdbd"
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: estadoPt(partes[2])
+                                    color: "#9a9a9a"
+                                }
+                            }
+                            Row {
+                                anchors {
+                                    right: parent.right
+                                    rightMargin: 10
+                                    verticalCenter: parent.verticalCenter
+                                }
+                                spacing: 4
+                                BotaoPlano {
+                                    visible: !ligado
+                                    text: "▶ Ligar"
+                                    primario: true
+                                    onClicked: operar("ligar", partes[0])
+                                }
+                                BotaoPlano {
+                                    visible: ligado
+                                    text: "■ Parar"
+                                    onClicked: operar("parar", partes[0])
+                                }
+                                BotaoPlano {
+                                    visible: ligado
+                                    text: "⤢ Ver"
+                                    onClicked: { if (disp.aoVer) disp.aoVer(partes[0]); }
+                                }
+                                BotaoPlano {
+                                    text: "⟲"
+                                    corTexto: "#9a9a9a"
+                                    dica: "Restaurar de fábrica"
+                                    onClicked: operar("restaurar", partes[0])
+                                }
+                                BotaoPlano {
+                                    text: "×"
+                                    corTexto: "#9a9a9a"
+                                    dica: "Apagar"
+                                    onClicked: operar("apagar", partes[0])
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text {
+                visible: erro !== "" && !criando.visible
+                width: parent.width
+                text: erro
+                color: "#ff6b6b"
+                wrapMode: Text.Wrap
+            }
         }
     }
 
-    Column {
-        anchors.centerIn: parent
-        width: 400
-        spacing: 8
+    // T4.1: criar dispositivo (aparelho → sistema e imagem → recursos).
+    Dialogo {
+        id: criando
+        anchors.fill: parent
+        titulo: "Criar dispositivo"
+        largura: 520
+        onPedeFechar: visible = false
 
-        Rectangle {
+        Text { text: "1. Aparelho"; color: "#f0f0f0"; font.bold: true }
+        Escolha {
             width: parent.width
-            height: coluna.height + 24
-            color: "#2c2c2c"
-            border.color: "#E95420"
-            border.width: 1
+            valor: disp.perfil
+            opcoes: [
+                { valor: "fp5", nome: "Fairphone 5" },
+                { valor: "fp4", nome: "Fairphone 4" },
+                { valor: "billie2", nome: "OnePlus Nord N100" },
+                { valor: "mimameid", nome: "Volla Phone 22" },
+                { valor: "algiz", nome: "Volla Quintus" },
+                { valor: "mimir", nome: "Volla Tablet" }
+            ]
+            onEscolhido: disp.perfil = valor
+        }
 
+        Text { text: "2. Sistema"; color: "#f0f0f0"; font.bold: true }
+        Escolha {
+            width: parent.width
+            valor: disp.canal
+            opcoes: [
+                { valor: "noble", nome: "24.04 noble" },
+                { valor: "focal", nome: "20.04 focal" }
+            ]
+            onEscolhido: disp.canal = valor
+        }
+        Row {
+            width: parent.width
+            spacing: 10
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Imagem:"
+                color: "#9a9a9a"
+            }
+            Text {
+                id: estadoImagem
+                objectName: "estadoImagem"
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - 220
+                color: "#e6e6e6"
+                elide: Text.ElideRight
+                text: "ainda não baixada"
+            }
+            BotaoPlano {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Baixar imagem"
+                onClicked: disp.baixar()
+            }
+        }
+        Timer {
+            interval: 1000
+            repeat: true
+            running: disp.visible
+            onTriggered: disp.progresso()
+        }
+
+        Text { text: "3. Recursos"; color: "#f0f0f0"; font.bold: true }
+        Text { text: "Nome"; color: "#9a9a9a" }
+        CampoTexto {
+            id: nome
+            width: parent.width
+            exemplo: "fp5"
+        }
+        Row {
+            spacing: 16
             Column {
-                id: coluna
-                x: 12
-                y: 12
-                width: parent.width - 24
-                spacing: 6
-
-                Text {
-                    text: "Dispositivos"
-                    font.bold: true
-                    color: "white"
+                spacing: 4
+                Text { text: "RAM (MB)"; color: "#9a9a9a" }
+                CampoTexto {
+                    id: ram
+                    objectName: "campoRam"
+                    width: 110
+                    text: "3072"
                 }
-
-                Repeater {
-                    model: linhas
-                    Row {
-                        spacing: 6
-                        property var partes: modelData.split("|")
-                        Text {
-                            width: 190
-                            color: "white"
-                            elide: Text.ElideRight
-                            text: partes[0] + " · " + partes[1] + " · " + estadoPt(partes[2])
-                        }
-                        Button {
-                            width: 34
-                            text: "▶"
-                            onClicked: operar("ligar", partes[0])
-                        }
-                        Button {
-                            width: 34
-                            text: "■"
-                            onClicked: operar("parar", partes[0])
-                        }
-                        Button {
-                            width: 34
-                            text: "⌂"
-                            onClicked: operar("restaurar", partes[0])
-                        }
-                        Button {
-                            width: 34
-                            text: "×"
-                            onClicked: operar("apagar", partes[0])
-                        }
-                    }
-                }
-
-                Text {
-                    visible: linhas.length === 0
-                    text: "Nenhum dispositivo. Crie o primeiro abaixo."
-                    color: "white"
-                }
-
-                Text {
-                    text: "+ Criar dispositivo"
-                    font.bold: true
-                    color: "white"
-                }
-
-                Text { text: "Nome"; color: "white" }
-                TextInput {
-                    id: nome
-                    width: parent.width
-                    color: "white"
-                }
-
-                Text { text: "Aparelho"; color: "white" }
-                Column {
-                    spacing: 2
-                    Repeater {
-                        model: ["fp5|Fairphone 5", "fp4|Fairphone 4", "billie2|OnePlus Nord N100",
-                                "mimameid|Volla Phone 22", "algiz|Volla Quintus", "mimir|Volla Tablet"]
-                        Button {
-                            property string pid: modelData.split("|")[0]
-                            text: (perfil === pid ? "• " : "○ ") + modelData.split("|")[1]
-                            onClicked: perfil = pid
-                        }
-                    }
-                }
-
-                Text { text: "Sistema"; color: "white" }
-                Row {
-                    spacing: 6
-                    Button {
-                        text: (canal === "noble" ? "• " : "○ ") + "24.04 noble"
-                        onClicked: canal = "noble"
-                    }
-                    Button {
-                        text: (canal === "focal" ? "• " : "○ ") + "20.04 focal"
-                        onClicked: canal = "focal"
-                    }
-                }
-
-                Text { text: "Imagem"; color: "white" }
-                Text {
-                    id: estadoImagem
-                    objectName: "estadoImagem"
-                    color: "white"
-                    wrapMode: Text.Wrap
-                    width: parent.width
-                    text: "ainda não baixada"
-                }
-                Button {
-                    text: "Baixar imagem"
-                    onClicked: disp.baixar()
-                }
-                Timer {
-                    interval: 1000
-                    repeat: true
-                    running: disp.visible
-                    onTriggered: disp.progresso()
-                }
-
-                Row {
-                    spacing: 6
-                    Text { text: "RAM (MB)"; color: "white" }
-                    TextInput {
-                        id: ram
-                        objectName: "campoRam"
-                        width: 60
-                        color: "white"
-                        text: "3072"
-                    }
-                    Text { text: "CPUs"; color: "white" }
-                    TextInput {
-                        id: cpus
-                        objectName: "campoCpus"
-                        width: 40
-                        color: "white"
-                        text: "4"
-                    }
-                    Button {
-                        text: "Criar"
-                        font.bold: true
-                        onClicked: disp.criar()
-                    }
-                }
-
-                Text {
-                    visible: erro !== ""
-                    text: erro
-                    color: "red"
-                    wrapMode: Text.Wrap
-                    width: parent.width
-                }
-
-                Button {
-                    text: "Fechar"
-                    onClicked: disp.fechar()
+            }
+            Column {
+                spacing: 4
+                Text { text: "CPUs"; color: "#9a9a9a" }
+                CampoTexto {
+                    id: cpus
+                    objectName: "campoCpus"
+                    width: 80
+                    text: "4"
                 }
             }
         }
+
+        Text {
+            visible: erro !== ""
+            width: parent.width
+            text: erro
+            color: "#ff6b6b"
+            wrapMode: Text.Wrap
+        }
+
+        acoes: [
+            BotaoPlano {
+                text: "Cancelar"
+                onClicked: criando.visible = false
+            },
+            BotaoPlano {
+                text: "Criar"
+                primario: true
+                onClicked: disp.criar()
+            }
+        ]
     }
 }

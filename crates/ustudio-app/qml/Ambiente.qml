@@ -5,10 +5,11 @@ import com.ustudio.app 1.0
 // Verificação do ambiente (T0, #37): mostra o que falta no Linux para o
 // uStudio funcionar. Não instala nada: mostra o comando (selecionável para
 // copiar com Ctrl+C) e o usuário roda.
-Item {
+Dialogo {
     id: ambiente
-    visible: false
-    z: 600
+    titulo: "Preparando o uStudio"
+    largura: 560
+    onPedeFechar: fechar()
 
     property var ponte
     property var camada
@@ -24,9 +25,9 @@ Item {
     }
 
     function cor(estado) {
-        if (estado === "aviso") return "#e6b800";
-        if (estado === "critico") return "red";
-        return "green";
+        if (estado === "aviso") return "#f0a020";
+        if (estado === "critico") return "#ff6b6b";
+        return "#3eb34f";
     }
 
     function abrir() {
@@ -73,131 +74,113 @@ Item {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "black"
-        opacity: 0.5
-        MouseArea {
-            anchors.fill: parent
-            onClicked: ambiente.fechar()
-        }
+    Text {
+        objectName: "resumoAmb"
+        visible: resumo !== ""
+        text: resumo === "ok" ? "Tudo pronto para usar."
+             : resumo === "aviso" ? "Faltam itens opcionais. O uStudio funciona; alguns recursos ficam limitados."
+             : "Faltam itens críticos. O Designer funciona; o que depende deles fica desabilitado."
+        color: "#bdbdbd"
+        wrapMode: Text.Wrap
+        width: parent.width
     }
 
     Column {
-        anchors.centerIn: parent
-        width: 460
-        spacing: 8
+        id: lista
+        objectName: "linhasAmb"
+        width: parent.width
+        spacing: 10
 
-        Rectangle {
-            width: parent.width
-            height: coluna.height + 24
-            color: "#2c2c2c"
-            border.color: "#E95420"
-            border.width: 1
+        Repeater {
+            model: linhas
+            delegate: Row {
+                width: lista.width
+                spacing: 10
 
-            Flickable {
-                x: 12
-                y: 12
-                width: parent.width - 24
-                height: Math.min(coluna.height, 560)
-                contentWidth: width
-                contentHeight: coluna.height
-                clip: true
-
+                Text {
+                    width: 18
+                    text: simbolo(modelData.estado)
+                    color: cor(modelData.estado)
+                    font.pixelSize: 16
+                }
                 Column {
-                    id: coluna
-                    width: parent.width
-                    spacing: 6
-
+                    width: lista.width - 28
+                    spacing: 3
                     Text {
-                        text: "Preparando o uStudio"
+                        text: modelData.rotulo
                         font.bold: true
-                        color: "white"
-                    }
-
-                    Text {
-                        objectName: "resumoAmb"
-                        visible: resumo !== ""
-                        text: resumo === "ok" ? "Tudo pronto para usar."
-                             : resumo === "aviso" ? "Faltam itens opcionais."
-                             : "Faltam itens críticos."
-                        color: "white"
-                    }
-
-                    Column {
-                        id: lista
-                        objectName: "linhasAmb"
-                        width: parent.width
-                        spacing: 6
-
-                        Repeater {
-                            model: linhas
-                            delegate: Column {
-                                width: lista.width
-                                spacing: 2
-
-                                Row {
-                                    spacing: 8
-                                    Text {
-                                        text: simbolo(modelData.estado)
-                                        color: cor(modelData.estado)
-                                        font.pixelSize: 16
-                                    }
-                                    Column {
-                                        width: lista.width - 30
-                                        spacing: 1
-                                        Text {
-                                            text: modelData.rotulo
-                                            font.bold: true
-                                            color: "white"
-                                            wrapMode: Text.Wrap
-                                            width: parent.width
-                                        }
-                                        Text {
-                                            text: modelData.detalhe
-                                            color: "#bdbdbd"
-                                            wrapMode: Text.Wrap
-                                            width: parent.width
-                                        }
-                                    }
-                                }
-
-                                TextInput {
-                                    visible: modelData.comando !== ""
-                                    width: lista.width - 30
-                                    x: 30
-                                    text: "$ " + modelData.comando
-                                    color: "#8ab4f8"
-                                    readOnly: true
-                                    selectByMouse: true
-                                    wrapMode: TextInput.Wrap
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        objectName: "erroAmb"
-                        visible: erro !== ""
-                        text: erro
-                        color: "red"
+                        color: "#f0f0f0"
                         wrapMode: Text.Wrap
                         width: parent.width
                     }
-
-                    Row {
-                        spacing: 8
-                        Button {
-                            text: "Verificar de novo"
-                            onClicked: ambiente.atualizar()
+                    Text {
+                        text: modelData.detalhe
+                        color: "#9a9a9a"
+                        wrapMode: Text.Wrap
+                        width: parent.width
+                    }
+                    // Comando que resolve: selecionável e com Copiar.
+                    Rectangle {
+                        visible: modelData.comando !== ""
+                        width: parent.width
+                        height: Math.max(30, comando.contentHeight + 12)
+                        radius: 4
+                        color: "#1e1e1e"
+                        border.color: "#3d3d3d"
+                        TextInput {
+                            id: comando
+                            anchors {
+                                left: parent.left
+                                leftMargin: 8
+                                right: copiar.left
+                                rightMargin: 6
+                                verticalCenter: parent.verticalCenter
+                            }
+                            text: "$ " + modelData.comando
+                            font.family: "monospace"
+                            color: "#8ab4f8"
+                            readOnly: true
+                            selectByMouse: true
+                            wrapMode: TextInput.Wrap
                         }
-                        Button {
-                            text: "Continuar mesmo assim"
-                            onClicked: ambiente.continuar()
+                        BotaoPlano {
+                            id: copiar
+                            anchors {
+                                right: parent.right
+                                rightMargin: 2
+                                verticalCenter: parent.verticalCenter
+                            }
+                            text: "Copiar"
+                            corTexto: "#bdbdbd"
+                            onClicked: {
+                                Clipboard.push(modelData.comando);
+                                if (camada) camada.mensagem = "Comando copiado.";
+                            }
                         }
                     }
                 }
             }
         }
     }
+
+    Text {
+        objectName: "erroAmb"
+        visible: erro !== ""
+        text: erro
+        color: "#ff6b6b"
+        wrapMode: Text.Wrap
+        width: parent.width
+    }
+
+    acoes: [
+        BotaoPlano {
+            text: "Verificar de novo"
+            onClicked: ambiente.atualizar()
+        },
+        BotaoPlano {
+            text: "Continuar mesmo assim"
+            primario: true
+            onClicked: ambiente.continuar()
+        }
+    ]
 }

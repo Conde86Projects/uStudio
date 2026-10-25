@@ -159,8 +159,10 @@ Window {
     }
 
     // Desenvolvimento: `--tamanho=LxA` fixa a janela, `--codigo` abre o
-    // painel Código, `--aparelho=id` escolhe a moldura e `--captura=arq.png`
-    // salva uma imagem da janela depois que a página carrega, e fecha.
+    // painel Código, `--aparelho=id` escolhe a moldura, `--tela=nome` abre
+    // uma tela (inicio, ambiente, novo, busca, dispositivos, emulador,
+    // ajustes, console, mapa) e `--captura=arq.png` salva uma imagem da
+    // janela depois que a página carrega, e fecha.
     function argumento(nome) {
         var args = Qt.application.arguments;
         for (var i = 0; i < args.length; i++) {
@@ -169,6 +171,18 @@ Window {
         return "";
     }
     property string captura: argumento("--captura")
+
+    function abrirTela(nome) {
+        if (nome === "inicio") telaInicio.abrir();
+        else if (nome === "ambiente") ambiente.abrir();
+        else if (nome === "novo") novo.abrir();
+        else if (nome === "busca") busca.abrir();
+        else if (nome === "dispositivos") dispositivos.abrir();
+        else if (nome === "emulador") emulador.abrir("");
+        else if (nome === "ajustes") ajustes.abrir();
+        else if (nome === "console") consola.visivel = true;
+        else if (nome === "mapa") { modo = "mapa"; roteiro.recarregar(); }
+    }
 
     Timer {
         id: capturar
@@ -190,6 +204,7 @@ Window {
         if (fonte === "") telaInicio.abrir();
         if (Qt.application.arguments.indexOf("--codigo") >= 0) codigo.aberto = true;
         if (argumento("--aparelho") !== "") aparelhoCanvas = argumento("--aparelho");
+        abrirTela(argumento("--tela"));
         if (captura !== "") capturar.start();
     }
 
@@ -240,9 +255,97 @@ Window {
         z: -1
     }
 
+    // Barra lateral (doc/telas.md T1/T4): Início, Designer, Dispositivos e
+    // Configurações; a tela atual fica marcada.
+    property string vista: telaInicio.visible ? "inicio"
+                         : (dispositivos.visible ? "dispositivos" : "designer")
+
+    function irPara(qual) {
+        if (qual !== "inicio") telaInicio.fechar();
+        if (qual !== "dispositivos") dispositivos.fechar();
+        if (qual === "inicio" && !telaInicio.visible) telaInicio.abrir();
+        if (qual === "dispositivos" && !dispositivos.visible) dispositivos.abrir();
+    }
+
+    Rectangle {
+        id: trilho
+        anchors {
+            left: parent.left
+            top: parent.top
+            bottom: parent.bottom
+        }
+        width: 52
+        z: 700
+        color: "#1f1f1f"
+
+        Rectangle {
+            anchors {
+                right: parent.right
+                top: parent.top
+                bottom: parent.bottom
+            }
+            width: 1
+            color: "#3d3d3d"
+        }
+
+        Column {
+            y: 8
+            width: parent.width
+            spacing: 4
+            Repeater {
+                model: [
+                    { qual: "inicio", icone: "⌂", nome: "Início" },
+                    { qual: "designer", icone: "✎", nome: "Designer" },
+                    { qual: "dispositivos", icone: "▣", nome: "Dispositivos" }
+                ]
+                delegate: Item {
+                    width: trilho.width
+                    height: 44
+                    Rectangle {
+                        visible: janela.vista === modelData.qual
+                        width: 3
+                        height: parent.height - 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: "#6cb2ff"
+                    }
+                    BotaoPlano {
+                        anchors.centerIn: parent
+                        width: 40
+                        height: 40
+                        text: modelData.icone
+                        font.pixelSize: 18
+                        corTexto: janela.vista === modelData.qual ? "#6cb2ff" : "#9a9a9a"
+                        dica: modelData.nome
+                        onClicked: janela.irPara(modelData.qual)
+                    }
+                }
+            }
+        }
+
+        BotaoPlano {
+            anchors {
+                horizontalCenter: parent.horizontalCenter
+                bottom: parent.bottom
+                bottomMargin: 10
+            }
+            width: 40
+            height: 40
+            text: "⚙"
+            font.pixelSize: 18
+            corTexto: "#9a9a9a"
+            dica: "Configurações"
+            onClicked: ajustes.abrir()
+        }
+    }
+
     Item {
         id: designer
-        anchors.fill: parent
+        anchors {
+            left: trilho.right
+            right: parent.right
+            top: parent.top
+            bottom: parent.bottom
+        }
         visible: ponte.erro_inicial === ""
 
         // Barra de cima: página aberta (com o menu do app) e ações globais.
@@ -832,7 +935,12 @@ Window {
 
     Inicio {
         id: telaInicio
-        anchors.fill: parent
+        anchors {
+            left: trilho.right
+            right: parent.right
+            top: parent.top
+            bottom: parent.bottom
+        }
         ponte: ponte
         inicio: ini
         camada: camada
@@ -852,7 +960,13 @@ Window {
 
     Dispositivos {
         id: dispositivos
-        anchors.fill: parent
+        anchors {
+            left: trilho.right
+            right: parent.right
+            top: parent.top
+            bottom: parent.bottom
+        }
+        aoVer: function(nome) { emulador.abrir(nome); }
         ponte: disp
         camada: camada
         conf: conf
@@ -863,5 +977,6 @@ Window {
         anchors.fill: parent
         ponte: disp
         camada: camada
+        aoDispositivos: function() { dispositivos.abrir(); }
     }
 }

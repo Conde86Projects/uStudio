@@ -24,7 +24,11 @@ fn main() {
             .qml_file("qml/Ambiente.qml")
             .qml_file("qml/Inicio.qml")
             .qml_file("qml/Secao.qml")
-            .qml_file("qml/BotaoPlano.qml"),
+            .qml_file("qml/BotaoPlano.qml")
+            .qml_file("qml/Dialogo.qml")
+            .qml_file("qml/CampoTexto.qml")
+            .qml_file("qml/Escolha.qml")
+            .qml_file("qml/Marcador.qml"),
     )
     .files([
         "src/bridge.rs",

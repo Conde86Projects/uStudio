@@ -154,33 +154,47 @@ Column {
         camada.selecionar(r.slice(3));
     }
 
+    Rectangle {
+        width: parent.width
+        height: 1
+        color: "#3d3d3d"
+    }
+
     Row {
         width: parent.width
+        height: 32
         spacing: 6
+        leftPadding: 10
         Text {
+            anchors.verticalCenter: parent.verticalCenter
             text: "Console"
             font.bold: true
-            color: "white"
+            color: "#f0f0f0"
         }
         BotaoPlano {
+            anchors.verticalCenter: parent.verticalCenter
             text: "Logs"
             corTexto: consola.aba === "logs" ? "#6cb2ff" : "#e6e6e6"
             onClicked: consola.mostrarAba("logs")
         }
         BotaoPlano {
+            anchors.verticalCenter: parent.verticalCenter
             text: "Comandos"
             corTexto: consola.aba === "comandos" ? "#6cb2ff" : "#e6e6e6"
             onClicked: consola.mostrarAba("comandos")
         }
         BotaoPlano {
+            anchors.verticalCenter: parent.verticalCenter
             text: "Shell"
             corTexto: consola.aba === "shell" ? "#6cb2ff" : "#e6e6e6"
             onClicked: consola.mostrarAba("shell")
         }
-        TextInput {
+        CampoTexto {
             id: filtro
+            anchors.verticalCenter: parent.verticalCenter
             width: 200
-            color: "white"
+            height: 26
+            exemplo: "filtrar"
             visible: consola.aba === "logs"
             onTextChanged: consola.atualizar()
         }
@@ -216,17 +230,23 @@ Column {
             width: parent.width
             Repeater {
                 model: linhas
-                Row {
+                // Item (não Row): a área de clique cobre a linha; dentro de
+                // uma Row o anchors.fill era ignorado e o clique não ia.
+                Item {
                     property string texto: modelData
                     property var ref: referencia(modelData)
+                    width: consola.width
+                    height: linhaLog.height
                     Text {
-                        width: consola.width
+                        id: linhaLog
+                        x: 10
+                        width: parent.width - 20
                         text: texto
-                        color: ref ? "#E95420" : "white"
+                        color: ref ? "#6cb2ff" : "#e6e6e6"
+                        font.underline: ref !== null
                         font.family: "monospace"
                         font.pointSize: 9
                         wrapMode: Text.Wrap
-                        elide: Text.ElideRight
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -270,7 +290,7 @@ Column {
                     property string pastaProc: partes.length > 2 ? partes[2] : ""
                     Text {
                         text: estadoProc + " · " + (partes.length > 3 ? partes[3] : "")
-                        color: estadoProc === "rodando" ? "#6cb2ff" : (estadoProc.indexOf("falhou") === 0 ? "#E95420" : "white")
+                        color: estadoProc === "rodando" ? "#6cb2ff" : (estadoProc.indexOf("falhou") === 0 ? "#ff6b6b" : "#e6e6e6")
                         font.family: "monospace"
                         font.pointSize: 9
                     }
@@ -278,7 +298,7 @@ Column {
                         id: campoComando
                         width: 220
                         text: comandoProc
-                        color: "white"
+                        color: "#e6e6e6"
                         readOnly: true
                         font.family: "monospace"
                         font.pointSize: 9
@@ -320,7 +340,7 @@ Column {
                     Text {
                         width: consola.width
                         text: modelData
-                        color: modelData.indexOf("erro: ") === 0 ? "#E95420" : "white"
+                        color: modelData.indexOf("erro: ") === 0 ? "#ff6b6b" : "#e6e6e6"
                         font.family: "monospace"
                         font.pointSize: 9
                         wrapMode: Text.Wrap
@@ -328,18 +348,25 @@ Column {
                 }
                 Repeater {
                     model: historico
-                    Row {
-                        spacing: 6
-                        Text {
-                            text: "↑"
-                            color: "#6cb2ff"
-                            font.pointSize: 9
-                        }
-                        Text {
-                            text: modelData
-                            color: "#e6e6e6"
-                            font.family: "monospace"
-                            font.pointSize: 9
+                    // Item com a área de clique por cima (reusa o comando).
+                    Item {
+                        width: consola.width
+                        height: linhaHist.height
+                        Row {
+                            id: linhaHist
+                            x: 10
+                            spacing: 6
+                            Text {
+                                text: "↑"
+                                color: "#6cb2ff"
+                                font.pointSize: 9
+                            }
+                            Text {
+                                text: modelData
+                                color: "#bdbdbd"
+                                font.family: "monospace"
+                                font.pointSize: 9
+                            }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -353,13 +380,38 @@ Column {
         Row {
             width: parent.width
             spacing: 6
-            TextInput {
-                id: entradaShell
+            Rectangle {
                 width: parent.width - 100
-                color: "white"
-                font.family: "monospace"
-                font.pointSize: 9
-                onAccepted: consola.enviarShell()
+                height: 28
+                radius: 4
+                color: "#1e1e1e"
+                border.color: entradaShell.activeFocus ? "#6cb2ff" : "#444444"
+                TextInput {
+                    id: entradaShell
+                    anchors {
+                        fill: parent
+                        leftMargin: 8
+                        rightMargin: 8
+                    }
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: "#e6e6e6"
+                    clip: true
+                    selectByMouse: true
+                    font.family: "monospace"
+                    font.pointSize: 9
+                    onAccepted: consola.enviarShell()
+                }
+                Text {
+                    anchors {
+                        left: parent.left
+                        leftMargin: 8
+                        verticalCenter: parent.verticalCenter
+                    }
+                    visible: entradaShell.text === ""
+                    text: "comando no dispositivo (como phablet)"
+                    color: "#7a7a7a"
+                    font.pointSize: 9
+                }
             }
             BotaoPlano {
                 text: "Enviar"

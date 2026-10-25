@@ -161,6 +161,8 @@ Column {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.OpenHandCursor
+                            // A coluna rola; sem isto, arrastar a peça viraria rolagem.
+                            preventStealing: true
                             property real x0: 0
                             property real y0: 0
                             onPressed: {

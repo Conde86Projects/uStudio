@@ -5,13 +5,18 @@ import com.ustudio.app 1.0
 // Emulador (T5): tela do virtual via `screendump`, toque e botões.
 // O ciclo de vida (ligar/parar) mora no Dispositivos (#19); aqui é ver,
 // tocar, girar, energia, volume e captura (evidência do fluxo 11).
-Item {
+Dialogo {
     id: emu
-    visible: false
-    z: 600
+    titulo: nome === "" ? "Emulador" : nome + " · " + (estado === "" ? "…" : estado)
+    // Medidas da tela iguais às de antes (o teste de giro confere a
+    // proporção e o toque por elas): 322 retrato, 504 paisagem.
+    largura: (paisagem ? 504 : 322) + 80
+    onPedeFechar: fechar()
 
     property var ponte
     property var camada
+    // Abre o Device Manager (o estado vazio oferece o caminho).
+    property var aoDispositivos: null
 
     property string nome: ""
     property string estado: ""
@@ -44,9 +49,7 @@ Item {
     function abrir(qual) {
         erro = "";
         nome = (qual === undefined || qual === "") ? escolher() : qual;
-        if (nome === "") {
-            erro = "Ligue um dispositivo no Dispositivos.";
-        }
+        // Sem dispositivo, o estado vazio do diálogo explica o que fazer.
         paisagem = false;
         telaLarg = 0;
         telaAlt = 0;
@@ -143,135 +146,149 @@ Item {
         });
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "black"
-        opacity: 0.5
-        MouseArea {
-            anchors.fill: parent
-            onClicked: emu.fechar()
+    // Sem dispositivo ligado: diz o que fazer, em vez de uma tela vazia.
+    Column {
+        visible: nome === ""
+        width: parent.width
+        spacing: 10
+        Text {
+            width: parent.width
+            text: "Nenhum dispositivo ligado. Ligue um no Device Manager para ver a tela aqui."
+            color: "#bdbdbd"
+            wrapMode: Text.Wrap
+        }
+        BotaoPlano {
+            text: "Abrir Dispositivos"
+            primario: true
+            onClicked: {
+                emu.fechar();
+                if (emu.aoDispositivos) emu.aoDispositivos();
+            }
         }
     }
 
     Row {
-        anchors.centerIn: parent
-        spacing: 8
+        visible: nome !== ""
+        spacing: 10
 
+        // Tela do Ubuntu Touch na moldura escura (como no canvas).
         Rectangle {
             width: emu.paisagem ? 504 : 322
-            height: coluna.height + 24
-            color: "#2c2c2c"
-            border.color: "#E95420"
-            border.width: 1
+            height: tela.height + 24
+            radius: 22
+            color: "#151515"
+            border.color: "#555555"
 
-            Column {
-                id: coluna
+            // Contêiner da tela (o teste de giro mede a moldura dois níveis
+            // acima da imagem).
+            Item {
+                anchors.fill: parent
+
+            Image {
+                id: tela
                 x: 12
                 y: 12
                 width: parent.width - 24
-                spacing: 6
-
-                Text {
-                    text: nome + " · " + estado
-                    font.bold: true
-                    color: "white"
-                }
-
-                Image {
-                    id: tela
-                    width: parent.width
-                    height: emu.paisagem && emu.telaLarg > 0 ? Math.round(width * emu.telaAlt / emu.telaLarg) : 480
-                    fillMode: Image.PreserveAspectFit
-                    cache: false
-                    MouseArea {
-                        anchors.fill: parent
-                        onPressed: {
-                            emu.inicioX = mouse.x / width;
-                            emu.inicioY = mouse.y / height;
-                            emu.comCtrl = (mouse.modifiers & Qt.ControlModifier) !== 0;
-                            emu.gesto = false;
-                            emu.pressEnviado = false;
-                            if (!emu.eBorda(emu.inicioX, emu.inicioY) && !emu.comCtrl) {
-                                ponte.toque(nome, mouse.x / width, mouse.y / height, "1");
-                                emu.pressEnviado = true;
-                            }
+                height: emu.paisagem && emu.telaLarg > 0 ? Math.round(width * emu.telaAlt / emu.telaLarg) : 480
+                fillMode: Image.PreserveAspectFit
+                cache: false
+                MouseArea {
+                    anchors.fill: parent
+                    // O diálogo rola; sem isto, arrastar na tela viraria rolagem.
+                    preventStealing: true
+                    onPressed: {
+                        emu.inicioX = mouse.x / width;
+                        emu.inicioY = mouse.y / height;
+                        emu.comCtrl = (mouse.modifiers & Qt.ControlModifier) !== 0;
+                        emu.gesto = false;
+                        emu.pressEnviado = false;
+                        if (!emu.eBorda(emu.inicioX, emu.inicioY) && !emu.comCtrl) {
+                            ponte.toque(nome, mouse.x / width, mouse.y / height, "1");
+                            emu.pressEnviado = true;
                         }
-                        onPositionChanged: {
-                            if (!pressed) return;
-                            var fimX = mouse.x / width;
-                            var fimY = mouse.y / height;
-                            if (!emu.pressEnviado && !emu.gesto && emu.distancia(fimX, fimY) > emu.limiarGesto) {
-                                emu.gesto = true;
-                            }
-                            if (emu.pressEnviado) ponte.toque(nome, fimX, fimY, "1");
+                    }
+                    onPositionChanged: {
+                        if (!pressed) return;
+                        var fimX = mouse.x / width;
+                        var fimY = mouse.y / height;
+                        if (!emu.pressEnviado && !emu.gesto && emu.distancia(fimX, fimY) > emu.limiarGesto) {
+                            emu.gesto = true;
                         }
-                        onReleased: {
-                            var fimX = mouse.x / width;
-                            var fimY = mouse.y / height;
-                            if (!emu.pressEnviado) {
-                                if (emu.gesto) {
-                                    // Ctrl vence a borda: pinça centrada no pressionar,
-                                    // vetor euclidiano até soltar (sem raio inicial).
-                                    if (emu.comCtrl) {
-                                        ponte.pinca(nome, emu.inicioX, emu.inicioY, fimX - emu.inicioX, fimY - emu.inicioY);
-                                    } else {
-                                        ponte.deslize(nome, emu.inicioX, emu.inicioY, fimX, fimY);
-                                    }
+                        if (emu.pressEnviado) ponte.toque(nome, fimX, fimY, "1");
+                    }
+                    onReleased: {
+                        var fimX = mouse.x / width;
+                        var fimY = mouse.y / height;
+                        if (!emu.pressEnviado) {
+                            if (emu.gesto) {
+                                // Ctrl vence a borda: pinça centrada no pressionar,
+                                // vetor euclidiano até soltar (sem raio inicial).
+                                if (emu.comCtrl) {
+                                    ponte.pinca(nome, emu.inicioX, emu.inicioY, fimX - emu.inicioX, fimY - emu.inicioY);
                                 } else {
-                                    ponte.toque(nome, emu.inicioX, emu.inicioY, "1");
-                                    ponte.toque(nome, fimX, fimY, "0");
+                                    ponte.deslize(nome, emu.inicioX, emu.inicioY, fimX, fimY);
                                 }
                             } else {
+                                ponte.toque(nome, emu.inicioX, emu.inicioY, "1");
                                 ponte.toque(nome, fimX, fimY, "0");
                             }
+                        } else {
+                            ponte.toque(nome, fimX, fimY, "0");
                         }
                     }
                 }
-
-                Text {
-                    visible: erro !== ""
-                    text: erro
-                    color: "red"
-                    wrapMode: Text.Wrap
-                    width: parent.width
-                }
-
-                Button {
-                    text: "Fechar"
-                    onClicked: emu.fechar()
-                }
+            }
             }
         }
 
+        // Botões do aparelho: ícones planos com dica.
         Column {
-            spacing: 6
-            Button {
-                width: 56
+            spacing: 4
+            BotaoPlano {
+                width: 36
+                height: 36
                 text: "⏻"
+                dica: "Energia (segure: menu de desligar)"
                 onClicked: emu.tecla("power")
                 onPressAndHold: camada.mensagem = "Menu de desligar: pare no Dispositivos (■)."
             }
-            Button {
-                width: 56
+            BotaoPlano {
+                width: 36
+                height: 36
                 text: "🔊"
+                dica: "Volume +"
                 onClicked: emu.tecla("volume_up")
             }
-            Button {
-                width: 56
+            BotaoPlano {
+                width: 36
+                height: 36
                 text: "🔉"
+                dica: "Volume −"
                 onClicked: emu.tecla("volume_down")
             }
-            Button {
-                width: 56
+            BotaoPlano {
+                width: 36
+                height: 36
                 text: "⟳"
+                dica: "Girar"
                 onClicked: emu.girar()
             }
-            Button {
-                width: 56
+            BotaoPlano {
+                width: 36
+                height: 36
                 text: "📷"
+                dica: "Captura"
                 onClicked: emu.capturar()
             }
         }
+    }
+
+    Text {
+        visible: erro !== ""
+        text: erro
+        color: "#ff6b6b"
+        wrapMode: Text.Wrap
+        width: parent.width
     }
 
     Timer {

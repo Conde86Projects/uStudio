@@ -12,7 +12,12 @@ Item {
     property color corTexto: "#e6e6e6"
     // Texto alinhado à esquerda (linhas de lista) em vez de centralizado.
     property bool aEsquerda: false
+    // Ação principal da tela (Criar, Ligar…): fundo azul e letra clara.
+    property bool primario: false
     signal clicked()
+    signal pressAndHold()
+    // Dica ao passar o mouse (botões só com ícone).
+    property string dica: ""
 
     implicitWidth: rotulo.implicitWidth + 16
     implicitHeight: 26
@@ -21,8 +26,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 4
-        color: toque.pressed ? "#4a4a4a"
-             : (toque.containsMouse ? "#3c3c3c" : botao.color)
+        color: botao.primario
+               ? (toque.pressed ? "#245a96" : (toque.containsMouse ? "#3a7cc4" : "#2f6db5"))
+               : (toque.pressed ? "#4a4a4a" : (toque.containsMouse ? "#3c3c3c" : botao.color))
     }
 
     Text {
@@ -31,7 +37,8 @@ Item {
         x: botao.aEsquerda ? 6 : (botao.width - width) / 2
         width: Math.min(implicitWidth, botao.width - 8)
         elide: Text.ElideRight
-        color: botao.corTexto
+        color: botao.primario ? "#ffffff" : botao.corTexto
+        font.bold: botao.primario
     }
 
     MouseArea {
@@ -41,5 +48,25 @@ Item {
         enabled: botao.enabled
         cursorShape: Qt.PointingHandCursor
         onClicked: botao.clicked()
+        onPressAndHold: botao.pressAndHold()
+    }
+
+    Rectangle {
+        visible: botao.dica !== "" && toque.containsMouse
+        z: 50
+        x: botao.width + 6
+        anchors.verticalCenter: parent.verticalCenter
+        width: textoDica.implicitWidth + 12
+        height: 24
+        radius: 4
+        color: "#1e1e1e"
+        border.color: "#3d3d3d"
+        Text {
+            id: textoDica
+            anchors.centerIn: parent
+            text: botao.dica
+            color: "#e6e6e6"
+            font.pixelSize: 12
+        }
     }
 }

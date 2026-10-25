@@ -3,11 +3,13 @@ import Lomiri.Components 1.3
 import com.ustudio.app 1.0
 
 // Configurações (T7): edita e persiste `~/.config/ustudio/config.toml`.
-// Sem ComboBox: as escolhas usam os botões de rádio do projeto (•/○).
-Item {
+// Escolhas planas (Escolha), opções liga/desliga (Marcador) e campos que
+// gravam ao parar de digitar ou no Enter.
+Dialogo {
     id: ajustes
-    visible: false
-    z: 600
+    titulo: "Configurações"
+    largura: 520
+    onPedeFechar: fechar()
 
     property var ponte
     property var camada
@@ -77,191 +79,162 @@ Item {
         erro = "";
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "black"
-        opacity: 0.5
-        MouseArea {
-            anchors.fill: parent
-            onClicked: ajustes.fechar()
+    // Título de grupo com linha fina.
+    component Grupo: Column {
+        property alias text: tituloGrupo.text
+        width: parent ? parent.width : 0
+        topPadding: 6
+        spacing: 4
+        Text {
+            id: tituloGrupo
+            color: "#f0f0f0"
+            font.bold: true
+        }
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: "#3d3d3d"
         }
     }
 
-    Column {
-        anchors.centerIn: parent
-        width: 420
-        spacing: 8
+    Grupo { text: "Geral" }
+    Text { text: "Pasta dos projetos"; color: "#9a9a9a" }
+    CampoTexto {
+        width: parent.width
+        text: pastaProjetos
+        exemplo: "~/uStudio"
+        onAccepted: definir("pasta_projetos", text)
+        onParou: definir("pasta_projetos", text)
+    }
+    Text { text: "Idioma"; color: "#9a9a9a" }
+    Escolha {
+        width: parent.width
+        valor: idioma
+        opcoes: [{ valor: "pt-BR", nome: "Português" }, { valor: "en", nome: "English" }]
+        onEscolhido: { definir("idioma", valor); idioma = valor; }
+    }
+    Text { text: "Tema do uStudio"; color: "#9a9a9a" }
+    Escolha {
+        width: parent.width
+        valor: tema
+        opcoes: [{ valor: "escuro", nome: "Escuro" }, { valor: "claro", nome: "Claro" }]
+        onEscolhido: { definir("tema", valor); tema = valor; }
+    }
+    Text {
+        visible: tema === "claro"
+        width: parent.width
+        text: "A interface clara chega numa próxima etapa; por enquanto o uStudio segue escuro."
+        color: "#7a7a7a"
+        wrapMode: Text.Wrap
+    }
 
-        Rectangle {
-            width: parent.width
-            height: coluna.height + 24
-            color: "#2c2c2c"
-            border.color: "#E95420"
-            border.width: 1
+    Grupo { text: "Designer" }
+    Text { text: "Unidade"; color: "#9a9a9a" }
+    Escolha {
+        width: parent.width
+        valor: unidade
+        opcoes: [{ valor: "gu", nome: "Grade (gu)" }, { valor: "px", nome: "Pixel (px)" }]
+        onEscolhido: { definir("unidade", valor); unidade = valor; }
+    }
+    Marcador {
+        text: "Mostrar etiquetas id · Tipo"
+        marcado: etiquetas
+        onAlternado: { definir("etiquetas", marcado ? "true" : "false"); etiquetas = marcado; }
+    }
+    Marcador {
+        text: "Salvar automático"
+        marcado: salvarAuto
+        onAlternado: { definir("salvar_auto", marcado ? "true" : "false"); salvarAuto = marcado; }
+    }
 
-            Flickable {
-                x: 12
-                y: 12
-                width: parent.width - 24
-                height: Math.min(coluna.height, 640)
-                contentWidth: width
-                contentHeight: coluna.height
-                clip: true
-
-                Column {
-                    id: coluna
-                    width: parent.width
-                    spacing: 6
-
-                    Text {
-                        text: "Configurações"
-                        font.bold: true
-                        color: "white"
-                    }
-
-                    Text { text: "Geral"; font.bold: true; color: "white" }
-                    Text { text: "Pasta dos projetos"; color: "white" }
-                    TextInput {
-                        width: parent.width
-                        color: "white"
-                        text: pastaProjetos
-                        onAccepted: definir("pasta_projetos", text)
-                    }
-                    Text { text: "Idioma"; color: "white" }
-                    Row {
-                        spacing: 6
-                        Button {
-                            text: (idioma === "pt-BR" ? "• " : "○ ") + "Português"
-                            onClicked: { definir("idioma", "pt-BR"); idioma = "pt-BR"; }
-                        }
-                        Button {
-                            text: (idioma === "en" ? "• " : "○ ") + "English"
-                            onClicked: { definir("idioma", "en"); idioma = "en"; }
-                        }
-                    }
-                    Text { text: "Tema"; color: "white" }
-                    Row {
-                        spacing: 6
-                        Button {
-                            text: (tema === "claro" ? "• " : "○ ") + "Claro"
-                            onClicked: { definir("tema", "claro"); tema = "claro"; }
-                        }
-                        Button {
-                            text: (tema === "escuro" ? "• " : "○ ") + "Escuro"
-                            onClicked: { definir("tema", "escuro"); tema = "escuro"; }
-                        }
-                    }
-
-                    Text { text: "Designer"; font.bold: true; color: "white" }
-                    Text { text: "Unidade"; color: "white" }
-                    Row {
-                        spacing: 6
-                        Button {
-                            text: (unidade === "gu" ? "• " : "○ ") + "Grade (gu)"
-                            onClicked: { definir("unidade", "gu"); unidade = "gu"; }
-                        }
-                        Button {
-                            text: (unidade === "px" ? "• " : "○ ") + "Pixel (px)"
-                            onClicked: { definir("unidade", "px"); unidade = "px"; }
-                        }
-                    }
-                    Button {
-                        text: (etiquetas ? "• " : "○ ") + "Mostrar etiquetas id · Tipo"
-                        onClicked: { definir("etiquetas", etiquetas ? "false" : "true"); etiquetas = !etiquetas; }
-                    }
-                    Button {
-                        text: (salvarAuto ? "• " : "○ ") + "Salvar automático"
-                        onClicked: { definir("salvar_auto", salvarAuto ? "false" : "true"); salvarAuto = !salvarAuto; }
-                    }
-
-                    Text { text: "Emulador"; font.bold: true; color: "white" }
-                    Text { text: "Pasta das imagens (vazio = padrão)"; color: "white" }
-                    TextInput {
-                        width: parent.width
-                        color: "white"
-                        text: pastaImagens
-                        onAccepted: definir("pasta_imagens", text)
-                    }
-                    Row {
-                        spacing: 6
-                        Text { text: "RAM (MB)"; color: "white" }
-                        TextInput {
-                            width: 70
-                            color: "white"
-                            text: ramPadrao
-                            onAccepted: definir("ram_padrao", text)
-                        }
-                        Text { text: "CPUs"; color: "white" }
-                        TextInput {
-                            width: 50
-                            color: "white"
-                            text: cpusPadrao
-                            onAccepted: definir("cpus_padrao", text)
-                        }
-                    }
-                    Text { text: "GPU"; color: "white" }
-                    Row {
-                        spacing: 6
-                        Button {
-                            text: (gpu === "virgl" ? "• " : "○ ") + "VirGL"
-                            onClicked: { definir("gpu", "virgl"); gpu = "virgl"; }
-                        }
-                        Button {
-                            text: (gpu === "software" ? "• " : "○ ") + "Software"
-                            onClicked: { definir("gpu", "software"); gpu = "software"; }
-                        }
-                    }
-                    Button {
-                        text: (desligarVms ? "• " : "○ ") + "Desligar VMs ao sair"
-                        onClicked: { definir("desligar_vms", desligarVms ? "false" : "true"); desligarVms = !desligarVms; }
-                    }
-
-                    Text { text: "Build"; font.bold: true; color: "white" }
-                    Text { text: "Clickable"; color: "white" }
-                    TextInput {
-                        width: parent.width
-                        color: "white"
-                        text: clickable
-                        onAccepted: definir("clickable", text)
-                    }
-                    Text { text: "Arquitetura"; color: "white" }
-                    Row {
-                        spacing: 6
-                        Button {
-                            text: (arch === "all" ? "• " : "○ ") + "Todas (all)"
-                            onClicked: { definir("arch", "all"); arch = "all"; }
-                        }
-                        Button {
-                            text: (arch === "amd64" ? "• " : "○ ") + "amd64"
-                            onClicked: { definir("arch", "amd64"); arch = "amd64"; }
-                        }
-                    }
-
-                    Text { text: "Ambiente"; font.bold: true; color: "white" }
-                    Button {
-                        text: "Verificar ambiente"
-                        onClicked: {
-                            if (ambiente) {
-                                ajustes.fechar();
-                                ambiente.abrir();
-                            }
-                        }
-                    }
-
-                    Text {
-                        visible: erro !== ""
-                        text: erro
-                        color: "red"
-                        wrapMode: Text.Wrap
-                        width: parent.width
-                    }
-
-                    Button {
-                        text: "Fechar"
-                        onClicked: ajustes.fechar()
-                    }
-                }
+    Grupo { text: "Emulador" }
+    Text { text: "Pasta das imagens"; color: "#9a9a9a" }
+    CampoTexto {
+        width: parent.width
+        text: pastaImagens
+        exemplo: "vazio = pasta padrão"
+        onAccepted: definir("pasta_imagens", text)
+        onParou: definir("pasta_imagens", text)
+    }
+    Row {
+        spacing: 16
+        Column {
+            spacing: 4
+            Text { text: "RAM (MB)"; color: "#9a9a9a" }
+            CampoTexto {
+                width: 110
+                text: ramPadrao
+                exemplo: "3072"
+                onAccepted: definir("ram_padrao", text)
+                onParou: definir("ram_padrao", text)
+            }
+        }
+        Column {
+            spacing: 4
+            Text { text: "CPUs"; color: "#9a9a9a" }
+            CampoTexto {
+                width: 80
+                text: cpusPadrao
+                exemplo: "4"
+                onAccepted: definir("cpus_padrao", text)
+                onParou: definir("cpus_padrao", text)
             }
         }
     }
+    Text { text: "GPU"; color: "#9a9a9a" }
+    Escolha {
+        width: parent.width
+        valor: gpu
+        opcoes: [{ valor: "virgl", nome: "VirGL" }, { valor: "software", nome: "Software" }]
+        onEscolhido: { definir("gpu", valor); gpu = valor; }
+    }
+    Marcador {
+        text: "Desligar VMs ao sair"
+        marcado: desligarVms
+        onAlternado: { definir("desligar_vms", marcado ? "true" : "false"); desligarVms = marcado; }
+    }
+
+    Grupo { text: "Build" }
+    Text { text: "Clickable"; color: "#9a9a9a" }
+    CampoTexto {
+        width: parent.width
+        text: clickable
+        exemplo: "clickable"
+        onAccepted: definir("clickable", text)
+        onParou: definir("clickable", text)
+    }
+    Text { text: "Arquitetura"; color: "#9a9a9a" }
+    Escolha {
+        width: parent.width
+        valor: arch
+        opcoes: [{ valor: "all", nome: "Todas (all)" }, { valor: "amd64", nome: "amd64" }]
+        onEscolhido: { definir("arch", valor); arch = valor; }
+    }
+
+    Grupo { text: "Ambiente" }
+    BotaoPlano {
+        text: "Verificar ambiente"
+        onClicked: {
+            if (ambiente) {
+                ajustes.fechar();
+                ambiente.abrir();
+            }
+        }
+    }
+
+    Text {
+        visible: erro !== ""
+        text: erro
+        color: "#ff6b6b"
+        wrapMode: Text.Wrap
+        width: parent.width
+    }
+
+    acoes: [
+        BotaoPlano {
+            text: "Fechar"
+            primario: true
+            onClicked: ajustes.fechar()
+        }
+    ]
 }

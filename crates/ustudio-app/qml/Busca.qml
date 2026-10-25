@@ -3,12 +3,12 @@ import Lomiri.Components 1.3
 
 // Busca global (T38): Ctrl+K abre, filtra por id, tipo, texto visível,
 // cor, página ou função; escolher abre a página e seleciona o objeto.
-Rectangle {
+Dialogo {
     id: busca
     anchors.fill: parent
-    visible: false
-    color: "#80000000"
-    z: 600
+    titulo: "Buscar"
+    largura: 520
+    onPedeFechar: fechar()
 
     property var ponte: null
     property var camada: null
@@ -61,60 +61,60 @@ Rectangle {
         }
     }
 
-    // Fundo que fecha ao clicar fora: camada de dispensa, não ação —
-    // mantém MouseArea (um Button invisível de tela cheia seria o improviso).
-    MouseArea {
-        anchors.fill: parent
-        onClicked: busca.fechar()
+    CampoTexto {
+        id: campo
+        width: parent.width
+        exemplo: "id, tipo, texto, cor, página ou função"
+        onAccepted: {
+            var r = busca.resultados(text);
+            if (r.length > 0) busca.escolher(r[0].pagina, r[0].chave);
+        }
     }
 
-    Rectangle {
-        width: 420
-        height: 320
-        anchors.centerIn: parent
-        color: "#2b2b2b"
-        border.color: "white"
-        border.width: 2
+    Text {
+        visible: campo.text !== "" && busca.resultados(campo.text).length === 0
+        text: "Nada achado."
+        color: "#9a9a9a"
+    }
 
-        Column {
-            anchors.fill: parent
-            anchors.margins: 8
-            spacing: 6
+    Column {
+        width: parent.width
+        spacing: 2
 
-            Row {
+        Repeater {
+            model: busca.resultados(campo.text).slice(0, 12)
+            // Linha: o motivo (onde achou) em cinza e o texto achado.
+            delegate: Rectangle {
                 width: parent.width
-                spacing: 8
-                TextInput {
-                    id: campo
-                    width: parent.width - 60
-                    color: "white"
-                    focus: true
-                    onAccepted: {
-                        var r = busca.resultados(text);
-                        if (r.length > 0) busca.escolher(r[0].pagina, r[0].chave);
+                height: 30
+                radius: 4
+                color: toque.containsMouse ? "#363636" : "transparent"
+
+                Row {
+                    anchors {
+                        left: parent.left
+                        leftMargin: 8
+                        right: parent.right
+                        rightMargin: 8
+                        verticalCenter: parent.verticalCenter
+                    }
+                    spacing: 10
+                    Text {
+                        text: modelData.motivo
+                        color: "#9a9a9a"
+                    }
+                    Text {
+                        width: parent.width - x
+                        text: modelData.texto
+                        color: "#e6e6e6"
+                        elide: Text.ElideRight
                     }
                 }
-                Button {
-                    width: 90
-                    height: 26
-                    text: "× fechar"
-                    onClicked: busca.fechar()
-                }
-            }
-
-            Text {
-                visible: campo.text !== "" && busca.resultados(campo.text).length === 0
-                text: "Nada achado."
-                color: "white"
-                opacity: 0.7
-            }
-
-            Repeater {
-                model: busca.resultados(campo.text).slice(0, 12)
-                delegate: Button {
-                    width: parent.width
-                    height: 26
-                    text: (modelData.motivo + " · " + modelData.texto).slice(0, 60)
+                MouseArea {
+                    id: toque
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: busca.escolher(modelData.pagina, modelData.chave)
                 }
             }

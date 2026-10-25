@@ -129,7 +129,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "#2C001E"
+        color: "#2c2c2c"
     }
 
     Flickable {
@@ -193,22 +193,24 @@ Item {
                     onXChanged: tela.requestPaint()
                     onYChanged: tela.requestPaint()
 
+                    // Cartão da página (a inicial com borda azul).
                     Rectangle {
                         anchors.fill: parent
-                        color: modelData.inicial ? "#5a4a1f" : "#3a3a3a"
-                        border.color: "#777777"
+                        radius: 6
+                        color: "#2a2a2a"
+                        border.color: modelData.inicial ? "#6cb2ff" : "#4a4a4a"
                     }
                     Rectangle {
                         id: titulo
                         width: parent.width
                         height: altTitulo
-                        color: modelData.inicial ? "#6b5423" : "#4a4a4a"
+                        color: "transparent"
                         Text {
                             anchors.fill: parent
                             anchors.leftMargin: 6
                             verticalAlignment: Text.AlignVCenter
                             text: (modelData.inicial ? "⌂ " : "") + nomeNo
-                            color: "white"
+                            color: modelData.inicial ? "#6cb2ff" : "#f0f0f0"
                             font.bold: true
                             elide: Text.ElideRight
                         }
@@ -235,7 +237,7 @@ Item {
                         }
                         Rectangle {
                             anchors.fill: parent
-                            color: "#222222"
+                            color: "#1e1e1e"
                             visible: modelData.mini === "" || modelData.mini.indexOf("erro: ") === 0 || no.quebrou
                             Text {
                                 anchors.centerIn: parent
@@ -256,7 +258,7 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                         anchors.leftMargin: 6
                         text: modelData.itens + " itens" + (modelData.voltar ? " · ↩" : "")
-                        color: "#e6e6e6"
+                        color: "#9a9a9a"
                         font.pointSize: 9
                     }
                 }
