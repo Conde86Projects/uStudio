@@ -489,9 +489,184 @@ pub fn listar_em(base: &Path) -> Vec<Dispositivo> {
     nomes.into_iter().filter_map(|n| ler_em(base, &n)).collect()
 }
 
+/// URL do CI da UBports por canal (as mesmas do `poc/emulator/fetch-image.sh`).
+pub fn url_imagem(canal: &str) -> Result<String, String> {
+    const BASE: &str = "https://ci.ubports.com/job/ubuntu-touch-rootfs/job";
+    const ARQ: &str = "lastSuccessfulBuild/artifact/ubuntu-touch-pdk-img-amd64-raw.xz";
+    let ramo = match canal {
+        "noble" => "main",
+        "focal" => "ubports%252Ffocal",
+        _ => return Err(format!("canal desconhecido (noble|focal): {canal}")),
+    };
+    Ok(format!("{BASE}/{ramo}/{ARQ}"))
+}
+
+/// Percentual concluído (0 sem total; satura em 100).
+pub fn pct(feitos: u64, total: Option<u64>) -> u8 {
+    match total {
+        Some(t) if t > 0 => ((feitos.saturating_mul(100) / t).min(100)) as u8,
+        _ => 0,
+    }
+}
+
+/// Tamanho remoto via `Content-Length` (`None` sem cabeçalho).
+pub fn tamanho_remoto(url: &str) -> Option<u64> {
+    let saida = std::process::Command::new("curl")
+        .args(["-sSI", "--max-time", "15", url])
+        .output()
+        .ok()?;
+    if !saida.status.success() {
+        return None;
+    }
+    let texto = String::from_utf8_lossy(&saida.stdout);
+    texto.lines().find_map(|l| {
+        let (_, valor) = l.split_once(':')?;
+        if valor.trim().is_empty() || !l.to_ascii_lowercase().starts_with("content-length") {
+            return None;
+        }
+        valor.trim().parse().ok()
+    })
+}
+
+/// Baixa com `curl` (retoma com `-C -`), relatando `(pct, bytes)`; devolve
+/// os bytes finais. Falha de rede vira erro em português.
+pub fn baixar_em(
+    url: &str,
+    destino: &Path,
+    relatar: &mut dyn FnMut(u8, u64),
+) -> Result<u64, String> {
+    if let Some(pai) = destino.parent() {
+        std::fs::create_dir_all(pai).map_err(|e| format!("criar pasta: {e}"))?;
+    }
+    let total = tamanho_remoto(url);
+    let mut filho = std::process::Command::new("curl")
+        .args([
+            "-L",
+            "--fail",
+            "-sS",
+            "-C",
+            "-",
+            "--max-time",
+            "600",
+            "-o",
+            destino.to_str().ok_or("destino inválido")?,
+            url,
+        ])
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("baixar: sem curl ({e})"))?;
+    loop {
+        let bytes = std::fs::metadata(destino).map(|m| m.len()).unwrap_or(0);
+        relatar(pct(bytes, total), bytes);
+        match filho
+            .try_wait()
+            .map_err(|e| format!("baixar: esperar ({e})"))?
+        {
+            Some(saida) => {
+                if !saida.success() {
+                    let mut detalhe = String::new();
+                    if let Some(saida) = filho.stderr {
+                        use std::io::Read as _;
+                        let _ = saida.take(512).read_to_string(&mut detalhe);
+                    }
+                    let detalhe = detalhe.trim().replace('\n', " ");
+                    return Err(format!(
+                        "baixar: curl falhou{}",
+                        if detalhe.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" ({detalhe})")
+                        }
+                    ));
+                }
+                break;
+            }
+            None => std::thread::sleep(std::time::Duration::from_millis(100)),
+        }
+    }
+    let bytes = std::fs::metadata(destino).map(|m| m.len()).unwrap_or(0);
+    relatar(pct(bytes, total.or(Some(bytes))), bytes);
+    Ok(bytes)
+}
+
+/// Verifica o `.xz` (`unxz -t`); devolve `"verificado (N MB)"`.
+pub fn verificar_xz(caminho: &Path) -> Result<String, String> {
+    let estado = std::process::Command::new("unxz")
+        .arg("-t")
+        .arg(caminho)
+        .output()
+        .map_err(|e| format!("verificar: sem unxz ({e})"))?;
+    if !estado.status.success() {
+        return Err(format!("verificar: {} íntegro", caminho.display()));
+    }
+    let mb = std::fs::metadata(caminho)
+        .map(|m| m.len() / 1_048_576)
+        .unwrap_or(0);
+    Ok(format!("verificado ({mb} MB)"))
+}
+
+/// Arquivo do estado do fundo (`<pasta do canal>/descarga.estado`).
+fn arquivo_estado(imgs: &Path, canal: &str) -> std::path::PathBuf {
+    pasta_canal(imgs, canal).join("descarga.estado")
+}
+
+/// Grava o estado (troca atômica: escreve e renomeia).
+fn gravar_estado(imgs: &Path, canal: &str, linha: &str) {
+    let alvo = arquivo_estado(imgs, canal);
+    if std::fs::create_dir_all(alvo.parent().expect("pasta")).is_err() {
+        return;
+    }
+    let tmp = alvo.with_extension("estado.tmp");
+    if std::fs::write(&tmp, linha).is_err() {
+        return;
+    }
+    let _ = std::fs::rename(&tmp, &alvo);
+}
+
+/// Começa o download em segundo plano; devolve o canal (o estado sai em
+/// `<pasta do canal>/descarga.estado`). Chamar de novo é a nova tentativa.
+pub fn baixar_iniciar_em(imgs: &Path, canal: &str, url: &str) -> Result<String, String> {
+    if canal != "noble" && canal != "focal" {
+        return Err(format!("canal desconhecido (noble|focal): {canal}"));
+    }
+    let destino = pasta_canal(imgs, canal).join("fonte.raw.xz");
+    let url = url.to_string();
+    let canal_id = canal.to_string();
+    let imgs_base = imgs.to_path_buf();
+    gravar_estado(&imgs_base, &canal_id, "0|iniciando…");
+    std::thread::spawn(move || {
+        let fundo = |p: u8, b: u64| {
+            gravar_estado(&imgs_base, &canal_id, &format!("{p}|{} MB", b / 1_048_576));
+        };
+        let mut fundo = fundo;
+        match baixar_em(&url, &destino, &mut fundo) {
+            Ok(_) => match verificar_xz(&destino) {
+                Ok(msg) => gravar_estado(&imgs_base, &canal_id, &format!("ok|{msg}")),
+                Err(e) => gravar_estado(&imgs_base, &canal_id, &format!("erro: {e}")),
+            },
+            Err(e) => gravar_estado(&imgs_base, &canal_id, &format!("erro: {e}")),
+        }
+    });
+    Ok(canal.to_string())
+}
+
+/// Estado do download (`"pct|detalhe"`, `"ok|verificado…"`, `"erro: …"` ou
+/// `""` quando nunca baixou). Lê o arquivo que o fundo grava.
+pub fn estado_descarga(imgs: &Path, canal: &str) -> String {
+    std::fs::read_to_string(arquivo_estado(imgs, canal))
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
+}
+
+/// Porta SSH do dispositivo (`Err` fora do registro).
+pub fn ssh_de(base: &Path, nome: &str) -> Result<u16, String> {
+    let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    Ok(disp.ssh as u16)
+}
+
 /// Copia a imagem local para a pasta dada (`<imgs>/<canal>/`, por extensão;
 /// M6.5, Opção A: a mesma raiz resolvida que o boot usa — `dir_imagens`).
-/// O download com progresso (T4.1 passo 2) é follow-up: aqui entra arquivo.
+/// Baixar da rede com progresso é o `baixar_iniciar_em` (M7.5).
 ///
 /// # Erros
 ///
@@ -1347,6 +1522,161 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// M7.5: URLs do CI por canal; canal estranho recusa.
+    #[test]
+    fn url_imagem_por_canal() {
+        let noble = super::url_imagem("noble").expect("noble");
+        assert!(noble.contains("/main/"), "{noble}");
+        assert!(
+            noble.ends_with("ubuntu-touch-pdk-img-amd64-raw.xz"),
+            "{noble}"
+        );
+        let focal = super::url_imagem("focal").expect("focal");
+        assert!(focal.contains("focal"), "{focal}");
+        super::url_imagem("outro").expect_err("canal");
+    }
+
+    /// M7.5: percentual satura e zera sem total.
+    #[test]
+    fn pct_satura_e_zero() {
+        assert_eq!(super::pct(50, Some(100)), 50);
+        assert_eq!(super::pct(0, None), 0);
+        assert_eq!(super::pct(200, Some(100)), 100);
+        assert_eq!(super::pct(1, Some(3)), 33);
+    }
+
+    /// M7.5: `file://` baixa, retoma do meio e falha em português.
+    #[test]
+    fn baixar_file_resume_e_erro() {
+        let base = base_temp("ustudio-t4-baixar");
+        let fonte = base.join("fonte.bin");
+        let conteudo = vec![7u8; 200_000];
+        std::fs::write(&fonte, &conteudo).expect("fonte");
+        let url = format!("file://{}", fonte.display());
+        let destino = base.join("baixada.bin");
+        let mut visitas: Vec<(u8, u64)> = Vec::new();
+        let bytes =
+            super::baixar_em(&url, &destino, &mut |p, b| visitas.push((p, b))).expect("baixa");
+        assert_eq!(bytes, conteudo.len() as u64);
+        assert_eq!(std::fs::read(&destino).expect("lê"), conteudo);
+        // Retoma do meio: corta e baixa de novo.
+        let metade = conteudo.len() as u64 / 2;
+        let arq = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&destino)
+            .expect("abre");
+        arq.set_len(metade).expect("corta");
+        drop(arq);
+        let bytes = super::baixar_em(&url, &destino, &mut |_, _| {}).expect("retoma");
+        assert_eq!(bytes, conteudo.len() as u64);
+        assert_eq!(std::fs::read(&destino).expect("lê2"), conteudo);
+        // Origem ausente: erro em português.
+        let e =
+            super::baixar_em("file:///nada-aqui-xyz", &destino, &mut |_, _| {}).expect_err("falha");
+        assert!(e.contains("baixar"), "{e}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M7.5: `http://` local informa o total e o progresso chega a 100.
+    #[test]
+    fn baixar_http_com_total() {
+        let base = base_temp("ustudio-t4-http");
+        let conteudo = vec![9u8; 100_000];
+        std::fs::write(base.join("a.bin"), &conteudo).expect("serve");
+        let ouvinte = std::net::TcpListener::bind("127.0.0.1:0").expect("porta");
+        let porta = ouvinte.local_addr().expect("addr").port();
+        drop(ouvinte);
+        let raiz = base.clone();
+        let _fundo = std::thread::spawn(move || {
+            let _ = std::process::Command::new("python3")
+                .args([
+                    "-m",
+                    "http.server",
+                    &porta.to_string(),
+                    "--directory",
+                    raiz.to_str().expect("texto"),
+                ])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+        });
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        let url = format!("http://127.0.0.1:{porta}/a.bin");
+        assert!(super::tamanho_remoto(&url).is_some_and(|t| t == 100_000));
+        let destino = base.join("b.bin");
+        let mut maximo = 0u8;
+        let bytes = super::baixar_em(&url, &destino, &mut |p, _| {
+            maximo = maximo.max(p);
+        })
+        .expect("baixa http");
+        assert_eq!(bytes, 100_000);
+        assert_eq!(maximo, 100, "progresso chega a 100");
+        assert_eq!(std::fs::read(&destino).expect("lê"), conteudo);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M7.5: `unxz -t` aprova o íntegro e recusa o corrompido.
+    #[test]
+    fn verificar_xz_ok_e_ruim() {
+        let base = base_temp("ustudio-t4-xz");
+        std::fs::write(base.join("a.txt"), b"0123456789".repeat(100)).expect("txt");
+        let saida = std::process::Command::new("xz")
+            .args(["-c", "a.txt"])
+            .current_dir(&base)
+            .output()
+            .expect("xz");
+        assert!(saida.status.success(), "xz existe");
+        std::fs::write(base.join("ok.xz"), &saida.stdout).expect("ok");
+        let msg = super::verificar_xz(&base.join("ok.xz")).expect("íntegro");
+        assert!(msg.contains("verificado"), "{msg}");
+        std::fs::write(base.join("ruim.xz"), "não é xz".as_bytes()).expect("ruim");
+        super::verificar_xz(&base.join("ruim.xz")).expect_err("corrompido");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M7.5: o fundo grava o estado; erro de rede aparece em português.
+    #[test]
+    fn descarga_thread_atualiza_estado() {
+        let base = base_temp("ustudio-t4-fundo");
+        let imgs = base.join("imgs");
+        std::fs::write(base.join("f.txt"), b"0123456789".repeat(5000)).expect("txt");
+        let saida = std::process::Command::new("xz")
+            .args(["-c", "f.txt"])
+            .current_dir(&base)
+            .output()
+            .expect("xz");
+        assert!(saida.status.success(), "xz existe");
+        let fonte = base.join("fonte.raw.xz");
+        std::fs::write(&fonte, &saida.stdout).expect("fonte");
+        let url = format!("file://{}", fonte.display());
+        let id = super::baixar_iniciar_em(&imgs, "noble", &url).expect("inicia");
+        assert_eq!(id, "noble");
+        let mut estado = String::new();
+        for _ in 0..100 {
+            estado = super::estado_descarga(&imgs, "noble");
+            if estado.starts_with("ok|") || estado.starts_with("erro:") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert!(estado.starts_with("ok|"), "estado: {estado}");
+        assert!(imgs.join("noble").join("fonte.raw.xz").is_file());
+        // Rede morta: erro em português, e chamar de novo tenta de novo.
+        let id =
+            super::baixar_iniciar_em(&imgs, "focal", "http://127.0.0.1:1/nada").expect("inicia2");
+        assert_eq!(id, "focal");
+        let mut estado = String::new();
+        for _ in 0..150 {
+            estado = super::estado_descarga(&imgs, "focal");
+            if estado.starts_with("erro:") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert!(estado.contains("baixar"), "estado: {estado}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     /// T4: instala a imagem local e o overlay sai do `qemu-img` falso no PATH.
     #[test]
     fn instalar_imagem_e_overlay() {
@@ -1364,7 +1694,7 @@ mod testes {
         // `qemu-img` falso: só materializa o overlay.
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).expect("bin");
-        std::fs::write(&bin.join("qemu-img"), "#!/bin/sh\ntouch \"$8\"\n").expect("falso");
+        std::fs::write(bin.join("qemu-img"), "#!/bin/sh\ntouch \"$8\"\n").expect("falso");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

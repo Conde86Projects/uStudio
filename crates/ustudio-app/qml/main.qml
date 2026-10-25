@@ -124,6 +124,12 @@ Window {
         if (!codigo.salvar()) return;
         var r = ponte.rodar();
         print("RODAR: " + r);
+        // Dependência ausente: abre a T0 (link "Ver o que falta").
+        if (r.indexOf("erro: sem ") === 0) {
+            camada.mensagem = r + " Ver o que falta em Verificar ambiente.";
+            ambiente.abrir();
+            return;
+        }
         if (r.indexOf("ok|") === 0) {
             camada.mensagem = "Rodando no desktop (log em " + r.slice(3) + ").";
             return;
@@ -143,6 +149,13 @@ Window {
             return;
         }
         camada.mensagem = r;
+    }
+
+    // ■ Parar (M7.4): mata o `clickable desktop` e libera nova execução.
+    function pararRodar() {
+        var r = ponte.parar();
+        print("PARAR: " + r);
+        camada.mensagem = r.indexOf("ok|") === 0 ? "Rodar parado." : r;
     }
 
     // Desenvolvimento: `--tamanho=LxA` fixa a janela, `--codigo` abre o
@@ -289,6 +302,8 @@ Window {
                         QQC.Action { text: "Emulador"; onTriggered: emulador.abrir("") }
                         QQC.Action { text: "Console (Ctrl+J)"; onTriggered: consola.visivel = !consola.visivel }
                         QQC.Action { text: "Configurações"; onTriggered: ajustes.abrir() }
+                        QQC.Action { text: "Verificar ambiente"; onTriggered: ambiente.abrir() }
+                        QQC.Action { text: "Início"; onTriggered: telaInicio.abrir() }
                     }
                 }
                 BotaoPlano {
@@ -318,6 +333,11 @@ Window {
                     text: "▶ Rodar"
                     font.bold: true
                     onClicked: rodarAgora()
+                }
+                BotaoPlano {
+                    text: "■ Parar"
+                    font.bold: true
+                    onClicked: pararRodar()
                 }
             }
         }
@@ -367,6 +387,7 @@ Window {
             lista: lista
             codigo: codigo
             camada: camada
+            convidado: emulador.nome
         }
 
         QQC.SplitView {
@@ -791,11 +812,39 @@ Window {
         id: conf
     }
 
+    PonteAmbiente {
+        id: amb
+    }
+
+    Ambiente {
+        id: ambiente
+        anchors.fill: parent
+        ponte: amb
+        camada: camada
+    }
+
+    PonteInicio {
+        id: ini
+    }
+
+    Inicio {
+        id: telaInicio
+        anchors.fill: parent
+        ponte: ponte
+        inicio: ini
+        camada: camada
+        aoNovo: function() { telaInicio.fechar(); novo.abrir(); }
+        aoDispositivos: function() { telaInicio.fechar(); dispositivos.abrir(); }
+        aoAjustes: function() { telaInicio.fechar(); ajustes.abrir(); }
+        aoAmbiente: function() { telaInicio.fechar(); ambiente.abrir(); }
+    }
+
     Configuracoes {
         id: ajustes
         anchors.fill: parent
         ponte: conf
         camada: camada
+        ambiente: ambiente
     }
 
     Dispositivos {

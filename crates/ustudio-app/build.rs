@@ -21,9 +21,18 @@ fn main() {
             .qml_file("qml/Emulador.qml")
             .qml_file("qml/Console.qml")
             .qml_file("qml/Configuracoes.qml")
+            .qml_file("qml/Ambiente.qml")
+            .qml_file("qml/Inicio.qml")
             .qml_file("qml/Secao.qml")
             .qml_file("qml/BotaoPlano.qml"),
     )
-    .files(["src/bridge.rs", "src/ponte_disp.rs", "src/ponte_cons.rs", "src/ponte_conf.rs"])
+    .files([
+        "src/bridge.rs",
+        "src/ponte_disp.rs",
+        "src/ponte_cons.rs",
+        "src/ponte_conf.rs",
+        "src/ponte_amb.rs",
+        "src/ponte_inicio.rs",
+    ])
     .build();
 }

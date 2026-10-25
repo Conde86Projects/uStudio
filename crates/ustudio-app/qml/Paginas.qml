@@ -13,6 +13,8 @@ Column {
     property var ponte
     property string atual: ""
     property string erro: ""
+    // Página em edição de nome (`""` = nenhuma); Enter confirma, ✎ cancela.
+    property string editando: ""
 
     Text {
         visible: comTitulo
@@ -88,14 +90,34 @@ Column {
         width: parent.width
     }
 
+    function renomear(nome, novo) {
+        if (novo === "") {
+            paginas.editando = "";
+            return;
+        }
+        var r = ponte.renomear_pagina(nome, novo);
+        print("PÁGINA renomear: " + r);
+        if (r.indexOf("ok|") !== 0) {
+            paginas.erro = r;
+            return;
+        }
+        paginas.erro = "";
+        paginas.editando = "";
+        var para = r.split("|")[1];
+        if (paginas.atual === nome) {
+            paginas.atual = para;
+        }
+    }
+
     Repeater {
         model: ponte.paginas.split("\n").filter(function(nome) { return nome !== ""; })
-        // Linha da página: o nome (a aberta em azul) e as ações ⌂ e ×.
+        // Linha da página: o nome (a aberta em azul) e as ações ✎, ⌂ e ×.
         delegate: Row {
             spacing: 2
             property string nome: modelData
             BotaoPlano {
-                width: paginas.width - 60
+                visible: paginas.editando !== nome
+                width: paginas.width - 88
                 height: 26
                 text: nome.replace(/\.qml$/, "")
                 aEsquerda: true
@@ -109,6 +131,37 @@ Column {
                     } else {
                         paginas.erro = r;
                     }
+                }
+            }
+            Rectangle {
+                visible: paginas.editando === nome
+                width: paginas.width - 88
+                height: 26
+                radius: 4
+                color: "#242424"
+                border.color: "#6cb2ff"
+                TextInput {
+                    anchors {
+                        fill: parent
+                        leftMargin: 8
+                        rightMargin: 8
+                    }
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: "#e6e6e6"
+                    clip: true
+                    selectByMouse: true
+                    text: nome.replace(/\.qml$/, "")
+                    Component.onCompleted: selectAll()
+                    onAccepted: paginas.renomear(nome, text)
+                }
+            }
+            BotaoPlano {
+                width: 28
+                height: 26
+                text: "✎"
+                corTexto: paginas.editando === nome ? "#6cb2ff" : "#9a9a9a"
+                onClicked: {
+                    paginas.editando = (paginas.editando === nome) ? "" : nome;
                 }
             }
             BotaoPlano {

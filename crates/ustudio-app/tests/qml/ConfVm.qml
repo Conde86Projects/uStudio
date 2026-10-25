@@ -25,8 +25,14 @@ Item {
     }
     QtObject {
         id: ponteFalsa
+        property int etapa: 0
         function listar() { return ""; }
         function criar(n, p, c, r, u) { return "ok|" + n; }
+        function baixar_imagem(c) { return "ok|" + c; }
+        function baixar_estado(c) {
+            etapa = etapa + 1;
+            return etapa === 1 ? "45|1,0 MB" : "ok|verificado (4 MB)";
+        }
     }
     QtObject {
         id: camadaFalsa
@@ -46,6 +52,18 @@ Item {
         camada: camadaFalsa
     }
     function abrirDisp() { disp.abrir(); }
+    // Abre, baixa (fundo falso) e lê o progresso: o texto sai do C++.
+    // (o abrir já consome uma leitura; o baixar recomeça a contagem).
+    function baixarImagem() {
+        disp.abrir();
+        ponteFalsa.etapa = 0;
+        disp.baixar();
+        return disp.erro;
+    }
+    function baixarPronto() {
+        disp.progresso();
+        return disp.erro;
+    }
     function abrirDispErro() {
         confFalsa.falhar = true;
         disp.abrir();

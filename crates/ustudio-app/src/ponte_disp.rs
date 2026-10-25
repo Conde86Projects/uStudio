@@ -39,6 +39,15 @@ pub mod ponte_disp {
             cpus: QString,
         ) -> QString;
 
+        /// Começa o download da imagem do canal (`"ok|canal"`; nova
+        /// chamada é a nova tentativa).
+        #[qinvokable]
+        fn baixar_imagem(self: Pin<&mut Self>, canal: QString) -> QString;
+
+        /// Estado do download (`"pct|detalhe"`, `"ok|…"`, `"erro: …"`).
+        #[qinvokable]
+        fn baixar_estado(self: Pin<&mut Self>, canal: QString) -> QString;
+
         /// Liga (`"ok|Ligando"` ou `"erro: …"`; pode demorar com o QEMU).
         #[qinvokable]
         fn ligar(self: Pin<&mut Self>, nome: QString) -> QString;

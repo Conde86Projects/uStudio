@@ -19,6 +19,58 @@ const LOG_ARQUIVO: &str = "/tmp/ustudio-rodar.log";
 pub fn caminho_log() -> &'static str {
     LOG_ARQUIVO
 }
+
+/// Para o `clickable desktop` em execução (`"ok|parado (pid N)"`).
+///
+/// Processo já morto ou arquivo ausente viram erro em português; o
+/// arquivo do PID sai de cena nos dois casos em que não há o que parar.
+/// Zumbi conta como parado (está morto; só falta colher).
+pub fn parar_em(pid_arquivo: &str) -> Result<String, String> {
+    let texto = std::fs::read_to_string(pid_arquivo)
+        .map_err(|_| "nada rodando no momento".to_string())?;
+    let pid: u32 = texto
+        .trim()
+        .parse()
+        .map_err(|_| format!("pid ilegível: {}", texto.trim()))?;
+    if processo_morto(pid) {
+        let _ = std::fs::remove_file(pid_arquivo);
+        return Err(format!("já parou (processo {pid} morto)"));
+    }
+    Command::new("kill")
+        .arg(pid.to_string())
+        .output()
+        .map_err(|e| format!("sinal: {e}"))?;
+    for _ in 0..20 {
+        if processo_morto(pid) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    if !processo_morto(pid) {
+        return Err(format!("processo {pid} não saiu"));
+    }
+    let _ = std::fs::remove_file(pid_arquivo);
+    Ok(format!("parado (pid {pid})"))
+}
+
+/// Morto: sumiu do `/proc` ou virou zumbi (morto, só falta colher).
+fn processo_morto(pid: u32) -> bool {
+    let estado = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
+    if estado.is_empty() {
+        return true;
+    }
+    estado
+        .lines()
+        .any(|l| l.starts_with("State:") && l.contains('Z'))
+}
+
+/// Para pelo `PRONTO` (`"ok|…"` ou `"erro: …"`).
+pub fn parar() -> String {
+    match parar_em(PID_ARQUIVO) {
+        Ok(msg) => format!("ok|{msg}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
 /// Espera curta para falha imediata (2 s em fatias de 100 ms).
 const ESPERA_FALHA: u32 = 20;
 
@@ -166,6 +218,43 @@ mod tests {
         std::fs::write(origem.join("pages/Ruim.qml"), "Page {\n{{{\n}\n").expect("página quebrada");
         let erro = checar_tudo(&estado_em(origem)).expect_err("quebra");
         assert!(erro.starts_with("Ruim.qml|2|"), "{erro}");
+    }
+
+    /// M7.4: parar mata o dorminhoco, limpa o pid e libera nova execução.
+    #[test]
+    fn parar_mata_e_limpa() {
+        let base = std::env::temp_dir().join(format!("ustudio-t42-parar-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta");
+        let pidf = base.join("rodar.pid");
+        let mut filho = std::process::Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .expect("dorme");
+        let pid = filho.id();
+        std::fs::write(&pidf, pid.to_string()).expect("pid");
+        let msg = super::parar_em(pidf.to_str().expect("texto")).expect("para");
+        assert!(msg.contains(&format!("pid {pid}")), "{msg}");
+        assert!(!pidf.exists(), "pid sai de cena");
+        let _ = filho.try_wait();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M7.4: sem arquivo ou processo morto viram erro limpo em português.
+    #[test]
+    fn parar_sem_nada_e_morto() {
+        let base = std::env::temp_dir().join(format!("ustudio-t42-parar2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta");
+        let pidf = base.join("rodar.pid");
+        let e = super::parar_em(pidf.to_str().expect("texto")).expect_err("sem arquivo");
+        assert!(e.contains("nada rodando"), "{e}");
+        // PID impossível (acima do pid_max): morto, arquivo removido.
+        std::fs::write(&pidf, u32::MAX.to_string()).expect("pid morto");
+        let e = super::parar_em(pidf.to_str().expect("texto")).expect_err("morto");
+        assert!(e.contains("já parou"), "{e}");
+        assert!(!pidf.exists(), "pid morto sai de cena");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// T42: binário ausente recusa explicando.

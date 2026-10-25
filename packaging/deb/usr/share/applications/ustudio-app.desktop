@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=uStudio
+GenericName=Ubuntu Touch app studio
+Comment=Estúdio de apps para Ubuntu Touch: Designer, Emulador e Console
+Exec=ustudio-app
+Icon=ustudio-app
+Categories=Development;
+Keywords=ubuntu touch;lomiri;qml;clickable;
+Terminal=false
+StartupNotify=false

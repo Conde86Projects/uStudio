@@ -1,0 +1,682 @@
+//! Verificação do ambiente (T0, #37): o `ustudio doctor` embutido no app.
+//!
+//! A ponte (`ponte_amb.rs`) coleta os fatos do sistema e devolve as linhas
+//! para a tela; as regras (o que é ok/aviso/crítico) moram aqui, puras e
+//! travadas pelos testes abaixo. Severidades: crítico bloqueia o que depende
+//! dele (sem KVM, o emulador desabilita, mas o Designer funciona); aviso
+//! aceita "Continuar mesmo assim".
+
+/// Estado de um item (o QML desenha ✔/⚠/✖).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Estado {
+    /// Tudo certo.
+    Ok,
+    /// Funciona sem isso ("Continuar mesmo assim").
+    Aviso,
+    /// Bloqueia o que depende do item.
+    Critico,
+}
+
+/// Um item da lista (`"id|rotulo|estado|detalhe|comando"`, um por linha).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Item {
+    /// Identificador fixo (`"qemu"`, `"kvm"`, …).
+    pub id: &'static str,
+    /// Rótulo em português (`"QEMU ≥ 9.0"`).
+    pub rotulo: &'static str,
+    /// Severidade.
+    pub estado: Estado,
+    /// Detalhe medido (`"9.2.0"`, `"sem leitura/escrita em /dev/kvm"`).
+    pub detalhe: String,
+    /// Comando que resolve (`""` quando não há o que rodar).
+    pub comando: String,
+}
+
+/// Fatos coletados do sistema (a ponte coleta; os testes injetam).
+#[derive(Debug, Clone)]
+pub struct Fatos {
+    /// Saída de `rustc --version` (`None` = ausente).
+    pub rustc: Option<String>,
+    /// Saída de `git --version` (`None` = ausente).
+    pub git: Option<String>,
+    /// `/dev/kvm` abre para leitura e escrita.
+    pub kvm: bool,
+    /// Saída de `qemu-system-* --version` (`None` = ausente).
+    pub qemu: Option<String>,
+    /// Qual binário respondeu (`"qemu-system-x86_64"`, `"qemu-system-aarch64"` ou `""`).
+    pub qemu_bin: &'static str,
+    /// Daemon do Docker respondendo.
+    pub docker: bool,
+    /// Saída de `<clickable> --version` (`None` = ausente).
+    pub clickable: Option<String>,
+    /// `"5.15.19 / 1.3.5908"` (`None` = pacotes ausentes).
+    pub lomiri: Option<String>,
+    /// GB livres no disco.
+    pub disco_gb: u64,
+    /// Alguma chave padrão em `~/.ssh`.
+    pub ssh: bool,
+}
+
+/// QEMU mínimo (mesma regra do `poc/env-check.sh`).
+pub const QEMU_MINIMO: (u32, u32) = (9, 0);
+
+/// Disco mínimo em GB (mesma regra do `poc/env-check.sh`).
+pub const DISCO_MINIMO_GB: u64 = 8;
+
+/// Extrai a primeira versão `X.Y[.Z]` do texto (`None` sem número).
+pub fn versao_de(saida: &str) -> Option<(u32, u32, u32)> {
+    let bytes = saida.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_digit() {
+            let mut numeros = [0u32; 3];
+            let mut n = 0;
+            let mut j = i;
+            while n < 3 {
+                if j >= bytes.len() || !bytes[j].is_ascii_digit() {
+                    break;
+                }
+                let mut valor = 0u32;
+                while j < bytes.len() && bytes[j].is_ascii_digit() {
+                    valor = valor
+                        .saturating_mul(10)
+                        .saturating_add((bytes[j] - b'0') as u32);
+                    j += 1;
+                }
+                numeros[n] = valor;
+                n += 1;
+                if n < 3 && j < bytes.len() && bytes[j] == b'.' {
+                    j += 1;
+                } else {
+                    break;
+                }
+            }
+            if n >= 2 {
+                return Some((numeros[0], numeros[1], numeros[2]));
+            }
+            i = j.max(i + 1);
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+/// Expande `~` e `~/…` pelo `HOME` (`""` = `HOME`).
+pub fn expandir(caminho: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
+    if caminho == "~" || caminho.is_empty() {
+        home
+    } else if let Some(resto) = caminho.strip_prefix("~/") {
+        format!("{home}/{resto}")
+    } else {
+        caminho.to_string()
+    }
+}
+
+/// Aplica as regras aos fatos (sempre os 9 itens, na ordem fixa).
+pub fn verificar(fatos: &Fatos) -> Vec<Item> {
+    vec![
+        item_binario(
+            "rust",
+            "Rust estável",
+            &fatos.rustc,
+            "só para compilar o motor",
+            "rustup toolchain install stable",
+            Estado::Aviso,
+        ),
+        item_binario(
+            "git",
+            "git",
+            &fatos.git,
+            "não encontrado",
+            "sudo apt install git",
+            Estado::Aviso,
+        ),
+        if fatos.kvm {
+            Item {
+                id: "kvm",
+                rotulo: "/dev/kvm acessível",
+                estado: Estado::Ok,
+                detalhe: "leitura e escrita ok".to_string(),
+                comando: String::new(),
+            }
+        } else {
+            Item {
+                id: "kvm",
+                rotulo: "/dev/kvm acessível",
+                estado: Estado::Critico,
+                detalhe: "sem leitura/escrita em /dev/kvm".to_string(),
+                comando: "sudo usermod -aG kvm $USER".to_string(),
+            }
+        },
+        item_qemu(fatos),
+        if fatos.docker {
+            Item {
+                id: "docker",
+                rotulo: "Docker",
+                estado: Estado::Ok,
+                detalhe: "daemon respondendo".to_string(),
+                comando: String::new(),
+            }
+        } else {
+            Item {
+                id: "docker",
+                rotulo: "Docker",
+                estado: Estado::Aviso,
+                detalhe: "daemon inacessível ou fora do grupo docker".to_string(),
+                comando: "sudo usermod -aG docker $USER".to_string(),
+            }
+        },
+        item_binario(
+            "clickable",
+            "clickable",
+            &fatos.clickable,
+            "não encontrado (só para ▶ Rodar)",
+            "pip install clickable-ut",
+            Estado::Aviso,
+        ),
+        match &fatos.lomiri {
+            Some(v) => Item {
+                id: "lomiri",
+                rotulo: "Qt 5.15 + Lomiri no host",
+                estado: Estado::Ok,
+                detalhe: v.clone(),
+                comando: String::new(),
+            },
+            None => Item {
+                id: "lomiri",
+                rotulo: "Qt 5.15 + Lomiri no host",
+                estado: Estado::Critico,
+                detalhe: "pacotes ausentes".to_string(),
+                comando: "sudo apt install qtbase5-dev qml-module-lomiri-components".to_string(),
+            },
+        },
+        if fatos.disco_gb >= DISCO_MINIMO_GB {
+            Item {
+                id: "disco",
+                rotulo: "Espaço em disco",
+                estado: Estado::Ok,
+                detalhe: format!("{} GB livres", fatos.disco_gb),
+                comando: String::new(),
+            }
+        } else {
+            Item {
+                id: "disco",
+                rotulo: "Espaço em disco",
+                estado: Estado::Critico,
+                detalhe: format!(
+                    "{} GB livres (precisa {DISCO_MINIMO_GB} GB)",
+                    fatos.disco_gb
+                ),
+                comando: String::new(),
+            }
+        },
+        if fatos.ssh {
+            Item {
+                id: "ssh",
+                rotulo: "Chave SSH",
+                estado: Estado::Ok,
+                detalhe: "chave padrão encontrada".to_string(),
+                comando: String::new(),
+            }
+        } else {
+            Item {
+                id: "ssh",
+                rotulo: "Chave SSH",
+                estado: Estado::Aviso,
+                detalhe: "sem chave em ~/.ssh (só para SSH no convidado)".to_string(),
+                comando: "ssh-keygen -t ed25519".to_string(),
+            }
+        },
+    ]
+}
+
+/// Item de binário com versão: presente vira ok, ausente vira a severidade dada.
+fn item_binario(
+    id: &'static str,
+    rotulo: &'static str,
+    saida: &Option<String>,
+    detalhe_falta: &str,
+    comando: &str,
+    falta: Estado,
+) -> Item {
+    match saida {
+        Some(v) => Item {
+            id,
+            rotulo,
+            estado: Estado::Ok,
+            detalhe: v.clone(),
+            comando: String::new(),
+        },
+        None => Item {
+            id,
+            rotulo,
+            estado: falta,
+            detalhe: detalhe_falta.to_string(),
+            comando: comando.to_string(),
+        },
+    }
+}
+
+/// Item do QEMU: ausente ou abaixo do mínimo é crítico e cita o mínimo.
+fn item_qemu(fatos: &Fatos) -> Item {
+    const ROTULO: &str = "QEMU ≥ 9.0";
+    let ausente = |detalhe: String| Item {
+        id: "qemu",
+        rotulo: ROTULO,
+        estado: Estado::Critico,
+        detalhe,
+        comando: "sudo apt install qemu-system-x86".to_string(),
+    };
+    match &fatos.qemu {
+        None => ausente(format!("{} não encontrado", bin_qemu(fatos.qemu_bin))),
+        Some(saida) => match versao_de(saida) {
+            Some((maior, menor, _)) if (maior, menor) >= QEMU_MINIMO => Item {
+                id: "qemu",
+                rotulo: ROTULO,
+                estado: Estado::Ok,
+                detalhe: format!("{saida} ({})", fatos.qemu_bin),
+                comando: String::new(),
+            },
+            Some((maior, menor, micro)) => ausente(format!(
+                "versão {maior}.{menor}.{micro} (precisa ≥ {}.{})",
+                QEMU_MINIMO.0, QEMU_MINIMO.1
+            )),
+            None => ausente(format!("versão ilegível: {saida}")),
+        },
+    }
+}
+
+/// Nome do binário procurado para a mensagem (vazio = nenhum tentado).
+fn bin_qemu(qemu_bin: &str) -> &str {
+    if qemu_bin.is_empty() {
+        "qemu-system-x86_64"
+    } else {
+        qemu_bin
+    }
+}
+
+/// Pior estado da lista (`"critico"`, `"aviso"` ou `"ok"`).
+pub fn resumo(itens: &[Item]) -> &'static str {
+    let mut pior = Estado::Ok;
+    for item in itens {
+        pior = match (pior, item.estado) {
+            (_, Estado::Critico) | (Estado::Critico, _) => Estado::Critico,
+            (_, Estado::Aviso) | (Estado::Aviso, _) => Estado::Aviso,
+            _ => Estado::Ok,
+        };
+    }
+    match pior {
+        Estado::Critico => "critico",
+        Estado::Aviso => "aviso",
+        Estado::Ok => "ok",
+    }
+}
+
+/// Palavra do protocolo para a ponte.
+fn palavra(estado: Estado) -> &'static str {
+    match estado {
+        Estado::Ok => "ok",
+        Estado::Aviso => "aviso",
+        Estado::Critico => "critico",
+    }
+}
+
+/// Serializa para a ponte (`"id|rotulo|estado|detalhe|comando"`, um por linha).
+pub fn para_linhas(itens: &[Item]) -> String {
+    itens
+        .iter()
+        .map(|i| {
+            format!(
+                "{}|{}|{}|{}|{}",
+                i.id,
+                i.rotulo,
+                palavra(i.estado),
+                sem_barra(&i.detalhe),
+                sem_barra(&i.comando)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// O protocolo separa por `|`: achata o separador que vier no texto.
+fn sem_barra(texto: &str) -> String {
+    texto.replace('|', "/")
+}
+
+/// Lê o sistema real (binário do clickable e pasta vindos do `config.toml`).
+pub fn coletar(clickable_bin: &str, pasta_projetos: &str) -> Fatos {
+    let (qemu_bin, qemu) = achar_qemu();
+    Fatos {
+        rustc: versao_de_bin("rustc"),
+        git: versao_de_bin("git"),
+        kvm: kvm_acessivel(),
+        qemu,
+        qemu_bin,
+        docker: docker_ok(),
+        clickable: versao_de_bin(clickable_bin),
+        lomiri: lomiri_host(),
+        disco_gb: disco_gb(pasta_projetos),
+        ssh: tem_chave_ssh(),
+    }
+}
+
+/// Primeira linha de `<bin> --version` (`None` quando não roda).
+fn versao_de_bin(bin: &str) -> Option<String> {
+    let saida = std::process::Command::new(bin)
+        .arg("--version")
+        .output()
+        .ok()?;
+    if !saida.status.success() {
+        return None;
+    }
+    let texto = String::from_utf8_lossy(&saida.stdout);
+    texto
+        .lines()
+        .next()
+        .map(|l| sem_ansi(l).trim().to_string())
+        .filter(|l| !l.is_empty())
+}
+
+/// Tira sequências ANSI (`clickable --version` colore a saída).
+fn sem_ansi(texto: &str) -> String {
+    let mut limpo = String::with_capacity(texto.len());
+    let mut fuga = false;
+    for c in texto.chars() {
+        if fuga {
+            if c == 'm' {
+                fuga = false;
+            }
+        } else if c == '\u{1b}' {
+            fuga = true;
+        } else {
+            limpo.push(c);
+        }
+    }
+    limpo
+}
+
+/// QEMU x86_64, senão o ARM (`""` quando nenhum existe).
+fn achar_qemu() -> (&'static str, Option<String>) {
+    for bin in ["qemu-system-x86_64", "qemu-system-aarch64"] {
+        if let Some(v) = versao_de_bin(bin) {
+            return (bin, Some(v));
+        }
+    }
+    ("", None)
+}
+
+/// `/dev/kvm` abre para leitura e escrita (só abre; sem ioctl).
+fn kvm_acessivel() -> bool {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/kvm")
+        .is_ok()
+}
+
+/// Daemon do Docker respondendo.
+fn docker_ok() -> bool {
+    std::process::Command::new("docker")
+        .arg("info")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+/// Versões dos pacotes do host (`None` quando algum falta).
+fn lomiri_host() -> Option<String> {
+    let qt = pacote_versao("qtbase5-dev")?;
+    let lomiri = pacote_versao("qml-module-lomiri-components")?;
+    Some(format!("{qt} / {lomiri}"))
+}
+
+/// Versão instalada do pacote deb (`None` quando ausente).
+fn pacote_versao(pacote: &str) -> Option<String> {
+    let saida = std::process::Command::new("dpkg-query")
+        .args(["-W", "-f=${Version}", pacote])
+        .output()
+        .ok()?;
+    if !saida.status.success() {
+        return None;
+    }
+    let versao = String::from_utf8_lossy(&saida.stdout).trim().to_string();
+    if versao.is_empty() {
+        None
+    } else {
+        Some(versao)
+    }
+}
+
+/// GB livres no disco (`0` quando não dá para medir).
+fn disco_gb(pasta_projetos: &str) -> u64 {
+    let mut pasta = expandir(pasta_projetos);
+    if !std::path::Path::new(&pasta).exists() {
+        pasta = expandir("~");
+    }
+    let saida = std::process::Command::new("df")
+        .args(["-BG", "--output=avail", &pasta])
+        .output();
+    let saida = match saida {
+        Ok(s) if s.status.success() => s,
+        _ => return 0,
+    };
+    String::from_utf8_lossy(&saida.stdout)
+        .lines()
+        .nth(1)
+        .and_then(|l| {
+            l.chars()
+                .filter(|c| c.is_ascii_digit())
+                .collect::<String>()
+                .parse()
+                .ok()
+        })
+        .unwrap_or(0)
+}
+
+/// Alguma chave padrão em `~/.ssh`.
+fn tem_chave_ssh() -> bool {
+    const CHAVES: &[&str] = &[
+        "id_ed25519",
+        "id_ed25519.pub",
+        "id_rsa",
+        "id_rsa.pub",
+        "id_ecdsa",
+        "id_ecdsa.pub",
+    ];
+    let base = expandir("~/.ssh");
+    CHAVES
+        .iter()
+        .any(|c| std::path::Path::new(&base).join(c).is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Todos os fatos bons (cada teste apaga o que quer simular).
+    fn fatos_bons() -> Fatos {
+        Fatos {
+            rustc: Some("rustc 1.82.0".to_string()),
+            git: Some("git version 2.43.0".to_string()),
+            kvm: true,
+            qemu: Some("QEMU emulator version 9.2.0".to_string()),
+            qemu_bin: "qemu-system-x86_64",
+            docker: true,
+            clickable: Some("Click 8.10".to_string()),
+            lomiri: Some("5.15.19 / 1.3.5908".to_string()),
+            disco_gb: 48,
+            ssh: true,
+        }
+    }
+
+    /// Versão completa no meio do texto.
+    #[test]
+    fn versao_qemu_completa() {
+        assert_eq!(
+            versao_de("QEMU emulator version 9.2.0 (Debian 1:9.2.0+ds-1)"),
+            Some((9, 2, 0))
+        );
+    }
+
+    /// Versão curta e texto sem número.
+    #[test]
+    fn versao_curta_e_ausente() {
+        assert_eq!(versao_de("git version 2.43"), Some((2, 43, 0)));
+        assert_eq!(versao_de("sem número aqui"), None);
+    }
+
+    /// Sempre os 9 itens, na ordem fixa (a tela nunca mostra lista vazia).
+    #[test]
+    fn nove_itens_em_ordem_fixa() {
+        let itens = verificar(&fatos_bons());
+        let ids: Vec<&str> = itens.iter().map(|i| i.id).collect();
+        assert_eq!(
+            ids,
+            vec![
+                "rust",
+                "git",
+                "kvm",
+                "qemu",
+                "docker",
+                "clickable",
+                "lomiri",
+                "disco",
+                "ssh"
+            ]
+        );
+    }
+
+    /// Binário ausente classifica: qemu é crítico, clickable é aviso.
+    #[test]
+    fn binarios_ausentes_classificam() {
+        let mut f = fatos_bons();
+        f.qemu = None;
+        f.qemu_bin = "";
+        f.clickable = None;
+        f.rustc = None;
+        let itens = verificar(&f);
+        let estado = |id: &str| {
+            itens
+                .iter()
+                .find(|i| i.id == id)
+                .map(|i| i.estado)
+                .expect(id)
+        };
+        assert_eq!(estado("qemu"), Estado::Critico);
+        assert_eq!(estado("clickable"), Estado::Aviso);
+        assert_eq!(estado("rust"), Estado::Aviso);
+        let qemu = itens.iter().find(|i| i.id == "qemu").expect("qemu");
+        assert!(
+            qemu.detalhe.contains("não encontrado"),
+            "detalhe: {}",
+            qemu.detalhe
+        );
+        assert!(!qemu.comando.is_empty());
+    }
+
+    /// QEMU abaixo do 9.0 é crítico e cita o mínimo; 9.0 e 10 passam.
+    #[test]
+    fn qemu_antigo_recusa() {
+        let mut f = fatos_bons();
+        f.qemu = Some("QEMU emulator version 8.1.0".to_string());
+        let itens = verificar(&f);
+        let qemu = itens.iter().find(|i| i.id == "qemu").expect("qemu");
+        assert_eq!(qemu.estado, Estado::Critico);
+        assert!(qemu.detalhe.contains("9.0"), "detalhe: {}", qemu.detalhe);
+
+        for boa in [
+            "QEMU emulator version 9.0.0",
+            "QEMU emulator version 10.1.2",
+        ] {
+            f.qemu = Some(boa.to_string());
+            let qemu = verificar(&f)
+                .into_iter()
+                .find(|i| i.id == "qemu")
+                .expect("qemu");
+            assert_eq!(qemu.estado, Estado::Ok, "versão: {boa}");
+        }
+    }
+
+    /// Sem KVM o item é crítico e o resumo da tela também.
+    #[test]
+    fn kvm_bloqueia_emulador() {
+        let mut f = fatos_bons();
+        f.kvm = false;
+        let itens = verificar(&f);
+        let kvm = itens.iter().find(|i| i.id == "kvm").expect("kvm");
+        assert_eq!(kvm.estado, Estado::Critico);
+        assert!(kvm.comando.contains("kvm"), "comando: {}", kvm.comando);
+        assert_eq!(resumo(&itens), "critico");
+    }
+
+    /// Resumo é o pior estado: ok, aviso ou critico.
+    #[test]
+    fn resumo_pior_estado() {
+        assert_eq!(resumo(&verificar(&fatos_bons())), "ok");
+        let mut f = fatos_bons();
+        f.ssh = false;
+        assert_eq!(resumo(&verificar(&f)), "aviso");
+        f.kvm = false;
+        assert_eq!(resumo(&verificar(&f)), "critico");
+    }
+
+    /// Protocolo da ponte, um campo por coluna, estado em palavra.
+    #[test]
+    fn linhas_para_qml() {
+        let linhas = para_linhas(&verificar(&fatos_bons()));
+        let linhas: Vec<&str> = linhas.lines().collect();
+        assert_eq!(linhas.len(), 9);
+        assert!(linhas[0].starts_with("rust|Rust estável|ok|"));
+        assert_eq!(linhas[0].split('|').count(), 5);
+        let mut f = fatos_bons();
+        f.qemu = None;
+        f.qemu_bin = "";
+        let texto = para_linhas(&verificar(&f));
+        let criticas: Vec<&str> = texto
+            .lines()
+            .filter(|l| l.split('|').nth(2) == Some("critico"))
+            .collect();
+        assert!(criticas.iter().any(|l| l.starts_with("qemu|")));
+    }
+
+    /// Disco no limite passa; abaixo é crítico.
+    #[test]
+    fn disco_no_limite() {
+        let mut f = fatos_bons();
+        f.disco_gb = 8;
+        let disco = verificar(&f)
+            .into_iter()
+            .find(|i| i.id == "disco")
+            .expect("disco");
+        assert_eq!(disco.estado, Estado::Ok);
+        f.disco_gb = 7;
+        let disco = verificar(&f)
+            .into_iter()
+            .find(|i| i.id == "disco")
+            .expect("disco");
+        assert_eq!(disco.estado, Estado::Critico);
+        assert!(disco.detalhe.contains("8 GB"), "detalhe: {}", disco.detalhe);
+    }
+
+    /// `~` e `~/…` expandem pelo HOME; absoluto passa direto.
+    #[test]
+    fn caminhos_do_config() {
+        let home = std::env::var("HOME").expect("HOME");
+        assert_eq!(expandir("~"), home);
+        assert_eq!(expandir("~/uStudio"), format!("{home}/uStudio"));
+        assert_eq!(expandir("/tmp/x"), "/tmp/x".to_string());
+    }
+
+    /// Coleta real devolve os 9 itens (fumaça: roda no sistema de verdade).
+    #[test]
+    fn coletar_devolve_nove() {
+        let fatos = coletar("clickable", "~/uStudio");
+        let itens = verificar(&fatos);
+        assert_eq!(itens.len(), 9);
+    }
+}

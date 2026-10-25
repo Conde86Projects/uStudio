@@ -159,7 +159,7 @@ pub fn verificar(doc: &QmlDocument) -> Vec<Aviso> {
 }
 
 /// Número puro em medida (`width: 120`): prefira `units.gu`.
-fn regra_medida(doc: &QmlDocument, n: usize, prop: &crate::qml_source::Property) -> Option<Aviso> {
+fn regra_medida(_doc: &QmlDocument, n: usize, prop: &crate::qml_source::Property) -> Option<Aviso> {
     let r = regras();
     let medida = r.medida_props.iter().any(|p| p == &prop.name)
         || r.medida_contem.iter().any(|c| prop.name.contains(c));
@@ -208,9 +208,7 @@ fn regra_cor(n: usize, prop: &crate::qml_source::Property) -> Option<Aviso> {
     let valor = prop.text.trim().trim_matches('"');
     let hex = valor.strip_prefix('#').unwrap_or("");
     let chave = hex.to_lowercase();
-    let Some(papel) = regras().papeis.get(chave.as_str()) else {
-        return None;
-    };
+    let papel = regras().papeis.get(chave.as_str())?;
     Some(Aviso {
         objeto: n,
         regra: "cor-fixa",

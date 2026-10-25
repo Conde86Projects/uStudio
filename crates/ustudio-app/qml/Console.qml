@@ -16,6 +16,11 @@ Column {
     property bool visivel: false
     property var linhas: []
 
+    // Fonte do log: `local` (cauda do Rodar) ou `convidado` (SSH no
+    // dispositivo aberto no Emulador); `convidado` é o nome do aparelho.
+    property string fonte: "local"
+    property string convidado: ""
+
     visible: visivel
     height: visivel ? 170 : 0
     clip: true
@@ -23,7 +28,20 @@ Column {
 
     function atualizar() {
         if (!visivel) return;
-        var r = cons.ler("200");
+        var r;
+        if (fonte === "convidado") {
+            if (convidado === "") {
+                linhas = ["abra um dispositivo no Emulador para ver o log do convidado"];
+                return;
+            }
+            r = cons.ler_convidado("200", convidado);
+        } else {
+            r = cons.ler("200");
+        }
+        if (r.indexOf("erro: ") === 0) {
+            linhas = [r];
+            return;
+        }
         print("CONSOLE: " + r.split("\n").length + " linhas");
         var todas = r === "" ? [] : r.split("\n");
         if (filtro.text === "") {
@@ -69,6 +87,16 @@ Column {
             text: "Console"
             font.bold: true
             color: "white"
+        }
+        BotaoPlano {
+            text: "Local"
+            corTexto: consola.fonte === "local" ? "#6cb2ff" : "#e6e6e6"
+            onClicked: { consola.fonte = "local"; consola.atualizar(); }
+        }
+        BotaoPlano {
+            text: "Convidado"
+            corTexto: consola.fonte === "convidado" ? "#6cb2ff" : "#e6e6e6"
+            onClicked: { consola.fonte = "convidado"; consola.atualizar(); }
         }
         TextInput {
             id: filtro

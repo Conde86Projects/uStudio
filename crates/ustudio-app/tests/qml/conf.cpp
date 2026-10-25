@@ -61,7 +61,19 @@ int main(int argc, char **argv) {
     QString ajust = chamar(raiz, "abrirAjustes").toString();
     relatar("ajustes", ajust,
             "~/uStudio|pt-BR|escuro|gu|true|true||2048|2|software|true|clickable|all");
-    // 3: nenhum aviso do QML no caminho novo.
+    // 4: baixar mostra o progresso e depois o verificado (fundo falso).
+    QQuickItem *estado = nullptr;
+    chamar(raiz, "baixarImagem");
+    estado = raiz->findChild<QQuickItem *>("estadoImagem");
+    relatar("baixar-progresso",
+            estado ? estado->property("text").toString() : QString("sem item"),
+            "baixando 45% (1,0 MB)");
+    chamar(raiz, "baixarPronto");
+    estado = raiz->findChild<QQuickItem *>("estadoImagem");
+    relatar("baixar-pronto",
+            estado ? estado->property("text").toString() : QString("sem item"),
+            "verificado (4 MB)");
+    // 5: nenhum aviso do QML no caminho novo.
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

@@ -1649,6 +1649,92 @@ pub fn apagar(nome: &str) -> String {
     }
 }
 
+/// Renomeia a página e atualiza cada `push` que apontava para ela (M7.4).
+/// Devolve o nome novo. O rename do arquivo fica fora do desfazer (como o
+/// criar/apagar da T35); cada push reescrito desfaz byte a byte.
+pub fn renomear_em(
+    estado: &mut EstadoCanvas,
+    antiga: &str,
+    nova: &str,
+) -> Result<String, String> {
+    travado(estado)?;
+    let de = normalizar_pagina(antiga)?;
+    let para = normalizar_pagina(nova)?;
+    if de == para {
+        return Err(format!("mesmo nome: {de}"));
+    }
+    let pasta = estado.origem.join("pages");
+    let origem = pasta.join(&de);
+    if !origem.is_file() {
+        return Err(format!("página fora de qml/pages: {de}"));
+    }
+    let destino = pasta.join(&para);
+    if destino.exists() {
+        return Err(format!("já existe: {para}"));
+    }
+    let raiz = estado
+        .origem
+        .parent()
+        .ok_or("sem raiz do projeto")?
+        .to_path_buf();
+    let projeto = crate::projeto::abrir(&raiz).map_err(|e| format!("projeto: {e}"))?;
+    // Reescreve os pushs em ordem de página (determinístico): só a linha
+    // com `push(` troca `"Antiga.qml"` por `"Nova.qml"`, preservando cada
+    // byte fora da troca (mesma premissa de linha do `destinos_push`).
+    let alvo_de = format!("\"{de}\"");
+    let alvo_para = format!("\"{para}\"");
+    let mut paginas: Vec<String> = projeto.paginas.clone();
+    paginas.sort();
+    for pagina in &paginas {
+        let caminho = pasta.join(pagina);
+        let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
+        let mut novo = String::with_capacity(texto.len());
+        let mut trocou = false;
+        for pedaco in texto.split_inclusive('\n') {
+            if pedaco.contains("push(") && pedaco.contains(alvo_de.as_str()) {
+                trocou = true;
+                novo.push_str(&pedaco.replace(alvo_de.as_str(), alvo_para.as_str()));
+            } else {
+                novo.push_str(pedaco);
+            }
+        }
+        if trocou {
+            estado
+                .sessao
+                .substituir(&caminho, &novo)
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    std::fs::rename(&origem, &destino).map_err(|e| format!("renomear: {e}"))?;
+    estado.sessao.renomear(&origem, &destino);
+    if projeto.home.as_deref() == Some(de.as_str()) {
+        crate::projeto::marcar_inicial(&raiz, &para).map_err(|e| format!("inicial: {e}"))?;
+    }
+    let atual_nome = estado
+        .pagina
+        .rsplit('/')
+        .next()
+        .unwrap_or(&estado.pagina)
+        .to_string();
+    if atual_nome == de {
+        estado.pagina = format!("qml/pages/{para}");
+    }
+    reestagiar(estado)?;
+    Ok(para)
+}
+
+/// Renomeia pelo `PRONTO` (`"ok|Nova.qml"` ou `"erro: …"`).
+pub fn renomear(nome: &str, nova: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match renomear_em(&mut guarda, nome, nova) {
+        Ok(para) => format!("ok|{para}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Texto atual da página aberta (o editor lê o real, T37).
 pub fn codigo_ler_em(estado: &EstadoCanvas) -> Result<String, String> {
     std::fs::read_to_string(caminho_pagina(estado)).map_err(|e| format!("ler: {e}"))
@@ -2676,5 +2762,69 @@ pub(crate) mod tests {
         );
         let caminho = fonte.strip_prefix("file://").expect("tira file://");
         assert!(std::path::Path::new(caminho).is_file(), "{fonte}");
+    }
+
+    /// Ajuda empurrando Sobre (o molde do `criar` não tem push).
+    fn ajuda_empurrando_sobre(estado: &mut EstadoCanvas) -> String {
+        super::criar_em(estado, "Ajuda").expect("cria ajuda");
+        super::criar_em(estado, "Sobre").expect("cria sobre");
+        let ajuda = estado.origem.join("pages/Ajuda.qml");
+        let texto = "import QtQuick 2.15\nimport Lomiri.Components 1.3\n\nPage {\n    Button {\n        id: ir\n        onClicked: { pageStack.push(Qt.resolvedUrl(\"Sobre.qml\")) }\n    }\n}\n";
+        estado
+            .sessao
+            .substituir(&ajuda, texto)
+            .expect("push para Sobre");
+        texto.to_string()
+    }
+
+    /// M7.4: renomear atualiza cada push; desfazer volta byte a byte.
+    #[test]
+    fn renomear_pagina_atualiza_push() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("renomear-pag");
+        let mut estado = estado_local(origem);
+        let texto = ajuda_empurrando_sobre(&mut estado);
+        let ajuda = estado.origem.join("pages/Ajuda.qml");
+        let nova = super::renomear_em(&mut estado, "Sobre", "Contato").expect("renomeia");
+        assert_eq!(nova, "Contato.qml");
+        assert!(!estado.origem.join("pages/Sobre.qml").exists());
+        assert!(estado.origem.join("pages/Contato.qml").is_file());
+        let depois = std::fs::read_to_string(&ajuda).expect("lê");
+        assert!(
+            depois.contains("push(Qt.resolvedUrl(\"Contato.qml\"))"),
+            "{depois}"
+        );
+        assert!(!depois.contains("Sobre.qml"));
+        // O push volta byte a byte (o rename do arquivo fica fora do
+        // desfazer, como o criar/apagar da T35).
+        super::desfazer_em(&mut estado).expect("desfaz push");
+        assert_eq!(std::fs::read_to_string(&ajuda).expect("lê2"), texto);
+    }
+
+    /// M7.4: renomear remarca o home, acompanha a aberta e recusa explicando.
+    #[test]
+    fn renomear_pagina_home_e_recusas() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("renomear-home");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        ajuda_empurrando_sobre(&mut estado);
+        crate::projeto::marcar_inicial(&raiz, "Sobre.qml").expect("marca");
+        estado.pagina = "qml/pages/Sobre.qml".to_string();
+        let nova = super::renomear_em(&mut estado, "Sobre", "Contato").expect("renomeia");
+        assert_eq!(nova, "Contato.qml");
+        let projeto = crate::projeto::abrir(&raiz).expect("abre");
+        assert_eq!(projeto.home.as_deref(), Some("Contato.qml"));
+        assert_eq!(estado.pagina, "qml/pages/Contato.qml");
+        // Recusas: mesmo nome, inexistente, destino ocupado, nome inválido.
+        for (de, para, pista) in [
+            ("Contato", "Contato", "mesmo nome"),
+            ("Nada", "Outra", "fora de qml/pages"),
+            ("Contato", "Ajuda", "já existe"),
+            ("Contato", "a b", "inválido"),
+        ] {
+            let e = super::renomear_em(&mut estado, de, para).expect_err(pista);
+            assert!(e.contains(pista), "{de}→{para}: {e}");
+        }
     }
 }

@@ -31,6 +31,10 @@ pub mod ponte {
         #[qinvokable]
         fn abrir_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
 
+        /// Abre o projeto no canvas (`"ok|Pagina.qml"` ou `"erro: …"`).
+        #[qinvokable]
+        fn abrir_projeto(self: Pin<&mut Self>, caminho: QString) -> QString;
+
         /// Marca a página inicial (`"ok"` ou `"erro: …"`).
         #[qinvokable]
         fn marcar_inicial(self: Pin<&mut Self>, nome: QString) -> QString;
@@ -63,6 +67,10 @@ pub mod ponte {
         /// Cores do projeto (`"nome|valor"`, uma por linha).
         #[qinvokable]
         fn tema_cores(self: Pin<&mut Self>) -> QString;
+
+        /// Para o Rodar (`"ok|…"` ou `"erro: …"`).
+        #[qinvokable]
+        fn parar(self: Pin<&mut Self>) -> QString;
 
         /// Cria a cor (`"ok|nome"` ou `"erro: …"`).
         #[qinvokable]
@@ -149,6 +157,14 @@ pub mod ponte {
         /// Apaga a página e abre a que restou: `"ok|Arq.qml"`.
         #[qinvokable]
         fn apagar_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Renomeia a página e cada `push` para ela: `"ok|Nova.qml"`.
+        #[qinvokable]
+        fn renomear_pagina(
+            self: Pin<&mut Self>,
+            nome: QString,
+            novo: QString,
+        ) -> QString;
 
         /// Cria o projeto (T2) e abre ele no canvas:
         /// `"ok|Inicial.qml|aviso"` (aviso vazio = aparelho combina).
@@ -290,6 +306,35 @@ impl ponte::Ponte {
             }
             Err(e) => QString::from(&format!("erro: {e}")),
         }
+    }
+
+    /// Abre o projeto no canvas (`"ok|Pagina.qml"` ou `"erro: …"`).
+    ///
+    /// Troca a origem do staging para a pasta do projeto; registra nos
+    /// recentes (T1). Pasta apagada ou sem `clickable.yaml` recusa
+    /// explicando, sem travar.
+    pub fn abrir_projeto(mut self: Pin<&mut Self>, caminho: QString) -> QString {
+        let caminho = String::from(&caminho);
+        let raiz = std::path::PathBuf::from(&caminho);
+        let projeto = match crate::projeto::abrir(&raiz) {
+            Ok(projeto) => projeto,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let pagina = projeto
+            .home
+            .or_else(|| projeto.paginas.first().cloned())
+            .unwrap_or_default();
+        if pagina.is_empty() {
+            return QString::from("erro: sem páginas em qml/pages");
+        }
+        if let Err(e) = crate::stage::trocar_origem(&raiz.join("qml"), &format!("qml/pages/{pagina}")) {
+            return QString::from(&format!("erro: {e}"));
+        }
+        recarregar(self.as_mut());
+        recarregar_lista(self.as_mut());
+        self.as_mut().set_pagina_atual(QString::from(&pagina));
+        crate::recentes::tocar(&caminho);
+        QString::from(&format!("ok|{pagina}"))
     }
 
     /// Marca a página inicial (`"ok"` ou `"erro: …"`).
@@ -446,7 +491,21 @@ impl ponte::Ponte {
             .set_pagina_atual(QString::from(crate::projeto::PAGINA_INICIAL));
         let aviso = crate::projeto::aviso_aparelho(&params.aparelho, &params.framework)
             .unwrap_or_default();
+        crate::recentes::tocar(&pasta);
         QString::from(&format!("ok|{}|{aviso}", crate::projeto::PAGINA_INICIAL))
+    }
+
+    /// Renomeia a página e cada `push` para ela (`"ok|Nova.qml"` ou `"erro: …"`).
+    pub fn renomear_pagina(mut self: Pin<&mut Self>, nome: QString, novo: QString) -> QString {
+        let r = crate::stage::renomear(&String::from(&nome), &String::from(&novo));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+            recarregar_lista(self.as_mut());
+            if let Some(atual) = r.strip_prefix("ok|") {
+                self.as_mut().set_pagina_atual(QString::from(atual));
+            }
+        }
+        QString::from(&r)
     }
 
     /// Apaga a página e abre a que restou: `"ok|Arq.qml"`.
@@ -652,6 +711,11 @@ impl ponte::Ponte {
         QString::from(&r)
     }
 
+    /// Para o Rodar (`"ok|…"` ou `"erro: …"`).
+    pub fn parar(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::rodar::parar())
+    }
+
     /// Ignora o aviso aqui (T40).
     pub fn ignorar_padrao(self: Pin<&mut Self>, chave: QString, regra: QString) -> QString {
         QString::from(&crate::stage::ignorar_padrao(
@@ -817,6 +881,40 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             Ok(d) => QString::from(&format!("ok|{}", d.nome)),
             Err(e) => QString::from(&format!("erro: {e}")),
         }
+    }
+
+    /// Começa o download da imagem do canal (`"ok|canal"`; nova chamada é
+    /// a nova tentativa).
+    pub fn baixar_imagem(self: Pin<&mut Self>, canal: QString) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let cfg = crate::configuracao::carregar().unwrap_or_default();
+        let imgs = crate::dispositivos::dir_imagens(&base, &cfg.pasta_imagens);
+        let canal = String::from(&canal);
+        let url = match crate::dispositivos::url_imagem(&canal) {
+            Ok(url) => url,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        match crate::dispositivos::baixar_iniciar_em(&imgs, &canal, &url) {
+            Ok(id) => QString::from(&format!("ok|{id}")),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    /// Estado do download (`"pct|detalhe"`, `"ok|…"`, `"erro: …"` ou `""`).
+    pub fn baixar_estado(self: Pin<&mut Self>, canal: QString) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let cfg = crate::configuracao::carregar().unwrap_or_default();
+        let imgs = crate::dispositivos::dir_imagens(&base, &cfg.pasta_imagens);
+        QString::from(&crate::dispositivos::estado_descarga(
+            &imgs,
+            &String::from(&canal),
+        ))
     }
 
     /// Liga (`"ok|Ligando"` ou `"erro: …"`; GPU vem da config, `virgl` se ausente).

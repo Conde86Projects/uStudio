@@ -3,11 +3,15 @@
 //! T27: abre a amostra no canvas. Abrir projeto chega na T28; os modos de
 //! teste por ambiente (`USTUDIO_TEST_*`) ficam no POC.
 
+pub mod ambiente;
 pub mod bridge;
 pub mod configuracao;
 pub mod console;
 pub mod dispositivos;
 mod observar;
+pub mod recentes;
+mod ponte_amb;
+mod ponte_inicio;
 mod ponte_conf;
 mod ponte_cons;
 mod ponte_disp;

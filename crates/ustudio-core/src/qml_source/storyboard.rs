@@ -5,7 +5,7 @@
 //! quebrado (push para arquivo fora da lista), inalcançável (sem caminho
 //! desde a inicial) e sem saída (sem nenhum push).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use crate::qml_source::QmlDocument;
 

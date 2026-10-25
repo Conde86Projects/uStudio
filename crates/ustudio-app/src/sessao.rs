@@ -148,6 +148,31 @@ impl SessaoEdicao {
         Ok(())
     }
 
+    /// Troca o dono do acompanhamento (o arquivo foi renomeado fora dela):
+    /// histórico, ordem, hash e mescla passam de `de` para `para`. O
+    /// conteúdo já gravado não muda; o rename em si fica fora do desfazer,
+    /// como o criar/apagar.
+    pub fn renomear(&mut self, de: &Path, para: &Path) {
+        if let Some(hist) = self.historicos.remove(de) {
+            self.historicos.insert(para.to_path_buf(), hist);
+        }
+        if let Some(hash) = self.visto.remove(de) {
+            self.visto.insert(para.to_path_buf(), hash);
+        }
+        for dono in self.ordem.iter_mut() {
+            if dono == de {
+                *dono = para.to_path_buf();
+            }
+        }
+        if let Some((ultimo, mescla)) = self.ultima_mescla.take() {
+            if ultimo == de {
+                self.ultima_mescla = Some((para.to_path_buf(), mescla));
+            } else {
+                self.ultima_mescla = Some((ultimo, mescla));
+            }
+        }
+    }
+
     /// Como [`SessaoEdicao::editar`], mas junta com a edição anterior quando
     /// ela foi no mesmo arquivo com a mesma `mescla` (a mesma propriedade
     /// digitada em pausas): um desfazer volta às duas.

@@ -540,7 +540,8 @@ mod testes {
             ("clickable", "/usr/bin/clickable"),
             ("arch", "amd64"),
         ] {
-            definir(&mut cfg, chave, bom).expect(format!("{chave}={bom}").as_str());
+            let detalhe = format!("{chave}={bom}");
+            definir(&mut cfg, chave, bom).expect(&detalhe);
         }
         assert_eq!(cfg.idioma, "en");
         assert_eq!(cfg.arch, "amd64");

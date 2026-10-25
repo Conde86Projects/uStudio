@@ -32,6 +32,7 @@ Item {
         padroes();
         atualizar();
         visible = true;
+        progresso();
     }
 
     // Padrões pela ponte (M6.3): um campo por chamada, sem interpretar
@@ -72,6 +73,39 @@ Item {
         erro = "";
         camada.mensagem = r;
         atualizar();
+    }
+
+    // Baixa a imagem do canal com progresso (M7.5); chamar de novo é
+    // a nova tentativa. O estado sai do fundo a cada segundo.
+    function baixar() {
+        var r = ponte.baixar_imagem(canal);
+        print("IMAGEM: " + r);
+        if (r.indexOf("ok|") !== 0) {
+            erro = r;
+            return;
+        }
+        erro = "";
+        progresso();
+    }
+
+    function progresso() {
+        if (!visible) return;
+        var r = ponte.baixar_estado(canal);
+        if (r === "") {
+            estadoImagem.text = "ainda não baixada";
+            return;
+        }
+        if (r.indexOf("ok|") === 0) {
+            estadoImagem.text = r.slice(3);
+            return;
+        }
+        if (r.indexOf("erro: ") === 0) {
+            erro = r;
+            estadoImagem.text = "falhou (tente de novo)";
+            return;
+        }
+        var p = r.split("|");
+        estadoImagem.text = "baixando " + p[0] + "%" + (p.length > 1 ? " (" + p[1] + ")" : "");
     }
 
     function criar() {
@@ -204,6 +238,26 @@ Item {
                         text: (canal === "focal" ? "• " : "○ ") + "20.04 focal"
                         onClicked: canal = "focal"
                     }
+                }
+
+                Text { text: "Imagem"; color: "white" }
+                Text {
+                    id: estadoImagem
+                    objectName: "estadoImagem"
+                    color: "white"
+                    wrapMode: Text.Wrap
+                    width: parent.width
+                    text: "ainda não baixada"
+                }
+                Button {
+                    text: "Baixar imagem"
+                    onClicked: disp.baixar()
+                }
+                Timer {
+                    interval: 1000
+                    repeat: true
+                    running: disp.visible
+                    onTriggered: disp.progresso()
                 }
 
                 Row {

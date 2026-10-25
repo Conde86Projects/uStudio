@@ -77,5 +77,5 @@ As duas trilhas são independentes até a junção. Cada uma é útil sozinha: o
 ## Questões em aberto da suíte
 
 1. **Nome**: "uStudio" já é o nome definitivo? Ele aparece no pacote, no binário e no app-id.
-2. **Distribuição no Linux**: `.deb`, Flatpak ou AppImage? O Flatpak complica o acesso ao `/dev/kvm` e ao Docker do clickable.
+2. **Distribuição no Linux**: ~~`.deb`, Flatpak ou AppImage?~~ → **decidido no M7.3 ([#39](https://github.com/Conde86Projects/uStudio/issues/39)): `.deb`** (`packaging/deb/`: binários `ustudio` + `ustudio-app`, atalho e ícone; instala e desinstala limpo no 24.04). Flatpak segue descartado (complica `/dev/kvm` e o Docker do clickable); AppImage é o fallback se o `.deb` não servir.
 3. **Publicação na OpenStore**: o Verificador deve incluir as regras da loja (ícone, apparmor, nome)?

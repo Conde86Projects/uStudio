@@ -23,6 +23,10 @@ pub mod ponte_cons {
         #[qinvokable]
         fn ler(self: Pin<&mut Self>, n: QString) -> QString;
 
+        /// Log do app no convidado via SSH (`n` linhas do dispositivo).
+        #[qinvokable]
+        fn ler_convidado(self: Pin<&mut Self>, n: QString, dispositivo: QString) -> QString;
+
         /// Resolve e abre a página se preciso (`"ok|chave"` ou `"erro: …"`).
         #[qinvokable]
         fn ir_para(self: Pin<&mut Self>, pagina: QString, linha: QString) -> QString;
@@ -43,6 +47,23 @@ impl crate::ponte_cons::ponte_cons::PonteConsole {
         ) {
             Ok(linhas) => QString::from(&linhas.join("\n")),
             Err(_) => QString::from(""),
+        }
+    }
+
+    /// Log do app no convidado via SSH (`n` linhas do dispositivo).
+    pub fn ler_convidado(self: Pin<&mut Self>, n: QString, dispositivo: QString) -> QString {
+        let n: usize = String::from(&n).parse().unwrap_or(200).clamp(1, 500);
+        let base = match crate::dispositivos::pasta_base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let porta = match crate::dispositivos::ssh_de(&base, &String::from(&dispositivo)) {
+            Ok(porta) => porta,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        match crate::console::log_convidado_em("ssh", porta, n) {
+            Ok(linhas) => QString::from(&linhas.join("\n")),
+            Err(e) => QString::from(&format!("erro: {e}")),
         }
     }
 

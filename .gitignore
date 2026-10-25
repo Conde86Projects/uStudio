@@ -11,3 +11,6 @@ poc/emulator/capturas/*.png
 *.click
 # Artefatos gerados pelo editor/IDE (recriados sozinhos, fora do git)
 *.qmlls.ini
+# Empacotamento (gerados pelo montar.sh, fora do git)
+/dist/
+/packaging/deb/estagio/

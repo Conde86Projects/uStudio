@@ -39,6 +39,39 @@ pub fn extrair_referencia(texto: &str) -> Option<(String, usize)> {
     Some((base, linha))
 }
 
+/// Log do app no convidado via SSH (`journalctl --user`, últimas `n`).
+/// O binário é injetável: em produção `"ssh"`, nos testes um stub.
+/// Sem sessão/VM, o `ssh` falha e vira erro em português.
+pub fn log_convidado_em(ssh_bin: &str, porta: u16, n: usize) -> Result<Vec<String>, String> {
+    let n = n.clamp(1, 500);
+    let saida = std::process::Command::new(ssh_bin)
+        .args([
+            "-p",
+            &porta.to_string(),
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=5",
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/dev/null",
+            "phablet@127.0.0.1",
+            "journalctl",
+            "--user",
+            "--no-pager",
+            "-n",
+            &n.to_string(),
+        ])
+        .output()
+        .map_err(|e| format!("ssh: sem {ssh_bin} ({e})"))?;
+    if !saida.status.success() {
+        return Err("ssh: convidado fora do ar (ligue o dispositivo)".to_string());
+    }
+    let texto = String::from_utf8_lossy(&saida.stdout);
+    Ok(texto.lines().map(str::to_string).collect())
+}
+
 /// Últimas `n` linhas do arquivo (tudo, quando tem menos).
 ///
 /// # Erros
@@ -107,6 +140,44 @@ pub(crate) fn copiar_dir(origem: &Path, destino: &Path) -> std::io::Result<()> {
 mod testes {
     use super::*;
     use std::path::PathBuf;
+
+    /// SSH falso: responde como o `ssh` real (ignora os argumentos e cospe
+    /// o jornal), com a linha de argv primeiro para conferir a chamada.
+    fn ssh_falso(base: &Path) -> PathBuf {
+        let ssh = base.join("ssh");
+        std::fs::write(
+            &ssh,
+            "#!/bin/sh\necho \"$@\"\necho 'LoginPage.qml:15: ReferenceError: quebrou'\necho 'tudo ok'\n",
+        )
+        .expect("stub");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = std::fs::metadata(&ssh).expect("meta").permissions();
+            perm.set_mode(0o755);
+            std::fs::set_permissions(&ssh, perm).expect("x");
+        }
+        ssh
+    }
+
+    /// M7.5: o log do convidado vem do `ssh` (stub) com porta e comando.
+    #[test]
+    fn log_convidado_vem_do_ssh() {
+        let base = std::env::temp_dir().join(format!("ustudio-t6-ssh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta");
+        let ssh = ssh_falso(&base);
+        let linhas = super::log_convidado_em(ssh.to_str().expect("texto"), 22201, 50).expect("log");
+        assert!(linhas[0].contains("22201"), "porta: {linhas:?}");
+        assert!(linhas[0].contains("journalctl"), "comando: {linhas:?}");
+        assert!(
+            linhas.iter().any(|l| l.contains("LoginPage.qml:15")),
+            "{linhas:?}"
+        );
+        let e = super::log_convidado_em("/bin/inexistente-xyz", 22201, 50).expect_err("sem ssh");
+        assert!(e.contains("ssh"), "{e}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     /// T6: o exemplo do fluxo 9 resolve; ruído não.
     #[test]

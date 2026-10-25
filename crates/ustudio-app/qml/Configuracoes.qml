@@ -11,6 +11,7 @@ Item {
 
     property var ponte
     property var camada
+    property var ambiente
 
     property string erro: ""
     property string pastaProjetos: ""
@@ -233,6 +234,17 @@ Item {
                         Button {
                             text: (arch === "amd64" ? "• " : "○ ") + "amd64"
                             onClicked: { definir("arch", "amd64"); arch = "amd64"; }
+                        }
+                    }
+
+                    Text { text: "Ambiente"; font.bold: true; color: "white" }
+                    Button {
+                        text: "Verificar ambiente"
+                        onClicked: {
+                            if (ambiente) {
+                                ajustes.fechar();
+                                ambiente.abrir();
+                            }
                         }
                     }
 
