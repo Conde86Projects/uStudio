@@ -28,7 +28,7 @@ Column {
                 top: parent.top
             }
             height: 1
-            color: estilo.superficie
+            color: estilo.linha
         }
 
         Text {

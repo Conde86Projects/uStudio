@@ -10,6 +10,11 @@ import QtQuick 2.15
 // A paleta (arrasto de fora) chega na T31.
 MouseArea {
     id: selecao
+    // Tema Global: a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     property var alvo: null
     property var ponte: null
     property string mensagem: "Clique num item para selecionar; arraste para mover."
@@ -30,7 +35,7 @@ MouseArea {
         id: moldura
         visible: false
         color: "transparent"
-        border.color: "#E95420"
+        border.color: estilo.acento
         border.width: 2
         z: 100
     }
@@ -39,7 +44,7 @@ MouseArea {
         id: linhaIns
         visible: false
         height: 4
-        color: "#E95420"
+        color: estilo.acento
         z: 200
     }
 

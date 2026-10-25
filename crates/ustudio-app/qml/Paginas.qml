@@ -5,6 +5,11 @@ import com.ustudio.app 1.0
 // Lista de páginas (T3.1): abre no canvas, ⌂ marca a inicial.
 Column {
     id: paginas
+    // Tema Global: a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     width: 220
     spacing: 4
 
@@ -20,7 +25,7 @@ Column {
         visible: comTitulo
         text: "Páginas"
         font.bold: true
-        color: "white"
+        color: estilo.textoForte
     }
 
     // Nova página: campo visível (com exemplo) e o `+`.
@@ -31,8 +36,8 @@ Column {
             width: parent.width - 34
             height: 26
             radius: 4
-            color: "#242424"
-            border.color: novaNome.activeFocus ? "#6cb2ff" : "#444444"
+            color: estilo.campo
+            border.color: novaNome.activeFocus ? estilo.acento : estilo.bordaCampo
             TextInput {
                 id: novaNome
                 anchors {
@@ -41,7 +46,7 @@ Column {
                     rightMargin: 8
                 }
                 verticalAlignment: TextInput.AlignVCenter
-                color: "#e6e6e6"
+                color: estilo.texto
                 clip: true
                 selectByMouse: true
                 onAccepted: criar()
@@ -54,7 +59,7 @@ Column {
                 }
                 visible: novaNome.text === "" && !novaNome.activeFocus
                 text: "nova página"
-                color: "#8a8a8a"
+                color: estilo.textoApagado
             }
         }
         BotaoPlano {
@@ -111,7 +116,7 @@ Column {
 
     Repeater {
         model: ponte.paginas.split("\n").filter(function(nome) { return nome !== ""; })
-        // Linha da página: o nome (a aberta em azul) e as ações ✎, ⌂ e ×.
+        // Linha da página: o nome (a aberta em laranja) e as ações ✎, ⌂ e ×.
         delegate: Row {
             spacing: 2
             property string nome: modelData
@@ -121,7 +126,7 @@ Column {
                 height: 26
                 text: nome.replace(/\.qml$/, "")
                 aEsquerda: true
-                corTexto: nome === paginas.atual ? "#6cb2ff" : "#e6e6e6"
+                corTexto: nome === paginas.atual ? estilo.acento : estilo.texto
                 font.bold: nome === paginas.atual
                 onClicked: {
                     var r = ponte.abrir_pagina(nome);
@@ -138,8 +143,8 @@ Column {
                 width: paginas.width - 88
                 height: 26
                 radius: 4
-                color: "#242424"
-                border.color: "#6cb2ff"
+                color: estilo.campo
+                border.color: estilo.acento
                 TextInput {
                     anchors {
                         fill: parent
@@ -147,7 +152,7 @@ Column {
                         rightMargin: 8
                     }
                     verticalAlignment: TextInput.AlignVCenter
-                    color: "#e6e6e6"
+                    color: estilo.texto
                     clip: true
                     selectByMouse: true
                     text: nome.replace(/\.qml$/, "")
@@ -159,7 +164,7 @@ Column {
                 width: 28
                 height: 26
                 text: "✎"
-                corTexto: paginas.editando === nome ? "#6cb2ff" : "#9a9a9a"
+                corTexto: paginas.editando === nome ? estilo.acento : estilo.textoSecundario
                 onClicked: {
                     paginas.editando = (paginas.editando === nome) ? "" : nome;
                 }
@@ -168,7 +173,7 @@ Column {
                 width: 28
                 height: 26
                 text: "⌂"
-                corTexto: "#9a9a9a"
+                corTexto: estilo.textoSecundario
                 onClicked: {
                     var r = ponte.marcar_inicial(nome);
                     paginas.erro = (r === "ok") ? "" : r;
@@ -178,7 +183,7 @@ Column {
                 width: 28
                 height: 26
                 text: "×"
-                corTexto: "#9a9a9a"
+                corTexto: estilo.textoSecundario
                 onClicked: {
                     var r = ponte.apagar_pagina(nome);
                     print("PÁGINA: " + r);

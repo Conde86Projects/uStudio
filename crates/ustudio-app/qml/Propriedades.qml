@@ -194,7 +194,7 @@ Column {
                 visible: item.tipo === "texto" || item.tipo === "numero"
                 width: parent.width
                 height: 1
-                color: estilo.superficie
+                color: estilo.linha
             }
 
             // Bool: liga/desliga aplica na hora.
@@ -291,7 +291,7 @@ Column {
                 visible: item.tipo === "cor"
                 width: parent.width
                 height: 1
-                color: estilo.superficie
+                color: estilo.linha
             }
         }
     }

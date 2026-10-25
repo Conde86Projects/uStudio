@@ -124,6 +124,13 @@ Rectangle {
         contentHeight: conteudo.height + 64
         clip: true
 
+        // Faixa da marca (aubergine) atrás do título.
+        Rectangle {
+            width: parent.width
+            height: conteudo.y + cabecalho.height + 28
+            color: estilo.marca
+        }
+
         Column {
             id: conteudo
             x: 40
@@ -133,14 +140,22 @@ Rectangle {
 
             // Título e ações principais.
             Item {
+                id: cabecalho
                 width: parent.width
-                height: 40
-                Text {
+                height: 56
+                Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "uStudio"
-                    color: estilo.texto
-                    font.pixelSize: estilo.tamanhoTitulo
-                    font.bold: true
+                    spacing: 4
+                    Text {
+                        text: "uStudio"
+                        color: estilo.textoForte
+                        font.pixelSize: estilo.tamanhoTitulo
+                        font.bold: true
+                    }
+                    Text {
+                        text: "Crie apps para Ubuntu Touch vendo a tela de verdade."
+                        color: estilo.textoSecundario
+                    }
                 }
                 Row {
                     anchors {
@@ -160,14 +175,20 @@ Rectangle {
                 }
             }
 
+            // Respiro abaixo da faixa da marca.
+            Item {
+                width: 1
+                height: 22
+            }
+
             // Seletor de pasta do Abrir…
             Rectangle {
                 visible: escolhendo
                 width: parent.width
                 height: seletor.height + 24
                 radius: estilo.raioMedio
-                color: estilo.fundo
-                border.color: estilo.superficie
+                color: estilo.cartao
+                border.color: estilo.linha
 
                 Column {
                     id: seletor
@@ -237,8 +258,8 @@ Rectangle {
                         width: 220
                         height: 92
                         radius: estilo.raioMedio
-                        color: toqueCartao.containsMouse ? estilo.superficie : estilo.fundo
-                        border.color: toqueCartao.containsMouse && modelData.existe ? estilo.elo : estilo.superficie
+                        color: toqueCartao.containsMouse ? estilo.superficie : estilo.cartao
+                        border.color: toqueCartao.containsMouse && modelData.existe ? estilo.elo : estilo.linha
 
                         Column {
                             x: 14
@@ -289,7 +310,7 @@ Rectangle {
             Rectangle {
                 width: parent.width
                 height: 1
-                color: estilo.superficie
+                color: estilo.linha
             }
 
             // Atalhos.

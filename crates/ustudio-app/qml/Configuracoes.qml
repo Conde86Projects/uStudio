@@ -98,7 +98,7 @@ Dialogo {
         Rectangle {
             width: parent.width
             height: 1
-            color: estilo.superficie
+            color: estilo.linha
         }
     }
 

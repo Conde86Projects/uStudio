@@ -7,6 +7,11 @@ import com.ustudio.app 1.0
 // tocar, girar, energia, volume e captura (evidência do fluxo 11).
 Dialogo {
     id: emu
+    // Tema Global: a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     titulo: nome === "" ? "Emulador" : nome + " · " + (estado === "" ? "…" : estado)
     // Medidas da tela iguais às de antes (o teste de giro confere a
     // proporção e o toque por elas): 322 retrato, 504 paisagem.
@@ -154,7 +159,7 @@ Dialogo {
         Text {
             width: parent.width
             text: "Nenhum dispositivo ligado. Ligue um no Device Manager para ver a tela aqui."
-            color: "#bdbdbd"
+            color: estilo.textoSecundario
             wrapMode: Text.Wrap
         }
         BotaoPlano {
@@ -176,8 +181,8 @@ Dialogo {
             width: emu.paisagem ? 504 : 322
             height: tela.height + 24
             radius: 22
-            color: "#151515"
-            border.color: "#555555"
+            color: estilo.moldura
+            border.color: estilo.molduraBorda
 
             // Contêiner da tela (o teste de giro mede a moldura dois níveis
             // acima da imagem).
@@ -286,7 +291,7 @@ Dialogo {
     Text {
         visible: erro !== ""
         text: erro
-        color: "#ff6b6b"
+        color: estilo.estadoCritico
         wrapMode: Text.Wrap
         width: parent.width
     }

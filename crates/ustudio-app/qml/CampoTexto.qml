@@ -1,10 +1,15 @@
 import QtQuick 2.15
 
-// Campo de texto do uStudio: borda visível (azul com o foco) e texto de
+// Campo de texto do uStudio: borda visível (laranja com o foco) e texto de
 // exemplo enquanto vazio. `text`, `accepted` e `readOnly` como no TextInput;
 // `parou` sai 0,8 s depois da última tecla (para gravar sem exigir Enter).
 Rectangle {
     id: campo
+    // Tema Global: a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     property alias text: entrada.text
     property alias readOnly: entrada.readOnly
     property alias echoMode: entrada.echoMode
@@ -15,8 +20,8 @@ Rectangle {
     width: 200
     height: 30
     radius: 4
-    color: "#242424"
-    border.color: entrada.activeFocus ? "#6cb2ff" : "#444444"
+    color: estilo.campo
+    border.color: entrada.activeFocus ? estilo.acento : estilo.bordaCampo
 
     function forceActiveFocus() {
         entrada.forceActiveFocus();
@@ -30,8 +35,8 @@ Rectangle {
             rightMargin: 8
         }
         verticalAlignment: TextInput.AlignVCenter
-        color: readOnly ? "#9a9a9a" : "#e6e6e6"
-        selectionColor: "#2f6db5"
+        color: readOnly ? estilo.textoSecundario : estilo.texto
+        selectionColor: estilo.acento
         clip: true
         selectByMouse: true
         onAccepted: {
@@ -57,7 +62,7 @@ Rectangle {
         }
         visible: entrada.text === ""
         text: campo.exemplo
-        color: "#7a7a7a"
+        color: estilo.textoApagado
         elide: Text.ElideRight
     }
 }

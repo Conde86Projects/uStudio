@@ -130,8 +130,8 @@ Dialogo {
                         width: parent.width
                         height: Math.max(30, comando.contentHeight + 12)
                         radius: estilo.raioPequeno
-                        color: estilo.fundo
-                        border.color: estilo.superficie
+                        color: estilo.campo
+                        border.color: estilo.linha
                         TextInput {
                             id: comando
                             anchors {

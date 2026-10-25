@@ -7,6 +7,11 @@ import QtQuick.Controls 2.15 as QQC
 // controla `visible` (abrir/fechar) e trata `pedeFechar` (× ou clique fora).
 Item {
     id: dialogo
+    // Tema Global: a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     visible: false
     z: 600
 
@@ -18,7 +23,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "#000000"
+        color: estilo.sombra
         opacity: 0.55
         MouseArea {
             anchors.fill: parent
@@ -33,8 +38,8 @@ Item {
         height: Math.min(topo.height + rolagem.contentHeight + 24 + base.height,
                          dialogo.height - 48)
         radius: 8
-        color: "#2a2a2a"
-        border.color: "#3d3d3d"
+        color: estilo.cartao
+        border.color: estilo.linha
 
         // O clique dentro do cartão não fecha.
         MouseArea {
@@ -57,9 +62,9 @@ Item {
                     verticalCenter: parent.verticalCenter
                 }
                 text: dialogo.titulo
-                color: "#f0f0f0"
+                color: estilo.textoForte
                 font.bold: true
-                font.pixelSize: 15
+                font.pixelSize: estilo.tamanhoGrande
             }
             BotaoPlano {
                 anchors {
@@ -68,7 +73,7 @@ Item {
                     verticalCenter: parent.verticalCenter
                 }
                 text: "×"
-                corTexto: "#9a9a9a"
+                corTexto: estilo.textoSecundario
                 onClicked: dialogo.pedeFechar()
             }
             Rectangle {
@@ -78,7 +83,7 @@ Item {
                     bottom: parent.bottom
                 }
                 height: 1
-                color: "#3d3d3d"
+                color: estilo.linha
             }
         }
 
@@ -120,7 +125,7 @@ Item {
                     top: parent.top
                 }
                 height: 1
-                color: "#3d3d3d"
+                color: estilo.linha
             }
             Row {
                 id: linhaAcoes

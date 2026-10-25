@@ -6,6 +6,11 @@ import Lomiri.Components 1.3
 // (editor de código chega no M3). Repetir é ok sem gravar (idempotente).
 Column {
     id: funcoes
+    // Tema Global: a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     spacing: 4
 
     // Dentro de uma Secao o cabeçalho dela faz as vezes do título.
@@ -21,14 +26,14 @@ Column {
         visible: comTitulo
         text: "Funções"
         font.bold: true
-        color: "white"
+        color: estilo.textoForte
     }
 
     BotaoPlano {
         visible: comDesfazer
         width: funcoes.width
         height: 30
-        color: "#3a3a3a"
+        color: estilo.linha
         text: "Desfazer"
         onClicked: funcoes.desfazer()
     }
@@ -53,7 +58,7 @@ Column {
         visible: !camada || camada.chaveSel === ""
         text: "Selecione um objeto no canvas ou na árvore."
         wrapMode: Text.WordWrap
-        color: "white"
+        color: estilo.textoForte
         opacity: 0.7
     }
 
@@ -73,7 +78,7 @@ Column {
         visible: camada && camada.chaveSel !== "" && funcoes.linhas().length === 0
         text: "Este tipo não tem sinais no catálogo."
         wrapMode: Text.WordWrap
-        color: "white"
+        color: estilo.textoForte
         opacity: 0.7
     }
 
@@ -82,7 +87,7 @@ Column {
         delegate: BotaoPlano {
             width: funcoes.width
             height: 30
-            color: "#3a3a3a"
+            color: estilo.linha
             text: "Ao " + modelData + "…"
             onClicked: {
                 var r = ponte.adicionar_funcao(camada.chaveSel, modelData);
@@ -101,7 +106,7 @@ Column {
         visible: funcoes.temSinal()
         text: "Navegar"
         font.bold: true
-        color: "white"
+        color: estilo.textoForte
     }
 
     // Destinos: páginas do projeto + voltar (usa o primeiro sinal).
@@ -110,7 +115,7 @@ Column {
         delegate: BotaoPlano {
             width: funcoes.width
             height: 30
-            color: "#3a3a3a"
+            color: estilo.linha
             text: modelData === "voltar" ? "↩ Voltar" : "→ " + modelData
             onClicked: {
                 var r = ponte.adicionar_navegar(camada.chaveSel, funcoes.linhas()[0], modelData);

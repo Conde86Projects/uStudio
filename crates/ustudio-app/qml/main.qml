@@ -19,7 +19,7 @@ Window {
     minimumHeight: 600
     // Fundo explícito: o padrão do Window é branco no Wayland e preto no
     // Xvfb, e os painéis escrevem em branco.
-    color: "#2c2c2c"
+    color: estilo.fundo
 
     // Tema Global (M9.3): dobra de convergência (§4: abaixo de 80gu, uma
     // coluna — as laterais do SplitView somem e o canvas toma tudo).
@@ -39,13 +39,13 @@ Window {
         visible: false
         width: 120
         height: 30
-        color: "#E95420"
+        color: estilo.acento
         opacity: 0.7
         z: 500
         Text {
             anchors.centerIn: parent
             text: janela.arrastoTipo
-            color: "white"
+            color: estilo.textoForte
         }
     }
 
@@ -258,7 +258,7 @@ Window {
     // Fundo de verdade (o `color` do Window não entra na captura).
     Rectangle {
         anchors.fill: parent
-        color: "#2c2c2c"
+        color: estilo.fundo
         z: -1
     }
 
@@ -283,7 +283,7 @@ Window {
         }
         width: 52
         z: 700
-        color: "#1f1f1f"
+        color: estilo.marca
 
         Rectangle {
             anchors {
@@ -292,7 +292,7 @@ Window {
                 bottom: parent.bottom
             }
             width: 1
-            color: "#3d3d3d"
+            color: estilo.linha
         }
 
         Column {
@@ -313,15 +313,15 @@ Window {
                         width: 3
                         height: parent.height - 12
                         anchors.verticalCenter: parent.verticalCenter
-                        color: "#6cb2ff"
+                        color: estilo.acento
                     }
                     BotaoPlano {
                         anchors.centerIn: parent
                         width: 40
                         height: 40
                         text: modelData.icone
-                        font.pixelSize: 18
-                        corTexto: janela.vista === modelData.qual ? "#6cb2ff" : "#9a9a9a"
+                        font.pixelSize: estilo.tamanhoGrande
+                        corTexto: janela.vista === modelData.qual ? estilo.acento : estilo.textoSecundario
                         dica: modelData.nome
                         onClicked: janela.irPara(modelData.qual)
                     }
@@ -338,8 +338,8 @@ Window {
             width: 40
             height: 40
             text: "⚙"
-            font.pixelSize: 18
-            corTexto: "#9a9a9a"
+            font.pixelSize: estilo.tamanhoGrande
+            corTexto: estilo.textoSecundario
             dica: "Configurações"
             onClicked: ajustes.abrir()
         }
@@ -364,7 +364,7 @@ Window {
                 top: parent.top
             }
             height: 40
-            color: "#242424"
+            color: estilo.fundoBarra
 
             Rectangle {
                 anchors {
@@ -373,7 +373,7 @@ Window {
                     bottom: parent.bottom
                 }
                 height: 1
-                color: "#3d3d3d"
+                color: estilo.linha
             }
 
             Row {
@@ -395,19 +395,19 @@ Window {
                         y: botaoApp.height + 4
                         background: Rectangle {
                             implicitWidth: 220
-                            color: "#2f2f2f"
-                            border.color: "#454545"
+                            color: estilo.cartao
+                            border.color: estilo.linha
                             radius: 4
                         }
                         delegate: QQC.MenuItem {
                             id: itemMenu
                             contentItem: Text {
                                 text: itemMenu.text
-                                color: "#e6e6e6"
+                                color: estilo.texto
                                 leftPadding: 4
                             }
                             background: Rectangle {
-                                color: itemMenu.highlighted ? "#3c3c3c" : "transparent"
+                                color: itemMenu.highlighted ? estilo.superficie : "transparent"
                             }
                         }
                         QQC.Action { text: "+ Novo projeto"; onTriggered: novo.abrir() }
@@ -439,7 +439,7 @@ Window {
 
                 BotaoPlano {
                     text: "</> Código"
-                    corTexto: codigo.aberto ? "#6cb2ff" : "#e6e6e6"
+                    corTexto: codigo.aberto ? estilo.acento : estilo.texto
                     onClicked: codigo.aberto = !codigo.aberto
                 }
                 BotaoPlano {
@@ -464,7 +464,7 @@ Window {
                 bottom: parent.bottom
             }
             height: 26
-            color: "#242424"
+            color: estilo.fundoBarra
             Rectangle {
                 anchors {
                     left: parent.left
@@ -472,7 +472,7 @@ Window {
                     top: parent.top
                 }
                 height: 1
-                color: "#3d3d3d"
+                color: estilo.linha
             }
             Text {
                 id: faixa
@@ -484,7 +484,7 @@ Window {
                 verticalAlignment: Text.AlignVCenter
                 text: camada.mensagem
                 elide: Text.ElideRight
-                color: "white"
+                color: estilo.textoForte
             }
         }
 
@@ -514,8 +514,8 @@ Window {
             orientation: Qt.Horizontal
             handle: Rectangle {
                 implicitWidth: 6
-                color: QQC.SplitHandle.pressed ? "#E95420"
-                     : (QQC.SplitHandle.hovered ? "#666666" : "#3a3a3a")
+                color: QQC.SplitHandle.pressed ? estilo.acento
+                     : (QQC.SplitHandle.hovered ? estilo.textoApagado : estilo.linha)
             }
 
             // Esquerda: montar (Páginas, Árvore, Paleta); some dobrado.
@@ -586,7 +586,7 @@ Window {
                             bottom: parent.bottom
                         }
                         height: 1
-                        color: "#3d3d3d"
+                        color: estilo.linha
                     }
 
                     BotaoPlano {
@@ -597,7 +597,7 @@ Window {
                             verticalCenter: parent.verticalCenter
                         }
                         text: (area.perfil ? area.perfil.nome : "Livre") + "  ▾"
-                        corTexto: "#bdbdbd"
+                        corTexto: estilo.textoSecundario
                         onClicked: menuAparelho.open()
 
                         QQC.Menu {
@@ -605,19 +605,19 @@ Window {
                             y: botaoAparelho.height + 4
                             background: Rectangle {
                                 implicitWidth: 220
-                                color: "#2f2f2f"
-                                border.color: "#454545"
+                                color: estilo.cartao
+                                border.color: estilo.linha
                                 radius: 4
                             }
                             delegate: QQC.MenuItem {
                                 id: itemAparelho
                                 contentItem: Text {
                                     text: itemAparelho.text
-                                    color: "#e6e6e6"
+                                    color: estilo.texto
                                     leftPadding: 4
                                 }
                                 background: Rectangle {
-                                    color: itemAparelho.highlighted ? "#3c3c3c" : "transparent"
+                                    color: itemAparelho.highlighted ? estilo.superficie : "transparent"
                                 }
                             }
                             Instantiator {
@@ -657,13 +657,13 @@ Window {
                                     id: nomeAba
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: modelData.nome
-                                    color: modo === modelData.modo ? "#f0f0f0" : "#9a9a9a"
+                                    color: modo === modelData.modo ? estilo.textoForte : estilo.textoSecundario
                                 }
                                 Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: "#6cb2ff"
+                                    color: estilo.acento
                                     visible: modo === modelData.modo
                                 }
                                 MouseArea {
@@ -691,8 +691,8 @@ Window {
                     orientation: Qt.Horizontal
                     handle: Rectangle {
                         implicitWidth: 6
-                        color: QQC.SplitHandle.pressed ? "#E95420"
-                             : (QQC.SplitHandle.hovered ? "#666666" : "#3a3a3a")
+                        color: QQC.SplitHandle.pressed ? estilo.acento
+                             : (QQC.SplitHandle.hovered ? estilo.textoApagado : estilo.linha)
                     }
 
                     Item {
@@ -716,8 +716,8 @@ Window {
                             width: (palco.width + 24) * palco.scale
                             height: (palco.height + 24) * palco.scale
                             radius: 28 * palco.scale
-                            color: "#151515"
-                            border.color: "#555555"
+                            color: estilo.moldura
+                            border.color: estilo.molduraBorda
                         }
 
                         Text {
@@ -728,8 +728,8 @@ Window {
                                 bottomMargin: 6
                             }
                             text: area.comMoldura ? area.perfil.nome + " · tamanho estimado" : ""
-                            color: "#8a8a8a"
-                            font.pixelSize: 11
+                            color: estilo.textoApagado
+                            font.pixelSize: estilo.tamanhoMiudo
                         }
 
                         Item {

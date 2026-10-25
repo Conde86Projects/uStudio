@@ -6,6 +6,11 @@ import Lomiri.Components 1.3
 // "usos" abre a busca filtrada).
 Column {
     id: tema
+    // Tema Global: a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     spacing: 4
 
     // Dentro de uma Secao o cabeçalho dela faz as vezes do título.
@@ -18,7 +23,7 @@ Column {
         visible: comTitulo
         text: "Tema"
         font.bold: true
-        color: "white"
+        color: estilo.textoForte
     }
 
     Row {
@@ -27,7 +32,7 @@ Column {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: "Base:"
-            color: "white"
+            color: estilo.textoForte
             opacity: 0.7
         }
         Repeater {
@@ -59,7 +64,7 @@ Column {
     Text {
         text: "Cores do projeto"
         font.bold: true
-        color: "white"
+        color: estilo.textoForte
     }
 
     Text {
@@ -67,7 +72,7 @@ Column {
         visible: tema.cores(ponte ? ponte.versao : 0).length === 0
         text: "Sem cores próprias. Crie a primeira (vira qml/Theme.qml)."
         wrapMode: Text.WordWrap
-        color: "white"
+        color: estilo.textoForte
         opacity: 0.7
     }
 
@@ -91,13 +96,13 @@ Column {
                         width: 22
                         height: 22
                         color: tema.amostra(modelData.valor)
-                        border.color: "white"
+                        border.color: estilo.textoForte
                     }
                     TextInput {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 96
                         text: modelData.nome
-                        color: "white"
+                        color: estilo.textoForte
                         selectByMouse: true
                         onAccepted: tema.renomear(modelData.nome, text)
                     }
@@ -123,14 +128,14 @@ Column {
             id: novoNome
             anchors.verticalCenter: parent.verticalCenter
             width: 96
-            color: "white"
+            color: estilo.textoForte
             selectByMouse: true
         }
         TextInput {
             id: novoHex
             anchors.verticalCenter: parent.verticalCenter
             width: 70
-            color: "white"
+            color: estilo.textoForte
             selectByMouse: true
             onAccepted: tema.criar()
         }
@@ -170,7 +175,7 @@ Column {
             var dentro = valor.slice(1, -1);
             if (dentro[0] === "#") return dentro;
         }
-        return "#888888";
+        return estilo.textoApagado;
     }
 
     function criar() {

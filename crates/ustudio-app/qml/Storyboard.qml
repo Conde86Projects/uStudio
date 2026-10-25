@@ -134,7 +134,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: estilo.fundo
+        color: estilo.fundoCanvas
     }
 
     Flickable {
@@ -198,12 +198,12 @@ Item {
                     onXChanged: tela.requestPaint()
                     onYChanged: tela.requestPaint()
 
-                    // Cartão da página (a inicial com borda azul).
+                    // Cartão da página (a inicial com borda laranja).
                     Rectangle {
                         anchors.fill: parent
                         radius: 6
-                        color: estilo.fundo
-                        border.color: modelData.inicial ? estilo.elo : estilo.superficie
+                        color: estilo.cartao
+                        border.color: modelData.inicial ? estilo.elo : estilo.linha
                     }
                     Rectangle {
                         id: titulo
@@ -242,7 +242,7 @@ Item {
                         }
                         Rectangle {
                             anchors.fill: parent
-                            color: estilo.fundo
+                            color: estilo.cartao
                             visible: modelData.mini === "" || modelData.mini.indexOf("erro: ") === 0 || no.quebrou
                             Text {
                                 anchors.centerIn: parent

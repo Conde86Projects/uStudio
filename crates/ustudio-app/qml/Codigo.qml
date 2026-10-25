@@ -60,7 +60,7 @@ Column {
         height: parent.height - 80
         Rectangle {
             anchors.fill: parent
-            color: estilo.fundo
+            color: estilo.campo
         }
         Flickable {
             id: vista

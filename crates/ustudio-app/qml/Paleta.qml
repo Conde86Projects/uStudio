@@ -75,8 +75,8 @@ Column {
             width: paleta.width
             height: 28
             radius: estilo.raioPequeno
-            color: estilo.fundo
-            border.color: busca.activeFocus ? estilo.elo : estilo.superficie
+            color: estilo.campo
+            border.color: busca.activeFocus ? estilo.elo : estilo.bordaCampo
 
             TextInput {
                 id: busca

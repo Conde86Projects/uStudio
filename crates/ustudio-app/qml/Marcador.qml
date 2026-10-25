@@ -4,6 +4,11 @@ import QtQuick 2.15
 // clique em qualquer parte alterna e emite `alternado`.
 Item {
     id: marcador
+    // Tema Global: a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     property bool marcado: false
     property alias text: rotulo.text
     signal alternado()
@@ -17,14 +22,14 @@ Item {
         width: 16
         height: 16
         radius: 3
-        color: marcador.marcado ? "#2f6db5" : "transparent"
-        border.color: marcador.marcado ? "#2f6db5" : (toque.containsMouse ? "#888888" : "#5a5a5a")
+        color: marcador.marcado ? estilo.acento : "transparent"
+        border.color: marcador.marcado ? estilo.acento : (toque.containsMouse ? estilo.textoApagado : estilo.bordaCampo)
         Text {
             anchors.centerIn: parent
             visible: marcador.marcado
             text: "✓"
-            color: "#ffffff"
-            font.pixelSize: 12
+            color: estilo.textoForte
+            font.pixelSize: estilo.tamanhoMiudo
             font.bold: true
         }
     }
@@ -36,7 +41,7 @@ Item {
             leftMargin: 8
             verticalCenter: parent.verticalCenter
         }
-        color: "#e6e6e6"
+        color: estilo.texto
     }
 
     MouseArea {

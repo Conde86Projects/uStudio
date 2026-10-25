@@ -17,7 +17,7 @@ Item {
     }
     // Texto alinhado à esquerda (linhas de lista) em vez de centralizado.
     property bool aEsquerda: false
-    // Ação principal da tela (Criar, Ligar…): fundo azul e letra clara.
+    // Ação principal da tela (Criar, Ligar…): fundo laranja e letra clara.
     property bool primario: false
     signal clicked()
     signal pressAndHold()
@@ -77,8 +77,8 @@ Item {
         width: textoDica.implicitWidth + 12
         height: 24
         radius: estilo.raioPequeno
-        color: estilo.fundo
-        border.color: estilo.superficie
+        color: estilo.cartao
+        border.color: estilo.linha
         Text {
             id: textoDica
             anchors.centerIn: parent

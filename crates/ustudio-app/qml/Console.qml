@@ -162,7 +162,7 @@ Column {
     Rectangle {
         width: parent.width
         height: 1
-        color: estilo.superficie
+        color: estilo.linha
     }
 
     Row {
@@ -389,8 +389,8 @@ Column {
                 width: parent.width - 100
                 height: 28
                 radius: 4
-                color: estilo.fundo
-                border.color: entradaShell.activeFocus ? estilo.elo : estilo.superficie
+                color: estilo.campo
+                border.color: entradaShell.activeFocus ? estilo.elo : estilo.bordaCampo
                 TextInput {
                     id: entradaShell
                     anchors {

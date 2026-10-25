@@ -200,8 +200,8 @@ Rectangle {
                 width: parent.width
                 height: listaDisp.height
                 radius: 8
-                color: estilo.fundo
-                border.color: estilo.superficie
+                color: estilo.cartao
+                border.color: estilo.linha
                 clip: true
 
                 Column {
@@ -220,7 +220,7 @@ Rectangle {
                                 visible: index > 0
                                 width: parent.width
                                 height: 1
-                                color: estilo.superficie
+                                color: estilo.linha
                             }
                             Row {
                                 anchors {

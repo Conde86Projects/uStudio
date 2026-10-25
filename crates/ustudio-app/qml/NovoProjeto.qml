@@ -6,6 +6,11 @@ import com.ustudio.app 1.0
 // `ponte.criar_projeto`, que escreve o clicável e abre no canvas.
 Dialogo {
     id: novo
+    // Tema Global: a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     titulo: "Novo projeto"
     largura: 460
     onPedeFechar: fechar()
@@ -60,7 +65,7 @@ Dialogo {
         fechar();
     }
 
-    Text { text: "Nome do app"; color: "#9a9a9a" }
+    Text { text: "Nome do app"; color: estilo.textoSecundario }
     CampoTexto {
         id: nome
         width: parent.width
@@ -68,7 +73,7 @@ Dialogo {
         onTextChanged: novo.gerarAppId()
     }
 
-    Text { text: "App ID"; color: "#9a9a9a" }
+    Text { text: "App ID"; color: estilo.textoSecundario }
     CampoTexto {
         id: appId
         width: parent.width
@@ -76,7 +81,7 @@ Dialogo {
         onTextChanged: if (!gerando) appIdManual = true
     }
 
-    Text { text: "Versão do Ubuntu Touch"; color: "#9a9a9a" }
+    Text { text: "Versão do Ubuntu Touch"; color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: novo.ut
@@ -87,7 +92,7 @@ Dialogo {
         onEscolhido: novo.ut = valor
     }
 
-    Text { text: "Tema"; color: "#9a9a9a" }
+    Text { text: "Tema"; color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: novo.tema
@@ -98,7 +103,7 @@ Dialogo {
         onEscolhido: novo.tema = valor
     }
 
-    Text { text: "Visualizar em"; color: "#9a9a9a" }
+    Text { text: "Visualizar em"; color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: novo.aparelho
@@ -113,7 +118,7 @@ Dialogo {
         onEscolhido: novo.aparelho = valor
     }
 
-    Text { text: "Pasta"; color: "#9a9a9a" }
+    Text { text: "Pasta"; color: estilo.textoSecundario }
     CampoTexto {
         id: pasta
         width: parent.width
@@ -123,7 +128,7 @@ Dialogo {
     Text {
         visible: erro !== ""
         text: erro
-        color: "#ff7b7b"
+        color: estilo.estadoCritico
         wrapMode: Text.Wrap
         width: parent.width
     }
