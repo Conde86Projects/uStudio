@@ -112,9 +112,15 @@ pub mod ponte {
         #[qinvokable]
         fn teste_fonte(self: Pin<&mut Self>) -> QString;
 
-        /// Roda no alvo (`"ok|log"`, `"erro-sintaxe|…"` ou `"erro: …"`).
+        /// Roda no alvo na janela do `aparelho`, ampliada para a tela do
+        /// host (`largura`×`altura` em px) — `"ok|log"`,
+        /// `"erro-sintaxe|…"` ou `"erro: …"`.
         #[qinvokable]
-        fn rodar(self: Pin<&mut Self>) -> QString;
+        fn rodar(self: Pin<&mut Self>, aparelho: QString, largura: i32, altura: i32) -> QString;
+
+        /// Estado do Rodar (`"rodando"`, `"fechou|código|cauda"` uma vez, ou `""`).
+        #[qinvokable]
+        fn rodar_estado(self: Pin<&mut Self>) -> QString;
 
         /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).
         #[qinvokable]
@@ -737,15 +743,25 @@ impl ponte::Ponte {
     }
 
     /// Roda no alvo (T42).
-    pub fn rodar(self: Pin<&mut Self>) -> QString {
+    pub fn rodar(self: Pin<&mut Self>, aparelho: QString, largura: i32, altura: i32) -> QString {
+        let area = (largura.max(0) as u32, altura.max(0) as u32);
+        let janela = crate::dispositivos::perfil(&aparelho.to_string())
+            .and_then(|p| Some((p.tela?, p.polegadas?)))
+            .filter(|_| area.0 > 0 && area.1 > 0)
+            .map(|(tela, pol)| crate::rodar::janela_do_aparelho(tela, pol, area));
         let r = match crate::stage::PRONTO.get().and_then(|m| m.lock().ok()) {
-            Some(guarda) => match crate::rodar::rodar_em(&guarda, "clickable") {
+            Some(guarda) => match crate::rodar::rodar_em(&guarda, "clickable", janela.as_ref()) {
                 Ok(log) => format!("ok|{log}"),
                 Err(e) => e,
             },
             None => "erro: sessão de edição ausente".to_string(),
         };
         QString::from(&r)
+    }
+
+    /// Estado do Rodar, para a tela saber quando o app fechou.
+    pub fn rodar_estado(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::rodar::estado())
     }
 
     /// Para o Rodar (`"ok|…"` ou `"erro: …"`).

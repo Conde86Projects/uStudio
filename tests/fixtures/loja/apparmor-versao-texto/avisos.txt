@@ -1,0 +1,1 @@
+amostra.apparmor:5|loja-apparmor|apparmor com "policy_version" em texto: a loja exige número (ex.: 20.04)

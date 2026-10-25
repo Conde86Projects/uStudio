@@ -7,7 +7,7 @@ import Lomiri.Components 1.3
 MainView {
     id: root
     objectName: "mainView"
-    applicationName: "ustudio.sample"
+    applicationName: "sample.ustudio"
     width: units.gu(47)
     height: units.gu(104)
     theme.name: "Lomiri.Components.Themes.SuruDark"

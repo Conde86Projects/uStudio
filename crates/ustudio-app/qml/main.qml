@@ -126,10 +126,34 @@ Window {
         }
     }
 
+    // Rodar em andamento; `fechou` quando o app fechou sozinho (a barra
+    // de baixo oferece abrir de novo).
+    property bool rodando: false
+    property bool fechou: false
+    Timer {
+        interval: 1000
+        repeat: true
+        running: janela.rodando
+        onTriggered: {
+            var e = ponte.rodar_estado();
+            if (e === "rodando") return;
+            janela.rodando = false;
+            if (e.indexOf("fechou|") !== 0) return;
+            var codigoSaida = e.split("|")[1];
+            janela.fechou = true;
+            camada.mensagem = codigoSaida === "0"
+                ? "O app fechou."
+                : "O app fechou com erro (código " + codigoSaida + "); veja o Console.";
+        }
+    }
+
     // ▶ Rodar (T42): grava o pendente, checa tudo, roda `clickable desktop`.
     function rodarAgora() {
         if (!codigo.salvar()) return;
-        var r = ponte.rodar();
+        // Janela no tamanho do aparelho do canvas, ampliada para a tela.
+        var r = ponte.rodar(aparelhoCanvas,
+                            Math.round(Screen.width * Screen.devicePixelRatio),
+                            Math.round(Screen.height * Screen.devicePixelRatio));
         print("RODAR: " + r);
         // Dependência ausente: abre a T0 (link "Ver o que falta").
         if (r.indexOf("erro: sem ") === 0) {
@@ -138,6 +162,8 @@ Window {
             return;
         }
         if (r.indexOf("ok|") === 0) {
+            rodando = true;
+            fechou = false;
             camada.mensagem = "Rodando no desktop (log em " + r.slice(3) + ").";
             return;
         }
@@ -160,6 +186,7 @@ Window {
 
     // ■ Parar (M7.4): mata o `clickable desktop` e libera nova execução.
     function pararRodar() {
+        rodando = false;
         var r = ponte.parar();
         print("PARAR: " + r);
         camada.mensagem = r.indexOf("ok|") === 0 ? "Rodar parado." : r;
@@ -443,9 +470,11 @@ Window {
                     onClicked: codigo.aberto = !codigo.aberto
                 }
                 BotaoPlano {
-                    text: "▶ Rodar"
+                    text: janela.rodando ? "● Rodando" : "▶ Rodar"
+                    corTexto: janela.rodando ? estilo.estadoOk : estilo.texto
                     font.bold: true
-                    onClicked: rodarAgora()
+                    dica: janela.rodando ? "O app está aberto no desktop" : ""
+                    onClicked: { if (!janela.rodando) rodarAgora(); }
                 }
                 BotaoPlano {
                     text: "■ Parar"
@@ -479,12 +508,26 @@ Window {
                 anchors {
                     fill: parent
                     leftMargin: 10
-                    rightMargin: 10
+                    rightMargin: abrirDeNovo.visible ? abrirDeNovo.width + 16 : 10
                 }
                 verticalAlignment: Text.AlignVCenter
                 text: camada.mensagem
                 elide: Text.ElideRight
                 color: estilo.textoForte
+            }
+            BotaoPlano {
+                id: abrirDeNovo
+                objectName: "abrirDeNovo"
+                visible: janela.fechou && !janela.rodando
+                anchors {
+                    right: parent.right
+                    rightMargin: 6
+                    verticalCenter: parent.verticalCenter
+                }
+                height: 22
+                text: "▶ Abrir de novo"
+                corTexto: estilo.acento
+                onClicked: rodarAgora()
             }
         }
 

@@ -10,6 +10,6 @@
         }
     },
     "version": "0.1.0",
-    "maintainer": "uStudio",
+    "maintainer": "uStudio <ustudio@example.com>",
     "framework" : "ubuntu-sdk-20.04.1"
 }

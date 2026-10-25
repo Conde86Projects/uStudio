@@ -280,14 +280,18 @@ fn avisa_apparmor(raiz: &Path, caminho: &Path, avisos: &mut Vec<AvisoLoja>) {
             "apparmor sem \"policy_groups\" (ex.: [\"networking\"])".to_string(),
         ));
     }
-    if !valor
-        .get("policy_version")
-        .is_some_and(|v| v.as_str().is_some_and(|s| !s.trim().is_empty()))
-    {
-        avisos.push(avisa(
+    // A revisão do click exige número ("is not a JSON number" no texto).
+    match valor.get("policy_version") {
+        Some(v) if v.is_number() => {}
+        Some(v) if v.is_string() => avisos.push(avisa(
             linha_de(&texto, "policy_version"),
-            "apparmor sem \"policy_version\" (ex.: \"1.3\")".to_string(),
-        ));
+            "apparmor com \"policy_version\" em texto: a loja exige número (ex.: 20.04)"
+                .to_string(),
+        )),
+        _ => avisos.push(avisa(
+            linha_de(&texto, "policy_version"),
+            "apparmor sem \"policy_version\" (ex.: 20.04)".to_string(),
+        )),
     }
 }
 
@@ -422,6 +426,13 @@ mod tests {
     #[test]
     fn golden_apparmor_invalido() {
         confere("apparmor-invalido");
+    }
+
+    /// `policy_version` em texto ("1.3") a revisão do click recusa ("is not
+    /// a JSON number"): acusa na linha, pedindo número.
+    #[test]
+    fn golden_apparmor_versao_texto() {
+        confere("apparmor-versao-texto");
     }
 
     /// Formatos de app-id aceitos e recusados.

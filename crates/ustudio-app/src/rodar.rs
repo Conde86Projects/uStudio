@@ -36,10 +36,16 @@ pub fn parar_em(pid_arquivo: &str) -> Result<String, String> {
         let _ = std::fs::remove_file(pid_arquivo);
         return Err(format!("já parou (processo {pid} morto)"));
     }
-    Command::new("kill")
-        .arg(pid.to_string())
-        .output()
-        .map_err(|e| format!("sinal: {e}"))?;
+    // Solta o PID antes do sinal: o vigia vê que não é mais dele e não
+    // avisa "fechou" de um app parado de propósito.
+    let _ = std::fs::remove_file(pid_arquivo);
+    let devolver = || {
+        let _ = std::fs::write(pid_arquivo, pid.to_string());
+    };
+    if let Err(e) = Command::new("kill").arg(pid.to_string()).output() {
+        devolver();
+        return Err(format!("sinal: {e}"));
+    }
     for _ in 0..20 {
         if processo_morto(pid) {
             break;
@@ -47,9 +53,9 @@ pub fn parar_em(pid_arquivo: &str) -> Result<String, String> {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     if !processo_morto(pid) {
+        devolver();
         return Err(format!("processo {pid} não saiu"));
     }
-    let _ = std::fs::remove_file(pid_arquivo);
     crate::processos::concluir_rodando(143, "parado pelo usuário");
     Ok(format!("parado (pid {pid})"))
 }
@@ -72,14 +78,105 @@ pub fn parar() -> String {
         Err(e) => format!("erro: {e}"),
     }
 }
+/// Janela do app no desktop: tamanho lógico do aparelho (px a 8 px por
+/// gu, como o canvas) e a escala do Qt que o amplia na tela do host.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Janela {
+    pub largura: u32,
+    pub altura: u32,
+    pub escala: f64,
+}
+
+/// Janela do aparelho (`tela` em px, `polegadas` na diagonal) que cabe em
+/// ~85% da `area` do host; a escala anda em degraus de 0,25, nunca < 1.
+#[must_use]
+pub fn janela_do_aparelho(tela: (u32, u32), polegadas: f32, area: (u32, u32)) -> Janela {
+    let (l, a) = (f64::from(tela.0), f64::from(tela.1));
+    let gu_por_px = 18.0 * f64::from(polegadas) / l.hypot(a);
+    let largura = (l * gu_por_px).round() as u32 * 8;
+    let altura = (a * gu_por_px).round() as u32 * 8;
+    let cabe = (0.85 * f64::from(area.0) / f64::from(largura))
+        .min(0.85 * f64::from(area.1) / f64::from(altura));
+    let escala = ((cabe * 4.0).floor() / 4.0).max(1.0);
+    Janela { largura, altura, escala }
+}
+
+/// Comando do Rodar para o `sh -c`: com janela, compila, ajusta o `Exec`
+/// da cópia instalada (o projeto fica intacto) e abre sem recompilar.
+#[must_use]
+pub fn comando_rodar(bin: &str, janela: Option<&Janela>) -> String {
+    let bin = format!("'{}'", bin.replace('\'', "'\\''"));
+    match janela {
+        None => format!("exec {bin} desktop"),
+        Some(j) => format!(
+            "{bin} build --skip-review && {{ sed -i 's|^Exec=\\([^ ]*\\)|Exec=env QT_SCALE_FACTOR={e} \\1 -qwindowgeometry {l}x{a}|' build/*/app/install/*.desktop 2>/dev/null; exec {bin} desktop --skip-build; }}",
+            e = j.escala,
+            l = j.largura,
+            a = j.altura,
+        ),
+    }
+}
+
+/// O programa existe (caminho direto ou no `PATH`)?
+fn tem_bin(bin: &str) -> bool {
+    if bin.contains('/') {
+        return Path::new(bin).is_file();
+    }
+    std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).any(|d| d.join(bin).is_file()))
+        .unwrap_or(false)
+}
+
 /// Espera curta para falha imediata (2 s em fatias de 100 ms).
 const ESPERA_FALHA: u32 = 20;
 
 /// PID em execução (`None` quando ausente, ilegível ou morto).
 fn pid_vivo() -> Option<u32> {
-    let texto = std::fs::read_to_string(PID_ARQUIVO).ok()?;
+    pid_vivo_em(PID_ARQUIVO)
+}
+
+/// PID do arquivo, se o processo ainda vive (zumbi conta como morto).
+fn pid_vivo_em(pid_arquivo: &str) -> Option<u32> {
+    let texto = std::fs::read_to_string(pid_arquivo).ok()?;
     let pid: u32 = texto.trim().parse().ok()?;
-    Path::new(&format!("/proc/{pid}")).exists().then_some(pid)
+    (!processo_morto(pid)).then_some(pid)
+}
+
+/// Aviso do app que fechou sozinho (código e cauda), lido uma vez pela tela.
+static FECHOU: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Estado do Rodar para a tela: `"rodando"`, `"fechou|código|cauda"` (uma
+/// vez, depois que o app fecha) ou `""` (nada rodando).
+pub fn estado() -> String {
+    if pid_vivo().is_some() {
+        return "rodando".to_string();
+    }
+    FECHOU
+        .lock()
+        .ok()
+        .and_then(|mut f| f.take())
+        .unwrap_or_default()
+}
+
+/// Espera o app terminar (colhe o processo, sem zumbi): limpa o PID,
+/// registra o fim e deixa o aviso para a tela.
+fn vigiar(mut filho: std::process::Child) {
+    let pid = filho.id();
+    std::thread::spawn(move || {
+        let codigo = filho.wait().ok().and_then(|s| s.code()).unwrap_or(143);
+        let ainda_nosso = std::fs::read_to_string(PID_ARQUIVO)
+            .map(|t| t.trim() == pid.to_string())
+            .unwrap_or(false);
+        if !ainda_nosso {
+            return; // parado pelo ■ Parar (ou trocado): nada a avisar
+        }
+        let _ = std::fs::remove_file(PID_ARQUIVO);
+        let cauda = ultimas_linhas(LOG_ARQUIVO, 1);
+        crate::processos::concluir_rodando(codigo, &cauda);
+        if let Ok(mut f) = FECHOU.lock() {
+            *f = Some(format!("fechou|{codigo}|{cauda}"));
+        }
+    });
 }
 
 /// Linha do `erro de sintaxe na linha L, coluna C` (1 quando some).
@@ -113,7 +210,11 @@ pub fn checar_tudo(estado: &EstadoCanvas) -> Result<(), String> {
 /// Roda `bin desktop` na raiz destacado (T42). Devolve o log.
 ///
 /// Falha cedo (morto em 2 s) vira erro com a última linha da saída.
-pub fn rodar_em(estado: &EstadoCanvas, bin: &str) -> Result<String, String> {
+pub fn rodar_em(
+    estado: &EstadoCanvas,
+    bin: &str,
+    janela: Option<&Janela>,
+) -> Result<String, String> {
     checar_tudo(estado).map_err(|e| {
         if e.starts_with("erro: ") {
             e
@@ -130,8 +231,12 @@ pub fn rodar_em(estado: &EstadoCanvas, bin: &str) -> Result<String, String> {
         .map(Path::to_path_buf)
         .ok_or("erro: sem raiz do projeto".to_string())?;
     let log = std::fs::File::create(LOG_ARQUIVO).map_err(|e| format!("erro: log: {e}"))?;
-    let mut filho = Command::new(bin)
-        .arg("desktop")
+    if !tem_bin(bin) {
+        return Err(format!("erro: sem {bin}: instale o clickable"));
+    }
+    let mut filho = Command::new("sh")
+        .arg("-c")
+        .arg(comando_rodar(bin, janela))
         .current_dir(&raiz)
         .stdin(Stdio::null())
         .stdout(Stdio::from(
@@ -161,7 +266,11 @@ pub fn rodar_em(estado: &EstadoCanvas, bin: &str) -> Result<String, String> {
         }
     }
     std::fs::write(PID_ARQUIVO, filho.id().to_string()).map_err(|e| format!("erro: pid: {e}"))?;
+    if let Ok(mut f) = FECHOU.lock() {
+        *f = None;
+    }
     let _ = crate::processos::iniciar(&format!("{bin} desktop"), &raiz.to_string_lossy());
+    vigiar(filho);
     Ok(LOG_ARQUIVO.to_string())
 }
 
@@ -320,7 +429,7 @@ mod tests {
         }
         let origem = copia_amostra("gancho");
         let arq = reg.join("console-processos.jsonl");
-        super::rodar_em(&estado_em(origem), dorme.to_str().expect("texto")).expect("despacha");
+        super::rodar_em(&estado_em(origem), dorme.to_str().expect("texto"), None).expect("despacha");
         let itens = crate::processos::listar_em(&arq, 10);
         assert_eq!(itens.len(), 1, "{itens:?}");
         assert_eq!(crate::processos::estado(&itens[0]), "rodando");
@@ -353,7 +462,7 @@ mod tests {
     #[test]
     fn rodar_recusa_sem_bin() {
         let origem = copia_amostra("sem-bin");
-        let erro = rodar_em(&estado_em(origem), "/bin/inexistente-xyz").expect_err("sem bin");
+        let erro = rodar_em(&estado_em(origem), "/bin/inexistente-xyz", None).expect_err("sem bin");
         assert!(erro.starts_with("erro: sem "), "{erro}");
     }
 
@@ -373,6 +482,116 @@ mod tests {
             "The project config file contains invalid fields! / 'pure-qml' is not one of ['pure']"
         );
         let _ = std::fs::remove_file(&arq);
+    }
+
+    /// Rodar: o app fechado pelo usuário vira "fechou" para a tela (uma
+    /// vez) e libera o próximo Rodar — sem o falso "já rodando".
+    #[test]
+    fn app_fechado_avisa_e_libera() {
+        let (reg, antes, _guarda) = desviar_registro("fecha");
+        let base = std::env::temp_dir().join(format!("ustudio-fecha-bins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta");
+        let fecha = base.join("fecha");
+        std::fs::write(&fecha, "#!/bin/sh\nsleep 3\necho tchau\n").expect("script");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = std::fs::metadata(&fecha).expect("meta").permissions();
+            perm.set_mode(0o755);
+            std::fs::set_permissions(&fecha, perm).expect("x");
+        }
+        let _ = std::fs::remove_file(PID_ARQUIVO);
+        let origem = copia_amostra("fecha");
+        let bin = fecha.to_str().expect("texto");
+        rodar_em(&estado_em(origem.clone()), bin, None).expect("despacha");
+        assert_eq!(estado(), "rodando");
+        let mut visto = String::new();
+        for _ in 0..50 {
+            visto = estado();
+            if visto != "rodando" {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert_eq!(visto, "fechou|0|tchau");
+        assert_eq!(estado(), "", "o aviso sai uma vez só");
+        assert!(!Path::new(PID_ARQUIVO).exists(), "pid limpo");
+        rodar_em(&estado_em(origem), bin, None).expect("roda de novo");
+        assert!(parar().starts_with("ok|"), "para");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(estado(), "", "parado de propósito não avisa fechou");
+        let _ = std::fs::remove_dir_all(&base);
+        voltar_registro(antes);
+        let _ = std::fs::remove_dir_all(&reg);
+    }
+
+    /// Zumbi (morto, não colhido) não conta como rodando.
+    #[test]
+    fn zumbi_nao_esta_rodando() {
+        let mut filho = std::process::Command::new("true").spawn().expect("true");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let pid = filho.id();
+        let arq = std::env::temp_dir().join(format!("ustudio-zumbi-{}", std::process::id()));
+        std::fs::write(&arq, pid.to_string()).expect("pid");
+        assert_eq!(pid_vivo_em(arq.to_str().expect("texto")), None);
+        let _ = filho.wait();
+        let _ = std::fs::remove_file(&arq);
+    }
+
+    /// Janela no tamanho do aparelho: celular em pé, tablet deitado, e a
+    /// escala do Qt amplia até caber em ~85% da tela (degraus de 0,25).
+    #[test]
+    fn janela_segue_o_aparelho_e_cabe_na_tela() {
+        let tela_grande = (5504, 2304);
+        assert_eq!(
+            janela_do_aparelho((1224, 2700), 6.46, tela_grande),
+            Janela { largura: 384, altura: 848, escala: 2.25 }
+        );
+        assert_eq!(
+            janela_do_aparelho((2560, 1600), 12.6, tela_grande),
+            Janela { largura: 1536, altura: 960, escala: 2.0 }
+        );
+        // Tela pequena: nunca abaixo do tamanho natural.
+        assert_eq!(
+            janela_do_aparelho((1224, 2700), 6.46, (1920, 1080)).escala,
+            1.0
+        );
+    }
+
+    /// O comando compila, ajusta o `Exec` instalado (escala + geometria,
+    /// sem tocar nos arquivos do projeto) e abre sem compilar de novo.
+    #[test]
+    fn comando_ajusta_o_exec_instalado() {
+        let base = std::env::temp_dir().join(format!("ustudio-exec-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let instalado = base.join("build/all/app/install");
+        std::fs::create_dir_all(&instalado).expect("pasta");
+        std::fs::write(base.join("app.desktop"), "Exec=qmlscene qml/Main.qml\n").expect("fonte");
+        std::fs::write(
+            instalado.join("app.desktop"),
+            "[Desktop Entry]\nExec=qmlscene qml/Main.qml\n",
+        )
+        .expect("instalado");
+        let janela = Janela { largura: 384, altura: 848, escala: 2.25 };
+        let saida = Command::new("sh")
+            .arg("-c")
+            .arg(comando_rodar("true", Some(&janela)))
+            .current_dir(&base)
+            .status()
+            .expect("sh");
+        assert!(saida.success());
+        let ajustado = std::fs::read_to_string(instalado.join("app.desktop")).expect("lê");
+        assert!(
+            ajustado.contains(
+                "Exec=env QT_SCALE_FACTOR=2.25 qmlscene -qwindowgeometry 384x848 qml/Main.qml"
+            ),
+            "{ajustado}"
+        );
+        let fonte = std::fs::read_to_string(base.join("app.desktop")).expect("lê");
+        assert_eq!(fonte, "Exec=qmlscene qml/Main.qml\n", "projeto intacto");
+        assert_eq!(comando_rodar("clickable", None), "exec 'clickable' desktop");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// T42: despacha destacado; saída cedo vira erro com a cauda.
@@ -397,7 +616,7 @@ mod tests {
         }
         let origem = copia_amostra("despacha");
         let log =
-            rodar_em(&estado_em(origem.clone()), dorme.to_str().expect("texto")).expect("despacha");
+            rodar_em(&estado_em(origem.clone()), dorme.to_str().expect("texto"), None).expect("despacha");
         assert_eq!(log, LOG_ARQUIVO);
         let pid: u32 = std::fs::read_to_string(PID_ARQUIVO)
             .expect("pid")
@@ -410,7 +629,7 @@ mod tests {
             .output();
         let _ = std::fs::remove_file(PID_ARQUIVO);
         let erro =
-            rodar_em(&estado_em(origem), cai.to_str().expect("texto")).expect_err("cai cedo");
+            rodar_em(&estado_em(origem), cai.to_str().expect("texto"), None).expect_err("cai cedo");
         assert!(
             erro.contains("código 3") && erro.contains("quebrou-tudo"),
             "{erro}"
