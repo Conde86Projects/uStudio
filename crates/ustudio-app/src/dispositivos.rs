@@ -818,6 +818,9 @@ pub fn apagar_em(base: &Path, nome: &str) -> Result<(), String> {
     if pid_vivo(base, nome).is_some() {
         return Err(format!("pare o {nome} antes de apagar"));
     }
+    // Higiene M10.2: a pasta some, então o socket não tem mais dono —
+    // sem isso, a queda da VM deixava `ustudio-*.qmp` órfão no runtime.
+    let _ = std::fs::remove_file(sock_qmp(nome));
     std::fs::remove_dir_all(pasta_disp(base, nome)).map_err(|e| format!("apagar {nome}: {e}"))
 }
 
@@ -966,6 +969,26 @@ fn pid_vivo(base: &Path, nome: &str) -> Option<u32> {
     Some(pid)
 }
 
+/// Grupo do processo (`/proc/<pid>/stat`, campo `pgrp`); cai para o
+/// próprio pid quando ilegível (pid morto ou reuso).
+fn grupo_de(pid: u32) -> u32 {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    stat.rsplit(')')
+        .next()
+        .and_then(|depois| depois.split_whitespace().nth(2)?.parse().ok())
+        .unwrap_or(pid)
+}
+
+/// Mata a árvore inteira (`kill -9` no grupo, não só no líder): o QEMU
+/// sobe destacado via `setsid`, então o grupo é só dele. Sem processo
+/// vivo, não faz nada.
+pub fn matar_grupo(pid: u32) {
+    let grupo = grupo_de(pid);
+    let _ = std::process::Command::new("kill")
+        .args(["-9", &format!("-{grupo}")])
+        .output();
+}
+
 /// Envia um comando QMP e devolve o `return` cru (`Err` quando há `error`).
 ///
 /// Fala o mínimo do protocolo: saudação, `qmp_capabilities`, comando.
@@ -1095,10 +1118,20 @@ pub fn ligar_em(base: &Path, nome: &str, gpu: &str, dir: &Path) -> Result<Estado
             let _ = std::fs::write(pasta.join("qemu.pid"), pid.to_string());
             Ok(Estado::Ligando)
         }
-        None => Err(format!(
-            "o QEMU de {nome} saiu cedo: veja {}",
-            pasta.join("qemu.log").display()
-        )),
+        None => {
+            // Higiene de falha (M10.2): o filho pode ter subido sem
+            // responder — uma varredura após 1 s fecha a janela de corrida
+            // do `setsid -f`, e o grupo + socket caem antes do erro.
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            if let Some(pid) = procurar_pid(&format!("ustudio-{nome}")) {
+                matar_grupo(pid);
+            }
+            let _ = std::fs::remove_file(&sock);
+            Err(format!(
+                "o QEMU de {nome} saiu cedo: veja {}",
+                pasta.join("qemu.log").display()
+            ))
+        }
     }
 }
 
@@ -1121,10 +1154,9 @@ pub fn parar_em(base: &Path, nome: &str) -> Result<Estado, String> {
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
     }
-    let _ = std::process::Command::new("kill")
-        .arg("-9")
-        .arg(pid.to_string())
-        .output();
+    // Força no GRUPO (M10.2): o QEMU sobe destacado, então só os dele
+    // caem — filhos que o `kill` no líder deixava órfãos morrem juntos.
+    matar_grupo(pid);
     let _ = std::fs::remove_file(&sock);
     Ok(Estado::Desligado)
 }
@@ -2666,6 +2698,373 @@ mod testes {
             None => std::env::remove_var("USTUDIO_QEMU"),
         }
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M10.2: apagar leva o socket junto (VM caída deixava `ustudio-*.qmp`
+    /// órfão no runtime; o próximo ligar até tolera, mas o lixo ficava).
+    #[test]
+    fn apagar_remove_socket_orfao() {
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let base = base_temp("ustudio-m102-apagar");
+        disp_novo(&base, "some");
+        std::fs::write(pasta_disp(&base, "some").join("disk.qcow2"), b"falso").expect("overlay");
+        let runtime_antigo = std::env::var_os("XDG_RUNTIME_DIR");
+        std::env::set_var("XDG_RUNTIME_DIR", &base);
+        let sock = sock_qmp("some");
+        std::fs::write(&sock, b"restos de queda").expect("sock orfao");
+        super::apagar_em(&base, "some").expect("apaga");
+        assert!(!sock.exists(), "socket removido");
+        match runtime_antigo {
+            Some(v) => std::env::set_var("XDG_RUNTIME_DIR", v),
+            None => std::env::remove_var("XDG_RUNTIME_DIR"),
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M10.2: ligar que falha limpa grupo + socket (o filho subido sem
+    /// responder não vira órfão nem polui a próxima execução).
+    #[test]
+    fn ligar_falha_limpa_grupo_e_socket() {
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let base = base_temp("ustudio-m102-falha");
+        disp_novo(&base, "falha");
+        std::fs::write(pasta_disp(&base, "falha").join("disk.qcow2"), b"falso").expect("overlay");
+        let bin = base.join("bin");
+        std::fs::create_dir_all(&bin).expect("bin");
+        std::fs::write(
+            bin.join("qemu-falso"),
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nfor a in \"$@\"; do\n  case \"$a\" in unix:*) p=${a#unix:}; touch \"${p%%,*}\";;\n  esac\ndone\nexit 3\n",
+        )
+        .expect("falso");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = std::fs::metadata(bin.join("qemu-falso"))
+                .expect("meta")
+                .permissions();
+            perm.set_mode(0o755);
+            std::fs::set_permissions(bin.join("qemu-falso"), perm).expect("chmod");
+        }
+        let runtime_antigo = std::env::var_os("XDG_RUNTIME_DIR");
+        std::env::set_var("XDG_RUNTIME_DIR", &base);
+        let qemu_antigo = std::env::var_os("USTUDIO_QEMU");
+        std::env::set_var("USTUDIO_QEMU", bin.join("qemu-falso"));
+        let dir = dir_imagens(&base, "");
+        let erro = super::ligar_em(&base, "falha", "software", &dir).expect_err("falha");
+        assert!(erro.contains("saiu cedo"), "{erro}");
+        assert!(!sock_qmp("falha").exists(), "sem socket vazado");
+        assert!(
+            procurar_pid("ustudio-falha").is_none(),
+            "sem processo vazado"
+        );
+        match qemu_antigo {
+            Some(v) => std::env::set_var("USTUDIO_QEMU", v),
+            None => std::env::remove_var("USTUDIO_QEMU"),
+        }
+        match runtime_antigo {
+            Some(v) => std::env::set_var("XDG_RUNTIME_DIR", v),
+            None => std::env::remove_var("XDG_RUNTIME_DIR"),
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M10.2: filho que aparece DEPOIS da primeira varredura (janela de
+    /// corrida do `setsid -f`) morre no grupo antes do erro.
+    /// Determinístico pela grade de 1 s do `ligar`: o agente A toca o
+    /// socket a +1,2 s (mãos limpas, sem a marca no texto) e o agente B
+    /// nasce tardio a +2,2 s — a 1ª varredura cai em ~2,0 s sem ninguém,
+    /// a 2ª em ~3,0 s pega o tardio e o mata. A marca chega por arquivo
+    /// e ambiente para nenhuma cmdline a carregar antes da hora.
+    /// Dispositivo único por execução (lição M6.4): strays de outra rodada
+    /// nunca casam o prefixo `pid_vivo`.
+    #[test]
+    fn ligar_falha_mata_grupo_tardio() {
+        static PROXIMO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let unico = PROXIMO.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let disp = format!("tardio-{unico}");
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let base = base_temp(&format!("ustudio-m102-tardio-{unico}"));
+        disp_novo(&base, &disp);
+        std::fs::write(pasta_disp(&base, &disp).join("disk.qcow2"), b"falso").expect("overlay");
+        let marca = format!("ustudio-{disp}");
+        std::fs::write(base.join("mark"), &marca).expect("marca");
+        let bin = base.join("bin");
+        std::fs::create_dir_all(&bin).expect("bin");
+        // Sem `exec -a` (o `dash` não tem): a marca chega por arquivo e
+        // ambiente para nenhuma cmdline a carregar antes da hora. O
+        // principal só planta os dois agentes e MORRE (`exit 3`, como o
+        // falso do teste-irmão) — a cmdline dele carrega `-name`, então
+        // ela nunca pode estar viva na 1ª varredura; aqui ela morre em
+        // ~ms, a 1ª varredura só chega em ~2 s, guiada pelo toque do A.
+        // A toca o socket a +1,2 s e sai; B nasce tardio a +2,2 s e vira
+        // o dorminhoco com a marca — a 2ª varredura (+1 s) o encontra.
+        std::fs::write(
+            bin.join("qemu-falso"),
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nsh -c 'sleep 1.2; : > \"$SOCK_TO_TOUCH\"' &\nsh -c 'sleep 2.2; M=$(cat \"$BASE_TARDIO/mark\"); touch \"$BASE_TARDIO/nascido\"; exec sleep 300 \"$M\"' &\nexit 3\n",
+        )
+        .expect("falso");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = std::fs::metadata(bin.join("qemu-falso"))
+                .expect("meta")
+                .permissions();
+            perm.set_mode(0o755);
+            std::fs::set_permissions(bin.join("qemu-falso"), perm).expect("chmod");
+        }
+        let runtime_antigo = std::env::var_os("XDG_RUNTIME_DIR");
+        std::env::set_var("XDG_RUNTIME_DIR", &base);
+        let qemu_antigo = std::env::var_os("USTUDIO_QEMU");
+        std::env::set_var("USTUDIO_QEMU", bin.join("qemu-falso"));
+        let base_antiga = std::env::var_os("BASE_TARDIO");
+        std::env::set_var("BASE_TARDIO", &base);
+        let toque_antigo = std::env::var_os("SOCK_TO_TOUCH");
+        std::env::set_var("SOCK_TO_TOUCH", sock_qmp(&disp));
+        let dir = dir_imagens(&base, "");
+        // Autolimpeza na entrada: rodada anterior que falhou no meio deixa
+        // o tardio vivo, e o `estado_em` derivaria `Ligando` do prefixo —
+        // só a nossa marca morre aqui, nada alheio casa `ustudio-tardio-N`.
+        if let Some(pid) = procurar_pid(&marca) {
+            super::matar_grupo(pid);
+            for _ in 0..50 {
+                if procurar_pid(&marca).is_none() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+        let erro = super::ligar_em(&base, &disp, "software", &dir).expect_err("falha");
+        assert!(erro.contains("saiu cedo"), "{erro}");
+        assert!(!sock_qmp(&disp).exists(), "sem socket vazado");
+        // O tardio nasce a +2,2 s; espera limitada em vez de ponto seco.
+        for _ in 0..50 {
+            if base.join("nascido").is_file() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert!(base.join("nascido").is_file(), "tardio nasceu");
+        // Autolimpeza na saída: em qualquer atraso de relógio que desvie
+        // da grade, o tardio não sobrevive para envenenar a próxima rodada.
+        if let Some(pid) = procurar_pid(&marca) {
+            super::matar_grupo(pid);
+            for _ in 0..50 {
+                if procurar_pid(&marca).is_none() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+        assert!(procurar_pid(&marca).is_none(), "grupo tardio morto");
+        match qemu_antigo {
+            Some(v) => std::env::set_var("USTUDIO_QEMU", v),
+            None => std::env::remove_var("USTUDIO_QEMU"),
+        }
+        match runtime_antigo {
+            Some(v) => std::env::set_var("XDG_RUNTIME_DIR", v),
+            None => std::env::remove_var("XDG_RUNTIME_DIR"),
+        }
+        match base_antiga {
+            Some(v) => std::env::set_var("BASE_TARDIO", v),
+            None => std::env::remove_var("BASE_TARDIO"),
+        }
+        match toque_antigo {
+            Some(v) => std::env::set_var("SOCK_TO_TOUCH", v),
+            None => std::env::remove_var("SOCK_TO_TOUCH"),
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M10.2: ciclo criar→ligar→parar→apagar ×3 sem restos — o falso
+    /// some o socket logo após o `ligar` o ver (VM sem QMP: o `parar`
+    /// cai direto no `matar_grupo`, sem os 20 s de `powerdown`), então
+    /// cada volta é rápida e o final prova registro vazio, sem socket
+    /// e sem processo de nenhuma das voltas.
+    #[test]
+    fn ciclo_sem_restos_tres_voltas() {
+        static PROXIMO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let unico = PROXIMO.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let disp = format!("ciclo-{unico}");
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let base = base_temp(&format!("ustudio-m102-ciclo-{unico}"));
+        let bin = base.join("bin");
+        std::fs::create_dir_all(&bin).expect("bin");
+        // Fica vivo com a marca visível (`sleep` filho do `sh`: a cmdline
+        // do líder guarda o `-name`) até o `parar` levar o grupo.
+        std::fs::write(
+            bin.join("qemu-falso"),
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nfor a in \"$@\"; do\n  case \"$a\" in unix:*) p=${a#unix:}; : > \"${p%%,*}\";;\n  esac\ndone\nsleep 300\n",
+        )
+        .expect("falso");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = std::fs::metadata(bin.join("qemu-falso"))
+                .expect("meta")
+                .permissions();
+            perm.set_mode(0o755);
+            std::fs::set_permissions(bin.join("qemu-falso"), perm).expect("chmod");
+        }
+        let marca = format!("ustudio-{disp}");
+        let runtime_antigo = std::env::var_os("XDG_RUNTIME_DIR");
+        std::env::set_var("XDG_RUNTIME_DIR", &base);
+        let qemu_antigo = std::env::var_os("USTUDIO_QEMU");
+        std::env::set_var("USTUDIO_QEMU", bin.join("qemu-falso"));
+        let dir = dir_imagens(&base, "");
+        if let Some(pid) = procurar_pid(&marca) {
+            super::matar_grupo(pid);
+        }
+        for volta in 0..3 {
+            disp_novo(&base, &disp);
+            std::fs::write(pasta_disp(&base, &disp).join("disk.qcow2"), b"falso").expect("overlay");
+            let estado = super::ligar_em(&base, &disp, "software", &dir).expect("liga");
+            assert_eq!(estado, super::Estado::Ligando, "volta {volta}");
+            // O QMP cai entre o ligar e o parar (cenário real): sem socket,
+            // o `parar` pula os 20 s de `powerdown` e vai direto ao grupo.
+            let _ = std::fs::remove_file(sock_qmp(&disp));
+            let estado = super::parar_em(&base, &disp).expect("para");
+            assert_eq!(estado, super::Estado::Desligado, "volta {volta}");
+            super::apagar_em(&base, &disp).expect("apaga");
+        }
+        assert!(super::listar_em(&base).is_empty(), "registro vazio");
+        assert!(!sock_qmp(&disp).exists(), "sem socket vazado");
+        assert!(procurar_pid(&marca).is_none(), "sem processo vazado");
+        if let Some(pid) = procurar_pid(&marca) {
+            super::matar_grupo(pid);
+        }
+        match qemu_antigo {
+            Some(v) => std::env::set_var("USTUDIO_QEMU", v),
+            None => std::env::remove_var("USTUDIO_QEMU"),
+        }
+        match runtime_antigo {
+            Some(v) => std::env::set_var("XDG_RUNTIME_DIR", v),
+            None => std::env::remove_var("XDG_RUNTIME_DIR"),
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M10.2: `parar` com `powerdown` ignorado cai no grupo após os 20 s —
+    /// o falso segura o socket (QMP tentado, sem resposta) e dorme; o
+    /// `matar_grupo` leva líder + dorminhoco e o socket cai junto.
+    #[test]
+    fn parar_mata_grupo_apos_powerdown_ignorado() {
+        static PROXIMO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let unico = PROXIMO.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let disp = format!("teimoso-{unico}");
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let base = base_temp(&format!("ustudio-m102-teimoso-{unico}"));
+        disp_novo(&base, &disp);
+        std::fs::write(pasta_disp(&base, &disp).join("disk.qcow2"), b"falso").expect("overlay");
+        let marca = format!("ustudio-{disp}");
+        let bin = base.join("bin");
+        std::fs::create_dir_all(&bin).expect("bin");
+        std::fs::write(
+            bin.join("qemu-falso"),
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nfor a in \"$@\"; do\n  case \"$a\" in unix:*) p=${a#unix:}; : > \"${p%%,*}\";;\n  esac\ndone\nsleep 300\n",
+        )
+        .expect("falso");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = std::fs::metadata(bin.join("qemu-falso"))
+                .expect("meta")
+                .permissions();
+            perm.set_mode(0o755);
+            std::fs::set_permissions(bin.join("qemu-falso"), perm).expect("chmod");
+        }
+        let runtime_antigo = std::env::var_os("XDG_RUNTIME_DIR");
+        std::env::set_var("XDG_RUNTIME_DIR", &base);
+        let qemu_antigo = std::env::var_os("USTUDIO_QEMU");
+        std::env::set_var("USTUDIO_QEMU", bin.join("qemu-falso"));
+        let dir = dir_imagens(&base, "");
+        if let Some(pid) = procurar_pid(&marca) {
+            super::matar_grupo(pid);
+        }
+        let estado = super::ligar_em(&base, &disp, "software", &dir).expect("liga");
+        assert_eq!(estado, super::Estado::Ligando);
+        let estado = super::parar_em(&base, &disp).expect("para pelo grupo");
+        assert_eq!(estado, super::Estado::Desligado);
+        assert!(!sock_qmp(&disp).exists(), "sem socket vazado");
+        assert!(procurar_pid(&marca).is_none(), "grupo morto");
+        if let Some(pid) = procurar_pid(&marca) {
+            super::matar_grupo(pid);
+        }
+        match qemu_antigo {
+            Some(v) => std::env::set_var("USTUDIO_QEMU", v),
+            None => std::env::remove_var("USTUDIO_QEMU"),
+        }
+        match runtime_antigo {
+            Some(v) => std::env::set_var("XDG_RUNTIME_DIR", v),
+            None => std::env::remove_var("XDG_RUNTIME_DIR"),
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M10.2: `matar_grupo` derruba a árvore inteira (líder + filhos),
+    /// não só o pid — o `kill -9` no líder deixava o filho órfão (probe).
+    #[test]
+    fn mata_grupo_mata_arvore() {
+        static PROXIMO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let unico = PROXIMO.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let marca = format!("M10ARVORE-{}-{unico}", std::process::id());
+        let base = base_temp(&format!("ustudio-m102-arvore-{unico}"));
+        let stub = base.join("arvore.sh");
+        std::fs::write(
+            &stub,
+            format!(
+                "#!/bin/sh\nsh -c 'sleep 300' \"{marca}-FILHO\" &\nexec sh -c 'sleep 300' \"{marca}-LIDER\"\n"
+            ),
+        )
+        .expect("stub");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = std::fs::metadata(&stub).expect("meta").permissions();
+            perm.set_mode(0o755);
+            std::fs::set_permissions(&stub, perm).expect("chmod");
+        }
+        // O pai do `setsid -f` sai de imediato: o `wait` volta na hora e
+        // colhe o zumbi (sem ele o clippy acusa `spawn` sem `wait`).
+        let mut _filho = std::process::Command::new("setsid")
+            .arg("-f")
+            .arg(&stub)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("sobe a árvore");
+        let _ = _filho.wait();
+        let lider = format!("{marca}-LIDER");
+        let filho = format!("{marca}-FILHO");
+        let mut achado = None;
+        for _ in 0..50 {
+            if let Some(pid) = procurar_pid(&lider) {
+                achado = Some(pid);
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let pid = achado.expect("líder no ar");
+        assert!(procurar_pid(&filho).is_some(), "filho no ar");
+        super::matar_grupo(pid);
+        for _ in 0..50 {
+            if procurar_pid(&lider).is_none() && procurar_pid(&filho).is_none() {
+                let _ = std::fs::remove_dir_all(&base);
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        panic!("árvore sobreviveu: {lider} {filho}");
     }
 
     /// M6.4: a cadeia T4→T5→T6 hermética — nomes únicos por execução (pid),

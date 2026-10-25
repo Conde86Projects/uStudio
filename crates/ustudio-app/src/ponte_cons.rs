@@ -60,7 +60,10 @@ pub struct PonteConsoleRust;
 impl crate::ponte_cons::ponte_cons::PonteConsole {
     /// Últimas linhas do log ativo.
     pub fn ler(self: Pin<&mut Self>, n: QString) -> QString {
-        let n: usize = String::from(&n).parse().unwrap_or(200).clamp(1, 500);
+        let n: usize = String::from(&n)
+            .parse()
+            .map(crate::console::normalizar_n)
+            .unwrap_or(200);
         match crate::console::ler_cauda(
             std::path::Path::new(crate::rodar::caminho_log()),
             n,
@@ -72,7 +75,10 @@ impl crate::ponte_cons::ponte_cons::PonteConsole {
 
     /// Log do app no convidado via SSH (`n` linhas do dispositivo).
     pub fn ler_convidado(self: Pin<&mut Self>, n: QString, dispositivo: QString) -> QString {
-        let n: usize = String::from(&n).parse().unwrap_or(200).clamp(1, 500);
+        let n: usize = String::from(&n)
+            .parse()
+            .map(crate::console::normalizar_n)
+            .unwrap_or(200);
         let base = match crate::dispositivos::pasta_base() {
             Ok(base) => base,
             Err(e) => return QString::from(&format!("erro: {e}")),
@@ -101,7 +107,10 @@ impl crate::ponte_cons::ponte_cons::PonteConsole {
 
     /// Últimos processos do registro (mais novos primeiro).
     pub fn processos_listar(self: Pin<&mut Self>, n: QString) -> QString {
-        let n: usize = String::from(&n).parse().unwrap_or(200).clamp(1, 500);
+        let n: usize = String::from(&n)
+            .parse()
+            .map(crate::console::normalizar_n)
+            .unwrap_or(200);
         let linhas: Vec<String> = match crate::processos::caminho_registro() {
             Ok(arq) => crate::processos::listar_em(&arq, n)
                 .iter()

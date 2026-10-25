@@ -61,8 +61,20 @@ pub struct EstadoCanvas {
 /// Partilha staging → ponte.
 pub static PRONTO: OnceLock<Mutex<EstadoCanvas>> = OnceLock::new();
 
+/// Tempos do boot frio (M10.3): quanto o `preparar` gastou no total e
+/// quanto, dentro dele, foi o `reestagiar` (copiar + instrumentar).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TemposBoot {
+    /// `preparar` inteiro, em milissegundos.
+    pub total_ms: u64,
+    /// Só o `reestagiar`, em milissegundos.
+    pub reestagiar_ms: u64,
+}
+
 /// Prepara a versão inicial (`v1`) e publica o estado.
-pub fn preparar(origem: &Path, pagina: &str) -> Result<(), String> {
+/// Devolve os tempos do boot frio (a trava de orçamento do M10.3 lê daqui).
+pub fn preparar(origem: &Path, pagina: &str) -> Result<TemposBoot, String> {
+    let inicio = std::time::Instant::now();
     let pasta = Path::new(destino());
     if pasta.exists() {
         std::fs::remove_dir_all(pasta).map_err(|e| format!("limpar {}: {e}", pasta.display()))?;
@@ -77,7 +89,7 @@ pub fn preparar(origem: &Path, pagina: &str) -> Result<(), String> {
         sessao: SessaoEdicao::abrir(origem).map_err(|e| format!("observar: {e}"))?,
     };
     let antes = hash_fontes(&estado.origem)?;
-    reestagiar(&mut estado)?;
+    let reestagiar_ms = reestagiar(&mut estado)?;
     let depois = hash_fontes(&estado.origem)?;
     if antes != depois {
         return Err("o original mudou durante a sessão de edição (recusado)".to_string());
@@ -85,7 +97,10 @@ pub fn preparar(origem: &Path, pagina: &str) -> Result<(), String> {
     PRONTO
         .set(Mutex::new(estado))
         .map_err(|_| "sessão de edição duplicada".to_string())?;
-    Ok(())
+    Ok(TemposBoot {
+        total_ms: inicio.elapsed().as_millis() as u64,
+        reestagiar_ms,
+    })
 }
 
 /// URL `file://` da versão atual (o `Loader` carrega).
@@ -119,7 +134,8 @@ pub fn abrir_pagina(pagina: &str) -> Result<(), String> {
     let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
     let mut estado = guarda.lock().map_err(|_| "ponte ocupada")?;
     estado.pagina = pagina.to_string();
-    reestagiar(&mut estado)
+    reestagiar(&mut estado)?;
+    Ok(())
 }
 
 /// Troca o projeto aberto (T2): aponta a origem para a `qml` nova, reabre a
@@ -135,7 +151,8 @@ pub fn trocar_origem(origem: &std::path::Path, pagina: &str) -> Result<(), Strin
     if antes != depois {
         return Err("o original mudou durante a sessão de edição (recusado)".to_string());
     }
-    reestagiar(&mut estado)
+    reestagiar(&mut estado)?;
+    Ok(())
 }
 
 /// Versão atual (a casca reage e recarrega).
@@ -794,7 +811,9 @@ pub fn descrever_chave(chave: &str) -> Option<String> {
 
 /// Copia os reais para `v<N+1>`, instrumenta, gera o Host e refaz os mapas.
 /// Atômico: se falhar no meio, versão e mapas continuam os da última boa.
-fn reestagiar(estado: &mut EstadoCanvas) -> Result<(), String> {
+/// Devolve os milissegundos do reestágio (gancho do M10.3).
+fn reestagiar(estado: &mut EstadoCanvas) -> Result<u64, String> {
+    let inicio = std::time::Instant::now();
     let versao = estado.versao + 1;
     let versao_dir = Path::new(destino()).join(format!("v{versao}"));
     if versao_dir.exists() {
@@ -850,7 +869,7 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<(), String> {
     estado.mapa = mapa;
     estado.alvos = alvos;
     estado.todos = todos;
-    Ok(())
+    Ok(inicio.elapsed().as_millis() as u64)
 }
 
 /// Índice `#n` da chave `us:Arq.qml#n`.
@@ -1055,7 +1074,8 @@ fn aplicar_e_gravar(
         .sessao
         .editar(&alvo.caminho, move |_| Ok(op))
         .map_err(|e| e.to_string())?;
-    reestagiar(estado)
+    reestagiar(estado)?;
+    Ok(())
 }
 
 /// Como [`aplicar_e_gravar`], mas funde com a gravação anterior de mesma
@@ -1071,7 +1091,8 @@ fn aplicar_e_gravar_mesclando(
         .sessao
         .editar_mesclando(&alvo.caminho, mescla, move |_| Ok(op))
         .map_err(|e| e.to_string())?;
-    reestagiar(estado)
+    reestagiar(estado)?;
+    Ok(())
 }
 
 /// Grava um texto final pela sessão e reestagia (troca de `Theme.x`,
@@ -1086,7 +1107,8 @@ fn registrar(estado: &mut EstadoCanvas, caminho: &Path, novo: &str) -> Result<()
         .sessao
         .substituir(caminho, novo)
         .map_err(|e| e.to_string())?;
-    reestagiar(estado)
+    reestagiar(estado)?;
+    Ok(())
 }
 
 /// Desfaz a última edição (qualquer arquivo) e reestagia (T34).
@@ -1136,7 +1158,7 @@ pub fn conferir_em(estado: &mut EstadoCanvas) -> String {
                 }
             }
             match reestagiar(estado) {
-                Ok(()) => match nome_arquivo(&caminho) {
+                Ok(_) => match nome_arquivo(&caminho) {
                     Ok(nome) => format!("mudou {nome}"),
                     Err(e) => format!("erro: {e}"),
                 },
@@ -1890,7 +1912,8 @@ pub fn codigo_salvar_em(estado: &mut EstadoCanvas, texto: &str) -> Result<(), St
         .sessao
         .substituir(&caminho, texto)
         .map_err(|e| e.to_string())?;
-    reestagiar(estado)
+    reestagiar(estado)?;
+    Ok(())
 }
 
 /// Salva pelo `PRONTO` (`"ok"` ou `"erro: …"` com a linha).
@@ -2012,6 +2035,46 @@ pub(crate) mod tests {
                 .is_empty(),
             "mapa tem a raiz"
         );
+    }
+
+    /// M10.3: boot frio cabe no orçamento — o `preparar` (ou o reestágio
+    /// frio equivalente, se outro teste publicou o `PRONTO` primeiro)
+    /// termina em segundos. Orçamento em segundos, medido no hospedeiro.
+    #[test]
+    fn boot_frio_cabe_no_orcamento() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample/qml");
+        // Medido no hospedeiro: preparar 2ms, reestágio 1ms (amostra de
+        // 16K). Teto em segundos com folga de 3 ordens para máquinas
+        // lentas — trava patologia (minutos/travamento), não ruído de ms.
+        const ORCAMENTO_BOOT_S: u64 = 10;
+        const ORCAMENTO_REESTAGIAR_S: u64 = 10;
+        if PRONTO.get().is_none() {
+            let tempos = preparar(&origem, "qml/pages/LoginPage.qml").expect("prepara");
+            eprintln!(
+                "[M10.3] preparar: total={}ms reestagiar={}ms",
+                tempos.total_ms, tempos.reestagiar_ms
+            );
+            assert!(
+                tempos.total_ms <= ORCAMENTO_BOOT_S * 1000,
+                "boot frio estoura o orçamento: {}ms",
+                tempos.total_ms
+            );
+            assert!(
+                tempos.reestagiar_ms <= ORCAMENTO_REESTAGIAR_S * 1000,
+                "reestágio estoura o orçamento: {}ms",
+                tempos.reestagiar_ms
+            );
+        } else {
+            let inicio = std::time::Instant::now();
+            trocar_origem(&origem, "qml/pages/LoginPage.qml").expect("volta à amostra");
+            let ms = inicio.elapsed().as_millis() as u64;
+            eprintln!("[M10.3] reestágio frio equivalente: {ms}ms");
+            assert!(
+                ms <= ORCAMENTO_BOOT_S * 1000,
+                "boot frio estoura o orçamento: {ms}ms"
+            );
+        }
     }
 
     /// T2: trocar_origem aponta para o projeto criado e reestagia a inicial.

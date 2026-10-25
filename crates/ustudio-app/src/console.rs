@@ -43,7 +43,7 @@ pub fn extrair_referencia(texto: &str) -> Option<(String, usize)> {
 /// O binário é injetável: em produção `"ssh"`, nos testes um stub.
 /// Sem sessão/VM, o `ssh` falha e vira erro em português.
 pub fn log_convidado_em(ssh_bin: &str, porta: u16, n: usize) -> Result<Vec<String>, String> {
-    let n = n.clamp(1, 500);
+    let n = normalizar_n(n);
     let saida = std::process::Command::new(ssh_bin)
         .args([
             "-p",
@@ -142,17 +142,57 @@ pub fn ler_historico_em(arquivo: &std::path::Path) -> Vec<String> {
         .collect()
 }
 
+/// Teto absoluto de linhas por leitura (a ponte recorta aqui; o Console
+/// pede 200 por atualização).
+pub const TETO_LEITURA: usize = 500;
+
+/// Normaliza o pedido da ponte (`0` vira 1, acima do teto recorta).
+#[must_use]
+pub fn normalizar_n(n: usize) -> usize {
+    n.clamp(1, TETO_LEITURA)
+}
+
 /// Últimas `n` linhas do arquivo (tudo, quando tem menos).
+///
+/// Lê da cauda com janela deslizante (64 KiB, quadruplica até cobrir `n`
+/// linhas): tempo e memória limitados pelo pedido, não pelo arquivo —
+/// o poll de 1 s do Console não degrada com logs longos.
 ///
 /// # Erros
 ///
 /// Arquivo ilegível.
 pub fn ler_cauda(caminho: &Path, n: usize) -> Result<Vec<String>, String> {
-    let texto =
-        std::fs::read_to_string(caminho).map_err(|e| format!("ler log: {e}"))?;
-    let linhas: Vec<&str> = texto.lines().collect();
-    let corte = linhas.len().saturating_sub(n.max(1));
-    Ok(linhas[corte..].iter().map(|l| l.to_string()).collect())
+    use std::io::{Read, Seek, SeekFrom};
+    let n = n.max(1);
+    let tamanho = std::fs::metadata(caminho)
+        .map_err(|e| format!("ler log: {e}"))?
+        .len();
+    let mut janela: u64 = 65536;
+    loop {
+        let parcial = tamanho > janela;
+        let texto = if parcial {
+            let mut f = std::fs::File::open(caminho).map_err(|e| format!("ler log: {e}"))?;
+            f.seek(SeekFrom::End(-(janela as i64)))
+                .map_err(|e| format!("ler log: {e}"))?;
+            let mut buf = vec![0u8; janela as usize];
+            f.read_exact(&mut buf)
+                .map_err(|e| format!("ler log: {e}"))?;
+            // O corte pode partir um char multi-byte: só afeta a primeira
+            // linha, que é descartada abaixo por estar incompleta.
+            String::from_utf8_lossy(&buf).into_owned()
+        } else {
+            std::fs::read_to_string(caminho).map_err(|e| format!("ler log: {e}"))?
+        };
+        let mut linhas: Vec<&str> = texto.lines().collect();
+        if parcial {
+            linhas.remove(0);
+        }
+        if linhas.len() >= n || !parcial {
+            let corte = linhas.len().saturating_sub(n);
+            return Ok(linhas[corte..].iter().map(|l| l.to_string()).collect());
+        }
+        janela = janela.saturating_mul(4);
+    }
 }
 
 /// Resolve `pagina:linha` no objeto e abre a página se preciso (fluxo 9).
@@ -352,6 +392,49 @@ mod testes {
         ir_para("../fora.qml", 1).expect_err("fora");
         ir_para("Fantasma.qml", 1).expect_err("fora do registro");
         let _ = std::fs::remove_dir_all(origem.parent().expect("base"));
+    }
+
+    /// M10.1: o teto normaliza o pedido da ponte (0 vira 1, acima recorta).
+    #[test]
+    fn teto_leitura_normaliza() {
+        assert_eq!(super::normalizar_n(0), 1);
+        assert_eq!(super::normalizar_n(200), 200);
+        assert_eq!(super::normalizar_n(99999), super::TETO_LEITURA);
+    }
+
+    /// M10.1: 50k linhas com orçamento (trava throughput + memória).
+    #[test]
+    fn ler_cauda_50k_orcamento() {
+        let base = std::env::temp_dir().join(format!("ustudio-t6-50k-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("base");
+        let arq = base.join("carga.log");
+        let mut texto = String::new();
+        for i in 0..50_000 {
+            use std::fmt::Write as _;
+            writeln!(
+                texto,
+                "2026-10-25T12:00:00 INFO [fluxo{}] linha {i} xxxxxxxxxxxxxxxxxxxx",
+                i % 7
+            )
+            .expect("linha");
+        }
+        std::fs::write(&arq, &texto).expect("log");
+        let antes = std::time::Instant::now();
+        let cauda = super::ler_cauda(&arq, 200).expect("corta 50k");
+        let gasto = antes.elapsed();
+        assert_eq!(cauda.len(), 200, "tamanho");
+        assert!(
+            cauda[199].contains("linha 49999"),
+            "última: {:?}",
+            cauda[199]
+        );
+        assert!(cauda[0].contains("linha 49800"), "primeira: {:?}", cauda[0]);
+        assert!(
+            gasto.as_millis() < 100,
+            "orçamento 100ms estourado (15x sobre os 6,6ms medidos): {gasto:?}"
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// T6: cauda corta por baixo; arquivo ausente explica.
