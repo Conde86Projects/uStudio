@@ -18,6 +18,11 @@ Dialogo {
     property string erro: ""
     property string resumo: ""
 
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     function simbolo(estado) {
         if (estado === "aviso") return "⚠";
         if (estado === "critico") return "✖";
@@ -25,9 +30,9 @@ Dialogo {
     }
 
     function cor(estado) {
-        if (estado === "aviso") return "#f0a020";
-        if (estado === "critico") return "#ff6b6b";
-        return "#3eb34f";
+        if (estado === "aviso") return estilo.estadoAviso;
+        if (estado === "critico") return estilo.estadoCritico;
+        return estilo.estadoOk;
     }
 
     function abrir() {
@@ -80,7 +85,7 @@ Dialogo {
         text: resumo === "ok" ? "Tudo pronto para usar."
              : resumo === "aviso" ? "Faltam itens opcionais. O uStudio funciona; alguns recursos ficam limitados."
              : "Faltam itens críticos. O Designer funciona; o que depende deles fica desabilitado."
-        color: "#bdbdbd"
+        color: estilo.textoSecundario
         wrapMode: Text.Wrap
         width: parent.width
     }
@@ -101,7 +106,7 @@ Dialogo {
                     width: 18
                     text: simbolo(modelData.estado)
                     color: cor(modelData.estado)
-                    font.pixelSize: 16
+                    font.pixelSize: estilo.tamanhoGrande
                 }
                 Column {
                     width: lista.width - 28
@@ -109,13 +114,13 @@ Dialogo {
                     Text {
                         text: modelData.rotulo
                         font.bold: true
-                        color: "#f0f0f0"
+                        color: estilo.texto
                         wrapMode: Text.Wrap
                         width: parent.width
                     }
                     Text {
                         text: modelData.detalhe
-                        color: "#9a9a9a"
+                        color: estilo.textoSecundario
                         wrapMode: Text.Wrap
                         width: parent.width
                     }
@@ -124,9 +129,9 @@ Dialogo {
                         visible: modelData.comando !== ""
                         width: parent.width
                         height: Math.max(30, comando.contentHeight + 12)
-                        radius: 4
-                        color: "#1e1e1e"
-                        border.color: "#3d3d3d"
+                        radius: estilo.raioPequeno
+                        color: estilo.fundo
+                        border.color: estilo.superficie
                         TextInput {
                             id: comando
                             anchors {
@@ -138,7 +143,7 @@ Dialogo {
                             }
                             text: "$ " + modelData.comando
                             font.family: "monospace"
-                            color: "#8ab4f8"
+                            color: estilo.elo
                             readOnly: true
                             selectByMouse: true
                             wrapMode: TextInput.Wrap
@@ -151,7 +156,7 @@ Dialogo {
                                 verticalCenter: parent.verticalCenter
                             }
                             text: "Copiar"
-                            corTexto: "#bdbdbd"
+                            corTexto: estilo.textoSecundario
                             onClicked: {
                                 Clipboard.push(modelData.comando);
                                 if (camada) camada.mensagem = "Comando copiado.";
@@ -167,7 +172,7 @@ Dialogo {
         objectName: "erroAmb"
         visible: erro !== ""
         text: erro
-        color: "#ff6b6b"
+        color: estilo.estadoCritico
         wrapMode: Text.Wrap
         width: parent.width
     }

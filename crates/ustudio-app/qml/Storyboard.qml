@@ -17,6 +17,11 @@ Item {
     property var alertas: []
     property string erro: ""
 
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     // Posições da sessão: nome → {x, y}. Sem entrada, vale a fila.
     property var pos: ({})
 
@@ -129,7 +134,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "#2c2c2c"
+        color: estilo.fundo
     }
 
     Flickable {
@@ -150,8 +155,8 @@ Item {
                 onPaint: {
                     var ctx = getContext("2d");
                     ctx.clearRect(0, 0, width, height);
-                    ctx.strokeStyle = "#FFD54F";
-                    ctx.fillStyle = "#FFD54F";
+                    ctx.strokeStyle = estilo.acento;
+                    ctx.fillStyle = estilo.acento;
                     ctx.lineWidth = 2;
                     for (var i = 0; i < setas.length; i++) {
                         var de = noPorNome(setas[i].de);
@@ -197,8 +202,8 @@ Item {
                     Rectangle {
                         anchors.fill: parent
                         radius: 6
-                        color: "#2a2a2a"
-                        border.color: modelData.inicial ? "#6cb2ff" : "#4a4a4a"
+                        color: estilo.fundo
+                        border.color: modelData.inicial ? estilo.elo : estilo.superficie
                     }
                     Rectangle {
                         id: titulo
@@ -210,7 +215,7 @@ Item {
                             anchors.leftMargin: 6
                             verticalAlignment: Text.AlignVCenter
                             text: (modelData.inicial ? "⌂ " : "") + nomeNo
-                            color: modelData.inicial ? "#6cb2ff" : "#f0f0f0"
+                            color: modelData.inicial ? estilo.elo : estilo.texto
                             font.bold: true
                             elide: Text.ElideRight
                         }
@@ -237,12 +242,12 @@ Item {
                         }
                         Rectangle {
                             anchors.fill: parent
-                            color: "#1e1e1e"
+                            color: estilo.fundo
                             visible: modelData.mini === "" || modelData.mini.indexOf("erro: ") === 0 || no.quebrou
                             Text {
                                 anchors.centerIn: parent
                                 text: nomeNo + "\n(sem prévia)"
-                                color: "#aaaaaa"
+                                color: estilo.textoSecundario
                                 horizontalAlignment: Text.AlignHCenter
                             }
                         }
@@ -258,8 +263,8 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                         anchors.leftMargin: 6
                         text: modelData.itens + " itens" + (modelData.voltar ? " · ↩" : "")
-                        color: "#9a9a9a"
-                        font.pointSize: 9
+                        color: estilo.textoSecundario
+                        font.pointSize: estilo.tamanhoMiudo
                     }
                 }
             }
@@ -293,7 +298,7 @@ Item {
                     y: alturaBaseAlertas() + index * 24
                     width: parent.width - 20
                     text: mapa.textoAlerta(modelData)
-                    color: modelData.tipo === "destino-quebrado" ? "#EF5350" : "#FFB74D"
+                    color: modelData.tipo === "destino-quebrado" ? estilo.estadoCritico : estilo.acento
                     wrapMode: Text.WordWrap
                 }
             }
@@ -304,7 +309,7 @@ Item {
                 y: 100
                 width: parent.width - 20
                 text: mapa.erro
-                color: "#EF5350"
+                color: estilo.estadoCritico
                 wrapMode: Text.WordWrap
             }
         }

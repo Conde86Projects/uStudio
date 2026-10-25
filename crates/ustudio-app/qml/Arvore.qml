@@ -13,11 +13,16 @@ Column {
     property var ponte: null
     property var camada: null
 
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     Text {
         visible: comTitulo
         text: "Árvore"
         font.bold: true
-        color: "white"
+        color: estilo.texto
     }
 
     function nos(v) {
@@ -41,8 +46,8 @@ Column {
             property var partes: modelData.texto.split(" · ")
             width: arvore.width
             height: 24
-            radius: 4
-            color: escolhido ? "#26394f" : (toque.containsMouse ? "#363636" : "transparent")
+            radius: estilo.raioPequeno
+            color: escolhido ? estilo.selecao : (toque.containsMouse ? estilo.superficie : "transparent")
 
             Text {
                 anchors {
@@ -53,7 +58,7 @@ Column {
                 }
                 text: partes[0].indexOf("(sem id)") >= 0 || partes.length < 2
                       ? partes[0] : partes[0] + " · " + partes[1]
-                color: parent.escolhido ? "#6cb2ff" : "#e6e6e6"
+                color: estilo.texto
                 elide: Text.ElideRight
             }
 

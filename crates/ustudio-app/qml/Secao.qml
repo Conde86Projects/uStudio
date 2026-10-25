@@ -10,10 +10,15 @@ Column {
     property bool aberto: true
     default property alias conteudo: corpo.data
 
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     Rectangle {
         width: secao.width
         height: 30
-        color: toque.containsMouse ? "#333333" : "transparent"
+        color: toque.containsMouse ? estilo.superficie : "transparent"
 
         // Linha fina separando uma seção da outra.
         Rectangle {
@@ -23,7 +28,7 @@ Column {
                 top: parent.top
             }
             height: 1
-            color: "#3d3d3d"
+            color: estilo.superficie
         }
 
         Text {
@@ -33,7 +38,7 @@ Column {
                 verticalCenter: parent.verticalCenter
             }
             text: (secao.aberto ? "▾  " : "▸  ") + secao.titulo
-            color: "#f0f0f0"
+            color: estilo.texto
             font.bold: true
         }
 
@@ -45,7 +50,7 @@ Column {
             }
             visible: secao.selo !== ""
             text: secao.selo
-            color: "#f0a020"
+            color: estilo.acento
             font.bold: true
         }
 

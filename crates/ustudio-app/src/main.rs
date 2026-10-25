@@ -9,6 +9,7 @@ pub mod configuracao;
 pub mod console;
 pub mod dispositivos;
 mod observar;
+pub mod estilo;
 pub mod recentes;
 mod ponte_amb;
 mod ponte_inicio;

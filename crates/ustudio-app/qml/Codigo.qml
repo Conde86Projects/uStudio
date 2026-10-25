@@ -22,11 +22,16 @@ Column {
     // Página mostrada (o Rodar pode mostrar outra sem trocar a aberta).
     property string pagina: ""
 
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     Text {
         visible: comTitulo
         text: "Código"
         font.bold: true
-        color: "white"
+        color: estilo.texto
     }
 
     Row {
@@ -34,7 +39,7 @@ Column {
         spacing: 8
         Text {
             text: sujo ? "● editado" : "salvo"
-            color: "white"
+            color: estilo.texto
             opacity: 0.7
         }
         BotaoPlano {
@@ -55,7 +60,7 @@ Column {
         height: parent.height - 80
         Rectangle {
             anchors.fill: parent
-            color: "#1e1e1e"
+            color: estilo.fundo
         }
         Flickable {
             id: vista
@@ -73,7 +78,7 @@ Column {
             width: Math.max(vista.width, implicitWidth)
             wrapMode: TextEdit.NoWrap
             font.family: "monospace"
-            color: "white"
+            color: estilo.texto
             selectByMouse: true
             onTextChanged: {
                 codigo.sujo = (text !== codigo.base);
@@ -88,7 +93,7 @@ Column {
         visible: codigo.conflito
         text: "Mudou fora do Designer."
         wrapMode: Text.WordWrap
-        color: "white"
+        color: estilo.texto
     }
 
     Row {

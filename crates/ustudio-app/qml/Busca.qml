@@ -14,6 +14,11 @@ Dialogo {
     property var camada: null
     property var lista: null
 
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     function abrir() {
         campo.text = "";
         visible = true;
@@ -74,7 +79,7 @@ Dialogo {
     Text {
         visible: campo.text !== "" && busca.resultados(campo.text).length === 0
         text: "Nada achado."
-        color: "#9a9a9a"
+        color: estilo.textoSecundario
     }
 
     Column {
@@ -87,8 +92,8 @@ Dialogo {
             delegate: Rectangle {
                 width: parent.width
                 height: 30
-                radius: 4
-                color: toque.containsMouse ? "#363636" : "transparent"
+                radius: estilo.raioPequeno
+                color: toque.containsMouse ? estilo.superficie : "transparent"
 
                 Row {
                     anchors {
@@ -101,12 +106,12 @@ Dialogo {
                     spacing: 10
                     Text {
                         text: modelData.motivo
-                        color: "#9a9a9a"
+                        color: estilo.textoSecundario
                     }
                     Text {
                         width: parent.width - x
                         text: modelData.texto
-                        color: "#e6e6e6"
+                        color: estilo.texto
                         elide: Text.ElideRight
                     }
                 }

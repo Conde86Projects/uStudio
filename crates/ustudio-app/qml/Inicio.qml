@@ -8,7 +8,7 @@ Rectangle {
     id: tela
     visible: false
     z: 500
-    color: "#2c2c2c"
+    color: estilo.fundo
 
     property var ponte
     property var inicio
@@ -21,6 +21,11 @@ Rectangle {
 
     property var linhas: []
     property string erro: ""
+
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
 
     // Seletor do Abrir…: pasta atual e subpastas vindas da ponte.
     property string pastaAtual: ""
@@ -133,8 +138,8 @@ Rectangle {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "uStudio"
-                    color: "#f0f0f0"
-                    font.pixelSize: 24
+                    color: estilo.texto
+                    font.pixelSize: estilo.tamanhoTitulo
                     font.bold: true
                 }
                 Row {
@@ -160,9 +165,9 @@ Rectangle {
                 visible: escolhendo
                 width: parent.width
                 height: seletor.height + 24
-                radius: 8
-                color: "#2a2a2a"
-                border.color: "#3d3d3d"
+                radius: estilo.raioMedio
+                color: estilo.fundo
+                border.color: estilo.superficie
 
                 Column {
                     id: seletor
@@ -173,7 +178,7 @@ Rectangle {
                     Text {
                         width: parent.width
                         text: "Abrir pasta: " + pastaAtual
-                        color: "#e6e6e6"
+                        color: estilo.texto
                         elide: Text.ElideMiddle
                     }
                     Row {
@@ -206,16 +211,16 @@ Rectangle {
 
             Text {
                 text: "Recentes"
-                color: "#f0f0f0"
+                color: estilo.texto
                 font.bold: true
-                font.pixelSize: 15
+                font.pixelSize: estilo.tamanhoGrande
             }
 
             Text {
                 visible: linhas.length === 0
                 width: parent.width
                 text: "Nenhum projeto recente. Crie um projeto novo ou abra a pasta de um que já existe."
-                color: "#9a9a9a"
+                color: estilo.textoSecundario
                 wrapMode: Text.Wrap
             }
 
@@ -231,9 +236,9 @@ Rectangle {
                     delegate: Rectangle {
                         width: 220
                         height: 92
-                        radius: 8
-                        color: toqueCartao.containsMouse ? "#333333" : "#2a2a2a"
-                        border.color: toqueCartao.containsMouse && modelData.existe ? "#6cb2ff" : "#3d3d3d"
+                        radius: estilo.raioMedio
+                        color: toqueCartao.containsMouse ? estilo.superficie : estilo.fundo
+                        border.color: toqueCartao.containsMouse && modelData.existe ? estilo.elo : estilo.superficie
 
                         Column {
                             x: 14
@@ -243,22 +248,22 @@ Rectangle {
                             Text {
                                 width: parent.width
                                 text: modelData.nome
-                                color: modelData.existe ? "#f0f0f0" : "#7a7a7a"
+                                color: modelData.existe ? estilo.texto : estilo.textoSecundario
                                 font.bold: true
                                 elide: Text.ElideRight
                             }
                             Text {
                                 width: parent.width
                                 text: modelData.caminho
-                                color: "#9a9a9a"
-                                font.pixelSize: 12
+                                color: estilo.textoSecundario
+                                font.pixelSize: estilo.tamanhoMiudo
                                 elide: Text.ElideMiddle
                             }
                             Text {
                                 visible: !modelData.existe
                                 text: "pasta não encontrada"
-                                color: "#ff6b6b"
-                                font.pixelSize: 12
+                                color: estilo.estadoCritico
+                                font.pixelSize: estilo.tamanhoMiudo
                             }
                         }
                         MouseArea {
@@ -277,14 +282,14 @@ Rectangle {
                 visible: erro !== ""
                 width: parent.width
                 text: erro
-                color: "#ff6b6b"
+                color: estilo.estadoCritico
                 wrapMode: Text.Wrap
             }
 
             Rectangle {
                 width: parent.width
                 height: 1
-                color: "#3d3d3d"
+                color: estilo.superficie
             }
 
             // Atalhos.

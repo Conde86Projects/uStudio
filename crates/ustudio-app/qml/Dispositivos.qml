@@ -9,7 +9,7 @@ Rectangle {
     id: disp
     visible: false
     z: 500
-    color: "#2c2c2c"
+    color: estilo.fundo
 
     property var ponte
     property var camada
@@ -21,6 +21,11 @@ Rectangle {
     property string erro: ""
     property string perfil: "fp5"
     property string canal: "noble"
+
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
 
     function estadoPt(estado) {
         var mapa = {
@@ -136,10 +141,10 @@ Rectangle {
 
     // Cor da bolinha de estado.
     function corEstado(estado) {
-        if (estado === "Pronto") return "#3eb34f";
-        if (estado === "Ligando" || estado === "Desligando" || estado === "Ocupado") return "#f0a020";
-        if (estado === "Erro") return "#ff6b6b";
-        return "#6a6a6a";
+        if (estado === "Pronto") return estilo.estadoOk;
+        if (estado === "Ligando" || estado === "Desligando" || estado === "Ocupado") return estilo.estadoAviso;
+        if (estado === "Erro") return estilo.estadoCritico;
+        return estilo.textoSecundario;
     }
 
     // Clique no fundo não passa para o Designer embaixo.
@@ -166,8 +171,8 @@ Rectangle {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Dispositivos"
-                    color: "#f0f0f0"
-                    font.pixelSize: 24
+                    color: estilo.texto
+                    font.pixelSize: estilo.tamanhoTitulo
                     font.bold: true
                 }
                 BotaoPlano {
@@ -185,7 +190,7 @@ Rectangle {
                 visible: linhas.length === 0
                 width: parent.width
                 text: "Nenhum dispositivo ainda. Crie o primeiro para rodar o app num Ubuntu Touch virtual."
-                color: "#9a9a9a"
+                color: estilo.textoSecundario
                 wrapMode: Text.Wrap
             }
 
@@ -195,8 +200,8 @@ Rectangle {
                 width: parent.width
                 height: listaDisp.height
                 radius: 8
-                color: "#2a2a2a"
-                border.color: "#3d3d3d"
+                color: estilo.fundo
+                border.color: estilo.superficie
                 clip: true
 
                 Column {
@@ -215,7 +220,7 @@ Rectangle {
                                 visible: index > 0
                                 width: parent.width
                                 height: 1
-                                color: "#3d3d3d"
+                                color: estilo.superficie
                             }
                             Row {
                                 anchors {
@@ -235,7 +240,7 @@ Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 140
                                     text: partes[0]
-                                    color: "#f0f0f0"
+                                    color: estilo.texto
                                     font.bold: true
                                     elide: Text.ElideRight
                                 }
@@ -243,13 +248,13 @@ Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 180
                                     text: partes[1]
-                                    color: "#bdbdbd"
+                                    color: estilo.textoSecundario
                                     elide: Text.ElideRight
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: estadoPt(partes[2])
-                                    color: "#9a9a9a"
+                                    color: estilo.textoSecundario
                                 }
                             }
                             Row {
@@ -277,13 +282,13 @@ Rectangle {
                                 }
                                 BotaoPlano {
                                     text: "⟲"
-                                    corTexto: "#9a9a9a"
+                                    corTexto: estilo.textoSecundario
                                     dica: "Restaurar de fábrica"
                                     onClicked: operar("restaurar", partes[0])
                                 }
                                 BotaoPlano {
                                     text: "×"
-                                    corTexto: "#9a9a9a"
+                                    corTexto: estilo.textoSecundario
                                     dica: "Apagar"
                                     onClicked: operar("apagar", partes[0])
                                 }
@@ -297,7 +302,7 @@ Rectangle {
                 visible: erro !== "" && !criando.visible
                 width: parent.width
                 text: erro
-                color: "#ff6b6b"
+                color: estilo.estadoCritico
                 wrapMode: Text.Wrap
             }
         }
@@ -311,7 +316,7 @@ Rectangle {
         largura: 520
         onPedeFechar: visible = false
 
-        Text { text: "1. Aparelho"; color: "#f0f0f0"; font.bold: true }
+        Text { text: "1. Aparelho"; color: estilo.texto; font.bold: true }
         Escolha {
             width: parent.width
             valor: disp.perfil
@@ -326,7 +331,7 @@ Rectangle {
             onEscolhido: disp.perfil = valor
         }
 
-        Text { text: "2. Sistema"; color: "#f0f0f0"; font.bold: true }
+        Text { text: "2. Sistema"; color: estilo.texto; font.bold: true }
         Escolha {
             width: parent.width
             valor: disp.canal
@@ -342,14 +347,14 @@ Rectangle {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Imagem:"
-                color: "#9a9a9a"
+                color: estilo.textoSecundario
             }
             Text {
                 id: estadoImagem
                 objectName: "estadoImagem"
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - 220
-                color: "#e6e6e6"
+                color: estilo.texto
                 elide: Text.ElideRight
                 text: "ainda não baixada"
             }
@@ -366,8 +371,8 @@ Rectangle {
             onTriggered: disp.progresso()
         }
 
-        Text { text: "3. Recursos"; color: "#f0f0f0"; font.bold: true }
-        Text { text: "Nome"; color: "#9a9a9a" }
+        Text { text: "3. Recursos"; color: estilo.texto; font.bold: true }
+        Text { text: "Nome"; color: estilo.textoSecundario }
         CampoTexto {
             id: nome
             width: parent.width
@@ -377,7 +382,7 @@ Rectangle {
             spacing: 16
             Column {
                 spacing: 4
-                Text { text: "RAM (MB)"; color: "#9a9a9a" }
+                Text { text: "RAM (MB)"; color: estilo.textoSecundario }
                 CampoTexto {
                     id: ram
                     objectName: "campoRam"
@@ -387,7 +392,7 @@ Rectangle {
             }
             Column {
                 spacing: 4
-                Text { text: "CPUs"; color: "#9a9a9a" }
+                Text { text: "CPUs"; color: estilo.textoSecundario }
                 CampoTexto {
                     id: cpus
                     objectName: "campoCpus"
@@ -401,7 +406,7 @@ Rectangle {
             visible: erro !== ""
             width: parent.width
             text: erro
-            color: "#ff6b6b"
+            color: estilo.estadoCritico
             wrapMode: Text.Wrap
         }
 

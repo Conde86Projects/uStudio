@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import Lomiri.Components 1.3
 
 // Botão plano do Designer: só o texto, com realce ao passar o mouse. Aceita
 // as mesmas propriedades que os painéis usavam no Button do Lomiri (`text`,
@@ -9,7 +10,11 @@ Item {
     property alias font: rotulo.font
     // Fundo (transparente = plano); `corTexto` é a cor da letra.
     property color color: "transparent"
-    property color corTexto: "#e6e6e6"
+    property color corTexto: estilo.texto
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
     // Texto alinhado à esquerda (linhas de lista) em vez de centralizado.
     property bool aEsquerda: false
     // Ação principal da tela (Criar, Ligar…): fundo azul e letra clara.
@@ -25,10 +30,17 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: 4
+        radius: estilo.raioPequeno
         color: botao.primario
-               ? (toque.pressed ? "#245a96" : (toque.containsMouse ? "#3a7cc4" : "#2f6db5"))
-               : (toque.pressed ? "#4a4a4a" : (toque.containsMouse ? "#3c3c3c" : botao.color))
+               ? (toque.pressed ? estilo.escuro(estilo.acento, 1.3) : (toque.containsMouse ? estilo.claro(estilo.acento, 1.15) : estilo.acento))
+               : (toque.pressed ? estilo.claro(estilo.superficie, 1.25) : (toque.containsMouse ? estilo.superficie : botao.color))
+        // Transição unificada (M9.3, §6): hover/pressionado deslizam.
+        Behavior on color {
+            ColorAnimation {
+                duration: estilo.duracaoRapida
+                easing: LomiriAnimation.StandardEasing
+            }
+        }
     }
 
     Text {
@@ -37,8 +49,14 @@ Item {
         x: botao.aEsquerda ? 6 : (botao.width - width) / 2
         width: Math.min(implicitWidth, botao.width - 8)
         elide: Text.ElideRight
-        color: botao.primario ? "#ffffff" : botao.corTexto
+        color: botao.primario ? estilo.texto : botao.corTexto
         font.bold: botao.primario
+        Behavior on color {
+            ColorAnimation {
+                duration: estilo.duracaoRapida
+                easing: LomiriAnimation.StandardEasing
+            }
+        }
     }
 
     MouseArea {
@@ -58,15 +76,15 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: textoDica.implicitWidth + 12
         height: 24
-        radius: 4
-        color: "#1e1e1e"
-        border.color: "#3d3d3d"
+        radius: estilo.raioPequeno
+        color: estilo.fundo
+        border.color: estilo.superficie
         Text {
             id: textoDica
             anchors.centerIn: parent
             text: botao.dica
-            color: "#e6e6e6"
-            font.pixelSize: 12
+            color: estilo.texto
+            font.pixelSize: estilo.tamanhoMiudo
         }
     }
 }

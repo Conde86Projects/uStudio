@@ -30,6 +30,11 @@ Dialogo {
     property string clickable: ""
     property string arch: ""
 
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     // Campos pela ponte (M6.3): um por chamada, sem interpretar protocolo
     // interno no QML (a contagem de campos saiu com o parser).
     function abrir() {
@@ -87,18 +92,18 @@ Dialogo {
         spacing: 4
         Text {
             id: tituloGrupo
-            color: "#f0f0f0"
+            color: estilo.texto
             font.bold: true
         }
         Rectangle {
             width: parent.width
             height: 1
-            color: "#3d3d3d"
+            color: estilo.superficie
         }
     }
 
     Grupo { text: "Geral" }
-    Text { text: "Pasta dos projetos"; color: "#9a9a9a" }
+    Text { text: "Pasta dos projetos"; color: estilo.textoSecundario }
     CampoTexto {
         width: parent.width
         text: pastaProjetos
@@ -106,14 +111,14 @@ Dialogo {
         onAccepted: definir("pasta_projetos", text)
         onParou: definir("pasta_projetos", text)
     }
-    Text { text: "Idioma"; color: "#9a9a9a" }
+    Text { text: "Idioma"; color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: idioma
         opcoes: [{ valor: "pt-BR", nome: "Português" }, { valor: "en", nome: "English" }]
         onEscolhido: { definir("idioma", valor); idioma = valor; }
     }
-    Text { text: "Tema do uStudio"; color: "#9a9a9a" }
+    Text { text: "Tema do uStudio"; color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: tema
@@ -124,12 +129,12 @@ Dialogo {
         visible: tema === "claro"
         width: parent.width
         text: "A interface clara chega numa próxima etapa; por enquanto o uStudio segue escuro."
-        color: "#7a7a7a"
+        color: estilo.textoSecundario
         wrapMode: Text.Wrap
     }
 
     Grupo { text: "Designer" }
-    Text { text: "Unidade"; color: "#9a9a9a" }
+    Text { text: "Unidade"; color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: unidade
@@ -148,7 +153,7 @@ Dialogo {
     }
 
     Grupo { text: "Emulador" }
-    Text { text: "Pasta das imagens"; color: "#9a9a9a" }
+    Text { text: "Pasta das imagens"; color: estilo.textoSecundario }
     CampoTexto {
         width: parent.width
         text: pastaImagens
@@ -160,7 +165,7 @@ Dialogo {
         spacing: 16
         Column {
             spacing: 4
-            Text { text: "RAM (MB)"; color: "#9a9a9a" }
+            Text { text: "RAM (MB)"; color: estilo.textoSecundario }
             CampoTexto {
                 width: 110
                 text: ramPadrao
@@ -171,7 +176,7 @@ Dialogo {
         }
         Column {
             spacing: 4
-            Text { text: "CPUs"; color: "#9a9a9a" }
+            Text { text: "CPUs"; color: estilo.textoSecundario }
             CampoTexto {
                 width: 80
                 text: cpusPadrao
@@ -181,7 +186,7 @@ Dialogo {
             }
         }
     }
-    Text { text: "GPU"; color: "#9a9a9a" }
+    Text { text: "GPU"; color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: gpu
@@ -195,7 +200,7 @@ Dialogo {
     }
 
     Grupo { text: "Build" }
-    Text { text: "Clickable"; color: "#9a9a9a" }
+    Text { text: "Clickable"; color: estilo.textoSecundario }
     CampoTexto {
         width: parent.width
         text: clickable
@@ -203,7 +208,7 @@ Dialogo {
         onAccepted: definir("clickable", text)
         onParou: definir("clickable", text)
     }
-    Text { text: "Arquitetura"; color: "#9a9a9a" }
+    Text { text: "Arquitetura"; color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: arch
@@ -225,7 +230,7 @@ Dialogo {
     Text {
         visible: erro !== ""
         text: erro
-        color: "#ff6b6b"
+        color: estilo.estadoCritico
         wrapMode: Text.Wrap
         width: parent.width
     }

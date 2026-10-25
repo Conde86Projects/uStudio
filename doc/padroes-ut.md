@@ -202,6 +202,10 @@ As regras ficam em `rules/*.toml`, como o catálogo: adicionar uma regra nova n�
 
 As regras da **loja** (OpenStore: app-id, metadados, hooks, apparmor, desktop, ícone) moram no Verificador da loja (`ustudio_core::loja`, seção "Loja" do mesmo painel) e estão decididas na Q3 do [README.md](README.md#questões-da-suíte-todas-decididas): cada violação aponta `arquivo:linha`.
 
+### Tema próprio do uStudio (M9.1)
+
+Estes padrões valem para **os apps que o uStudio edita**. A ferramenta em si usa o Tema Global (`crates/ustudio-app/qml/Estilo.qml`, trava `estilo` no Rust), com duas divergências decididas: (a) fundo aubergine `#2C001E` como identidade do uStudio (superfícies seguem o SuruDark); (b) tipografia e raios centralizados em `px` nos tokens (`tamanhoMiudo/Medio/Grande/Titulo`, `raioPequeno/Medio/Grande`), porque o `textSize` e o `radius` nomeado só existem nos componentes Lomiri — mapa com o §5: 11→Small, 13→Medium, 16→Large, 22→XLarge. Painéis migrados só usam `estilo.*`.
+
 ---
 
 ## 11. Lacunas da documentação oficial

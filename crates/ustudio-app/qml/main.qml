@@ -15,11 +15,18 @@ Window {
     // Abre ocupando a maior parte da tela; as colunas acompanham.
     width: Math.max(minimumWidth, Math.round(Screen.desktopAvailableWidth * 0.85))
     height: Math.max(minimumHeight, Math.round(Screen.desktopAvailableHeight * 0.85))
-    minimumWidth: 960
+    minimumWidth: 640
     minimumHeight: 600
     // Fundo explícito: o padrão do Window é branco no Wayland e preto no
     // Xvfb, e os painéis escrevem em branco.
     color: "#2c2c2c"
+
+    // Tema Global (M9.3): dobra de convergência (§4: abaixo de 80gu, uma
+    // coluna — as laterais do SplitView somem e o canvas toma tudo).
+    Estilo {
+        id: estilo
+    }
+    property bool dobrado: width <= estilo.larguraDobra
 
     Ponte {
         id: ponte
@@ -511,9 +518,10 @@ Window {
                      : (QQC.SplitHandle.hovered ? "#666666" : "#3a3a3a")
             }
 
-            // Esquerda: montar (Páginas, Árvore, Paleta).
+            // Esquerda: montar (Páginas, Árvore, Paleta); some dobrado.
             QQC.ScrollView {
                 id: esquerda
+                visible: !janela.dobrado
                 QQC.SplitView.preferredWidth: Math.round(colunas.width * 0.2)
                 QQC.SplitView.minimumWidth: 200
                 clip: true
@@ -794,9 +802,10 @@ Window {
                 }
             }
 
-            // Direita: ajustar o selecionado (Propriedades, Funções, Tema, Padrões).
+            // Direita: ajustar o selecionado (Propriedades, Funções, Tema, Padrões); some dobrada.
             QQC.ScrollView {
                 id: direita
+                visible: !janela.dobrado
                 QQC.SplitView.preferredWidth: Math.round(colunas.width * 0.24)
                 QQC.SplitView.minimumWidth: 240
                 clip: true

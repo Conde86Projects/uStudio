@@ -16,6 +16,11 @@ Column {
     // Grupos abertos, separados por "|" (string para as ligações reagirem).
     property string gruposAbertos: "Básicos"
 
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     BotaoPlano {
         visible: comTitulo
         width: paleta.width
@@ -69,9 +74,9 @@ Column {
         Rectangle {
             width: paleta.width
             height: 28
-            radius: 4
-            color: "#242424"
-            border.color: busca.activeFocus ? "#6cb2ff" : "#444444"
+            radius: estilo.raioPequeno
+            color: estilo.fundo
+            border.color: busca.activeFocus ? estilo.elo : estilo.superficie
 
             TextInput {
                 id: busca
@@ -81,7 +86,7 @@ Column {
                     rightMargin: 8
                 }
                 verticalAlignment: TextInput.AlignVCenter
-                color: "#e6e6e6"
+                color: estilo.texto
                 clip: true
                 selectByMouse: true
             }
@@ -93,7 +98,7 @@ Column {
                 }
                 visible: busca.text === "" && !busca.activeFocus
                 text: "buscar peça…"
-                color: "#8a8a8a"
+                color: estilo.textoSecundario
             }
         }
 
@@ -109,8 +114,8 @@ Column {
                     visible: grupo !== ""
                     width: paleta.width
                     height: 24
-                    radius: 4
-                    color: toqueGrupo.containsMouse ? "#363636" : "transparent"
+                    radius: estilo.raioPequeno
+                    color: toqueGrupo.containsMouse ? estilo.superficie : "transparent"
                     Text {
                         anchors {
                             left: parent.left
@@ -118,7 +123,7 @@ Column {
                             verticalCenter: parent.verticalCenter
                         }
                         text: (paleta.grupoAberto(grupo, paleta.gruposAbertos) ? "▾ " : "▸ ") + grupo
-                        color: "#bdbdbd"
+                        color: estilo.textoSecundario
                     }
                     MouseArea {
                         id: toqueGrupo
@@ -139,8 +144,8 @@ Column {
                     delegate: Rectangle {
                         width: paleta.width
                         height: 28
-                        radius: 4
-                        color: toque.containsMouse ? "#363636" : "transparent"
+                        radius: estilo.raioPequeno
+                        color: toque.containsMouse ? estilo.superficie : "transparent"
 
                         property string tipo: modelData.tipo
 
@@ -152,7 +157,7 @@ Column {
                                 verticalCenter: parent.verticalCenter
                             }
                             text: modelData.rotulo
-                            color: "#e6e6e6"
+                            color: estilo.texto
                             elide: Text.ElideRight
                         }
 

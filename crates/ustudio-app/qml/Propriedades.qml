@@ -19,6 +19,11 @@ Column {
     // Dentro de uma Secao o cabeçalho dela faz as vezes do título.
     property bool comTitulo: true
 
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     Row {
         width: parent.width
         spacing: 8
@@ -26,7 +31,7 @@ Column {
             visible: painel.comTitulo
             text: "Propriedades"
             font.bold: true
-            color: "white"
+            color: estilo.texto
         }
         BotaoPlano {
             width: 44
@@ -47,7 +52,7 @@ Column {
         width: painel.width
         visible: text !== ""
         text: painel.objetoEditado(painel.selecao, ponte ? ponte.versao : 0)
-        color: "#E95420"
+        color: estilo.acento
         font.bold: true
         elide: Text.ElideRight
     }
@@ -67,7 +72,7 @@ Column {
         visible: !camada || camada.chaveSel === ""
         text: "Selecione um objeto no canvas ou na árvore."
         wrapMode: Text.WordWrap
-        color: "white"
+        color: estilo.texto
         opacity: 0.7
     }
 
@@ -151,7 +156,7 @@ Column {
 
             Text {
                 text: item.texto
-                color: "white"
+                color: estilo.texto
                 font.bold: true
             }
 
@@ -160,7 +165,7 @@ Column {
                 id: campoTexto
                 visible: item.tipo === "texto" || item.tipo === "numero"
                 width: parent.width
-                color: "white"
+                color: estilo.texto
                 selectByMouse: true
                 property string gravado: ""
                 function gravarPendente() {
@@ -189,7 +194,7 @@ Column {
                 visible: item.tipo === "texto" || item.tipo === "numero"
                 width: parent.width
                 height: 1
-                color: "#555555"
+                color: estilo.superficie
             }
 
             // Bool: liga/desliga aplica na hora.
@@ -197,7 +202,7 @@ Column {
                 visible: item.tipo === "bool"
                 width: parent.width
                 height: 30
-                color: "#3a3a3a"
+                color: estilo.superficie
                 property string valor: "true"
                 text: valor === "true" ? "verdadeiro" : "falso"
                 onClicked: {
@@ -258,7 +263,7 @@ Column {
                 id: campoHex
                 visible: item.tipo === "cor"
                 width: parent.width
-                color: "white"
+                color: estilo.texto
                 selectByMouse: true
                 property string gravado: ""
                 function gravarPendente() {
@@ -286,7 +291,7 @@ Column {
                 visible: item.tipo === "cor"
                 width: parent.width
                 height: 1
-                color: "#555555"
+                color: estilo.superficie
             }
         }
     }

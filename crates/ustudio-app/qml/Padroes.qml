@@ -14,12 +14,17 @@ Column {
     property var camada: null
     property int giro: 0
 
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
 
     Text {
         visible: comTitulo
         text: "Padrões"
         font.bold: true
-        color: "white"
+        color: estilo.texto
     }
 
     function avisos(v) {
@@ -59,7 +64,7 @@ Column {
         visible: padroes.erro(0) === "" && padroes.avisos(chaveAtual()).length === 0
         text: "Sem avisos nesta página."
         wrapMode: Text.WordWrap
-        color: "white"
+        color: estilo.texto
         opacity: 0.7
     }
 
@@ -82,7 +87,7 @@ Column {
                         width: parent.width
                         text: modelData.mensagem
                         wrapMode: Text.WordWrap
-                        color: "white"
+                        color: estilo.texto
                     }
                     BotaoPlano {
                         width: parent.width
@@ -124,7 +129,7 @@ Column {
         width: parent.width
         text: "Loja"
         font.bold: true
-        color: "white"
+        color: estilo.texto
     }
 
     // Avisos da loja (M8.5): `arquivo:linha` aponta o ponto exato, como
@@ -150,7 +155,7 @@ Column {
         visible: padroes.avisosLoja().length === 0
         text: "Sem avisos da loja."
         wrapMode: Text.WordWrap
-        color: "white"
+        color: estilo.texto
         opacity: 0.7
     }
 
@@ -166,7 +171,7 @@ Column {
                     width: parent.width
                     text: modelData.onde + " — " + modelData.mensagem
                     wrapMode: Text.WordWrap
-                    color: "white"
+                    color: estilo.texto
                 }
                 BotaoPlano {
                     width: parent.width

@@ -28,6 +28,11 @@ Column {
     property string fonte: "local"
     property string convidado: ""
 
+    // Tema Global (M9.1): a única fonte de tokens da ferramenta.
+    Estilo {
+        id: estilo
+    }
+
     visible: visivel
     height: visivel ? 170 : 0
     clip: true
@@ -157,7 +162,7 @@ Column {
     Rectangle {
         width: parent.width
         height: 1
-        color: "#3d3d3d"
+        color: estilo.superficie
     }
 
     Row {
@@ -169,24 +174,24 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             text: "Console"
             font.bold: true
-            color: "#f0f0f0"
+            color: estilo.texto
         }
         BotaoPlano {
             anchors.verticalCenter: parent.verticalCenter
             text: "Logs"
-            corTexto: consola.aba === "logs" ? "#6cb2ff" : "#e6e6e6"
+            corTexto: consola.aba === "logs" ? estilo.elo : estilo.texto
             onClicked: consola.mostrarAba("logs")
         }
         BotaoPlano {
             anchors.verticalCenter: parent.verticalCenter
             text: "Comandos"
-            corTexto: consola.aba === "comandos" ? "#6cb2ff" : "#e6e6e6"
+            corTexto: consola.aba === "comandos" ? estilo.elo : estilo.texto
             onClicked: consola.mostrarAba("comandos")
         }
         BotaoPlano {
             anchors.verticalCenter: parent.verticalCenter
             text: "Shell"
-            corTexto: consola.aba === "shell" ? "#6cb2ff" : "#e6e6e6"
+            corTexto: consola.aba === "shell" ? estilo.elo : estilo.texto
             onClicked: consola.mostrarAba("shell")
         }
         CampoTexto {
@@ -206,12 +211,12 @@ Column {
         visible: consola.aba === "logs"
         BotaoPlano {
             text: "Local"
-            corTexto: consola.fonte === "local" ? "#6cb2ff" : "#e6e6e6"
+            corTexto: consola.fonte === "local" ? estilo.elo : estilo.texto
             onClicked: { consola.fonte = "local"; consola.atualizar(); }
         }
         BotaoPlano {
             text: "Convidado"
-            corTexto: consola.fonte === "convidado" ? "#6cb2ff" : "#e6e6e6"
+            corTexto: consola.fonte === "convidado" ? estilo.elo : estilo.texto
             onClicked: { consola.fonte = "convidado"; consola.atualizar(); }
         }
     }
@@ -242,10 +247,10 @@ Column {
                         x: 10
                         width: parent.width - 20
                         text: texto
-                        color: ref ? "#6cb2ff" : "#e6e6e6"
+                        color: ref ? estilo.elo : estilo.texto
                         font.underline: ref !== null
                         font.family: "monospace"
-                        font.pointSize: 9
+                        font.pointSize: estilo.tamanhoMiudo
                         wrapMode: Text.Wrap
                     }
                     MouseArea {
@@ -275,8 +280,8 @@ Column {
             Text {
                 width: parent.width
                 text: processos.length === 0 ? "nenhum processo registrado ainda (rode ou rode de novo)" : ""
-                color: "#e6e6e6"
-                font.pointSize: 9
+                color: estilo.texto
+                font.pointSize: estilo.tamanhoMiudo
                 visible: text !== ""
             }
             Repeater {
@@ -290,18 +295,18 @@ Column {
                     property string pastaProc: partes.length > 2 ? partes[2] : ""
                     Text {
                         text: estadoProc + " · " + (partes.length > 3 ? partes[3] : "")
-                        color: estadoProc === "rodando" ? "#6cb2ff" : (estadoProc.indexOf("falhou") === 0 ? "#ff6b6b" : "#e6e6e6")
+                        color: estadoProc === "rodando" ? estilo.elo : (estadoProc.indexOf("falhou") === 0 ? estilo.estadoCritico : estilo.texto)
                         font.family: "monospace"
-                        font.pointSize: 9
+                        font.pointSize: estilo.tamanhoMiudo
                     }
                     TextInput {
                         id: campoComando
                         width: 220
                         text: comandoProc
-                        color: "#e6e6e6"
+                        color: estilo.texto
                         readOnly: true
                         font.family: "monospace"
-                        font.pointSize: 9
+                        font.pointSize: estilo.tamanhoMiudo
                     }
                     BotaoPlano {
                         text: "Copiar"
@@ -340,9 +345,9 @@ Column {
                     Text {
                         width: consola.width
                         text: modelData
-                        color: modelData.indexOf("erro: ") === 0 ? "#ff6b6b" : "#e6e6e6"
+                        color: modelData.indexOf("erro: ") === 0 ? estilo.estadoCritico : estilo.texto
                         font.family: "monospace"
-                        font.pointSize: 9
+                        font.pointSize: estilo.tamanhoMiudo
                         wrapMode: Text.Wrap
                     }
                 }
@@ -358,14 +363,14 @@ Column {
                             spacing: 6
                             Text {
                                 text: "↑"
-                                color: "#6cb2ff"
-                                font.pointSize: 9
+                                color: estilo.elo
+                                font.pointSize: estilo.tamanhoMiudo
                             }
                             Text {
                                 text: modelData
-                                color: "#bdbdbd"
+                                color: estilo.textoSecundario
                                 font.family: "monospace"
-                                font.pointSize: 9
+                                font.pointSize: estilo.tamanhoMiudo
                             }
                         }
                         MouseArea {
@@ -384,8 +389,8 @@ Column {
                 width: parent.width - 100
                 height: 28
                 radius: 4
-                color: "#1e1e1e"
-                border.color: entradaShell.activeFocus ? "#6cb2ff" : "#444444"
+                color: estilo.fundo
+                border.color: entradaShell.activeFocus ? estilo.elo : estilo.superficie
                 TextInput {
                     id: entradaShell
                     anchors {
@@ -394,11 +399,11 @@ Column {
                         rightMargin: 8
                     }
                     verticalAlignment: TextInput.AlignVCenter
-                    color: "#e6e6e6"
+                    color: estilo.texto
                     clip: true
                     selectByMouse: true
                     font.family: "monospace"
-                    font.pointSize: 9
+                    font.pointSize: estilo.tamanhoMiudo
                     onAccepted: consola.enviarShell()
                 }
                 Text {
@@ -409,8 +414,8 @@ Column {
                     }
                     visible: entradaShell.text === ""
                     text: "comando no dispositivo (como phablet)"
-                    color: "#7a7a7a"
-                    font.pointSize: 9
+                    color: estilo.textoSecundario
+                    font.pointSize: estilo.tamanhoMiudo
                 }
             }
             BotaoPlano {
