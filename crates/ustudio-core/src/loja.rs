@@ -378,6 +378,22 @@ mod tests {
         confere("completo");
     }
 
+    /// M11.2: o app de exemplo passa com zero avisos (trava explícita do
+    /// manifesto de publicação: ninguém "conserta" o golden aceitando aviso).
+    #[test]
+    fn exemplo_publicavel_sem_avisos() {
+        assert!(
+            verificar(&pasta("completo")).is_empty(),
+            "app de exemplo sem avisos"
+        );
+        let publicacao =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packaging/openstore");
+        assert!(
+            verificar(&publicacao).is_empty(),
+            "manifesto de publicação sem avisos"
+        );
+    }
+
     /// Ícone apontado pelo desktop precisa existir.
     #[test]
     fn golden_sem_icone() {
