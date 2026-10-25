@@ -3,7 +3,12 @@
     "description": "Amostra do uStudio",
     "architecture": "all",
     "title": "Amostra",
-    "hooks": {},
+    "hooks": {
+        "sample.ustudio": {
+            "apparmor": "sample.ustudio.apparmor",
+            "desktop": "sample.ustudio.desktop"
+        }
+    },
     "version": "0.1.0",
     "maintainer": "uStudio",
     "framework" : "ubuntu-sdk-20.04.1"

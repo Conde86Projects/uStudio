@@ -14,3 +14,4 @@ poc/emulator/capturas/*.png
 # Empacotamento (gerados pelo montar.sh, fora do git)
 /dist/
 /packaging/deb/estagio/
+poc/canvas/sample/build/

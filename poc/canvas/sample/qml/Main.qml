@@ -1,4 +1,4 @@
-import QtQuick 2.15
+import QtQuick 2.12
 import Lomiri.Components 1.3
 
 // Página de exemplo da T6: MainView, Page, PageHeader, Column,

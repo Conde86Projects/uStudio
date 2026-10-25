@@ -172,7 +172,30 @@ fn ultimas_linhas(caminho: &str, n: usize) -> String {
     if linhas.is_empty() {
         return "sem saída".to_string();
     }
-    linhas.into_iter().rev().collect::<Vec<_>>().join(" / ")
+    linhas
+        .into_iter()
+        .rev()
+        .map(sem_cor)
+        .collect::<Vec<_>>()
+        .join(" / ")
+}
+
+/// Tira as sequências de cor do terminal (`ESC[..m`) de uma linha.
+fn sem_cor(linha: &str) -> String {
+    let mut limpo = String::with_capacity(linha.len());
+    let mut letras = linha.chars().peekable();
+    while let Some(c) = letras.next() {
+        if c == '\x1b' && letras.peek() == Some(&'[') {
+            for fim in letras.by_ref() {
+                if fim.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+            continue;
+        }
+        limpo.push(c);
+    }
+    limpo
 }
 
 #[cfg(test)]
@@ -332,6 +355,24 @@ mod tests {
         let origem = copia_amostra("sem-bin");
         let erro = rodar_em(&estado_em(origem), "/bin/inexistente-xyz").expect_err("sem bin");
         assert!(erro.starts_with("erro: sem "), "{erro}");
+    }
+
+    /// T42: a cauda do log chega à barra sem os códigos de cor do
+    /// terminal (o clickable pinta as mensagens com ESC[..m).
+    #[test]
+    fn cauda_sem_codigos_de_cor() {
+        let arq = std::env::temp_dir().join(format!("ustudio-cauda-{}", std::process::id()));
+        std::fs::write(
+            &arq,
+            "\x1b[91mThe project config file contains invalid fields!\x1b[0m\n\x1b[91m'pure-qml' is not one of ['pure']\x1b[0m\n",
+        )
+        .expect("log");
+        let cauda = ultimas_linhas(arq.to_str().expect("texto"), 3);
+        assert_eq!(
+            cauda,
+            "The project config file contains invalid fields! / 'pure-qml' is not one of ['pure']"
+        );
+        let _ = std::fs::remove_file(&arq);
     }
 
     /// T42: despacha destacado; saída cedo vira erro com a cauda.
