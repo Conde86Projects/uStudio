@@ -72,6 +72,76 @@ pub fn log_convidado_em(ssh_bin: &str, porta: u16, n: usize) -> Result<Vec<Strin
     Ok(texto.lines().map(str::to_string).collect())
 }
 
+/// Executa um comando pontual no convidado via SSH (saída truncada em 8 KB).
+/// O binário é injetável: em produção `"ssh"`, nos testes um stub.
+pub fn executar_no_convidado(ssh_bin: &str, porta: u16, comando: &str) -> Result<String, String> {
+    if comando.trim().is_empty() {
+        return Err("comando vazio: digite algo".to_string());
+    }
+    let saida = std::process::Command::new(ssh_bin)
+        .args([
+            "-p",
+            &porta.to_string(),
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=5",
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/dev/null",
+            "phablet@127.0.0.1",
+            comando,
+        ])
+        .output()
+        .map_err(|e| format!("ssh: sem {ssh_bin} ({e})"))?;
+    if !saida.status.success() {
+        return Err("ssh: convidado fora do ar (ligue o dispositivo)".to_string());
+    }
+    let mut texto = String::from_utf8_lossy(&saida.stdout).to_string();
+    texto.push_str(&String::from_utf8_lossy(&saida.stderr));
+    if texto.chars().count() > 8000 {
+        let cauda: String = texto.chars().rev().take(8000).collect();
+        texto = cauda.chars().rev().collect();
+    }
+    Ok(texto)
+}
+
+/// Arquivo do histórico do Shell (`~/.config/ustudio/shell-historico`).
+pub fn caminho_historico() -> Result<std::path::PathBuf, String> {
+    let casa = std::env::var("HOME").map_err(|_| "sem pasta HOME".to_string())?;
+    Ok(std::path::PathBuf::from(casa)
+        .join(".config")
+        .join("ustudio")
+        .join("shell-historico"))
+}
+
+/// Guarda no histórico (sem repetir o último; máx 50; ignora vazio).
+pub fn tocar_historico_em(arquivo: &std::path::Path, comando: &str) -> Vec<String> {
+    let comando = comando.trim();
+    let mut hist = ler_historico_em(arquivo);
+    if !comando.is_empty() && hist.first().map(String::as_str) != Some(comando) {
+        hist.insert(0, comando.to_string());
+        hist.truncate(50);
+        if let Some(pai) = arquivo.parent() {
+            let _ = std::fs::create_dir_all(pai);
+        }
+        let _ = std::fs::write(arquivo, hist.join("\n"));
+    }
+    hist
+}
+
+/// Lê o histórico (mais novos primeiro; `[]` sem arquivo).
+pub fn ler_historico_em(arquivo: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(arquivo)
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 /// Últimas `n` linhas do arquivo (tudo, quando tem menos).
 ///
 /// # Erros
@@ -176,6 +246,43 @@ mod testes {
         );
         let e = super::log_convidado_em("/bin/inexistente-xyz", 22201, 50).expect_err("sem ssh");
         assert!(e.contains("ssh"), "{e}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M8.1: executa no convidado via stub e recusa sem SSH.
+    #[test]
+    fn shell_executa_e_recusa() {
+        let base = std::env::temp_dir().join(format!("ustudio-t6-shell-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta");
+        let ssh = ssh_falso(&base);
+        let saida = super::executar_no_convidado(ssh.to_str().expect("texto"), 22201, "ls /")
+            .expect("executa");
+        assert!(saida.contains("22201"), "porta: {saida}");
+        assert!(saida.contains("ls /"), "comando: {saida}");
+        let e =
+            super::executar_no_convidado("/bin/inexistente-xyz", 22201, "ls").expect_err("sem ssh");
+        assert!(e.contains("ssh"), "{e}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M8.1: histórico sem repeteco do último, teto de 50, ignora vazio.
+    #[test]
+    fn shell_historico_sem_repeteco() {
+        let base = std::env::temp_dir().join(format!("ustudio-t6-hist-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta");
+        let arq = base.join("hist");
+        super::tocar_historico_em(&arq, "ls /");
+        super::tocar_historico_em(&arq, "ls /");
+        super::tocar_historico_em(&arq, "  ");
+        super::tocar_historico_em(&arq, "uname -a");
+        let hist = super::ler_historico_em(&arq);
+        assert_eq!(hist, vec!["uname -a".to_string(), "ls /".to_string()]);
+        for i in 0..60 {
+            super::tocar_historico_em(&arq, &format!("cmd {i}"));
+        }
+        assert_eq!(super::ler_historico_em(&arq).len(), 50);
         let _ = std::fs::remove_dir_all(&base);
     }
 

@@ -200,6 +200,8 @@ Painel "Padrões" com avisos clicáveis, que selecionam o elemento. **Nada bloqu
 
 As regras ficam em `rules/*.toml`, como o catálogo: adicionar uma regra nova não exige mexer no código.
 
+As regras da **loja** (OpenStore: app-id, metadados, hooks, apparmor, desktop, ícone) moram no Verificador da loja (`ustudio_core::loja`, seção "Loja" do mesmo painel) e estão decididas na Q3 do [README.md](README.md#questões-da-suíte-todas-decididas): cada violação aponta `arquivo:linha`.
+
 ---
 
 ## 11. Lacunas da documentação oficial

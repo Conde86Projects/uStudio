@@ -51,7 +51,23 @@ int main(int argc, char **argv) {
             "1|erro: ssh: convidado fora do ar (ligue o dispositivo)");
     // 5: clique na referência abre a página e seleciona (fluxo 9 remoto).
     relatar("fluxo9", chamar(raiz, "cliqueRef").toString(), "|LoginPage.qml|us:LoginPage.qml#1");
-    // 6: nenhum aviso do QML no caminho novo.
+    // 6: aba Comandos lista as 2 linhas do registro.
+    relatar("comandos", chamar(raiz, "abaComandos").toString(), "2|comandos");
+    // 7: rodar de novo devolve ok e mostra na camada.
+    relatar("rodar-dnv", chamar(raiz, "rodarDnv").toString(), "ok|0|oi");
+    // 8: abrir pasta devolve ok na camada.
+    relatar("abrir-pasta", chamar(raiz, "abrirPasta").toString(), "ok|aberta: /tmp");
+    // 9: aba Shell carrega o histórico local.
+    relatar("shell-hist", chamar(raiz, "abaShell").toString(), "2|shell|ls /");
+    // 10: enviar no Shell mostra `$ comando` e a saída.
+    relatar("shell-ok", chamar(raiz, "enviarOk").toString(), "2|saida de ls /");
+    // 11: Shell com convidado fora do ar mostra erro limpo.
+    relatar("shell-erro", chamar(raiz, "enviarErro").toString(),
+            "erro: ssh: convidado fora do ar (ligue o dispositivo)");
+    // 12: Shell sem dispositivo sugere abrir no Emulador.
+    relatar("shell-sem-disp", chamar(raiz, "shellSemDisp").toString(),
+            "abra um dispositivo no Emulador para usar o Shell");
+    // 13: nenhum aviso do QML no caminho novo.
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

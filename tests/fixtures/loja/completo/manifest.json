@@ -1,0 +1,15 @@
+{
+    "name": "amostra.ustudio",
+    "description": "Amostra do uStudio",
+    "architecture": "all",
+    "title": "Amostra",
+    "hooks": {
+        "amostra": {
+            "apparmor": "amostra.apparmor",
+            "desktop": "amostra.desktop"
+        }
+    },
+    "version": "1.0.0",
+    "maintainer": "uStudio <ustudio@example.com>",
+    "framework": "ubuntu-sdk-20.04.1"
+}

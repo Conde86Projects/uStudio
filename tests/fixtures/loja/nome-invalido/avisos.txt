@@ -1,0 +1,1 @@
+manifest.json:2|loja-nome|app-id "Amostra" fora do padrão nome.autor (minúsculas, com ponto: meuapp.meuautor)

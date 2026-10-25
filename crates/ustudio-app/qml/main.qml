@@ -186,6 +186,8 @@ Window {
             height = parseInt(tamanho[1], 10);
         }
         fonte = ponte.pagina;
+        // Sem projeto (abriu o app puro): cai na T1 em vez do canvas vazio.
+        if (fonte === "") telaInicio.abrir();
         if (Qt.application.arguments.indexOf("--codigo") >= 0) codigo.aberto = true;
         if (argumento("--aparelho") !== "") aparelhoCanvas = argumento("--aparelho");
         if (captura !== "") capturar.start();
@@ -209,6 +211,7 @@ Window {
         repeat: true
         onTriggered: {
             if (!ponte) return;
+            if (fonte === "") return;
             var r = ponte.conferir();
             if (r === "igual" || r === "") return;
             if (r.indexOf("mudou ") === 0) {

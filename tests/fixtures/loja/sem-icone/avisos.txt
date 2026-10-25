@@ -1,0 +1,1 @@
+amostra.desktop:4|loja-icone|ícone "assets/falta.svg" não encontrado (Icon do desktop)

@@ -2,8 +2,9 @@ import QtQuick 2.15
 import Lomiri.Components 1.3
 import com.ustudio.app 1.0
 
-// Console (T6): cauda do log com filtro; o clique em `Arq.qml:linha`
-// resolve no objeto do canvas (fluxo 9). Abas Comandos/Shell chegam depois.
+// Console (T6+M8.1): Logs com filtro e fluxo 9; Comandos lista o
+// registro de processos (copiar, rodar de novo, abrir pasta); Shell
+// executa comandos pontuais no convidado com histórico local.
 Column {
     id: consola
 
@@ -15,6 +16,12 @@ Column {
 
     property bool visivel: false
     property var linhas: []
+
+    // Aba ativa: `logs`, `comandos` ou `shell`.
+    property string aba: "logs"
+    property var processos: []
+    property var saidaShell: []
+    property var historico: []
 
     // Fonte do log: `local` (cauda do Rodar) ou `convidado` (SSH no
     // dispositivo aberto no Emulador); `convidado` é o nome do aparelho.
@@ -28,6 +35,8 @@ Column {
 
     function atualizar() {
         if (!visivel) return;
+        if (aba === "comandos") { atualizarProcessos(); return; }
+        if (aba === "shell") { return; }
         var r;
         if (fonte === "convidado") {
             if (convidado === "") {
@@ -52,8 +61,73 @@ Column {
         Qt.callLater(rolarFim);
     }
 
+    function atualizarProcessos() {
+        var r = cons.processos_listar("200");
+        if (r.indexOf("erro: ") === 0) {
+            camada.mensagem = r;
+            return;
+        }
+        processos = r === "" ? [] : r.split("\n");
+    }
+
+    function atualizarHistorico() {
+        var r = cons.shell_historico();
+        historico = r === "" ? [] : r.split("\n");
+    }
+
+    function mostrarAba(nome) {
+        aba = nome;
+        if (nome === "comandos") { atualizarProcessos(); }
+        if (nome === "shell") { atualizarHistorico(); }
+        if (nome === "logs") { atualizar(); }
+    }
+
+    function rodarDeNovo(comando, pasta) {
+        var r = cons.processos_reexecutar(comando, pasta);
+        if (r.indexOf("ok|") !== 0) {
+            camada.mensagem = r;
+            return;
+        }
+        camada.mensagem = r;
+        atualizarProcessos();
+    }
+
+    function abrirPasta(pasta) {
+        var r = cons.processos_abrir_pasta(pasta);
+        camada.mensagem = r;
+    }
+
+    // Atalho de automação/teste: digita e envia de uma vez.
+    function digitarShell(comando) {
+        entradaShell.text = comando;
+        enviarShell();
+    }
+
+    function enviarShell() {
+        if (convidado === "") {
+            saidaShell = saidaShell.concat(["abra um dispositivo no Emulador para usar o Shell"]);
+            return;
+        }
+        if (entradaShell.text.trim() === "") {
+            return;
+        }
+        var r = cons.shell_executar(entradaShell.text, convidado);
+        if (r.indexOf("ok|") === 0) {
+            saidaShell = saidaShell.concat(["$ " + entradaShell.text, r.slice(3)]);
+            entradaShell.text = "";
+        } else {
+            saidaShell = saidaShell.concat([r]);
+        }
+        atualizarHistorico();
+        Qt.callLater(rolarShellFim);
+    }
+
     function rolarFim() {
         rolagem.contentY = Math.max(0, rolagem.contentHeight - rolagem.height);
+    }
+
+    function rolarShellFim() {
+        rolagemShell.contentY = Math.max(0, rolagemShell.contentHeight - rolagemShell.height);
     }
 
     function referencia(linha) {
@@ -89,6 +163,34 @@ Column {
             color: "white"
         }
         BotaoPlano {
+            text: "Logs"
+            corTexto: consola.aba === "logs" ? "#6cb2ff" : "#e6e6e6"
+            onClicked: consola.mostrarAba("logs")
+        }
+        BotaoPlano {
+            text: "Comandos"
+            corTexto: consola.aba === "comandos" ? "#6cb2ff" : "#e6e6e6"
+            onClicked: consola.mostrarAba("comandos")
+        }
+        BotaoPlano {
+            text: "Shell"
+            corTexto: consola.aba === "shell" ? "#6cb2ff" : "#e6e6e6"
+            onClicked: consola.mostrarAba("shell")
+        }
+        TextInput {
+            id: filtro
+            width: 200
+            color: "white"
+            visible: consola.aba === "logs"
+            onTextChanged: consola.atualizar()
+        }
+    }
+
+    Row {
+        width: parent.width
+        spacing: 6
+        visible: consola.aba === "logs"
+        BotaoPlano {
             text: "Local"
             corTexto: consola.fonte === "local" ? "#6cb2ff" : "#e6e6e6"
             onClicked: { consola.fonte = "local"; consola.atualizar(); }
@@ -98,21 +200,16 @@ Column {
             corTexto: consola.fonte === "convidado" ? "#6cb2ff" : "#e6e6e6"
             onClicked: { consola.fonte = "convidado"; consola.atualizar(); }
         }
-        TextInput {
-            id: filtro
-            width: 200
-            color: "white"
-            onTextChanged: consola.atualizar()
-        }
     }
 
     Flickable {
         id: rolagem
         width: parent.width
-        height: parent.height - 30
+        height: parent.height - 60
         contentWidth: width
         contentHeight: listaColuna.height
         clip: true
+        visible: consola.aba === "logs"
 
         Column {
             id: listaColuna
@@ -138,6 +235,135 @@ Column {
                         onClicked: consola.irPara(ref.pagina, ref.linha)
                     }
                 }
+            }
+        }
+    }
+
+    Flickable {
+        id: rolagemProc
+        width: parent.width
+        height: parent.height - 30
+        contentWidth: width
+        contentHeight: colunaProc.height
+        clip: true
+        visible: consola.aba === "comandos"
+
+        Column {
+            id: colunaProc
+            width: parent.width
+            spacing: 2
+            Text {
+                width: parent.width
+                text: processos.length === 0 ? "nenhum processo registrado ainda (rode ou rode de novo)" : ""
+                color: "#e6e6e6"
+                font.pointSize: 9
+                visible: text !== ""
+            }
+            Repeater {
+                model: processos
+                Row {
+                    width: consola.width
+                    spacing: 6
+                    property var partes: modelData.split("|")
+                    property string estadoProc: partes.length > 4 ? partes[4] : ""
+                    property string comandoProc: partes.length > 1 ? partes[1] : ""
+                    property string pastaProc: partes.length > 2 ? partes[2] : ""
+                    Text {
+                        text: estadoProc + " · " + (partes.length > 3 ? partes[3] : "")
+                        color: estadoProc === "rodando" ? "#6cb2ff" : (estadoProc.indexOf("falhou") === 0 ? "#E95420" : "white")
+                        font.family: "monospace"
+                        font.pointSize: 9
+                    }
+                    TextInput {
+                        id: campoComando
+                        width: 220
+                        text: comandoProc
+                        color: "white"
+                        readOnly: true
+                        font.family: "monospace"
+                        font.pointSize: 9
+                    }
+                    BotaoPlano {
+                        text: "Copiar"
+                        onClicked: { campoComando.selectAll(); campoComando.copy(); }
+                    }
+                    BotaoPlano {
+                        text: "Rodar de novo"
+                        onClicked: consola.rodarDeNovo(comandoProc, pastaProc)
+                    }
+                    BotaoPlano {
+                        text: "Abrir pasta"
+                        onClicked: consola.abrirPasta(pastaProc)
+                    }
+                }
+            }
+        }
+    }
+
+    Column {
+        width: parent.width
+        height: parent.height - 30
+        spacing: 2
+        visible: consola.aba === "shell"
+        Flickable {
+            id: rolagemShell
+            width: parent.width
+            height: parent.height - 60
+            contentWidth: width
+            contentHeight: colunaShell.height
+            clip: true
+            Column {
+                id: colunaShell
+                width: parent.width
+                Repeater {
+                    model: saidaShell
+                    Text {
+                        width: consola.width
+                        text: modelData
+                        color: modelData.indexOf("erro: ") === 0 ? "#E95420" : "white"
+                        font.family: "monospace"
+                        font.pointSize: 9
+                        wrapMode: Text.Wrap
+                    }
+                }
+                Repeater {
+                    model: historico
+                    Row {
+                        spacing: 6
+                        Text {
+                            text: "↑"
+                            color: "#6cb2ff"
+                            font.pointSize: 9
+                        }
+                        Text {
+                            text: modelData
+                            color: "#e6e6e6"
+                            font.family: "monospace"
+                            font.pointSize: 9
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: { entradaShell.text = modelData; entradaShell.focus = true; }
+                        }
+                    }
+                }
+            }
+        }
+        Row {
+            width: parent.width
+            spacing: 6
+            TextInput {
+                id: entradaShell
+                width: parent.width - 100
+                color: "white"
+                font.family: "monospace"
+                font.pointSize: 9
+                onAccepted: consola.enviarShell()
+            }
+            BotaoPlano {
+                text: "Enviar"
+                onClicked: consola.enviarShell()
             }
         }
     }

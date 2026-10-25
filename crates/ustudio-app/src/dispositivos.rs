@@ -605,6 +605,114 @@ pub fn verificar_xz(caminho: &Path) -> Result<String, String> {
     Ok(format!("verificado ({mb} MB)"))
 }
 
+/// Mapeia bytes saídos no progresso da fase 2 (90→100; sem total, 90).
+fn pct_fase2(feitos: u64, total: u64) -> u8 {
+    if total == 0 {
+        return 90;
+    }
+    90 + (feitos.saturating_mul(10) / total).min(10) as u8
+}
+
+/// Total descomprimido pelo `xz --robot --list` (`None` sem `xz`/dado ruim).
+fn total_xz(origem: &Path) -> Option<u64> {
+    let saida = std::process::Command::new("xz")
+        .args(["--robot", "--list"])
+        .arg(origem)
+        .output()
+        .ok()?;
+    if !saida.status.success() {
+        return None;
+    }
+    let texto = String::from_utf8_lossy(&saida.stdout);
+    texto.lines().find_map(|linha| {
+        let campos: Vec<&str> = linha.split('\t').collect();
+        if campos.first() == Some(&"totals") {
+            campos.get(4)?.parse().ok()
+        } else {
+            None
+        }
+    })
+}
+
+/// Descomprime com o `unxz` do sistema (binário injetável no `_em`).
+pub fn descomprimir_xz(
+    origem: &Path,
+    destino: &Path,
+    relatar: &mut dyn FnMut(u8),
+) -> Result<String, String> {
+    descomprimir_xz_em("unxz", origem, destino, relatar)
+}
+
+/// Descomprime o `.xz` para o `.raw` final, relatando o pct da fase 2.
+/// Parcial sai de cena em qualquer falha; erro sempre em português.
+pub fn descomprimir_xz_em(
+    unxz_bin: &str,
+    origem: &Path,
+    destino: &Path,
+    relatar: &mut dyn FnMut(u8),
+) -> Result<String, String> {
+    if !origem.is_file() {
+        return Err(format!(
+            "descomprimir: fonte ausente ({})",
+            origem.display()
+        ));
+    }
+    let parcial = destino.with_extension("raw.tmp");
+    if let Some(pai) = parcial.parent() {
+        std::fs::create_dir_all(pai).map_err(|e| format!("descomprimir: criar pasta ({e})"))?;
+    }
+    let saida_tmp = std::fs::File::create(&parcial)
+        .map_err(|e| format!("descomprimir: criar parcial ({e})"))?;
+    relatar(90);
+    let mut filho = std::process::Command::new(unxz_bin)
+        .arg("-c")
+        .arg(origem)
+        .stdout(std::process::Stdio::from(saida_tmp))
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&parcial);
+            format!("descomprimir: sem {unxz_bin} ({e})")
+        })?;
+    let esperado = total_xz(origem);
+    let codigo = loop {
+        match filho
+            .try_wait()
+            .map_err(|e| format!("descomprimir: esperar ({e})"))?
+        {
+            Some(saida) => break saida,
+            None => {
+                if let Some(total) = esperado.filter(|t| *t > 0) {
+                    let feito = std::fs::metadata(&parcial).map(|m| m.len()).unwrap_or(0);
+                    relatar(pct_fase2(feito, total));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        }
+    };
+    if !codigo.success() {
+        let mut detalhe = String::new();
+        if let Some(saida) = filho.stderr {
+            use std::io::Read as _;
+            let _ = saida.take(512).read_to_string(&mut detalhe);
+        }
+        let detalhe = detalhe.trim().replace('\n', " ");
+        let _ = std::fs::remove_file(&parcial);
+        if detalhe.is_empty() {
+            let n = codigo.code().map_or("sinal".to_string(), |c| c.to_string());
+            return Err(format!("descomprimir: unxz falhou (código {n})"));
+        }
+        return Err(format!("descomprimir: arquivo corrompido ({detalhe})"));
+    }
+    relatar(100);
+    std::fs::rename(&parcial, destino).map_err(|e| {
+        let _ = std::fs::remove_file(&parcial);
+        format!("descomprimir: publicar final ({e})")
+    })?;
+    let gb = std::fs::metadata(destino).map(|m| m.len()).unwrap_or(0) as f64 / 1_073_741_824.0;
+    Ok(format!("pronta ({gb:.1} GB)"))
+}
+
 /// Arquivo do estado do fundo (`<pasta do canal>/descarga.estado`).
 fn arquivo_estado(imgs: &Path, canal: &str) -> std::path::PathBuf {
     pasta_canal(imgs, canal).join("descarga.estado")
@@ -641,7 +749,17 @@ pub fn baixar_iniciar_em(imgs: &Path, canal: &str, url: &str) -> Result<String, 
         let mut fundo = fundo;
         match baixar_em(&url, &destino, &mut fundo) {
             Ok(_) => match verificar_xz(&destino) {
-                Ok(msg) => gravar_estado(&imgs_base, &canal_id, &format!("ok|{msg}")),
+                Ok(_) => {
+                    gravar_estado(&imgs_base, &canal_id, "90|descomprimindo…");
+                    let final_raw = pasta_canal(&imgs_base, &canal_id).join("base.raw");
+                    let mut fase2 = |p: u8| {
+                        gravar_estado(&imgs_base, &canal_id, &format!("{p}|descomprimindo…"));
+                    };
+                    match descomprimir_xz(&destino, &final_raw, &mut fase2) {
+                        Ok(msg) => gravar_estado(&imgs_base, &canal_id, &format!("ok|{msg}")),
+                        Err(e) => gravar_estado(&imgs_base, &canal_id, &format!("erro: {e}")),
+                    }
+                }
                 Err(e) => gravar_estado(&imgs_base, &canal_id, &format!("erro: {e}")),
             },
             Err(e) => gravar_estado(&imgs_base, &canal_id, &format!("erro: {e}")),
@@ -1634,6 +1752,95 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// M8.3: pct da fase 2 vai de 90 a 100 e satura sem total.
+    #[test]
+    fn pct_fase2_vai_90_a_100() {
+        assert_eq!(super::pct_fase2(0, 100), 90);
+        assert_eq!(super::pct_fase2(50, 100), 95);
+        assert_eq!(super::pct_fase2(100, 100), 100);
+        assert_eq!(super::pct_fase2(200, 100), 100);
+        assert_eq!(super::pct_fase2(0, 0), 90);
+    }
+
+    /// M8.3: monta um `.xz` real para os testes de descompressão.
+    fn xz_teste(base: &Path, nome: &str, cru: &[u8]) -> PathBuf {
+        std::fs::write(base.join("cru.bin"), cru).expect("cru");
+        let saida = std::process::Command::new("xz")
+            .args(["-c", "cru.bin"])
+            .current_dir(base)
+            .output()
+            .expect("xz");
+        assert!(saida.status.success(), "xz existe");
+        let xz = base.join(nome);
+        std::fs::write(&xz, &saida.stdout).expect("xz ok");
+        xz
+    }
+
+    /// M8.3: descomprime ok (90→100 monotônico, parcial some, vira pronta).
+    #[test]
+    fn descomprimir_ok_com_progresso() {
+        let base = base_temp("ustudio-t4-raw-ok");
+        let cru = b"0123456789abcdef".repeat(20_000);
+        let xz = xz_teste(&base, "ok.raw.xz", &cru);
+        let imgs = base.join("imgs");
+        let alvo = imgs.join("noble").join("base.raw");
+        let mut pcts: Vec<u8> = Vec::new();
+        let msg = super::descomprimir_xz_em("unxz", &xz, &alvo, &mut |p| pcts.push(p))
+            .expect("descomprime");
+        assert!(msg.contains("pronta"), "{msg}");
+        assert_eq!(std::fs::read(&alvo).expect("lê"), cru);
+        assert!(!alvo.with_extension("raw.tmp").exists(), "sem parcial");
+        assert!(!pcts.is_empty() && pcts[0] == 90, "{pcts:?}");
+        assert_eq!(*pcts.last().unwrap(), 100, "{pcts:?}");
+        assert!(
+            pcts.windows(2).all(|w| w[0] <= w[1]),
+            "monotônico: {pcts:?}"
+        );
+        assert!(super::imagem_pronta(&imgs, "noble"), "liga acha");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M8.3: `.xz` cortado (interrupção) vira erro PT sem parcial nem final.
+    #[test]
+    fn descomprimir_cortado_limpa() {
+        let base = base_temp("ustudio-t4-raw-corta");
+        let cru = b"0123456789abcdef".repeat(20_000);
+        let xz = xz_teste(&base, "corta.raw.xz", &cru);
+        let tamanho = std::fs::metadata(&xz).expect("meta").len();
+        let arq = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&xz)
+            .expect("abre");
+        arq.set_len(tamanho * 6 / 10).expect("corta");
+        drop(arq);
+        let alvo = base.join("base.raw");
+        let mut pcts: Vec<u8> = Vec::new();
+        let e = super::descomprimir_xz_em("unxz", &xz, &alvo, &mut |p| pcts.push(p))
+            .expect_err("cortado");
+        assert!(e.contains("descomprimir"), "{e}");
+        assert_eq!(pcts.first(), Some(&90), "{pcts:?}");
+        assert!(!alvo.with_extension("raw.tmp").exists(), "parcial some");
+        assert!(!alvo.exists(), "sem final pela metade");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M8.3: sem descompactador, erro PT sem criar nada.
+    #[test]
+    fn descomprimir_sem_ferramenta() {
+        let base = base_temp("ustudio-t4-raw-sem");
+        let alvo = base.join("base.raw");
+        let e = super::descomprimir_xz_em(
+            "/bin/inexistente-xyz",
+            &base.join("q.xz"),
+            &alvo,
+            &mut |_| {},
+        )
+        .expect_err("sem bin");
+        assert!(e.contains("descomprimir"), "{e}");
+        assert!(!alvo.exists(), "nada criado");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     /// M7.5: o fundo grava o estado; erro de rede aparece em português.
     #[test]
     fn descarga_thread_atualiza_estado() {
@@ -1661,6 +1868,13 @@ mod testes {
         }
         assert!(estado.starts_with("ok|"), "estado: {estado}");
         assert!(imgs.join("noble").join("fonte.raw.xz").is_file());
+        // M8.3: o fim do download descomprime sozinho para `base.raw`.
+        let cru = b"0123456789".repeat(5000);
+        assert_eq!(
+            std::fs::read(imgs.join("noble").join("base.raw")).expect("raw"),
+            cru
+        );
+        assert!(super::imagem_pronta(&imgs, "noble"), "liga acha");
         // Rede morta: erro em português, e chamar de novo tenta de novo.
         let id =
             super::baixar_iniciar_em(&imgs, "focal", "http://127.0.0.1:1/nada").expect("inicia2");

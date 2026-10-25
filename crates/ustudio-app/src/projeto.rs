@@ -25,6 +25,43 @@ pub struct Projeto {
 /// # Erros
 ///
 /// Sem `clickable.yaml` na raiz, recusa com faixa explicando.
+/// Lista subpastas para o seletor do Abrir… (M8.4).
+/// Vazio ou `~` começa no HOME; erro em português quando não lê.
+pub fn pastas_em(caminho: &str) -> Result<(String, Vec<String>), String> {
+    let limpo = caminho.trim().trim_end_matches('/');
+    let texto = if limpo.is_empty() || limpo == "~" {
+        std::env::var("HOME").map_err(|_| "sem pasta HOME".to_string())?
+    } else if let Some(resto) = limpo.strip_prefix("~/") {
+        let casa = std::env::var("HOME").map_err(|_| "sem pasta HOME".to_string())?;
+        format!("{casa}/{resto}")
+    } else {
+        limpo.to_string()
+    };
+    if texto.contains(['|', '\n']) {
+        return Err(format!("caminho inválido: {texto}"));
+    }
+    let pasta = std::path::PathBuf::from(&texto);
+    if !pasta.is_dir() {
+        return Err(format!("pasta não encontrada: {texto}"));
+    }
+    let mut filhas = Vec::new();
+    let entradas = std::fs::read_dir(&pasta).map_err(|e| format!("listar pastas ({e})"))?;
+    for entrada in entradas {
+        let caminho = entrada.map_err(|e| format!("listar pastas ({e})"))?.path();
+        if caminho.is_dir() {
+            if let Some(nome) = caminho.file_name().and_then(|n| n.to_str()) {
+                // Fora do protocolo (`|`/quebra): some da lista em vez de
+                // quebrar o seletor (nomes assim são patológicos).
+                if !nome.contains(['|', '\n']) {
+                    filhas.push(nome.to_string());
+                }
+            }
+        }
+    }
+    filhas.sort();
+    Ok((pasta.to_string_lossy().into_owned(), filhas))
+}
+
 pub fn abrir(raiz: &std::path::Path) -> Result<Projeto, String> {
     if !raiz.join("clickable.yaml").is_file() {
         return Err(
@@ -317,6 +354,27 @@ mod tests {
         );
         assert_eq!(projeto.framework.as_deref(), Some("ubuntu-sdk-20.04.1"));
         assert_eq!(projeto.home, None);
+    }
+
+    /// M8.4: o seletor lista só subpastas, ordenadas; `~` e vazio partem do HOME.
+    #[test]
+    fn pastas_lista_e_recusa() {
+        let base = std::env::temp_dir().join("ustudio-t46-pastas");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("b")).expect("b");
+        std::fs::create_dir_all(base.join("a")).expect("a");
+        std::fs::write(base.join("arq.txt"), b"x").expect("arquivo some");
+        let (abs, filhas) = super::pastas_em(base.to_str().expect("texto")).expect("lista");
+        assert_eq!(abs, base.to_string_lossy());
+        assert_eq!(filhas, vec!["a".to_string(), "b".to_string()]);
+        let (abs_home, _) = super::pastas_em("").expect("vazio=HOME");
+        assert!(std::path::Path::new(&abs_home).is_dir(), "{abs_home}");
+        let (abs_til, _) = super::pastas_em("~/").expect("til=HOME");
+        assert_eq!(abs_til, abs_home);
+        let e =
+            super::pastas_em(base.join("sumida").to_str().expect("texto")).expect_err("ausente");
+        assert!(e.contains("não encontrada"), "{e}");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// T28: pasta sem `clickable.yaml` recusa explicando.

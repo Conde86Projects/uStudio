@@ -21,6 +21,11 @@ enum Comando {
         /// Arquivo `.qml` para ler.
         arquivo: PathBuf,
     },
+    /// Verifica o projeto (regras da loja: app-id, metadados, apparmor, ícone).
+    Check {
+        /// Pasta do projeto clickable.
+        pasta: PathBuf,
+    },
     /// Edita um `.qml` com patch mínimo (T3: propriedade; T4+: objeto).
     Edit {
         /// Arquivo `.qml` para editar.
@@ -111,7 +116,23 @@ fn main() -> anyhow::Result<()> {
     match cli.comando {
         Comando::Inspect { arquivo } => inspecionar(&arquivo),
         Comando::Edit { arquivo, operacao } => editar(&arquivo, operacao),
+        Comando::Check { pasta } => verificar_loja(&pasta),
     }
+}
+
+/// `ustudio check <pasta>`: um aviso por linha (`arquivo:linha: regra: msg`).
+fn verificar_loja(pasta: &Path) -> anyhow::Result<()> {
+    let avisos = ustudio_core::loja::verificar(pasta);
+    for aviso in &avisos {
+        println!(
+            "{}:{}: {}: {}",
+            aviso.arquivo, aviso.linha, aviso.regra, aviso.mensagem
+        );
+    }
+    if avisos.is_empty() {
+        println!("ok: projeto pronto para a OpenStore");
+    }
+    Ok(())
 }
 
 /// `ustudio inspect <arquivo>`: lê e imprime a árvore de objetos.

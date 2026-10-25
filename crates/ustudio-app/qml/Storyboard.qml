@@ -1,9 +1,10 @@
 import QtQuick 2.15
 import Lomiri.Components 1.3
 
-// Storyboard (T43): mapa somente leitura das navegações (`push`/`pop`
-// lidos dos handlers). Clicar na caixa abre a página; clicar no botão
-// da seta seleciona o botão no canvas.
+// Storyboard (T43+M8.2): miniaturas fiéis das páginas (Loader do
+// estagiado, caixa quando não monta), nós que se arrastam pelo título
+// (posição só na sessão) e setas calculadas dos `push` reais.
+// Clicar na miniatura abre a página; o botão da seta seleciona no canvas.
 Item {
     id: mapa
 
@@ -16,8 +17,57 @@ Item {
     property var alertas: []
     property string erro: ""
 
-    // Caixas em fila: 170 de largura, passo 200, altura 64.
+    // Posições da sessão: nome → {x, y}. Sem entrada, vale a fila.
+    property var pos: ({})
+
+    // Geometria do nó.
+    property int largNo: 176
+    property int altTitulo: 28
+    property int altMini: 200
+    property int altPe: 22
+
+    function altNo() { return altTitulo + altMini + altPe; }
+
+    // Fila padrão: 176 de largura, passo 200, y 10.
     function caixaX(i) { return 10 + i * 200; }
+
+    function noX(nome, i) {
+        return (nome in pos) ? pos[nome].x : caixaX(i);
+    }
+
+    function noY(nome, i) {
+        return (nome in pos) ? pos[nome].y : 10;
+    }
+
+    function noPorNome(nome) {
+        for (var i = 0; i < nos.length; i++) {
+            if (nos[i].nome === nome) return { x: noX(nome, i), y: noY(nome, i) };
+        }
+        return null;
+    }
+
+    function moverPara(nome, x, y) {
+        var p = pos;
+        p[nome] = { x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)) };
+        pos = p;
+        tela.requestPaint();
+    }
+
+    function larguraConteudo() {
+        var m = mapa.width;
+        for (var i = 0; i < nos.length; i++) {
+            m = Math.max(m, noX(nos[i].nome, i) + largNo + 10);
+        }
+        return m;
+    }
+
+    function alturaConteudo() {
+        var m = mapa.height;
+        for (var j = 0; j < nos.length; j++) {
+            m = Math.max(m, noY(nos[j].nome, j) + altNo() + 10);
+        }
+        return Math.max(m, 120 + setas.length * 4 + alertas.length * 24);
+    }
 
     function recarregar() {
         if (!ponte) return;
@@ -38,7 +88,13 @@ Item {
             if (linhas[i] === "") continue;
             var p = linhas[i].split("|");
             if (p[0] === "pag") {
-                ns.push({ nome: p[1], inicial: p[2] === "1", itens: p[3], voltar: p[4] === "1" });
+                var mini = "";
+                try {
+                    mini = ponte.miniatura(p[1]);
+                } catch (e) {
+                    mini = "";
+                }
+                ns.push({ nome: p[1], inicial: p[2] === "1", itens: p[3], voltar: p[4] === "1", mini: mini });
             } else if (p[0] === "seta") {
                 ss.push({ de: p[1], para: p[2], texto: p[3], chave: p[4] });
             } else if (p[0] === "alerta") {
@@ -55,6 +111,7 @@ Item {
         nos = ns;
         setas = desenhadas;
         alertas = als;
+        tela.requestPaint();
     }
 
     Component.onCompleted: recarregar()
@@ -64,6 +121,12 @@ Item {
         function onPaginaChanged() { mapa.recarregar(); }
     }
 
+    onNosChanged: tela.requestPaint()
+    onSetasChanged: tela.requestPaint()
+    onPosChanged: tela.requestPaint()
+    onWidthChanged: tela.requestPaint()
+    onHeightChanged: tela.requestPaint()
+
     Rectangle {
         anchors.fill: parent
         color: "#2C001E"
@@ -72,77 +135,142 @@ Item {
     Flickable {
         anchors.fill: parent
         clip: true
-        contentWidth: conteudo.width
-        contentHeight: conteudo.height
+        contentWidth: larguraConteudo()
+        contentHeight: alturaConteudo()
 
         Item {
             id: conteudo
-            width: Math.max(mapa.width, 10 + mapa.nos.length * 200)
-            height: 100 + mapa.setas.length * 16 + mapa.alertas.length * 24 + 60
+            width: larguraConteudo()
+            height: alturaConteudo()
 
-        // Caixas das páginas.
-        Repeater {
-            model: mapa.nos
-            delegate: Button {
-                x: mapa.caixaX(index)
-                y: 10
-                width: 170
-                height: 64
-                color: modelData.inicial ? "#5a4a1f" : "#3a3a3a"
-                text: ((modelData.inicial ? "⌂ " : "") + modelData.nome + "\n"
-                    + modelData.itens + " itens" + (modelData.voltar ? " · ↩" : ""))
-                font.bold: true
-                onClicked: {
-                    var r = ponte.abrir_pagina(modelData.nome);
-                    print("MAPA: " + r);
-                    if (r !== "ok") {
-                        camada.mensagem = r;
-                        return;
+            // Setas diretas entre os nós (por baixo das caixas).
+            Canvas {
+                id: tela
+                anchors.fill: parent
+                onPaint: {
+                    var ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+                    ctx.strokeStyle = "#FFD54F";
+                    ctx.fillStyle = "#FFD54F";
+                    ctx.lineWidth = 2;
+                    for (var i = 0; i < setas.length; i++) {
+                        var de = noPorNome(setas[i].de);
+                        var para = noPorNome(setas[i].para);
+                        if (de === null || para === null) continue;
+                        var x1 = de.x + largNo / 2;
+                        var y1 = de.y + altNo();
+                        var x2 = para.x + largNo / 2;
+                        var y2 = para.y;
+                        if (setas[i].de === setas[i].para) {
+                            // Laço próprio: arco embaixo do nó.
+                            ctx.beginPath();
+                            ctx.arc(x1, y1 + 12, 12, 0.3, Math.PI - 0.3);
+                            ctx.stroke();
+                            ponta(ctx, x1 - 11, y1 + 8, -Math.PI / 2);
+                            continue;
+                        }
+                        ctx.beginPath();
+                        ctx.moveTo(x1, y1);
+                        ctx.lineTo(x2, y2);
+                        ctx.stroke();
+                        ponta(ctx, x2, y2, Math.atan2(y2 - y1, x2 - x1));
                     }
-                    if (lista) lista.atual = modelData.nome;
-                    if (janela) janela.modo = "canvas";
                 }
             }
-        }
 
-        // Setas em faixas: linha horizontal + pernas até as caixas.
-        Repeater {
-            model: mapa.setas
-            delegate: Item {
-                property int faixaY: 100 + index * 16
-                property real x1: mapa.caixaX(mapa.indiceDe(modelData.de)) + 85
-                property real x2: mapa.caixaX(mapa.indiceDe(modelData.para)) + 85
-                Rectangle {
-                    x: Math.min(parent.x1, parent.x2)
-                    y: parent.faixaY
-                    width: Math.max(Math.abs(parent.x2 - parent.x1), 20)
-                    height: 2
-                    color: "#FFD54F"
+            // Caixas das páginas.
+            Repeater {
+                model: mapa.nos
+                delegate: Item {
+                    id: no
+                    property string nomeNo: modelData.nome
+                    property int indiceNo: index
+                    property bool quebrou: false
+                    x: noX(nomeNo, indiceNo)
+                    y: noY(nomeNo, indiceNo)
+                    width: largNo
+                    height: altNo()
+                    onXChanged: tela.requestPaint()
+                    onYChanged: tela.requestPaint()
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: modelData.inicial ? "#5a4a1f" : "#3a3a3a"
+                        border.color: "#777777"
+                    }
+                    Rectangle {
+                        id: titulo
+                        width: parent.width
+                        height: altTitulo
+                        color: modelData.inicial ? "#6b5423" : "#4a4a4a"
+                        Text {
+                            anchors.fill: parent
+                            anchors.leftMargin: 6
+                            verticalAlignment: Text.AlignVCenter
+                            text: (modelData.inicial ? "⌂ " : "") + nomeNo
+                            color: "white"
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            drag.target: no
+                            drag.axis: Drag.XAndYAxis
+                            onReleased: mapa.moverPara(nomeNo, no.x, no.y)
+                        }
+                    }
+                    Item {
+                        y: altTitulo
+                        width: parent.width
+                        height: altMini
+                        clip: true
+                        Loader {
+                            anchors.fill: parent
+                            active: modelData.mini !== "" && modelData.mini.indexOf("erro: ") !== 0
+                            asynchronous: true
+                            source: active ? modelData.mini : ""
+                            onStatusChanged: {
+                                if (status === Loader.Error) no.quebrou = true;
+                            }
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            color: "#222222"
+                            visible: modelData.mini === "" || modelData.mini.indexOf("erro: ") === 0 || no.quebrou
+                            Text {
+                                anchors.centerIn: parent
+                                text: nomeNo + "\n(sem prévia)"
+                                color: "#aaaaaa"
+                                horizontalAlignment: Text.AlignHCenter
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: mapa.abrirPagina(nomeNo)
+                        }
+                    }
+                    Text {
+                        y: altTitulo + altMini
+                        width: parent.width
+                        height: altPe
+                        verticalAlignment: Text.AlignVCenter
+                        anchors.leftMargin: 6
+                        text: modelData.itens + " itens" + (modelData.voltar ? " · ↩" : "")
+                        color: "#e6e6e6"
+                        font.pointSize: 9
+                    }
                 }
-                Rectangle {
-                    x: parent.x1 - 1
-                    y: 74
-                    width: 2
-                    height: parent.faixaY - 74
-                    color: "#FFD54F"
-                }
-                Rectangle {
-                    x: parent.x2 - 1
-                    y: 74
-                    width: 2
-                    height: parent.faixaY - 74
-                    color: "#FFD54F"
-                }
-                Text {
-                    x: (parent.x1 < parent.x2 ? parent.x2 - 10 : parent.x2 + 2)
-                    y: parent.faixaY - 9
-                    text: parent.x1 < parent.x2 ? "▶" : "◀"
-                    color: "#FFD54F"
-                    font.bold: true
-                }
-                Button {
-                    x: (parent.x1 + parent.x2) / 2 - 80
-                    y: parent.faixaY - 17
+            }
+
+            // Rótulos das setas no ponto médio (clicar seleciona no canvas).
+            Repeater {
+                model: mapa.setas
+                delegate: Button {
+                    property var de: noPorNome(modelData.de)
+                    property var para: noPorNome(modelData.para)
+                    visible: de !== null && para !== null && modelData.de !== modelData.para
+                    x: (de.x + para.x) / 2 + largNo / 2 - 80
+                    y: (de.y + para.y + altNo()) / 2 - 12
                     width: 160
                     height: 24
                     text: modelData.texto
@@ -154,31 +282,59 @@ Item {
                     }
                 }
             }
-        }
 
-        // Alertas.
-        Repeater {
-            model: mapa.alertas
-            delegate: Text {
+            // Alertas.
+            Repeater {
+                model: mapa.alertas
+                delegate: Text {
+                    x: 10
+                    y: alturaBaseAlertas() + index * 24
+                    width: parent.width - 20
+                    text: mapa.textoAlerta(modelData)
+                    color: modelData.tipo === "destino-quebrado" ? "#EF5350" : "#FFB74D"
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            Text {
+                visible: mapa.erro !== ""
                 x: 10
-                y: 100 + mapa.setas.length * 16 + index * 24
+                y: 100
                 width: parent.width - 20
-                text: mapa.textoAlerta(modelData)
-                color: modelData.tipo === "destino-quebrado" ? "#EF5350" : "#FFB74D"
+                text: mapa.erro
+                color: "#EF5350"
                 wrapMode: Text.WordWrap
             }
         }
+    }
 
-        Text {
-            visible: mapa.erro !== ""
-            x: 10
-            y: 100
-            width: parent.width - 20
-            text: mapa.erro
-            color: "#EF5350"
-            wrapMode: Text.WordWrap
+    function alturaBaseAlertas() {
+        var m = 40;
+        for (var j = 0; j < nos.length; j++) {
+            m = Math.max(m, noY(nos[j].nome, j) + altNo() + 10);
         }
+        return m;
+    }
+
+    function ponta(ctx, x, y, ang) {
+        var t = 10;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - t * Math.cos(ang - 0.4), y - t * Math.sin(ang - 0.4));
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - t * Math.cos(ang + 0.4), y - t * Math.sin(ang + 0.4));
+        ctx.stroke();
+    }
+
+    function abrirPagina(nome) {
+        var r = ponte.abrir_pagina(nome);
+        print("MAPA: " + r);
+        if (r !== "ok") {
+            camada.mensagem = r;
+            return;
         }
+        if (lista) lista.atual = nome;
+        if (janela) janela.modo = "canvas";
     }
 
     function indiceDe(nome) {

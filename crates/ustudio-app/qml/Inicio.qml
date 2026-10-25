@@ -21,14 +21,61 @@ Item {
     property var linhas: []
     property string erro: ""
 
+    // Seletor do Abrir…: pasta atual e subpastas vindas da ponte.
+    property string pastaAtual: ""
+    property var subpastas: []
+    property bool escolhendo: false
+
     function abrir() {
         erro = "";
+        escolhendo = false;
         atualizar();
         visible = true;
     }
 
     function fechar() {
+        escolhendo = false;
         visible = false;
+    }
+
+    function abrirSeletor() {
+        erro = "";
+        escolhendo = true;
+        pastaAtual = "";
+        listarPastas();
+    }
+
+    function listarPastas() {
+        var r = ponte.pastas(pastaAtual);
+        print("INICIO pastas: " + r);
+        if (r.indexOf("erro: ") === 0) {
+            erro = r;
+            return;
+        }
+        var p = r.slice(3).split("|");
+        pastaAtual = p[0];
+        subpastas = p.slice(1);
+    }
+
+    function entrar(sub) {
+        pastaAtual = pastaAtual + "/" + sub;
+        listarPastas();
+    }
+
+    function subir() {
+        var i = pastaAtual.lastIndexOf("/");
+        pastaAtual = i <= 0 ? "/" : pastaAtual.slice(0, i);
+        listarPastas();
+    }
+
+    function confirmarPasta() {
+        var r = ponte.abrir_projeto(pastaAtual);
+        print("INICIO abrir pasta: " + r);
+        if (r.indexOf("ok|") === 0) {
+            fechar();
+        } else {
+            erro = r;
+        }
     }
 
     function atualizar() {
@@ -173,8 +220,52 @@ Item {
                             onClicked: { if (aoNovo) aoNovo(); }
                         }
                         Button {
+                            text: "Abrir…"
+                            onClicked: tela.abrirSeletor()
+                        }
+                        Button {
                             text: "Dispositivos"
                             onClicked: { if (aoDispositivos) aoDispositivos(); }
+                        }
+                    }
+                    Column {
+                        visible: escolhendo
+                        width: parent.width
+                        spacing: 4
+                        Text {
+                            text: "Pasta: " + pastaAtual
+                            color: "white"
+                            wrapMode: Text.Wrap
+                            width: parent.width
+                        }
+                        Row {
+                            spacing: 8
+                            Button {
+                                text: "Subir"
+                                onClicked: tela.subir()
+                            }
+                            Button {
+                                text: "Abrir esta pasta"
+                                onClicked: tela.confirmarPasta()
+                            }
+                            Button {
+                                text: "Cancelar"
+                                onClicked: { escolhendo = false; }
+                            }
+                        }
+                        Repeater {
+                            model: subpastas
+                            delegate: Text {
+                                text: "▸ " + modelData
+                                color: "white"
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: tela.entrar(modelData)
+                                }
+                            }
                         }
                     }
                     Row {

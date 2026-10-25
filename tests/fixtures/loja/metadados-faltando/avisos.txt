@@ -1,0 +1,2 @@
+manifest.json:1|loja-metadados|falta "version" no manifest.json (ex.: "1.0.0")
+manifest.json:1|loja-metadados|falta "maintainer" no manifest.json (ex.: "Nome <email>")

@@ -142,6 +142,7 @@ Column {
 
     function ler() {
         if (!ponte) return false;
+        if (ponte.pagina === "") return false;
         var r = ponte.codigo_ler();
         if (r.indexOf("erro: ") === 0) {
             camada.mensagem = r;

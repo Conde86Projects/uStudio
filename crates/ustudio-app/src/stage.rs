@@ -662,6 +662,34 @@ pub fn padroes_em(estado: &EstadoCanvas) -> Result<Vec<AvisoPadrao>, String> {
     Ok(saidas)
 }
 
+/// Avisos da loja do projeto (`arquivo`, `linha`, `regra`, …).
+pub fn loja_em(raiz: &std::path::Path) -> Vec<ustudio_core::loja::AvisoLoja> {
+    ustudio_core::loja::verificar(raiz)
+}
+
+/// Avisos da loja pelo `PRONTO` (`"arquivo:linha|regra|mensagem|mais"`, um por linha).
+pub fn loja() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    let raiz = guarda
+        .origem
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| guarda.origem.clone());
+    loja_em(&raiz)
+        .iter()
+        .map(|a| {
+            format!(
+                "{}:{}|{}|{}|{}",
+                a.arquivo, a.linha, a.regra, a.mensagem, a.saiba_mais
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Avisos pelo `PRONTO` (`"chave|regra|mensagem|fix|mais"`, uma por linha).
 pub fn padroes() -> String {
     let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
@@ -1495,6 +1523,29 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
         linhas.push(format!("alerta|{}|{}", alerta.tipo, alerta.detalhe));
     }
     Ok(linhas.join("\n"))
+}
+
+/// URL `file://` da página estagiada para a miniatura do storyboard.
+/// `""` com erro quando a página não existe no staging (a QML mostra a caixa).
+pub fn miniatura_em(estado: &EstadoCanvas, nome: &str) -> Result<String, String> {
+    let limpo = nome_arquivo(Path::new(nome))?;
+    let arquivo = Path::new(destino()).join(format!("v{}/qml/pages/{limpo}", estado.versao));
+    if !arquivo.is_file() {
+        return Err(format!("sem miniatura: {limpo}"));
+    }
+    Ok(format!("file://{}", arquivo.display()))
+}
+
+/// Miniatura pelo `PRONTO` (`file://…` ou `"erro: …"`).
+pub fn miniatura(nome: &str) -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match miniatura_em(&guarda, nome) {
+        Ok(url) => url,
+        Err(e) => format!("erro: {e}"),
+    }
 }
 
 /// Mapa do storyboard pelo `PRONTO` (linhas ou `"erro: …"`).
@@ -2516,6 +2567,47 @@ pub(crate) mod tests {
         );
     }
 
+    /// M8.2: miniatura aponta o estagiado; fora de pages recusa em português.
+    #[test]
+    fn miniatura_aponta_estagiado() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("miniatura");
+        let estado = estado_local(origem);
+        let url = super::miniatura_em(&estado, "LoginPage.qml").expect("url");
+        assert!(url.starts_with("file://"), "{url}");
+        assert!(url.ends_with("v1/qml/pages/LoginPage.qml"), "{url}");
+        let e = super::miniatura_em(&estado, "Fantasma.qml").expect_err("ausente");
+        assert!(e.contains("sem miniatura"), "{e}");
+        let e = super::miniatura_em(&estado, "../Main.qml").expect_err("fuga");
+        assert!(!e.is_empty(), "recusa");
+    }
+
+    /// M8.2: renomear reescreve o push e o mapa mostra a seta com o nome novo.
+    #[test]
+    fn renomear_atualiza_seta_do_mapa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("renomear-seta");
+        let mut estado = estado_local(origem);
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        super::navegar_em(&mut estado, &chave, "clicked", "Sobre").expect("navega");
+        let antes = super::mapa_em(&estado).expect("mapa");
+        assert!(antes.contains("seta|LoginPage.qml|Sobre.qml|"), "{antes}");
+        super::renomear_em(&mut estado, "LoginPage.qml", "Entrada.qml").expect("renomeia");
+        let mapa = super::mapa_em(&estado).expect("mapa depois");
+        assert!(mapa.contains("pag|Entrada.qml|1|"), "{mapa}");
+        assert!(
+            mapa.contains("seta|Entrada.qml|Sobre.qml|enterButton · onClicked|"),
+            "{mapa}"
+        );
+        assert!(!mapa.contains("LoginPage.qml"), "{mapa}");
+    }
+
     /// T29: mover o `button1` para o início reordena o arquivo.
     #[test]
     fn mover_botao_para_o_inicio() {
@@ -2799,6 +2891,32 @@ pub(crate) mod tests {
         // desfazer, como o criar/apagar da T35).
         super::desfazer_em(&mut estado).expect("desfaz push");
         assert_eq!(std::fs::read_to_string(&ajuda).expect("lê2"), texto);
+    }
+
+    /// M8.5: a loja do projeto acusa arquivo:linha (goldens em `tests/fixtures/loja`).
+    #[test]
+    fn loja_aponta_arquivo_linha() {
+        let caso = |nome: &str| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures/loja")
+                .join(nome)
+        };
+        assert!(super::loja_em(&caso("completo")).is_empty());
+        let avisos = super::loja_em(&caso("sem-icone"));
+        assert_eq!(avisos.len(), 1, "{avisos:?}");
+        assert_eq!(avisos[0].arquivo, "amostra.desktop");
+        assert_eq!(avisos[0].linha, 4);
+        assert_eq!(avisos[0].regra, "loja-icone");
+        let avisos = super::loja_em(&caso("sem-apparmor"));
+        assert_eq!(avisos.len(), 1, "{avisos:?}");
+        assert_eq!(avisos[0].arquivo, "manifest.json");
+        assert_eq!(avisos[0].linha, 8);
+        assert_eq!(avisos[0].regra, "loja-apparmor");
+        assert!(
+            super::loja_em(&caso("nome-invalido"))
+                .iter()
+                .any(|a| a.regra == "loja-nome" && a.arquivo == "manifest.json" && a.linha == 2)
+        );
     }
 
     /// M7.4: renomear remarca o home, acompanha a aberta e recusa explicando.

@@ -105,6 +105,10 @@ Item {
             return;
         }
         var p = r.split("|");
+        if (p.length > 1 && p[1].indexOf("descomprimindo") === 0) {
+            estadoImagem.text = "descomprimindo " + p[0] + "%";
+            return;
+        }
         estadoImagem.text = "baixando " + p[0] + "%" + (p.length > 1 ? " (" + p[1] + ")" : "");
     }
 

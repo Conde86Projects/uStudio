@@ -50,6 +50,7 @@ pub fn parar_em(pid_arquivo: &str) -> Result<String, String> {
         return Err(format!("processo {pid} não saiu"));
     }
     let _ = std::fs::remove_file(pid_arquivo);
+    crate::processos::concluir_rodando(143, "parado pelo usuário");
     Ok(format!("parado (pid {pid})"))
 }
 
@@ -149,11 +150,18 @@ pub fn rodar_em(estado: &EstadoCanvas, bin: &str) -> Result<String, String> {
             Some(saida) => {
                 let cauda = ultimas_linhas(LOG_ARQUIVO, 3);
                 let codigo = saida.code().map_or("sinal".to_string(), |c| c.to_string());
+                let pasta = raiz.to_string_lossy().to_string();
+                if let Ok(id) = crate::processos::iniciar(&format!("{bin} desktop"), &pasta) {
+                    let fim = saida.code().unwrap_or(128);
+                    let arq = crate::processos::caminho_registro().expect("caminho");
+                    let _ = crate::processos::concluir_em(&arq, &id, fim, &cauda);
+                }
                 return Err(format!("erro: saiu cedo (código {codigo}): {cauda}"));
             }
         }
     }
     std::fs::write(PID_ARQUIVO, filho.id().to_string()).map_err(|e| format!("erro: pid: {e}"))?;
+    let _ = crate::processos::iniciar(&format!("{bin} desktop"), &raiz.to_string_lossy());
     Ok(LOG_ARQUIVO.to_string())
 }
 
@@ -171,6 +179,33 @@ fn ultimas_linhas(caminho: &str, n: usize) -> String {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    /// Desvia o registro de processos para pasta temporária (volta depois).
+    /// A guardaMutex serializa com os outros desvios (env é global).
+    fn desviar_registro(
+        nome: &str,
+    ) -> (
+        PathBuf,
+        Option<std::ffi::OsString>,
+        std::sync::MutexGuard<'static, ()>,
+    ) {
+        let guarda = crate::processos::BLOQUEIO_CONFIG.lock().unwrap();
+        let base =
+            std::env::temp_dir().join(format!("ustudio-t42-reg-{nome}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta do registro");
+        let antes = std::env::var_os("USTUDIO_CONFIG_DIR");
+        std::env::set_var("USTUDIO_CONFIG_DIR", &base);
+        (base, antes, guarda)
+    }
+
+    /// Devolve `USTUDIO_CONFIG_DIR` ao que era.
+    fn voltar_registro(antes: Option<std::ffi::OsString>) {
+        match antes {
+            Some(v) => std::env::set_var("USTUDIO_CONFIG_DIR", v),
+            None => std::env::remove_var("USTUDIO_CONFIG_DIR"),
+        }
+    }
 
     /// Copia a amostra para pasta temporária (igual ao `stage`, sem PRONTO).
     fn copia_amostra(nome: &str) -> PathBuf {
@@ -223,6 +258,7 @@ mod tests {
     /// M7.4: parar mata o dorminhoco, limpa o pid e libera nova execução.
     #[test]
     fn parar_mata_e_limpa() {
+        let (reg, antes, _guarda) = desviar_registro("parar");
         let base = std::env::temp_dir().join(format!("ustudio-t42-parar-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).expect("pasta");
@@ -238,6 +274,39 @@ mod tests {
         assert!(!pidf.exists(), "pid sai de cena");
         let _ = filho.try_wait();
         let _ = std::fs::remove_dir_all(&base);
+        voltar_registro(antes);
+        let _ = std::fs::remove_dir_all(&reg);
+    }
+
+    /// M8.1: rodar e parar registram início e fim no Console.
+    #[test]
+    fn gancho_registra_rodar_e_parar() {
+        let (reg, antes, _guarda) = desviar_registro("gancho");
+        let base =
+            std::env::temp_dir().join(format!("ustudio-t42-gancho-bins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta");
+        let dorme = base.join("dorme");
+        std::fs::write(&dorme, "#!/bin/sh\nsleep 30\n").expect("script");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = std::fs::metadata(&dorme).expect("meta").permissions();
+            perm.set_mode(0o755);
+            std::fs::set_permissions(&dorme, perm).expect("x");
+        }
+        let origem = copia_amostra("gancho");
+        let arq = reg.join("console-processos.jsonl");
+        super::rodar_em(&estado_em(origem), dorme.to_str().expect("texto")).expect("despacha");
+        let itens = crate::processos::listar_em(&arq, 10);
+        assert_eq!(itens.len(), 1, "{itens:?}");
+        assert_eq!(crate::processos::estado(&itens[0]), "rodando");
+        super::parar_em(PID_ARQUIVO).expect("para");
+        let itens = crate::processos::listar_em(&arq, 10);
+        assert_eq!(crate::processos::estado(&itens[0]), "falhou (143)");
+        voltar_registro(antes);
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&reg);
     }
 
     /// M7.4: sem arquivo ou processo morto viram erro limpo em português.
@@ -268,6 +337,7 @@ mod tests {
     /// T42: despacha destacado; saída cedo vira erro com a cauda.
     #[test]
     fn rodar_despacha_e_falha_cedo() {
+        let (reg, antes, _guarda) = desviar_registro("despacha");
         let base = std::env::temp_dir().join(format!("ustudio-t42-bins-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).expect("pasta");
@@ -305,5 +375,7 @@ mod tests {
             "{erro}"
         );
         let _ = std::fs::remove_dir_all(&base);
+        voltar_registro(antes);
+        let _ = std::fs::remove_dir_all(&reg);
     }
 }

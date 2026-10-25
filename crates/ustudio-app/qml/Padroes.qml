@@ -120,6 +120,65 @@ Column {
         }
     }
 
+    Text {
+        width: parent.width
+        text: "Loja"
+        font.bold: true
+        color: "white"
+    }
+
+    // Avisos da loja (M8.5): `arquivo:linha` aponta o ponto exato, como
+    // os avisos da página. Sem correção automática: o conserto é no
+    // manifesto, no apparmor ou no ícone, arquivo por arquivo.
+    function avisosLoja() {
+        if (!ponte || !ponte.loja) return [];
+        var linhas = ponte.loja().split("\n");
+        var saida = [];
+        for (var i = 0; i < linhas.length; i++) {
+            if (linhas[i] === "" || linhas[i].indexOf("erro: ") === 0) continue;
+            var p = linhas[i].split("|");
+            if (p.length < 3) continue;
+            saida.push({ onde: p[0], regra: p[1],
+                         mensagem: p.slice(2, p.length - 1).join("|"),
+                         mais: p[p.length - 1] });
+        }
+        return saida;
+    }
+
+    Text {
+        width: parent.width
+        visible: padroes.avisosLoja().length === 0
+        text: "Sem avisos da loja."
+        wrapMode: Text.WordWrap
+        color: "white"
+        opacity: 0.7
+    }
+
+    Column {
+        width: parent.width
+        spacing: 6
+        Repeater {
+            model: padroes.avisosLoja()
+            delegate: Column {
+                width: padroes.width
+                spacing: 4
+                Text {
+                    width: parent.width
+                    text: modelData.onde + " — " + modelData.mensagem
+                    wrapMode: Text.WordWrap
+                    color: "white"
+                }
+                BotaoPlano {
+                    width: parent.width
+                    height: 26
+                    text: "Por quê?"
+                    opacity: 0.7
+                    onClicked: { if (camada) camada.mensagem = modelData.mais; }
+                }
+            }
+        }
+    }
+
     // Versão + giro: recarrega a cada edição e a cada ignorar.
     function chaveAtual() {
         var v = ponte ? ponte.versao : 0;

@@ -52,7 +52,18 @@ int main(int argc, char **argv) {
     relatar("atalhos", chamar(raiz, "atalhos").toString(), "novo,disp,ajustes,amb");
     // 6: podar devolve o protocolo.
     relatar("podar", chamar(raiz, "podarConta").toString(), "ok|1 removidos");
-    // 7: nenhum aviso do QML no caminho novo.
+    // 7: Abrir… lista a partir do HOME.
+    relatar("seletor-abre", chamar(raiz, "seletorAbre").toString(), "/casa|2");
+    // 8: entrar navega e lista as filhas.
+    relatar("seletor-entra", chamar(raiz, "seletorEntra").toString(), "/casa/MeuApp|1|qml");
+    // 9: subir volta ao pai.
+    relatar("seletor-sobe", chamar(raiz, "seletorSobe").toString(), "/casa");
+    // 10: pasta válida cai no canvas (fecha).
+    relatar("seletor-ok", chamar(raiz, "seletorOk").toString(), "false");
+    // 11: pasta inválida recusa explicando sem travar.
+    relatar("seletor-erro", chamar(raiz, "seletorErro").toString(),
+            "true|erro: pasta sem clickable.yaml: abra a raiz do app");
+    // 12: nenhum aviso do QML no caminho novo.
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

@@ -1,0 +1,1 @@
+manifest.json:8|loja-apparmor|apparmor "falta.apparmor" não encontrado (declarado no hook "amostra")

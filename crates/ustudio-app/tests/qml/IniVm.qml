@@ -25,6 +25,11 @@ Item {
             if (caminho === "/casa/MeuApp") return "ok|Inicial.qml";
             return "erro: pasta sem clickable.yaml: abra a raiz do app";
         }
+        function pastas(c) {
+            if (c === "" || c === "/casa") return "ok|/casa|MeuApp|Velho";
+            if (c === "/casa/MeuApp") return "ok|/casa/MeuApp|qml";
+            return "erro: pasta não encontrada: " + c;
+        }
     }
     QtObject {
         id: camadaFalsa
@@ -70,4 +75,35 @@ Item {
         return ponteFalsa.chamadas.join(",");
     }
     function podarConta() { return inicioFalso.podar(); }
+    function seletorAbre() {
+        ini.abrir();
+        ini.abrirSeletor();
+        return ini.pastaAtual + "|" + ini.subpastas.length;
+    }
+    function seletorEntra() {
+        ini.abrir();
+        ini.abrirSeletor();
+        ini.entrar("MeuApp");
+        return ini.pastaAtual + "|" + ini.subpastas.length + "|" + ini.subpastas[0];
+    }
+    function seletorSobe() {
+        ini.abrir();
+        ini.abrirSeletor();
+        ini.entrar("MeuApp");
+        ini.subir();
+        return ini.pastaAtual;
+    }
+    function seletorOk() {
+        ini.abrir();
+        ini.abrirSeletor();
+        ini.entrar("MeuApp");
+        ini.confirmarPasta();
+        return ini.visible;
+    }
+    function seletorErro() {
+        ini.abrir();
+        ini.pastaAtual = "/nada";
+        ini.confirmarPasta();
+        return ini.visible + "|" + ini.erro;
+    }
 }

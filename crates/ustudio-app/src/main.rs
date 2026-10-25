@@ -15,6 +15,7 @@ mod ponte_inicio;
 mod ponte_conf;
 mod ponte_cons;
 mod ponte_disp;
+pub mod processos;
 pub mod projeto;
 mod rodar;
 mod sessao;
@@ -24,14 +25,26 @@ use cxx_qt::casting::Upcast;
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QQmlEngine, QUrl};
 use std::pin::Pin;
 
-/// Amostra aberta sem argumento (`poc/canvas/sample`, raiz do projeto).
-const AMOSTRA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../poc/canvas/sample");
+/// Destino do boot: pasta explícita cai no canvas; sem pasta, na T1.
+#[derive(Debug, PartialEq)]
+enum DestinoBoot {
+    Pasta(std::path::PathBuf),
+    Inicio,
+}
+
+/// Primeira não-flag (`--x`) é a pasta; só flags ou nada cai na T1.
+fn decidir_boot(args: &[String]) -> DestinoBoot {
+    match args.iter().skip(1).find(|a| !a.starts_with("--")) {
+        Some(pasta) => DestinoBoot::Pasta(std::path::PathBuf::from(pasta)),
+        None => DestinoBoot::Inicio,
+    }
+}
 
 fn main() {
-    let pasta = std::env::args()
-        .nth(1)
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from(AMOSTRA));
+    let pasta = match decidir_boot(&std::env::args().collect::<Vec<_>>()) {
+        DestinoBoot::Pasta(pasta) => pasta,
+        DestinoBoot::Inicio => return ligar(),
+    };
     match crate::projeto::abrir(&pasta) {
         Err(e) => {
             eprintln!("{e}");
@@ -78,5 +91,44 @@ fn ligar() {
     }
     if let Some(app) = app.as_mut() {
         app.exec();
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    /// M8.4: sem pasta cai na T1; pasta explícita vai ao canvas.
+    #[test]
+    fn boot_sem_pasta_cai_na_t1() {
+        let prog = |resto: &[&str]| {
+            std::iter::once("ustudio-app")
+                .chain(resto.iter().copied())
+                .map(String::from)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(super::decidir_boot(&prog(&[])), super::DestinoBoot::Inicio);
+        assert_eq!(
+            super::decidir_boot(&prog(&["/casa/MeuApp"])),
+            super::DestinoBoot::Pasta(std::path::PathBuf::from("/casa/MeuApp"))
+        );
+    }
+
+    /// M8.4: flags (`--captura`, `--tamanho`) não são pasta; pasta vale em
+    /// qualquer posição.
+    #[test]
+    fn boot_flags_nao_sao_pasta() {
+        let prog = |resto: &[&str]| {
+            std::iter::once("ustudio-app")
+                .chain(resto.iter().copied())
+                .map(String::from)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            super::decidir_boot(&prog(&["--tamanho=1280x800", "--captura=/tmp/b.png"])),
+            super::DestinoBoot::Inicio
+        );
+        assert_eq!(
+            super::decidir_boot(&prog(&["--captura=/tmp/b.png", "/casa/MeuApp"])),
+            super::DestinoBoot::Pasta(std::path::PathBuf::from("/casa/MeuApp"))
+        );
     }
 }

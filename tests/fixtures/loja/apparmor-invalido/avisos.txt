@@ -1,0 +1,1 @@
+amostra.apparmor:1|loja-apparmor|apparmor sem "policy_version" (ex.: "1.3")

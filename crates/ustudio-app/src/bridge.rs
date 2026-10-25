@@ -35,6 +35,10 @@ pub mod ponte {
         #[qinvokable]
         fn abrir_projeto(self: Pin<&mut Self>, caminho: QString) -> QString;
 
+        /// Subpastas para o seletor do Abrir… (`"ok|abs|sub…"` ou `"erro: …"`).
+        #[qinvokable]
+        fn pastas(self: Pin<&mut Self>, caminho: QString) -> QString;
+
         /// Marca a página inicial (`"ok"` ou `"erro: …"`).
         #[qinvokable]
         fn marcar_inicial(self: Pin<&mut Self>, nome: QString) -> QString;
@@ -92,6 +96,10 @@ pub mod ponte {
         #[qinvokable]
         fn padroes(self: Pin<&mut Self>) -> QString;
 
+        /// Avisos da loja (`"arquivo:linha|regra|mensagem|mais"`, um por linha).
+        #[qinvokable]
+        fn loja(self: Pin<&mut Self>) -> QString;
+
         /// Corrige o aviso (`"ok|chave|rotulo"` ou `"erro: …"`).
         #[qinvokable]
         fn corrigir_padrao(self: Pin<&mut Self>, chave: QString, regra: QString) -> QString;
@@ -141,6 +149,10 @@ pub mod ponte {
         /// Mapa do storyboard (`pag|…`, `seta|…`, `alerta|…` por linha).
         #[qinvokable]
         fn storyboard(self: Pin<&mut Self>) -> QString;
+
+        /// Miniatura da página (`file://…` do estagiado ou `"erro: …"`).
+        #[qinvokable]
+        fn miniatura(self: Pin<&mut Self>, nome: QString) -> QString;
 
         /// Desfaz a última edição: `"ok|Arq.qml"`.
         #[qinvokable]
@@ -335,6 +347,21 @@ impl ponte::Ponte {
         self.as_mut().set_pagina_atual(QString::from(&pagina));
         crate::recentes::tocar(&caminho);
         QString::from(&format!("ok|{pagina}"))
+    }
+
+    /// Subpastas para o seletor do Abrir… (`"ok|abs|sub…"` ou `"erro: …"`).
+    pub fn pastas(self: Pin<&mut Self>, caminho: QString) -> QString {
+        match crate::projeto::pastas_em(&String::from(&caminho)) {
+            Ok((abs, filhas)) => {
+                let mut r = format!("ok|{abs}");
+                for f in filhas {
+                    r.push('|');
+                    r.push_str(&f);
+                }
+                QString::from(&r)
+            }
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
     }
 
     /// Marca a página inicial (`"ok"` ou `"erro: …"`).
@@ -604,6 +631,11 @@ impl ponte::Ponte {
         QString::from(&crate::stage::mapa())
     }
 
+    /// Miniatura da página para o storyboard.
+    pub fn miniatura(self: Pin<&mut Self>, nome: QString) -> QString {
+        QString::from(&crate::stage::miniatura(&String::from(&nome)))
+    }
+
     /// Define a propriedade (valor cru do painel): `"ok|chave|rotulo"`.
     pub fn definir(
         mut self: Pin<&mut Self>,
@@ -683,6 +715,11 @@ impl ponte::Ponte {
     /// Avisos da página (T40).
     pub fn padroes(self: Pin<&mut Self>) -> QString {
         QString::from(&crate::stage::padroes())
+    }
+
+    /// Avisos da loja do projeto (M8.5).
+    pub fn loja(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::loja())
     }
 
     /// Corrige o aviso (T40).

@@ -16,6 +16,16 @@ Item {
             return "LoginPage.qml:15: ReferenceError: x\nok convidado";
         }
         function ir_para(p, l) { return "ok|us:" + p + "#1"; }
+        function processos_listar(n) {
+            return "abc|clickable desktop|/proj|3 s|rodando|\nxyz|false|/tmp|1 s|falhou (1)|quebrou";
+        }
+        function processos_reexecutar(c, p) { return "ok|0|oi"; }
+        function processos_abrir_pasta(p) { return "ok|aberta: " + p; }
+        function shell_executar(c, d) {
+            if (d === "morto") return "erro: ssh: convidado fora do ar (ligue o dispositivo)";
+            return "ok|saida de " + c;
+        }
+        function shell_historico() { return "ls /\nuname -a"; }
     }
     QtObject {
         id: ponteFalsa
@@ -75,5 +85,42 @@ Item {
         consola.atualizar();
         consola.irPara("LoginPage.qml", "15");
         return camadaFalsa.mensagem + "|" + listaFalsa.atual + "|" + camadaFalsa.sel;
+    }
+    function abaComandos() {
+        consola.visivel = true;
+        consola.mostrarAba("comandos");
+        return consola.processos.length + "|" + consola.aba;
+    }
+    function rodarDnv() {
+        camadaFalsa.mensagem = "";
+        consola.rodarDeNovo("echo oi", "/tmp");
+        return camadaFalsa.mensagem;
+    }
+    function abrirPasta() {
+        camadaFalsa.mensagem = "";
+        consola.abrirPasta("/tmp");
+        return camadaFalsa.mensagem;
+    }
+    function abaShell() {
+        consola.mostrarAba("shell");
+        return consola.historico.length + "|" + consola.aba + "|" + consola.historico[0];
+    }
+    function enviarOk() {
+        consola.convidado = "fp5";
+        consola.digitarShell("ls /");
+        var s = consola.saidaShell;
+        return s.length + "|" + s[s.length - 1];
+    }
+    function enviarErro() {
+        consola.convidado = "morto";
+        consola.digitarShell("ls /");
+        var s = consola.saidaShell;
+        return s[s.length - 1];
+    }
+    function shellSemDisp() {
+        consola.convidado = "";
+        consola.digitarShell("ls /");
+        var s = consola.saidaShell;
+        return s[s.length - 1];
     }
 }
