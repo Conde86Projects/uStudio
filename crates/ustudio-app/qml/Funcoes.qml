@@ -53,6 +53,21 @@ Column {
         camada.mensagem = "Desfeito em " + r.split("|")[1] + ".";
     }
 
+    // Refaz a última edição desfeita (o Botão da barra de cima).
+    function refazer() {
+        // O que está digitado e não gravou entra antes de refazer.
+        if (propriedades) propriedades.gravarPendentes();
+        var r = ponte.refazer();
+        print("REFAZER: " + r);
+        if (r.indexOf("ok|") !== 0) {
+            camada.mensagem = r;
+            return;
+        }
+        // Reseleciona após recarregar (o objeto pode ter sumido).
+        camada.pendente = camada.chaveSel;
+        camada.mensagem = "Refeito em " + r.split("|")[1] + ".";
+    }
+
     Text {
         width: funcoes.width
         visible: !camada || camada.chaveSel === ""

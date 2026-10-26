@@ -2713,6 +2713,43 @@ pub(crate) mod tests {
         assert!(e.contains("nada a desfazer"), "erro: {e}");
     }
 
+    /// M16.2: refazer de inserir devolve o bloco idêntico no disco e
+    /// no canvas (simetria byte a byte com o desfazer).
+    #[test]
+    fn refazer_de_inserir_devolve_bloco() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("refazer-inserir");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_nova, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "Button").expect("insere");
+        let com_bloco = std::fs::read_to_string(&arq).expect("lê");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        let sem_bloco = std::fs::read_to_string(&arq).expect("lê2");
+        assert!(!sem_bloco.contains("id: button1"), "sumiu: {sem_bloco}");
+        assert!(
+            estado.todos.iter().all(|i| i.chave != chave_nova),
+            "canvas esqueceu"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê3"),
+            com_bloco,
+            "byte a byte"
+        );
+        assert!(
+            estado.todos.iter().any(|i| i.chave == chave_nova),
+            "canvas viu de novo"
+        );
+    }
+
     /// Refazer volta a edição desfeita no disco e no canvas; sem nada,
     /// recusa explicando.
     #[test]
@@ -3079,9 +3116,42 @@ pub(crate) mod tests {
         );
     }
 
+    /// M16.2: refazer de navegar devolve o push e a seta (simetria com
+    /// o desfazer que os tira).
+    #[test]
+    fn refazer_de_navegar_devolve_seta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("refazer-navegar");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        super::criar_em(&mut estado, "Sobre").expect("sobre");
+        super::navegar_em(&mut estado, &chave, "clicked", "Sobre").expect("navega");
+        let com_push = std::fs::read_to_string(&arq).expect("lê");
+        assert!(com_push.contains("pageStack.push"), "push: {com_push}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        let sem_push = std::fs::read_to_string(&arq).expect("lê2");
+        assert!(!sem_push.contains("pageStack.push"), "saiu: {sem_push}");
+        let sem_seta = super::mapa_em(&estado).expect("mapa");
+        assert!(!sem_seta.contains("seta|"), "sem seta: {sem_seta}");
+        super::refazer_em(&mut estado).expect("refaz");
+        let de_volta = std::fs::read_to_string(&arq).expect("lê3");
+        assert!(de_volta.contains("pageStack.push"), "voltou: {de_volta}");
+        let mapa = super::mapa_em(&estado).expect("mapa depois");
+        assert!(
+            mapa.contains("seta|LoginPage.qml|Sobre.qml|enterButton · onClicked|"),
+            "{mapa}"
+        );
+    }
+
     /// M13.2: a seta injetada desfaz por inteiro — o push sai do disco e
-    /// do mapa, byte a byte (o refazer fica para follow-up: não existe
-    /// pilha de redo na sessão).
+    /// do mapa, byte a byte (o refazer simétrico vive em M16.2).
     #[test]
     fn navegar_desfazer_tira_seta() {
         let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());

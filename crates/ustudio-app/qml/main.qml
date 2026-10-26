@@ -506,6 +506,11 @@ Window {
                     text: "↶ Desfazer"
                     onClicked: funcoes.desfazer()
                 }
+                // Botão Refazer: refaz a última edição desfeita.
+                BotaoPlano {
+                    text: "↷ Refazer"
+                    onClicked: funcoes.refazer()
+                }
             }
 
             Row {
