@@ -2264,6 +2264,55 @@ pub(crate) mod tests {
         assert!(texto2.contains("id: button2"), "gravou button2");
     }
 
+    /// M13.1: a cadeia síncrona arrasto→propriedade→desfazer→desfazer
+    /// escreve no disco, aparece no canvas e volta byte a byte.
+    #[test]
+    fn cadeia_inserir_definir_desfazer() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("cadeia");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        // Arrasto: o bloco do catálogo cai no arquivo e no canvas.
+        let (chave_nova, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "Button").expect("insere");
+        let com_botao = std::fs::read_to_string(&arq).expect("lê2");
+        assert!(com_botao.contains("id: button1"), "disco: {com_botao}");
+        assert!(
+            estado.todos.iter().any(|i| i.chave == chave_nova),
+            "canvas viu o novo"
+        );
+        assert!(
+            super::arvore_em(&estado)
+                .expect("árvore")
+                .iter()
+                .any(|n| n.chave == chave_nova),
+            "árvore viu o novo"
+        );
+        // Propriedade no objeto novo: valor formatado no disco.
+        super::definir_em(&mut estado, &chave_nova, "text", "Vai").expect("edita");
+        let com_texto = std::fs::read_to_string(&arq).expect("lê3");
+        assert!(com_texto.contains("text: \"Vai\""), "formatou: {com_texto}");
+        // Desfazer volta a edição (o bloco continua) e depois o arrasto.
+        super::desfazer_em(&mut estado).expect("desfaz edição");
+        let sem_texto = std::fs::read_to_string(&arq).expect("lê4");
+        assert!(!sem_texto.contains("text: \"Vai\""), "voltou: {sem_texto}");
+        assert!(sem_texto.contains("id: button1"), "bloco fica: {sem_texto}");
+        super::desfazer_em(&mut estado).expect("desfaz arrasto");
+        assert_eq!(std::fs::read_to_string(&arq).expect("lê5"), antes, "byte a byte");
+        assert!(
+            estado.todos.iter().all(|i| i.chave != chave_nova),
+            "canvas esqueceu o novo"
+        );
+    }
+
     /// T29: o índice visual sai das caixas (`-1` = fora da tolerância).
     #[test]
     fn indice_soltar_puro() {
