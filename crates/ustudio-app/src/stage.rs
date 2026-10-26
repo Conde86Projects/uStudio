@@ -2264,6 +2264,71 @@ pub(crate) mod tests {
         assert!(texto2.contains("id: button2"), "gravou button2");
     }
 
+    /// M14.1: a fábrica instancia os 29 tipos do catálogo — molde no
+    /// disco, id sequencial sem colisão, objeto visível no canvas.
+    #[test]
+    fn fabrica_instancia_os_29_tipos() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("fabrica");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        // Ordem alfabética do `catalog/`: a matriz quebra quando um TOML
+        // novo entra sem molde que instale.
+        for tipo in [
+            "ActivityIndicator",
+            "BottomEdge",
+            "Button",
+            "CheckBox",
+            "Column",
+            "ComboButton",
+            "Dialog",
+            "Flickable",
+            "Grid",
+            "Icon",
+            "Image",
+            "Item",
+            "Label",
+            "ListItem",
+            "ListItemLayout",
+            "ListView",
+            "LomiriShape",
+            "OptionSelector",
+            "Page",
+            "PageHeader",
+            "Popover",
+            "ProgressBar",
+            "Row",
+            "ScrollView",
+            "Sections",
+            "Slider",
+            "Switch",
+            "TextArea",
+            "TextField",
+        ] {
+            let (chave, rotulo) =
+                super::inserir_em(&mut estado, &chave_form, 99, tipo).expect(tipo);
+            let base = tipo.to_lowercase();
+            let texto = std::fs::read_to_string(&arq).expect("lê");
+            assert!(texto.contains(&format!("{tipo} {{")), "{tipo}: bloco");
+            assert!(texto.contains(&format!("id: {base}1")), "{tipo}: id");
+            assert!(
+                estado.todos.iter().any(|i| i.chave == chave),
+                "{tipo}: canvas"
+            );
+            assert!(!rotulo.is_empty(), "{tipo}: rótulo");
+        }
+        let e = super::inserir_em(&mut estado, &chave_form, 99, "MedidorXyz")
+            .expect_err("desconhecido recusa");
+        assert!(e.contains("molde"), "erro: {e}");
+    }
+
     /// M13.1: a cadeia síncrona arrasto→propriedade→desfazer→desfazer
     /// escreve no disco, aparece no canvas e volta byte a byte.
     #[test]
