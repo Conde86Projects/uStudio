@@ -20,6 +20,8 @@ pub enum ErroSessao {
     },
     /// A ordem do desfazer está vazia.
     NadaADesfazer,
+    /// A ordem do refazer está vazia.
+    NadaARefazer,
     /// A edição foi recusada (alvo, operação ou texto inválido).
     Edicao(String),
     /// Ler ou gravar no disco falhou.
@@ -33,6 +35,7 @@ impl std::fmt::Display for ErroSessao {
                 write!(f, "{onde} com erro de sintaxe; corrija fora do Designer")
             }
             ErroSessao::NadaADesfazer => write!(f, "nada a desfazer"),
+            ErroSessao::NadaARefazer => write!(f, "nada a refazer"),
             ErroSessao::Edicao(motivo) | ErroSessao::Disco(motivo) => write!(f, "{motivo}"),
         }
     }
@@ -54,6 +57,8 @@ pub struct SessaoEdicao {
     raiz: PathBuf,
     historicos: HashMap<PathBuf, Historico>,
     ordem: Vec<PathBuf>,
+    /// Pilha do refazer (o desfazer empilha aqui; edição nova zera).
+    refeitos: Vec<PathBuf>,
     visto: HashMap<PathBuf, u64>,
     trava: Option<String>,
     /// Arquivo e chave da última edição mesclável (a próxima igual funde).
@@ -71,6 +76,7 @@ impl SessaoEdicao {
             raiz: raiz.to_path_buf(),
             historicos: HashMap::new(),
             ordem: Vec::new(),
+            refeitos: Vec::new(),
             visto: crate::observar::instantaneo(raiz).map_err(ErroSessao::Disco)?,
             trava: None,
             ultima_mescla: None,
@@ -104,6 +110,7 @@ impl SessaoEdicao {
         let atual = ler(arquivo)?;
         self.historico(arquivo, atual).substituir(texto.to_string());
         self.ultima_mescla = None;
+        self.refeitos.clear();
         self.gravar(arquivo, texto)?;
         self.ordem.push(arquivo.to_path_buf());
         Ok(arquivo.to_path_buf())
@@ -144,6 +151,7 @@ impl SessaoEdicao {
         self.visto.remove(arquivo);
         self.historicos.remove(arquivo);
         self.ordem.retain(|c| c != arquivo);
+        self.refeitos.retain(|c| c != arquivo);
         self.ultima_mescla = None;
         Ok(())
     }
@@ -160,6 +168,11 @@ impl SessaoEdicao {
             self.visto.insert(para.to_path_buf(), hash);
         }
         for dono in self.ordem.iter_mut() {
+            if dono == de {
+                *dono = para.to_path_buf();
+            }
+        }
+        for dono in self.refeitos.iter_mut() {
             if dono == de {
                 *dono = para.to_path_buf();
             }
@@ -219,6 +232,7 @@ impl SessaoEdicao {
         if !fundiu {
             self.ordem.push(arquivo.to_path_buf());
         }
+        self.refeitos.clear();
         self.ultima_mescla = mescla.map(|m| (arquivo.to_path_buf(), m.to_string()));
         Ok(arquivo.to_path_buf())
     }
@@ -243,6 +257,33 @@ impl SessaoEdicao {
             .ok_or(ErroSessao::NadaADesfazer)?;
         // Só sai da ordem quando desfez de verdade.
         self.ordem.pop();
+        self.refeitos.push(arquivo.clone());
+        self.ultima_mescla = None;
+        self.gravar(&arquivo, &texto)?;
+        Ok(arquivo)
+    }
+
+    /// Refaz a última gravação desfeita, em qualquer arquivo.
+    ///
+    /// # Erros
+    ///
+    /// [`ErroSessao::Travado`], [`ErroSessao::NadaARefazer`] ou
+    /// [`ErroSessao::Disco`].
+    pub fn refazer(&mut self) -> Result<PathBuf, ErroSessao> {
+        self.travada()?;
+        let arquivo = self
+            .refeitos
+            .last()
+            .cloned()
+            .ok_or(ErroSessao::NadaARefazer)?;
+        let texto = self
+            .historicos
+            .get_mut(&arquivo)
+            .and_then(Historico::refazer)
+            .ok_or(ErroSessao::NadaARefazer)?;
+        // Só sai da pilha quando refez de verdade.
+        self.refeitos.pop();
+        self.ordem.push(arquivo.clone());
         self.ultima_mescla = None;
         self.gravar(&arquivo, &texto)?;
         Ok(arquivo)
@@ -306,6 +347,7 @@ impl SessaoEdicao {
             .is_some_and(|h| h.atual() != atual);
         if divergiu {
             self.ordem.retain(|c| c != arquivo);
+            self.refeitos.retain(|c| c != arquivo);
         }
         let hist = self
             .historicos
@@ -412,6 +454,31 @@ mod tests {
         assert_eq!(ler(&dir, "B.qml"), B);
         assert_eq!(sessao.desfazer(), Ok(dir.join("A.qml")));
         assert_eq!(ler(&dir, "A.qml"), A);
+    }
+
+    /// O refazer anda na ordem do desfazer; edição nova zera o caminho.
+    #[test]
+    fn refazer_anda_e_edicao_zera() {
+        let dir = pasta("refazer", &[("A.qml", A), ("B.qml", B)]);
+        let mut sessao = SessaoEdicao::abrir(&dir).expect("abre");
+        assert_eq!(sessao.refazer(), Err(ErroSessao::NadaARefazer));
+        sessao
+            .editar(&dir.join("A.qml"), largura("a", "20"))
+            .expect("A");
+        sessao
+            .editar(&dir.join("B.qml"), largura("b", "30"))
+            .expect("B");
+        assert_eq!(sessao.desfazer(), Ok(dir.join("B.qml")));
+        assert_eq!(ler(&dir, "B.qml"), B);
+        assert_eq!(sessao.refazer(), Ok(dir.join("B.qml")));
+        assert!(ler(&dir, "B.qml").contains("width: 30"));
+        assert_eq!(sessao.refazer(), Err(ErroSessao::NadaARefazer));
+        assert_eq!(sessao.desfazer(), Ok(dir.join("B.qml")));
+        sessao
+            .editar(&dir.join("B.qml"), largura("b", "40"))
+            .expect("B de novo");
+        assert_eq!(sessao.refazer(), Err(ErroSessao::NadaARefazer));
+        assert!(ler(&dir, "B.qml").contains("width: 40"));
     }
 
     /// Edição externa zera só a pilha daquele arquivo.

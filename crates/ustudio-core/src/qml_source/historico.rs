@@ -6,11 +6,13 @@
 use crate::qml_source::document::Error;
 use crate::qml_source::{EditOp, QmlDocument, TextPatch};
 
-/// Pilha de desfazer sobre o texto atual do arquivo.
+/// Pilha de desfazer sobre o texto atual do arquivo (`posteriores`
+/// anda para frente, no refazer; qualquer edição nova zera o caminho).
 #[derive(Debug, Default)]
 pub struct Historico {
     anteriores: Vec<String>,
     atual: String,
+    posteriores: Vec<String>,
 }
 
 impl Historico {
@@ -20,6 +22,7 @@ impl Historico {
         Self {
             anteriores: Vec::new(),
             atual: texto_inicial,
+            posteriores: Vec::new(),
         }
     }
 
@@ -41,6 +44,7 @@ impl Historico {
         let novo = patch.aplicar(&self.atual)?;
         let anterior = std::mem::replace(&mut self.atual, novo);
         self.anteriores.push(anterior);
+        self.posteriores.clear();
         Ok(patch)
     }
 
@@ -48,12 +52,22 @@ impl Historico {
     pub fn substituir(&mut self, novo: String) {
         let anterior = std::mem::replace(&mut self.atual, novo);
         self.anteriores.push(anterior);
+        self.posteriores.clear();
     }
 
     /// Volta um passo; `None` quando não há o que desfazer.
     pub fn desfazer(&mut self) -> Option<String> {
         let anterior = self.anteriores.pop()?;
-        self.atual = anterior;
+        let atual = std::mem::replace(&mut self.atual, anterior);
+        self.posteriores.push(atual);
+        Some(self.atual.clone())
+    }
+
+    /// Anda um passo para frente; `None` quando não há o que refazer.
+    pub fn refazer(&mut self) -> Option<String> {
+        let proximo = self.posteriores.pop()?;
+        let atual = std::mem::replace(&mut self.atual, proximo);
+        self.anteriores.push(atual);
         Some(self.atual.clone())
     }
 
@@ -61,6 +75,7 @@ impl Historico {
     pub fn desfazer_tudo(&mut self) -> String {
         if let Some(primeiro) = self.anteriores.first().cloned() {
             self.anteriores.clear();
+            self.posteriores.clear();
             self.atual = primeiro;
         }
         self.atual.clone()
@@ -80,6 +95,7 @@ impl Historico {
     /// Mudança fora do Designer: zera a pilha, sem desfazer por cima.
     pub fn zerar(&mut self, texto_externo: String) {
         self.anteriores.clear();
+        self.posteriores.clear();
         self.atual = texto_externo;
     }
 }
@@ -159,6 +175,24 @@ mod tests {
         hist.zerar("externo".to_string());
         assert_eq!(hist.atual(), "externo");
         assert_eq!(hist.desfazer(), None);
+    }
+
+    /// Refazer anda para frente: desfazer→refazer volta ao texto;
+    /// vazio dá `None`; editar de novo zera o caminho.
+    #[test]
+    fn refazer_anda_para_frente() {
+        let texto = "import QtQuick 2.15\n\nItem {\n}\n";
+        let largo = "import QtQuick 2.15\n\nItem {\n    width: 1\n}\n";
+        let mut hist = Historico::novo(texto.to_string());
+        assert_eq!(hist.refazer(), None);
+        hist.substituir(largo.to_string());
+        assert_eq!(hist.refazer(), None, "sem desfazer, nada a refazer");
+        assert_eq!(hist.desfazer().as_deref(), Some(texto));
+        assert_eq!(hist.refazer().as_deref(), Some(largo));
+        assert_eq!(hist.refazer(), None, "fim do caminho");
+        assert_eq!(hist.desfazer().as_deref(), Some(texto));
+        hist.substituir(largo.to_string());
+        assert_eq!(hist.refazer(), None, "editar zera o caminho");
     }
 
     /// Gerador determinístico próprio (semente fixa).

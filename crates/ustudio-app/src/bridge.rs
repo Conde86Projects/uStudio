@@ -172,6 +172,10 @@ pub mod ponte {
         #[qinvokable]
         fn desfazer(self: Pin<&mut Self>) -> QString;
 
+        /// Refaz a última edição desfeita: `"ok|Arq.qml"`.
+        #[qinvokable]
+        fn refazer(self: Pin<&mut Self>) -> QString;
+
         /// Uma passada do observador (`igual`, `mudou Nome`, `quebrou …`).
         #[qinvokable]
         fn conferir(self: Pin<&mut Self>) -> QString;
@@ -471,6 +475,15 @@ impl ponte::Ponte {
     /// Desfaz a última edição: `"ok|Arq.qml"`.
     pub fn desfazer(mut self: Pin<&mut Self>) -> QString {
         let r = crate::stage::desfazer();
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Refaz a última edição desfeita: `"ok|Arq.qml"`.
+    pub fn refazer(mut self: Pin<&mut Self>) -> QString {
+        let r = crate::stage::refazer();
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }

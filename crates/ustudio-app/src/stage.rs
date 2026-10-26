@@ -1130,6 +1130,25 @@ pub fn desfazer() -> String {
     }
 }
 
+/// Refaz a última edição desfeita (qualquer arquivo) e reestagia.
+pub fn refazer_em(estado: &mut EstadoCanvas) -> Result<String, String> {
+    let caminho = estado.sessao.refazer().map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    nome_arquivo(&caminho)
+}
+
+/// Refaz pelo `PRONTO` (`"ok|Arq.qml"` ou `"erro: …"`).
+pub fn refazer() -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match refazer_em(&mut guarda) {
+        Ok(nome) => format!("ok|{nome}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Uma passada do observador (o QML chama a cada 1 s, T34).
 ///
 /// Devolve `igual`, `mudou Nome`, `quebrou Arq.qml:linha` ou `erro: …`.
@@ -2692,6 +2711,38 @@ pub(crate) mod tests {
         assert_eq!(std::fs::read_to_string(&arq).expect("lê3"), antes);
         let e = super::desfazer_em(&mut estado).expect_err("pilha vazia");
         assert!(e.contains("nada a desfazer"), "erro: {e}");
+    }
+
+    /// Refazer volta a edição desfeita no disco e no canvas; sem nada,
+    /// recusa explicando.
+    #[test]
+    fn refazer_volta_a_edicao() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("refazer");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let e = super::refazer_em(&mut estado).expect_err("pilha vazia");
+        assert!(e.contains("nada a refazer"), "erro: {e}");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        super::definir_em(&mut estado, &chave_botao, "text", "Vai").expect("edita");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        let nome = super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(nome, "LoginPage.qml", "nome: {nome}");
+        let texto = std::fs::read_to_string(&arq).expect("lê");
+        assert!(texto.contains("text: \"Vai\""), "disco: {texto}");
+        assert!(
+            super::arvore_em(&estado)
+                .expect("árvore")
+                .iter()
+                .any(|n| n.chave == chave_botao),
+            "canvas viu de novo"
+        );
     }
 
     /// T34: edição externa reestagia; quebrada trava e some ao corrigir.
