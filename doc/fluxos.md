@@ -18,6 +18,7 @@
 10. [Ciclo de vida do dispositivo](#10-ciclo-de-vida-do-dispositivo)
 11. [Jornada: do zero ao app no emulador](#11-jornada-do-zero-ao-app-no-emulador)
 12. [Módulos e quem chama quem](#12-módulos-e-quem-chama-quem)
+13. [Painel de Propriedades: da seleção à linha gravada](#13-painel-de-propriedades-da-seleção-à-linha-gravada)
 
 ---
 
@@ -378,3 +379,46 @@ flowchart BT
 ```
 
 A trilha A (Designer: `qml-source`, `catalog`, `style-rules`, `templates`) e a trilha B (Emulador: `image-store`, `vm-runtime`, `guest-bridge`) só se encontram no `app` e no ▶ Rodar. Por isso dá para desenvolver as duas em paralelo.
+
+---
+
+## 13. Painel de Propriedades: da seleção à linha gravada
+
+Como o painel se monta para o objeto escolhido e o que acontece com cada tipo de mudança. A tela está em [telas.md T3.4](telas.md#t34-propriedades).
+
+```mermaid
+flowchart TD
+    S([Clique no canvas, na Árvore ou na Busca]) --> ID[objeto: id · Tipo · linha]
+    ID --> CAT{Tipo no catálogo?}
+    CAT -- sim --> SEC[Seções do tipo<br/>Estilo do tema · Texto · Botão · Entrada · Layout]
+    CAT -- não --> AV[Só Avançado<br/>+ propriedade]
+    SEC --> COM[+ seções de todo objeto<br/>Visibilidade · Margens · Posição no pai]
+    AV --> COM
+    COM --> LER[Lê cada propriedade no arquivo]
+    LER --> V{Como está escrita?}
+    V -- não existe --> PAD[Mostra o padrão em cinza]
+    V -- valor fixo --> ED[Controle editável · ●]
+    V -- expressão --> EX["{} somente leitura<br/>Editar no código / Substituir"]
+
+    PAD --> M{Você mudou}
+    ED --> M
+    EX -- Substituir por valor fixo --> M
+    M -- digitou --> ESP[espera 1 s, Enter ou troca de seleção]
+    M -- interruptor, lista, botão --> JA[na hora]
+    M -- ↺ padrão --> APAGA[RemoveProperty: apaga a linha]
+    ESP --> GRAVA
+    JA --> GRAVA{A linha existe?}
+    GRAVA -- sim --> TROCA[SetProperty: troca só o valor]
+    GRAVA -- não --> INS[SetProperty: insere a linha<br/>com a indentação dos irmãos]
+
+    TROCA --> DISCO[(seu .qml no disco)]
+    INS --> DISCO
+    APAGA --> DISCO
+    DISCO --> REC[Canvas recarrega a página<br/>Código pisca a linha]
+    DISCO --> UNDO[Desfazer: mesma propriedade seguida = 1 passo]
+    DISCO --> VER[Verificador revisa a linha → ⚠ no painel e em T3.10]
+```
+
+- **Nada de prévia separada:** o que o painel mostra é lido do arquivo e o que ele grava é a linha do arquivo. Editar no VS Code atualiza o painel do mesmo jeito ([fluxo 5](#5-editei-no-vs-code--o-canvas-atualiza)).
+- **Expressão nunca é sobrescrita sem pedido:** "Substituir por valor fixo" é uma escolha explícita.
+- **Margens dentro de Column/Row** gravam no `padding` do contêiner (o objeto não tem âncoras ali); o painel diz isso ao lado do controle.

@@ -176,6 +176,36 @@ Button {
 '''
 ```
 
+Cada propriedade do catálogo diz **em que seção** do painel ela aparece e **com que controle** ([telas.md T3.4](telas.md#t34-propriedades)). Sem `secao`, vai para Avançado; sem `controle`, o painel escolhe pelo `tipo`. As seções Visibilidade, Margens e Posição no pai valem para todo objeto e não precisam ser repetidas em cada arquivo.
+
+```toml
+[[propriedades]]
+nome = "textSize"
+rotulo = "Tamanho"
+secao = "Estilo do tema"
+controle = "lista"
+opcoes = ["Label.XSmall", "Label.Small", "Label.Medium", "Label.Large", "Label.XLarge"]
+padrao = "Label.Medium"
+
+[[propriedades]]
+nome = "horizontalAlignment"
+rotulo = "Alinhamento"
+secao = "Texto"
+controle = "alinhamento"
+opcoes = ["Text.AlignLeft", "Text.AlignHCenter", "Text.AlignRight", "Text.AlignJustify"]
+padrao = "Text.AlignLeft"
+```
+
+| Campo | Para que serve |
+|---|---|
+| `nome` | Nome QML exato (`font.weight`, `anchors.margins`) |
+| `rotulo` | Texto em português no painel; a busca acha pelos dois |
+| `tipo` | `texto`, `numero`, `cor`, `bool` ou `nome` (valor da API, como `Text.ElideRight`) |
+| `secao` | Seção do painel (Estilo do tema, Texto, Botão, Entrada, Layout, Avançado) |
+| `controle` | `campo`, `medida` (gu/dp), `cor`, `interruptor`, `lista`, `alinhamento`, `estilo` (I/U/S), `margens`, `posicao`, `intervalo` |
+| `opcoes` | Valores da lista ou dos botões, na ordem em que aparecem |
+| `padrao` | O valor do componente quando a linha não existe (mostrado em cinza; `↺` volta a ele apagando a linha) |
+
 **Adicionar um componente é criar um arquivo de catálogo, sem mexer no código do uStudio.** O canvas não precisa de desenho próprio: ele usa o componente real.
 
 ---

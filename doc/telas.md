@@ -185,16 +185,92 @@ Planejados e ainda não implementados: o seletor de versão do UT (`24.04 ▾`) 
 
 ### T3.4 Propriedades
 
+O painel de ajuste do objeto selecionado. Ele se monta pelo **tipo** do objeto (vindo do catálogo): um rótulo mostra as seções de texto, um botão as de botão, uma coluna as de layout. Cada controle grava **uma linha do seu `.qml`**, e o que não tem controle continua acessível em "+ propriedade".
+
+```
+┌ T Rótulo ─────────────────────────────────────────┐
+│ [ tituloLabel                     ]  </>   ⋯      │ ← id (renomear, fluxo 8)
+│ ┌──────────────┬───────────┬──────────┐           │
+│ │ Propriedades │ Funções   │ Código   │           │ ← abas
+│ └──────────────┴───────────┴──────────┘           │
+│ 🔍 buscar propriedade…                             │
+├───────────────────────────────────────────────────┤
+│ ▾ Estilo do tema                                   │
+│   [ Grande (Large)                 ▾ ]  ≈ 2,5 gu  │
+│ ▾ Texto                                            │
+│   Texto {}  [ AudioCalc.                       ]  │
+│   Cor {}    [■ Texto do tema    ▾]   ●  ↺         │ ← ● alterado, ↺ padrão
+│   Peso      [ Normal ▾ ]    Estilo  [I] [U] [S]   │
+│   Alinhamento [⫷][≡][⫸][☰]  Máx. linhas [   ]    │
+│   Corte     [ … no fim ▾ ]  Quebra [ Palavra ▾ ]  │
+│ ▾ Visibilidade                                     │
+│   Visível {}  (●──)    Só em  [▯ celular][▭ tablet]│
+│   Opacidade  ──────────────●  [ 1,0 ]             │
+│ ▾ Margens                                          │
+│   ┌──── 2 gu ────┐                                │
+│   2 gu   objeto  2 gu                             │
+│   └──── 0 gu ────┘   [▣ iguais] [▢ separadas]     │
+│ ▾ Posição no pai                                   │
+│   [↖][↑][↗]                                       │
+│   [←][•][→]      Preencher largura  (──●)         │
+│   [↙][↓][↘]                                       │
+│ ▸ Avançado   + propriedade (qualquer QML)         │
+└───────────────────────────────────────────────────┘
+```
+
+**Cabeçalho e navegação**
+
 | Elemento | O que faz | Leva para |
 |---|---|---|
-| Cabeçalho `enterButton · Button` | O objeto em edição, em destaque; troca junto com a seleção | — |
-| Campo de texto ou número | Grava sozinho: 1 s depois de parar de digitar, no Enter, ao trocar a seleção e antes do Desfazer. Gravações seguidas da mesma propriedade são um passo só do desfazer | — |
-| Campo "Rótulo · `nomeQml`" | Cada propriedade mostra o rótulo em português **e o nome real no QML** | — |
-| Valor com `gu` | Medidas em grid units (`units.gu`), `dp` para menos de 1 gu; px só via "+ propriedade" (o Verificador avisa) | — |
-| Valor `{ }` (expressão) | Expressão escrita à mão (`pressed ? … : …`): mostrada somente leitura, com "Editar no código" ou "Substituir por valor fixo" | T3.8 |
-| Cor ▾ | Nesta ordem: papéis do tema (`positive`, `negative`, `focus`…), `LomiriColors`, cores do projeto (`Theme.qml`), hex. A escolha troca **só o valor** da linha `color:` no arquivo | T3.7 em "Editar cores do projeto…" |
-| + propriedade | Qualquer propriedade QML, mesmo fora do catálogo: digita o nome e o valor, e a linha é inserida no objeto | — |
-| `</>` no cabeçalho | Abre o código já rolado na linha do elemento | T3.8 |
+| Ícone e tipo (`T Rótulo`) | O tipo do objeto, com o rótulo em português do catálogo | — |
+| Campo do id | O `id` do objeto. Trocar aqui renomeia com segurança em todos os arquivos | [fluxo 8](fluxos.md#8-renomear-um-id-com-segurança) |
+| `</>` | Abre o código já rolado na linha do objeto | T3.8 |
+| `⋯` | Duplicar, apagar, envolver em Column/Row/Item, copiar o bloco QML | — |
+| Abas | **Propriedades** (este painel), **Funções** (T3.5, os sinais e o que fazem), **Código** (o bloco QML só deste objeto, editável) | T3.5 / T3.8 |
+| buscar propriedade… | Filtra as seções pelo rótulo em português ou pelo nome QML (`cor`, `color`, `margem`, `anchors`); com texto, mostra só as linhas que batem, de todas as seções | — |
+
+**Seções.** Cada seção dobra (▾/▸) e lembra o estado por tipo. A ordem é sempre a mesma: o estilo do tema primeiro, as propriedades próprias do tipo, depois as que todo objeto tem.
+
+| Seção | Aparece em | Propriedades (rótulo → QML) |
+|---|---|---|
+| Estilo do tema | Label, Button, TextField, TextArea | Tamanho por nome → `textSize: Label.Large`. É o jeito recomendado ([padroes-ut.md §5](padroes-ut.md)); número em px só em Avançado, com aviso |
+| Texto | Label, Button, TextField, TextArea | Texto → `text` (mantém o `i18n.tr`), Cor → `color`, Peso → `font.weight`, Estilo → `font.italic` / `font.underline` / `font.strikeout`, Alinhamento → `horizontalAlignment`, Máx. linhas → `maximumLineCount`, Corte → `elide`, Quebra → `wrapMode`, Altura da linha → `lineHeight`, Espaço entre letras → `font.letterSpacing` |
+| Botão | Button | Cor do botão → `color`, Ícone → `iconName`, Ativo → `enabled` |
+| Entrada | TextField, TextArea | Texto de exemplo → `placeholderText`, Senha → `echoMode`, Só leitura → `readOnly`, Teclado → `inputMethodHints` |
+| Layout | Column, Row, Grid | Espaço entre filhos → `spacing`, Margens internas → `padding` / `topPadding`… |
+| Visibilidade | todos | Visível → `visible`, Só em → expressão de largura (abaixo), Opacidade → `opacity` |
+| Margens | todos | Com âncoras: `anchors.margins` (iguais) ou `anchors.leftMargin`… (separadas); dentro de Column/Row, mostra e edita o `padding` do pai e avisa que a margem é do contêiner |
+| Posição no pai | todos | Grade 3×3 → âncoras (`anchors.left`, `anchors.horizontalCenter`…); "Preencher largura" → `anchors.left` + `anchors.right` (ou `width: parent.width` dentro de Column) |
+| Avançado | todos | + propriedade (qualquer nome e valor QML), `objectName`, `z`, `clip`, tamanho em px |
+
+**Controles por tipo de valor**
+
+| Valor | Controle | Exemplo gravado |
+|---|---|---|
+| Texto | Campo; mantém `i18n.tr("…")` se já existir | `text: i18n.tr("AudioCalc.")` |
+| Número com medida | Campo com unidade gu/dp | `spacing: units.gu(2)` |
+| Cor | Lista: papéis do tema, `LomiriColors`, cores do projeto (`Theme.qml`), hex | `color: theme.palette.normal.baseText` |
+| Sim/não | Interruptor (aplica na hora) | `visible: false` |
+| Nome oficial | Lista com os nomes da API | `elide: Text.ElideRight` |
+| Alinhamento | Botões com ícone | `horizontalAlignment: Text.AlignHCenter` |
+| Margens | Caixa com os quatro lados, iguais ou separadas | `anchors.margins: units.gu(2)` |
+| Posição | Grade 3×3 | `anchors.centerIn: parent` |
+| Intervalo | Barra + campo | `opacity: 0.6` |
+
+**Estado de cada linha**
+
+| Sinal | Significa | Ação |
+|---|---|---|
+| `●` ao lado do rótulo | A propriedade **está escrita no arquivo** (os sem ponto mostram o padrão do componente, em cinza) | — |
+| `↺` | Volta ao padrão: **apaga a linha** do arquivo | — |
+| `{}` | Vincular: troca o valor fixo por uma expressão (outra propriedade, `emailField.text`, condição) | Expressão: mostrada somente leitura, com "Editar no código" ou "Substituir por valor fixo" ([designer.md §2.3](designer.md#23-valores-que-o-painel-entende-e-valores-que-ele-só-mostra)) |
+| ⚠ | O Verificador tem aviso para essa linha (px em fonte, cor fixa onde há papel do tema) | T3.10 |
+
+**Gravar.** Campo de texto ou número grava sozinho: 1 s depois de parar de digitar, no Enter, ao trocar a seleção e antes do Desfazer. Interruptor, lista e botões gravam na hora. Gravações seguidas da mesma propriedade são **um passo só** do desfazer. Sem nada selecionado, o painel diz "Selecione um objeto no canvas ou na árvore".
+
+**Só em celular / tablet.** O Ubuntu Touch não tem "tipo de aparelho"; tem largura (convergência, [padroes-ut.md §4](padroes-ut.md)). "Só em celular" grava `visible: <raiz>.width < units.gu(80)`, e "Só em tablet", o contrário; marcar os dois apaga a linha.
+
+**O que o painel não oferece (e por quê).** Sombra, gradiente e fonte própria não existem no visual Suru (plano, fonte Ubuntu); quem precisar usa "+ propriedade" ou o código, e o Verificador avisa. "Selecionável" não existe no `Label`: o painel sugere trocar por `TextArea` somente leitura.
 
 ### T3.5 Funções
 
