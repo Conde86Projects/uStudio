@@ -61,7 +61,7 @@ pub fn parar_em(pid_arquivo: &str) -> Result<String, String> {
 }
 
 /// Morto: sumiu do `/proc` ou virou zumbi (morto, só falta colher).
-fn processo_morto(pid: u32) -> bool {
+pub(crate) fn processo_morto(pid: u32) -> bool {
     let estado = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
     if estado.is_empty() {
         return true;
@@ -118,7 +118,7 @@ pub fn comando_rodar(bin: &str, janela: Option<&Janela>) -> String {
 }
 
 /// O programa existe (caminho direto ou no `PATH`)?
-fn tem_bin(bin: &str) -> bool {
+pub(crate) fn tem_bin(bin: &str) -> bool {
     if bin.contains('/') {
         return Path::new(bin).is_file();
     }
@@ -275,7 +275,7 @@ pub fn rodar_em(
 }
 
 /// Últimas linhas do arquivo (uma linha quando vazio/ilegível).
-fn ultimas_linhas(caminho: &str, n: usize) -> String {
+pub(crate) fn ultimas_linhas(caminho: &str, n: usize) -> String {
     let texto = std::fs::read_to_string(caminho).unwrap_or_default();
     let linhas: Vec<&str> = texto.lines().rev().take(n).collect();
     if linhas.is_empty() {

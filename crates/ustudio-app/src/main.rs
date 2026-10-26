@@ -19,6 +19,7 @@ mod ponte_disp;
 pub mod processos;
 pub mod projeto;
 mod rodar;
+mod empacotar;
 mod sessao;
 mod stage;
 

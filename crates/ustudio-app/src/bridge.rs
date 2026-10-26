@@ -76,6 +76,18 @@ pub mod ponte {
         #[qinvokable]
         fn parar(self: Pin<&mut Self>) -> QString;
 
+        /// Empacota com `clickable build` destacado (`"ok|log"` ou `"erro: …"`).
+        #[qinvokable]
+        fn empacotar(self: Pin<&mut Self>) -> QString;
+
+        /// Estado do empacotar (`"empacotando"`, `"pronto|código|cauda"` ou `""`).
+        #[qinvokable]
+        fn empacotar_estado(self: Pin<&mut Self>) -> QString;
+
+        /// Para o empacotar (`"ok|…"` ou `"erro: …"`).
+        #[qinvokable]
+        fn parar_empacotar(self: Pin<&mut Self>) -> QString;
+
         /// Cria a cor (`"ok|nome"` ou `"erro: …"`).
         #[qinvokable]
         fn tema_criar(self: Pin<&mut Self>, nome: QString, valor: QString) -> QString;
@@ -190,11 +202,7 @@ pub mod ponte {
 
         /// Renomeia a página e cada `push` para ela: `"ok|Nova.qml"`.
         #[qinvokable]
-        fn renomear_pagina(
-            self: Pin<&mut Self>,
-            nome: QString,
-            novo: QString,
-        ) -> QString;
+        fn renomear_pagina(self: Pin<&mut Self>, nome: QString, novo: QString) -> QString;
 
         /// Cria o projeto (T2) e abre ele no canvas:
         /// `"ok|Inicial.qml|aviso"` (aviso vazio = aparelho combina).
@@ -823,6 +831,28 @@ impl ponte::Ponte {
     /// Para o Rodar (`"ok|…"` ou `"erro: …"`).
     pub fn parar(self: Pin<&mut Self>) -> QString {
         QString::from(&crate::rodar::parar())
+    }
+
+    /// Empacota com `clickable build` (M15.1).
+    pub fn empacotar(self: Pin<&mut Self>) -> QString {
+        let r = match crate::stage::PRONTO.get().and_then(|m| m.lock().ok()) {
+            Some(guarda) => match crate::empacotar::empacotar_em(&guarda, "clickable") {
+                Ok(log) => format!("ok|{log}"),
+                Err(e) => e,
+            },
+            None => "erro: sessão de edição ausente".to_string(),
+        };
+        QString::from(&r)
+    }
+
+    /// Estado do empacotar, para a tela saber quando o build termina.
+    pub fn empacotar_estado(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::empacotar::estado())
+    }
+
+    /// Para o empacotar (`"ok|…"` ou `"erro: …"`).
+    pub fn parar_empacotar(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::empacotar::parar())
     }
 
     /// Ignora o aviso aqui (T40).

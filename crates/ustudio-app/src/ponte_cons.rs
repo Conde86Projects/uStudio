@@ -23,6 +23,10 @@ pub mod ponte_cons {
         #[qinvokable]
         fn ler(self: Pin<&mut Self>, n: QString) -> QString;
 
+        /// Últimas linhas do log do empacotar (M15.1).
+        #[qinvokable]
+        fn ler_empacotar(self: Pin<&mut Self>, n: QString) -> QString;
+
         /// Log do app no convidado via SSH (`n` linhas do dispositivo).
         #[qinvokable]
         fn ler_convidado(self: Pin<&mut Self>, n: QString, dispositivo: QString) -> QString;
@@ -66,6 +70,21 @@ impl crate::ponte_cons::ponte_cons::PonteConsole {
             .unwrap_or(200);
         match crate::console::ler_cauda(
             std::path::Path::new(crate::rodar::caminho_log()),
+            n,
+        ) {
+            Ok(linhas) => QString::from(&linhas.join("\n")),
+            Err(_) => QString::from(""),
+        }
+    }
+
+    /// Últimas linhas do log do empacotar (M15.1).
+    pub fn ler_empacotar(self: Pin<&mut Self>, n: QString) -> QString {
+        let n: usize = String::from(&n)
+            .parse()
+            .map(crate::console::normalizar_n)
+            .unwrap_or(200);
+        match crate::console::ler_cauda(
+            std::path::Path::new(crate::empacotar::caminho_log()),
             n,
         ) {
             Ok(linhas) => QString::from(&linhas.join("\n")),
