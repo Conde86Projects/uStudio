@@ -103,6 +103,65 @@ Dialogo {
         onEscolhido: novo.tema = valor
     }
 
+    // Prévia do tema com os componentes Lomiri de verdade (como o canvas
+    // aplica o tema do projeto) e a dica de que dá para trocar depois.
+    Row {
+        width: parent.width
+        spacing: 12
+        StyledItem {
+            id: previa
+            width: 176
+            height: 132
+            theme: ThemeSettings {
+                name: "Lomiri.Components.Themes." + novo.tema
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: estilo.raioMedio
+                color: previa.theme.palette.normal.background
+                border.color: estilo.linha
+                clip: true
+                Column {
+                    x: units.gu(1.5)
+                    y: units.gu(1.5)
+                    width: parent.width - units.gu(3)
+                    spacing: units.gu(1)
+                    Label {
+                        width: parent.width
+                        text: nome.text !== "" ? nome.text : "MeuApp"
+                        textSize: Label.Large
+                        elide: Text.ElideRight
+                    }
+                    TextField {
+                        width: parent.width
+                        placeholderText: "E-mail"
+                    }
+                    Button {
+                        width: parent.width
+                        text: "Entrar"
+                        color: previa.theme.palette.normal.positive
+                    }
+                }
+                // Só para ver: o clique não chega nos componentes.
+                MouseArea {
+                    anchors.fill: parent
+                }
+            }
+        }
+        Text {
+            width: parent.width - previa.width - 12
+            anchors.verticalCenter: parent.verticalCenter
+            text: novo.tema === "Ambiance"
+                  ? "Ambiance: fundo claro, o tema padrão dos componentes Lomiri."
+                    + "\n\nDá para trocar depois no menu ☀/☾ ao lado do aparelho, na barra do canvas."
+                  : "SuruDark: fundo escuro, mais confortável à noite e em telas OLED."
+                    + "\n\nDá para trocar depois no menu ☀/☾ ao lado do aparelho, na barra do canvas."
+            wrapMode: Text.WordWrap
+            color: estilo.textoSecundario
+            font.pixelSize: estilo.tamanhoMiudo
+        }
+    }
+
     Text { text: "Visualizar em"; color: estilo.textoSecundario }
     Escolha {
         width: parent.width

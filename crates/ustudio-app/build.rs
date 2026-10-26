@@ -29,6 +29,7 @@ fn main() {
             .qml_file("qml/CampoTexto.qml")
             .qml_file("qml/Escolha.qml")
             .qml_file("qml/Marcador.qml")
+            .qml_file("qml/ItemMenu.qml")
             .qml_file("qml/Estilo.qml"),
     )
     .files([

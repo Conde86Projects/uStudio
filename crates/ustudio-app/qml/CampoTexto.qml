@@ -14,6 +14,10 @@ Rectangle {
     property alias readOnly: entrada.readOnly
     property alias echoMode: entrada.echoMode
     property string exemplo: ""
+    // Em foco (o painel de Propriedades não se remonta enquanto se digita).
+    readonly property alias focado: entrada.activeFocus
+    // Texto à direita, dentro do campo (unidade: `gu`).
+    property string sufixo: ""
     signal accepted()
     signal parou()
 
@@ -32,7 +36,7 @@ Rectangle {
         anchors {
             fill: parent
             leftMargin: 8
-            rightMargin: 8
+            rightMargin: campo.sufixo !== "" ? unidade.width + 12 : 8
         }
         verticalAlignment: TextInput.AlignVCenter
         color: readOnly ? estilo.textoSecundario : estilo.texto
@@ -64,5 +68,17 @@ Rectangle {
         text: campo.exemplo
         color: estilo.textoApagado
         elide: Text.ElideRight
+    }
+
+    Text {
+        id: unidade
+        visible: campo.sufixo !== ""
+        anchors {
+            right: parent.right
+            rightMargin: 8
+            verticalCenter: parent.verticalCenter
+        }
+        text: campo.sufixo
+        color: estilo.textoApagado
     }
 }

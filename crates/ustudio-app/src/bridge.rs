@@ -138,13 +138,23 @@ pub mod ponte {
         #[qinvokable]
         fn componentes(self: Pin<&mut Self>) -> QString;
 
-        /// Propriedades editáveis da chave (`"nome|rotulo|tipo"`, uma por linha).
+        /// Propriedades editáveis da chave, uma por linha:
+        /// `"nome|rotulo|tipo|secao|controle|opcoes|padrao|forma|atual"`.
         #[qinvokable]
         fn propriedades(self: Pin<&mut Self>, chave: QString) -> QString;
 
         /// Define a propriedade (valor cru do painel): `"ok|chave|rotulo"`.
         #[qinvokable]
         fn definir(self: Pin<&mut Self>, chave: QString, nome: QString, texto: QString) -> QString;
+
+        /// Posição no pai (`h`: esquerda/centro/direita/preencher/nenhum,
+        /// `v`: topo/meio/base/nenhum, `""` mantém): `"ok|chave|rotulo"`.
+        #[qinvokable]
+        fn posicionar(self: Pin<&mut Self>, chave: QString, h: QString, v: QString) -> QString;
+
+        /// Só em `celular`, `tablet` ou `todos`: `"ok|chave|rotulo"`.
+        #[qinvokable]
+        fn so_em(self: Pin<&mut Self>, chave: QString, qual: QString) -> QString;
 
         /// Renomeia o `id:` do objeto (`"ok|chave|rotulo"` ou `"erro: …"`).
         #[qinvokable]
@@ -453,7 +463,7 @@ impl ponte::Ponte {
     }
 
     /// Propriedades editáveis da chave
-    /// (`"nome|rotulo|tipo|secao|controle|opcoes|padrao"`, uma por linha;
+    /// (`"nome|rotulo|tipo|secao|controle|opcoes|padrao|forma|atual"`, uma por linha;
     /// opções com `,`).
     pub fn propriedades(self: Pin<&mut Self>, chave: QString) -> QString {
         let chave = String::from(&chave);
@@ -463,14 +473,16 @@ impl ponte::Ponte {
                     .iter()
                     .map(|p| {
                         format!(
-                            "{}|{}|{}|{}|{}|{}|{}",
+                            "{}|{}|{}|{}|{}|{}|{}|{}|{}",
                             p.nome,
                             p.rotulo,
                             p.tipo,
                             p.secao,
                             p.controle,
                             p.opcoes.join(","),
-                            p.padrao
+                            p.padrao.replace('|', "/"),
+                            p.forma,
+                            p.atual.replace('\n', " ")
                         )
                     })
                     .collect::<Vec<_>>()
@@ -685,6 +697,32 @@ impl ponte::Ponte {
     }
 
     /// Define a propriedade (valor cru do painel): `"ok|chave|rotulo"`.
+    pub fn posicionar(mut self: Pin<&mut Self>, chave: QString, h: QString, v: QString) -> QString {
+        let r = match crate::stage::posicionar(
+            &String::from(&chave),
+            &String::from(&h),
+            &String::from(&v),
+        ) {
+            Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+            Err(e) => format!("erro: {e}"),
+        };
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    pub fn so_em(mut self: Pin<&mut Self>, chave: QString, qual: QString) -> QString {
+        let r = match crate::stage::so_em(&String::from(&chave), &String::from(&qual)) {
+            Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+            Err(e) => format!("erro: {e}"),
+        };
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
     pub fn definir(
         mut self: Pin<&mut Self>,
         chave: QString,

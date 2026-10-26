@@ -1317,13 +1317,9 @@ pub fn propriedades_de(chave: &str) -> Result<Vec<PropriedadePainel>, String> {
     use ustudio_core::catalog::Catalogo;
     let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
     let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
-    let alvo = estado
-        .alvos
-        .get(chave)
-        .cloned()
-        .ok_or_else(|| format!("chave fora do mapa: {chave}"))?;
     let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
-    Ok(painel_do_tipo(&cat, &alvo.tipo))
+    let (_, doc, obj) = alvo_por_chave(&estado, chave)?;
+    Ok(painel_do_objeto(&cat, &doc, obj))
 }
 
 /// Mapeia o tipo do catálogo para as linhas do painel (ordem do TOML).
@@ -1342,9 +1338,373 @@ fn painel_do_tipo(
                 controle: p.controle,
                 opcoes: p.opcoes,
                 padrao: p.padrao.unwrap_or_default(),
+                forma: String::new(),
+                atual: String::new(),
             })
         })
         .collect()
+}
+
+/// Ordem fixa das seções no painel (T3.4): as do tipo, depois as de todo
+/// objeto; seção desconhecida fica antes de Visibilidade.
+const ORDEM_SECOES: &[&str] = &[
+    "Estilo do tema",
+    "Texto",
+    "Botão",
+    "Entrada",
+    "Valor",
+    "Imagem",
+    "Forma",
+    "Página",
+    "Lista",
+    "Layout",
+    "Visibilidade",
+    "Margens",
+    "Posição no pai",
+    "Avançado",
+];
+
+/// Linhas que todo objeto tem (doc/propriedades.md, "Seções de todo
+/// objeto"): `nome, rótulo, tipo, seção, controle, padrão`. `so_em` e
+/// `posicao` são linhas do painel que gravam várias propriedades.
+const LINHAS_COMUNS: &[(&str, &str, &str, &str, &str, &str)] = &[
+    ("visible", "Visível", "bool", "Visibilidade", "interruptor", "true"),
+    ("so_em", "Só em", "nome", "Visibilidade", "so_em", ""),
+    ("opacity", "Opacidade", "numero", "Visibilidade", "intervalo", "1"),
+    ("anchors.margins", "Margens iguais", "medida", "Margens", "margens", "0"),
+    ("anchors.topMargin", "Em cima", "medida", "Margens", "margens", "0"),
+    ("anchors.leftMargin", "À esquerda", "medida", "Margens", "margens", "0"),
+    ("anchors.rightMargin", "À direita", "medida", "Margens", "margens", "0"),
+    ("anchors.bottomMargin", "Embaixo", "medida", "Margens", "margens", "0"),
+    ("posicao", "Posição", "nome", "Posição no pai", "posicao", ""),
+    ("width", "Largura", "medida", "Avançado", "medida", "tamanho natural"),
+    ("height", "Altura", "medida", "Avançado", "medida", "tamanho natural"),
+    ("z", "Camada", "numero", "Avançado", "campo", "0"),
+    ("clip", "Cortar o que sai", "bool", "Avançado", "interruptor", "false"),
+];
+
+/// Âncoras que a Posição no pai controla.
+const ANCORAS: &[&str] = &[
+    "anchors.fill",
+    "anchors.centerIn",
+    "anchors.left",
+    "anchors.right",
+    "anchors.horizontalCenter",
+    "anchors.top",
+    "anchors.bottom",
+    "anchors.verticalCenter",
+];
+
+/// Painel do objeto: as linhas do tipo e as de todo objeto, na ordem das
+/// seções, cada uma com o valor escrito no arquivo.
+fn painel_do_objeto(
+    cat: &ustudio_core::catalog::Catalogo,
+    doc: &QmlDocument,
+    obj: usize,
+) -> Vec<PropriedadePainel> {
+    let objeto = doc.objeto(obj);
+    let mut linhas = painel_do_tipo(cat, &objeto.type_name);
+    for (nome, rotulo, tipo, secao, controle, padrao) in LINHAS_COMUNS {
+        if linhas.iter().any(|p| p.nome == *nome) {
+            continue;
+        }
+        linhas.push(PropriedadePainel {
+            nome: (*nome).to_string(),
+            rotulo: (*rotulo).to_string(),
+            tipo: (*tipo).to_string(),
+            secao: (*secao).to_string(),
+            controle: (*controle).to_string(),
+            opcoes: Vec::new(),
+            padrao: (*padrao).to_string(),
+            forma: String::new(),
+            atual: String::new(),
+        });
+    }
+    let posto = |secao: &str| {
+        ORDEM_SECOES
+            .iter()
+            .position(|s| *s == secao)
+            .unwrap_or_else(|| ORDEM_SECOES.iter().position(|s| *s == "Visibilidade").unwrap_or(0))
+    };
+    linhas.sort_by_key(|p| posto(&p.secao));
+    for linha in &mut linhas {
+        let (forma, atual) = match linha.nome.as_str() {
+            "posicao" => {
+                let (h, v) = posicao_atual(objeto);
+                if h.is_empty() && v.is_empty() {
+                    (String::new(), String::new())
+                } else {
+                    ("literal".to_string(), format!("{h},{v}"))
+                }
+            }
+            "so_em" => {
+                let qual = objeto
+                    .props
+                    .iter()
+                    .find(|p| p.name == "visible")
+                    .map(|p| so_em_de(&p.text))
+                    .unwrap_or("");
+                if qual.is_empty() {
+                    (String::new(), String::new())
+                } else {
+                    ("literal".to_string(), qual.to_string())
+                }
+            }
+            nome => match objeto.props.iter().find(|p| p.name == nome) {
+                Some(prop) => forma_e_valor(linha, prop),
+                None => (String::new(), String::new()),
+            },
+        };
+        linha.forma = forma;
+        linha.atual = atual;
+    }
+    linhas
+}
+
+/// Como o painel mostra um valor escrito (forma, valor).
+fn forma_e_valor(
+    linha: &PropriedadePainel,
+    prop: &ustudio_core::qml_source::Property,
+) -> (String, String) {
+    use ustudio_core::qml_source::ValueKind;
+    let texto = prop.text.trim();
+    let par = |forma: &str, valor: &str| (forma.to_string(), valor.to_string());
+    match prop.kind {
+        ValueKind::Literal => par("literal", &sem_aspas(texto)),
+        ValueKind::Gu => match texto.strip_prefix("units.gu(").and_then(|r| r.strip_suffix(')')) {
+            Some(numero) => par("gu", numero.trim()),
+            None => par("gu", texto),
+        },
+        ValueKind::PaletteRole => par("papel", texto),
+        ValueKind::Expression => {
+            if let Some(dentro) = traduzido(texto) {
+                par("traduzido", &dentro)
+            } else if linha.opcoes.iter().any(|o| o == texto) {
+                par("opcao", texto)
+            } else {
+                par("expressao", &texto.replace('\n', " "))
+            }
+        }
+    }
+}
+
+/// `"Oi"` → `Oi` (desfaz o escape); outros literais passam como estão.
+fn sem_aspas(texto: &str) -> String {
+    match texto.strip_prefix('"').and_then(|r| r.strip_suffix('"')) {
+        Some(dentro) => dentro.replace("\\\"", "\"").replace("\\\\", "\\"),
+        None => texto.to_string(),
+    }
+}
+
+/// O texto de `i18n.tr("…")` simples (sem argumentos extras).
+fn traduzido(texto: &str) -> Option<String> {
+    let dentro = texto.strip_prefix("i18n.tr(")?.strip_suffix(')')?.trim();
+    if dentro.len() >= 2 && dentro.starts_with('"') && dentro.ends_with('"')
+        && !dentro[1..dentro.len() - 1].contains("\",")
+    {
+        Some(sem_aspas(dentro))
+    } else {
+        None
+    }
+}
+
+/// `celular`/`tablet` quando o `visible` é a expressão do "Só em".
+fn so_em_de(texto: &str) -> &'static str {
+    if texto.contains("< units.gu(80)") {
+        "celular"
+    } else if texto.contains(">= units.gu(80)") {
+        "tablet"
+    } else {
+        ""
+    }
+}
+
+/// Posição atual pelas âncoras (`h`, `v`): esquerda/centro/direita/
+/// preencher e topo/meio/base; vazio sem âncora no eixo.
+fn posicao_atual(objeto: &ustudio_core::qml_source::QmlObject) -> (String, String) {
+    let tem = |n: &str| objeto.props.iter().any(|p| p.name == n);
+    if tem("anchors.centerIn") {
+        return ("centro".to_string(), "meio".to_string());
+    }
+    if tem("anchors.fill") {
+        return ("preencher".to_string(), String::new());
+    }
+    let h = if tem("anchors.left") && tem("anchors.right") {
+        "preencher"
+    } else if tem("anchors.left") {
+        "esquerda"
+    } else if tem("anchors.horizontalCenter") {
+        "centro"
+    } else if tem("anchors.right") {
+        "direita"
+    } else {
+        ""
+    };
+    let v = if tem("anchors.top") {
+        "topo"
+    } else if tem("anchors.verticalCenter") {
+        "meio"
+    } else if tem("anchors.bottom") {
+        "base"
+    } else {
+        ""
+    };
+    (h.to_string(), v.to_string())
+}
+
+/// Pai do objeto (`None` na raiz).
+fn pai_de(doc: &QmlDocument, obj: usize) -> Option<usize> {
+    doc.objects.iter().position(|o| o.children.contains(&obj))
+}
+
+/// Edições da Posição no pai: `h` (esquerda, centro, direita, preencher,
+/// nenhum) e `v` (topo, meio, base, nenhum); `""` mantém o eixo. Dentro
+/// de Column o vertical não vale; em Row, o horizontal; em Grid/Flow,
+/// nenhum (o contêiner posiciona).
+fn ops_posicionar(
+    doc: &QmlDocument,
+    obj: usize,
+    h: &str,
+    v: &str,
+) -> Vec<ustudio_core::qml_source::EditOp> {
+    use ustudio_core::qml_source::EditOp;
+    let objeto = doc.objeto(obj);
+    let pai = pai_de(doc, obj).map(|p| doc.objeto(p).type_name.as_str()).unwrap_or("");
+    let h_vale = !matches!(pai, "Row" | "Grid" | "Flow");
+    let v_vale = !matches!(pai, "Column" | "Grid" | "Flow");
+    let (h_atual, v_atual) = posicao_atual(objeto);
+    let escolha = |pedido: &str, vale: bool, atual: String| -> String {
+        if pedido.is_empty() || !vale {
+            atual
+        } else if pedido == "nenhum" {
+            String::new()
+        } else {
+            pedido.to_string()
+        }
+    };
+    let h2 = escolha(h, h_vale, h_atual);
+    let v2 = escolha(v, v_vale, v_atual);
+    let mut quer: Vec<(&str, &str)> = Vec::new();
+    if h2 == "centro" && v2 == "meio" {
+        quer.push(("anchors.centerIn", "parent"));
+    } else {
+        match h2.as_str() {
+            "esquerda" => quer.push(("anchors.left", "parent.left")),
+            "centro" => quer.push(("anchors.horizontalCenter", "parent.horizontalCenter")),
+            "direita" => quer.push(("anchors.right", "parent.right")),
+            "preencher" => {
+                quer.push(("anchors.left", "parent.left"));
+                quer.push(("anchors.right", "parent.right"));
+            }
+            _ => {}
+        }
+        match v2.as_str() {
+            "topo" => quer.push(("anchors.top", "parent.top")),
+            "meio" => quer.push(("anchors.verticalCenter", "parent.verticalCenter")),
+            "base" => quer.push(("anchors.bottom", "parent.bottom")),
+            _ => {}
+        }
+    }
+    let referencia = doc.referencia(obj);
+    let mut ops = Vec::new();
+    for prop in &objeto.props {
+        if ANCORAS.contains(&prop.name.as_str())
+            && !quer.iter().any(|(n, v)| *n == prop.name && *v == prop.text.trim())
+        {
+            ops.push(EditOp::RemoveProperty {
+                obj: referencia.clone(),
+                name: prop.name.clone(),
+            });
+        }
+    }
+    for (nome, valor) in quer {
+        let ja = objeto
+            .props
+            .iter()
+            .any(|p| p.name == nome && p.text.trim() == valor);
+        if !ja {
+            ops.push(EditOp::SetProperty {
+                obj: referencia.clone(),
+                name: nome.to_string(),
+                value: valor.to_string(),
+            });
+        }
+    }
+    ops
+}
+
+/// Edições do "Só em": `celular` (largura da raiz < 80 gu), `tablet`
+/// (≥ 80 gu) ou `todos` (apaga o `visible` do "Só em"). Pede id na raiz.
+fn ops_so_em(
+    doc: &QmlDocument,
+    obj: usize,
+    qual: &str,
+) -> Result<Vec<ustudio_core::qml_source::EditOp>, String> {
+    use ustudio_core::qml_source::EditOp;
+    let referencia = doc.referencia(obj);
+    let atual = doc
+        .objeto(obj)
+        .props
+        .iter()
+        .find(|p| p.name == "visible")
+        .map(|p| p.text.clone());
+    if qual == "todos" {
+        return Ok(match atual {
+            Some(t) if !so_em_de(&t).is_empty() => vec![EditOp::RemoveProperty {
+                obj: referencia,
+                name: "visible".to_string(),
+            }],
+            _ => Vec::new(),
+        });
+    }
+    let raiz = doc
+        .objects
+        .first()
+        .and_then(|o| o.id.clone())
+        .ok_or("dê um id à raiz da página para usar \"Só em\"")?;
+    let comparar = match qual {
+        "celular" => "<",
+        "tablet" => ">=",
+        outro => return Err(format!("só em: {outro}?")),
+    };
+    Ok(vec![EditOp::SetProperty {
+        obj: referencia,
+        name: "visible".to_string(),
+        value: format!("{raiz}.width {comparar} units.gu(80)"),
+    }])
+}
+
+/// Aplica várias edições como um passo só do desfazer (mescla pela chave).
+fn aplicar_varias(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    rotulo_mescla: &str,
+    montar: impl FnOnce(&QmlDocument, usize) -> Result<Vec<ustudio_core::qml_source::EditOp>, String>,
+) -> Result<(String, String), String> {
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let ops = montar(&doc, obj)?;
+    let mescla = format!("{chave}|{rotulo_mescla}");
+    for op in &ops {
+        aplicar_e_gravar_mesclando(estado, &alvo, op, &mescla)?;
+    }
+    let rotulo = estado.mapa.get(chave).cloned().ok_or("objeto sumiu do mapa")?;
+    Ok((chave.to_string(), rotulo))
+}
+
+/// Posição no pai (T3.4): troca as âncoras num passo só do desfazer.
+pub fn posicionar(chave: &str, h: &str, v: &str) -> Result<(String, String), String> {
+    let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
+    let mut estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    aplicar_varias(&mut estado, chave, "posicao", |doc, obj| {
+        Ok(ops_posicionar(doc, obj, h, v))
+    })
+}
+
+/// Só em celular / tablet / todos (T3.4).
+pub fn so_em(chave: &str, qual: &str) -> Result<(String, String), String> {
+    let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
+    let mut estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    aplicar_varias(&mut estado, chave, "so_em", |doc, obj| ops_so_em(doc, obj, qual))
 }
 
 /// Propriedade para o painel
@@ -1364,6 +1724,13 @@ pub struct PropriedadePainel {
     pub opcoes: Vec<String>,
     /// Padrão do catálogo (`""` quando não há).
     pub padrao: String,
+    /// Como a linha está escrita no arquivo: `""` (não está), `literal`,
+    /// `gu`, `papel`, `opcao` (valor da lista), `traduzido` (`i18n.tr`) ou
+    /// `expressao` (só leitura no painel).
+    pub forma: String,
+    /// O valor como o painel mostra (`Oi` de `i18n.tr("Oi")`, `2` de
+    /// `units.gu(2)`); `""` quando a linha não está no arquivo.
+    pub atual: String,
 }
 
 /// Formata o valor cru do painel para o QML exato (T32).
@@ -1420,7 +1787,16 @@ pub fn definir_em(
         .propriedade(&tipo_objeto, nome)
         .map(|p| p.tipo)
         .unwrap_or_default();
-    let valor = formatar_valor(&categoria, texto)?;
+    let mut valor = formatar_valor(&categoria, texto)?;
+    // Texto já traduzido continua traduzido (doc/telas.md T3.4).
+    let era_traduzido = doc
+        .objeto(obj)
+        .props
+        .iter()
+        .any(|p| p.name == nome && traduzido(p.text.trim()).is_some());
+    if categoria == "texto" && era_traduzido {
+        valor = format!("i18n.tr({valor})");
+    }
     let op = EditOp::SetProperty {
         obj: doc.referencia(obj),
         name: nome.to_string(),
@@ -2432,7 +2808,7 @@ pub(crate) mod tests {
         assert!(com_bloco.contains("Dialog {"), "bloco: {com_bloco}");
         super::definir_em(&mut estado, &chave_nova, "title", "Sair?").expect("edita");
         let com_titulo = std::fs::read_to_string(&arq).expect("lê3");
-        assert!(com_titulo.contains("title: \"Sair?\""), "texto: {com_titulo}");
+        assert!(com_titulo.contains("title: i18n.tr(\"Sair?\")"), "texto: {com_titulo}");
         super::desfazer_em(&mut estado).expect("desfaz edição");
         let sem_titulo = std::fs::read_to_string(&arq).expect("lê4");
         assert!(!sem_titulo.contains("Sair?"), "voltou: {sem_titulo}");
@@ -2476,7 +2852,7 @@ pub(crate) mod tests {
         // Propriedade no objeto novo: valor formatado no disco.
         super::definir_em(&mut estado, &chave_nova, "text", "Vai").expect("edita");
         let com_texto = std::fs::read_to_string(&arq).expect("lê3");
-        assert!(com_texto.contains("text: \"Vai\""), "formatou: {com_texto}");
+        assert!(com_texto.contains("text: i18n.tr(\"Vai\")"), "formatou: {com_texto}");
         // Desfazer volta a edição (o bloco continua) e depois o arrasto.
         super::desfazer_em(&mut estado).expect("desfaz edição");
         let sem_texto = std::fs::read_to_string(&arq).expect("lê4");
@@ -2545,12 +2921,12 @@ pub(crate) mod tests {
             .expect("botão entrar")
             .chave
             .clone();
-        // Texto vira literal (o painel não preserva o `i18n.tr`).
+        // Texto traduzido continua traduzido (o `i18n.tr` fica).
         let (chave, _) =
             super::definir_em(&mut estado, &chave_botao, "text", "Vai").expect("texto");
         assert_eq!(chave, chave_botao, "mesmo objeto");
         let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
-        assert!(texto.contains("text: \"Vai\""), "gravou: {texto}");
+        assert!(texto.contains("text: i18n.tr(\"Vai\")"), "gravou: {texto}");
         super::definir_em(
             &mut estado,
             &chave_botao,
@@ -2586,10 +2962,103 @@ pub(crate) mod tests {
         let texto3 =
             std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê2");
         assert!(
-            texto3.contains("text: \"a\\\"b\\\\c\""),
+            texto3.contains("text: i18n.tr(\"a\\\"b\\\\c\")"),
             "escapou: {texto3}"
         );
         assert!(texto3.contains("cor: vermelha"), "crua: {texto3}");
+    }
+
+    /// Lê um QML de teste em memória.
+    fn doc_de(texto: &str) -> ustudio_core::qml_source::QmlDocument {
+        ustudio_core::qml_source::parse(Path::new("T.qml"), texto).expect("parse")
+    }
+
+    /// T3.4: cada linha traz o valor escrito no arquivo e como ele está
+    /// escrito (fixo, gu, papel do tema, opção da lista, traduzido ou
+    /// expressão); as seções de todo objeto vêm depois das do tipo.
+    #[test]
+    fn painel_do_objeto_traz_valor_atual_e_secoes_comuns() {
+        use ustudio_core::catalog::Catalogo;
+        let cat =
+            Catalogo::carregar(&PathBuf::from(super::CATALOGO)).expect("catálogo do repo");
+        let doc = doc_de(
+            "import QtQuick 2.12\nimport Lomiri.Components 1.3\nPage {\n    id: pagina\n    Label {\n        id: titulo\n        text: i18n.tr(\"Oi\")\n        color: theme.palette.normal.positive\n        elide: Text.ElideRight\n        textSize: big ? Label.Large : Label.Small\n        anchors.margins: units.gu(2)\n        anchors.left: parent.left\n    }\n}\n",
+        );
+        let obj = doc.por_id("titulo").expect("titulo");
+        let linhas = super::painel_do_objeto(&cat, &doc, obj);
+        let de = |n: &str| linhas.iter().find(|p| p.nome == n).unwrap_or_else(|| panic!("{n}"));
+        assert_eq!((de("text").atual.as_str(), de("text").forma.as_str()), ("Oi", "traduzido"));
+        assert_eq!(de("color").forma, "papel");
+        assert_eq!((de("elide").atual.as_str(), de("elide").forma.as_str()), ("Text.ElideRight", "opcao"));
+        assert_eq!(de("textSize").forma, "expressao");
+        assert_eq!((de("anchors.margins").atual.as_str(), de("anchors.margins").forma.as_str()), ("2", "gu"));
+        assert_eq!(de("font.weight").forma, "", "não escrita");
+        assert_eq!(de("posicao").atual, "esquerda,");
+        assert_eq!(de("visible").secao, "Visibilidade");
+        let ordem: Vec<&str> = linhas.iter().map(|p| p.secao.as_str()).collect();
+        let pos = |s: &str| ordem.iter().position(|x| *x == s).unwrap_or_else(|| panic!("{s}"));
+        assert!(pos("Estilo do tema") < pos("Texto"));
+        assert!(pos("Texto") < pos("Visibilidade"));
+        assert!(pos("Visibilidade") < pos("Margens"));
+        assert!(pos("Margens") < pos("Posição no pai"));
+        assert!(pos("Posição no pai") < pos("Avançado"));
+        assert_eq!(linhas.iter().filter(|p| p.nome == "visible").count(), 1, "sem repetir");
+    }
+
+    /// Posição no pai: a grade troca as âncoras (remove as que conflitam);
+    /// dentro de Column o eixo vertical não vale.
+    #[test]
+    fn posicionar_troca_as_ancoras() {
+        use ustudio_core::qml_source::EditOp;
+        let doc = doc_de(
+            "import QtQuick 2.12\nItem {\n    id: raiz\n    Label {\n        id: a\n        anchors.left: parent.left\n        anchors.top: parent.top\n    }\n    Column {\n        Label {\n            id: b\n        }\n    }\n}\n",
+        );
+        let nomes = |ops: &[EditOp]| -> Vec<String> {
+            ops.iter()
+                .map(|op| match op {
+                    EditOp::SetProperty { name, value, .. } => format!("+{name}={value}"),
+                    EditOp::RemoveProperty { name, .. } => format!("-{name}"),
+                    _ => "?".to_string(),
+                })
+                .collect()
+        };
+        let a = doc.por_id("a").expect("a");
+        assert_eq!(
+            nomes(&super::ops_posicionar(&doc, a, "centro", "meio")),
+            vec!["-anchors.left", "-anchors.top", "+anchors.centerIn=parent"]
+        );
+        assert_eq!(
+            nomes(&super::ops_posicionar(&doc, a, "preencher", "")),
+            vec!["+anchors.right=parent.right"]
+        );
+        assert_eq!(
+            nomes(&super::ops_posicionar(&doc, a, "nenhum", "nenhum")),
+            vec!["-anchors.left", "-anchors.top"]
+        );
+        let b = doc.por_id("b").expect("b");
+        assert_eq!(
+            nomes(&super::ops_posicionar(&doc, b, "direita", "base")),
+            vec!["+anchors.right=parent.right"],
+            "Column ignora o vertical"
+        );
+    }
+
+    /// Só em celular / tablet: `visible` pela largura da raiz da página.
+    #[test]
+    fn so_em_usa_a_largura_da_raiz() {
+        use ustudio_core::qml_source::EditOp;
+        let doc = doc_de("import QtQuick 2.12\nPage {\n    id: pagina\n    Label {\n        id: a\n    }\n}\n");
+        let a = doc.por_id("a").expect("a");
+        match super::ops_so_em(&doc, a, "celular").expect("celular").as_slice() {
+            [EditOp::SetProperty { name, value, .. }] => {
+                assert_eq!(name, "visible");
+                assert_eq!(value, "pagina.width < units.gu(80)");
+            }
+            outro => panic!("{outro:?}"),
+        }
+        let sem_id = doc_de("import QtQuick 2.12\nPage {\n    Label {\n        id: a\n    }\n}\n");
+        let a2 = sem_id.por_id("a").expect("a");
+        assert!(super::ops_so_em(&sem_id, a2, "tablet").is_err(), "raiz sem id explica");
     }
 
     /// M12.2: o painel recebe seção/controle/opções/padrão do catálogo.
@@ -2772,7 +3241,7 @@ pub(crate) mod tests {
         let nome = super::refazer_em(&mut estado).expect("refaz");
         assert_eq!(nome, "LoginPage.qml", "nome: {nome}");
         let texto = std::fs::read_to_string(&arq).expect("lê");
-        assert!(texto.contains("text: \"Vai\""), "disco: {texto}");
+        assert!(texto.contains("text: i18n.tr(\"Vai\")"), "disco: {texto}");
         assert!(
             super::arvore_em(&estado)
                 .expect("árvore")

@@ -34,6 +34,10 @@ pub struct Configuracao {
     pub clickable: String,
     /// `all` ou `amd64`.
     pub arch: String,
+    /// Largura da coluna esquerda do Designer, em px (fixa, não estica).
+    pub largura_esquerda: u32,
+    /// Largura da coluna direita (painel do objeto), em px.
+    pub largura_direita: u32,
 }
 
 impl Default for Configuracao {
@@ -52,6 +56,8 @@ impl Default for Configuracao {
             desligar_vms: true,
             clickable: "clickable".to_string(),
             arch: "all".to_string(),
+            largura_esquerda: 260,
+            largura_direita: 340,
         }
     }
 }
@@ -71,7 +77,12 @@ pub const CHAVES: &[&str] = &[
     "desligar_vms",
     "clickable",
     "arch",
+    "largura_esquerda",
+    "largura_direita",
 ];
+
+/// Faixa das larguras das colunas do Designer (px).
+pub const FAIXA_COLUNA: std::ops::RangeInclusive<u32> = 200..=900;
 
 /// Caminho do arquivo (`~/.config/ustudio/config.toml`).
 pub fn caminho() -> Result<PathBuf, String> {
@@ -162,6 +173,8 @@ pub fn valor_da(cfg: &Configuracao, chave: &str) -> Option<String> {
         "desligar_vms" => Some(verdade(cfg.desligar_vms)),
         "clickable" => Some(cfg.clickable.clone()),
         "arch" => Some(cfg.arch.clone()),
+        "largura_esquerda" => Some(cfg.largura_esquerda.to_string()),
+        "largura_direita" => Some(cfg.largura_direita.to_string()),
         _ => None,
     }
 }
@@ -228,6 +241,8 @@ pub fn definir(cfg: &mut Configuracao, chave: &str, valor: &str) -> Result<(), S
             }
             cfg.arch = valor.to_string();
         }
+        "largura_esquerda" => cfg.largura_esquerda = faixa(chave, valor, &FAIXA_COLUNA)?,
+        "largura_direita" => cfg.largura_direita = faixa(chave, valor, &FAIXA_COLUNA)?,
         _ => return Err(format!("configuração desconhecida: {chave}")),
     }
     Ok(())
@@ -310,6 +325,11 @@ pub fn carregar_em(caminho: &Path) -> Result<Configuracao, String> {
     if let Some(v) = texto_de("arch") {
         definir(&mut cfg, "arch", v)?;
     }
+    for chave in ["largura_esquerda", "largura_direita"] {
+        if let Some(v) = numero_de(chave) {
+            definir(&mut cfg, chave, &v.to_string())?;
+        }
+    }
     Ok(cfg)
 }
 
@@ -326,7 +346,8 @@ pub fn salvar_em(caminho: &Path, cfg: &Configuracao) -> Result<(), String> {
     for chave in CHAVES {
         let valor = valor_da(cfg, chave).unwrap_or_default();
         match *chave {
-            "etiquetas" | "salvar_auto" | "desligar_vms" | "ram_padrao" | "cpus_padrao" => {
+            "etiquetas" | "salvar_auto" | "desligar_vms" | "ram_padrao" | "cpus_padrao"
+            | "largura_esquerda" | "largura_direita" => {
                 texto.push_str(&format!("{chave} = {valor}\n"));
             }
             _ => texto.push_str(&format!("{chave} = \"{valor}\"\n")),
@@ -361,9 +382,26 @@ mod testes {
         assert_eq!((cfg.ram_padrao, cfg.cpus_padrao), (3072, 4));
         assert_eq!(cfg.gpu, "virgl");
         assert_eq!((cfg.clickable.as_str(), cfg.arch.as_str()), ("clickable", "all"));
-        assert_eq!(CHAVES.len(), 13);
+        assert_eq!(CHAVES.len(), 15);
         assert!(CHAVES.iter().all(|c| valor_da(&cfg, c).is_some()));
         assert_eq!(valor_da(&cfg, "inexiste"), None);
+    }
+
+    /// Colunas do Designer: largura fixa padrão (não estica com o monitor),
+    /// guardada ao arrastar a divisória e recusada fora da faixa.
+    #[test]
+    fn larguras_das_colunas() {
+        let mut cfg = Configuracao::default();
+        assert_eq!((cfg.largura_esquerda, cfg.largura_direita), (260, 340));
+        definir(&mut cfg, "largura_direita", "420").expect("dentro");
+        assert!(definir(&mut cfg, "largura_direita", "90").is_err(), "estreita demais");
+        assert!(definir(&mut cfg, "largura_esquerda", "5000").is_err(), "larga demais");
+        let arq = std::env::temp_dir().join(format!("ustudio-larguras-{}.toml", std::process::id()));
+        salvar_em(&arq, &cfg).expect("grava");
+        let lido = carregar_em(&arq).expect("lê");
+        assert_eq!(lido.largura_direita, 420);
+        assert_eq!(valor_em(&arq, "largura_esquerda").expect("valor"), "260");
+        let _ = std::fs::remove_file(&arq);
     }
 
     /// M5.3: vazio usa o padrão da config; número vale nas faixas do criar;

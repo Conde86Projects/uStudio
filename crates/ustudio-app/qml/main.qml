@@ -147,6 +147,28 @@ Window {
         }
     }
 
+    // Tema base do projeto (Ambiance/SuruDark), relido a cada gravação.
+    property string temaBase: ponte.versao >= 0 ? ponte.tema_base() : ""
+    function escolherTema(nome) {
+        var r = ponte.definir_base(nome);
+        print("TEMA: base " + r);
+        camada.mensagem = r === "ok" ? "Tema do app: " + nome + "." : r;
+    }
+
+    // Colunas do Designer com largura fixa (não esticam com o monitor): a
+    // que você arrastar fica guardada nas Configurações.
+    function larguraSalva(chave, padrao) {
+        var v = parseInt(conf.valor(chave), 10);
+        return isNaN(v) || v <= 0 ? padrao : v;
+    }
+    function guardarLargura(chave, coluna) {
+        if (!coluna.visible || coluna.width < 200) return;
+        var nova = Math.round(coluna.width);
+        if (Math.abs(nova - larguraSalva(chave, 0)) <= 2) return;
+        var r = conf.definir(chave, String(nova));
+        if (r !== "ok") print("COLUNAS: " + r);
+    }
+
     // ▶ Rodar (T42): grava o pendente, checa tudo, roda `clickable desktop`.
     function rodarAgora() {
         if (!codigo.salvar()) return;
@@ -272,7 +294,7 @@ Window {
 
     Timer {
         id: capturar
-        interval: 1500
+        interval: 2500
         onTriggered: janela.contentItem.grabToImage(function(r) {
             print("CAPTURA: " + (r.saveToFile(janela.captura) ? "ok " : "falhou ") + janela.captura);
             Qt.quit();
@@ -292,6 +314,24 @@ Window {
         if (argumento("--aparelho") !== "") aparelhoCanvas = argumento("--aparelho");
         abrirTela(argumento("--tela"));
         if (captura !== "") capturar.start();
+        if (argumento("--selecionar") !== "") selecionarDepois.start();
+    }
+
+    // Desenvolvimento: `--selecionar=id` seleciona o objeto ao abrir.
+    Timer {
+        id: selecionarDepois
+        interval: 700
+        onTriggered: {
+            var alvo = argumento("--selecionar");
+            var linhas = ponte.arvore().split("\n");
+            for (var i = 0; i < linhas.length; i++) {
+                var p = linhas[i].split("|");
+                if (p.length > 2 && p.slice(2).join("|").indexOf(alvo + " ") === 0) {
+                    camada.selecionar(p[1]);
+                    return;
+                }
+            }
+        }
     }
 
     Connections {
@@ -630,8 +670,14 @@ Window {
             QQC.ScrollView {
                 id: esquerda
                 visible: !janela.dobrado
-                QQC.SplitView.preferredWidth: Math.round(colunas.width * 0.2)
+                QQC.SplitView.preferredWidth: janela.larguraSalva("largura_esquerda", 260)
                 QQC.SplitView.minimumWidth: 200
+                onWidthChanged: guardarEsquerda.restart()
+                Timer {
+                    id: guardarEsquerda
+                    interval: 1000
+                    onTriggered: janela.guardarLargura("largura_esquerda", esquerda)
+                }
                 clip: true
                 contentWidth: availableWidth
 
@@ -730,16 +776,63 @@ Window {
                             }
                             Instantiator {
                                 model: janela.perfisCanvas()
-                                delegate: QQC.MenuItem {
+                                delegate: ItemMenu {
                                     text: modelData.nome
+                                    marcado: janela.aparelhoCanvas === modelData.id
                                     onTriggered: janela.aparelhoCanvas = modelData.id
                                 }
                                 onObjectAdded: menuAparelho.insertItem(index, object)
                                 onObjectRemoved: menuAparelho.removeItem(object)
                             }
-                            QQC.MenuItem {
+                            ItemMenu {
                                 text: "Livre (sem moldura)"
+                                marcado: janela.aparelhoCanvas === "livre"
                                 onTriggered: janela.aparelhoCanvas = "livre"
+                            }
+                        }
+                    }
+
+                    // Tema do app (T3.7): a base vale para o projeto inteiro,
+                    // como o aparelho; as cores próprias abrem num diálogo.
+                    BotaoPlano {
+                        id: botaoTema
+                        anchors {
+                            right: botaoAparelho.left
+                            rightMargin: 4
+                            verticalCenter: parent.verticalCenter
+                        }
+                        text: (janela.temaBase === "Ambiance" ? "☀ Ambiance" : "☾ SuruDark") + "  ▾"
+                        corTexto: estilo.textoSecundario
+                        dica: "Tema do app"
+                        onClicked: menuTema.open()
+                        QQC.Menu {
+                            id: menuTema
+                            y: botaoTema.height + 4
+                            background: Rectangle {
+                                implicitWidth: 230
+                                color: estilo.cartao
+                                border.color: estilo.linha
+                                radius: 4
+                            }
+                            ItemMenu {
+                                text: "Ambiance (claro)"
+                                marcado: janela.temaBase === "Ambiance"
+                                onTriggered: janela.escolherTema("Ambiance")
+                            }
+                            ItemMenu {
+                                text: "SuruDark (escuro)"
+                                marcado: janela.temaBase === "SuruDark"
+                                onTriggered: janela.escolherTema("SuruDark")
+                            }
+                            QQC.MenuSeparator {
+                                contentItem: Rectangle {
+                                    implicitHeight: 1
+                                    color: estilo.linha
+                                }
+                            }
+                            ItemMenu {
+                                text: "Editar cores do projeto…"
+                                onTriggered: coresProjeto.visible = true
                             }
                         }
                     }
@@ -914,49 +1007,48 @@ Window {
             QQC.ScrollView {
                 id: direita
                 visible: !janela.dobrado
-                QQC.SplitView.preferredWidth: Math.round(colunas.width * 0.24)
+                QQC.SplitView.preferredWidth: janela.larguraSalva("largura_direita", 340)
                 QQC.SplitView.minimumWidth: 240
+                onWidthChanged: guardarDireita.restart()
+                Timer {
+                    id: guardarDireita
+                    interval: 1000
+                    onTriggered: janela.guardarLargura("largura_direita", direita)
+                }
                 clip: true
                 contentWidth: availableWidth
 
                 Column {
                     width: direita.availableWidth
 
-                    Secao {
+                    // Objeto selecionado (T3.4): cabeçalho, abas e seções.
+                    Item {
                         width: parent.width
-                        titulo: "Propriedades"
+                        height: propriedades.height + 20
                         Propriedades {
                             id: propriedades
-                            width: parent.width
-                            comTitulo: false
+                            x: 10
+                            y: 10
+                            width: parent.width - 20
                             ponte: ponte
                             camada: camada
                             codigo: codigo
                         }
                     }
-                    Secao {
+                    // Aba Funções do painel (T3.5).
+                    Item {
                         width: parent.width
-                        titulo: "Funções"
+                        height: funcoes.visible ? funcoes.height + 16 : 0
                         Funcoes {
                             id: funcoes
-                            width: parent.width
+                            x: 10
+                            width: parent.width - 20
+                            visible: propriedades.temSelecao && propriedades.aba === "funcoes"
                             comTitulo: false
                             comDesfazer: false
                             ponte: ponte
                             camada: camada
                             propriedades: propriedades
-                        }
-                    }
-                    Secao {
-                        width: parent.width
-                        titulo: "Tema"
-                        aberto: false
-                        Tema {
-                            id: tema
-                            width: parent.width
-                            comTitulo: false
-                            ponte: ponte
-                            busca: busca
                         }
                     }
                     Secao {
@@ -1065,6 +1157,29 @@ Window {
         aoDispositivos: function() { telaInicio.fechar(); dispositivos.abrir(); }
         aoAjustes: function() { telaInicio.fechar(); ajustes.abrir(); }
         aoAmbiente: function() { telaInicio.fechar(); ambiente.abrir(); }
+    }
+
+    // Cores do projeto (T3.7): as do `qml/Theme.qml`.
+    Dialogo {
+        id: coresProjeto
+        anchors.fill: parent
+        titulo: "Cores do projeto"
+        largura: 460
+        onPedeFechar: visible = false
+        Tema {
+            id: tema
+            width: parent.width
+            ponte: ponte
+            busca: busca
+            onBuscou: coresProjeto.visible = false
+        }
+        acoes: [
+            BotaoPlano {
+                text: "Fechar"
+                primario: true
+                onClicked: coresProjeto.visible = false
+            }
+        ]
     }
 
     Configuracoes {

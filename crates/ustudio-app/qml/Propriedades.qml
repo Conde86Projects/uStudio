@@ -1,71 +1,391 @@
 import QtQuick 2.15
+import QtQuick.Controls 2.15 as QQC
 import Lomiri.Components 1.3
 
-// Painel de Propriedades (T3.4, M12.2): lê o catálogo pelo fio
-// `ponte.propriedades` ("nome|rotulo|tipo|secao|controle|opcoes|padrao"),
-// agrupa por seção que dobra (Secao), um controle por linha conforme
-// `controle` (campo, medida, cor, interruptor, lista, alinhamento, estilo,
-// icone — os dois últimos caem nos vizinhos). Sem valor atual (o painel
-// oferece, não espelha — como o POC).
+// Painel do objeto selecionado (T3.4, doc/telas.md): cabeçalho com o tipo
+// e o `id:` editável, abas Propriedades · Funções · Código, busca e seções
+// que dobram. As linhas vêm de `ponte.propriedades`
+// ("nome|rotulo|tipo|secao|controle|opcoes|padrao|forma|atual"): o
+// catálogo diz a seção e o controle, o arquivo diz o valor atual.
 //
-// Cabeçalho com o `id:` editável (ponte.renomear_id), busca por rótulo ou
-// nome QML e padrão do catálogo em cinza com ↺ (ponte.remover apaga a
-// linha, voltando ao padrão).
-//
-// Campos de texto gravam sozinhos: 0,8 s depois de parar de digitar (o
-// parou do CampoTexto), no Enter, ao trocar a seleção, ao buscar e antes
-// do Desfazer. Cada linha guarda a chave do objeto em que nasceu, então o
-// pendente nunca vai parar no objeto selecionado depois. Vazio ou sem
-// mudança não grava.
+// Cada linha mostra ● quando está escrita no arquivo e ↺ para voltar ao
+// padrão (apaga a linha). Expressão (`{}`) fica só leitura até pedir
+// "Substituir". Lista, cor, interruptor e botões gravam na hora; campo grava
+// 0,8 s depois de parar de digitar, no Enter, ao trocar a seleção e antes do
+// Desfazer. Cada linha guarda a chave do objeto em que nasceu, então o
+// pendente nunca vai parar no objeto selecionado depois.
 Column {
     id: painel
-    spacing: 4
+    spacing: 8
 
     property var ponte: null
     property var camada: null
     property var codigo: null
-    // Dentro de uma Secao o cabeçalho dela faz as vezes do título.
+    // Mantido por compatibilidade (o título agora é o cabeçalho do objeto).
     property bool comTitulo: true
+    // Aba ativa: propriedades, funcoes ou codigo (o main.qml mostra Funções).
+    property string aba: "propriedades"
     // Buscar filtra as linhas (o filtro grava os pendentes antes).
     property string busca: ""
     onBuscaChanged: gravarPendentes()
+
+    readonly property bool temSelecao: camada !== null && camada !== undefined
+                                       && camada.chaveSel !== ""
+    // Duas colunas quando cabe.
+    readonly property bool largo: width >= 250
 
     // Tema Global (M9.1): a única fonte de tokens da ferramenta.
     Estilo {
         id: estilo
     }
 
-    Row {
-        width: parent.width
-        spacing: 8
+    // ── Recarga ─────────────────────────────────────────────────────────
+    // As linhas se remontam depois de cada gravação para mostrar o valor
+    // novo, mas nunca no meio da digitação (perderia o foco): espera o
+    // campo soltar o foco.
+    property int revisao: 0
+    property bool campoEmFoco: false
+    property bool recargaPendente: false
+    function pedirRecarga() {
+        if (campoEmFoco) recargaPendente = true;
+        else revisao++;
+    }
+    onCampoEmFocoChanged: {
+        if (!campoEmFoco && recargaPendente) {
+            recargaPendente = false;
+            revisao++;
+        }
+    }
+    Connections {
+        target: painel.ponte
+        ignoreUnknownSignals: true
+        function onVersaoChanged() { painel.pedirRecarga(); }
+    }
+
+    // ── Cabeçalho do objeto ─────────────────────────────────────────────
+    Item {
+        width: painel.width
+        height: 30
+        visible: painel.temSelecao
+        Rectangle {
+            id: selo
+            width: 24
+            height: 24
+            radius: estilo.raioPequeno
+            anchors.verticalCenter: parent.verticalCenter
+            color: estilo.superficie
+            Text {
+                anchors.centerIn: parent
+                text: painel.letraDoTipo(painel.selecao, painel.revisao)
+                color: estilo.textoForte
+                font.bold: true
+            }
+        }
+        // Objeto em edição (id · Tipo): trocar a seleção nunca passa despercebido.
         Text {
-            visible: painel.comTitulo
-            text: "Propriedades"
+            objectName: "objetoEditado"
+            anchors {
+                left: selo.right
+                leftMargin: 8
+                right: botaoCodigo.left
+                rightMargin: 6
+                verticalCenter: parent.verticalCenter
+            }
+            text: painel.objetoEditado(painel.selecao, ponte ? ponte.versao : 0)
+            color: estilo.textoForte
             font.bold: true
-            color: estilo.texto
+            elide: Text.ElideRight
         }
         BotaoPlano {
-            width: 44
-            height: 26
+            id: botaoCodigo
+            anchors {
+                right: parent.right
+                verticalCenter: parent.verticalCenter
+            }
             text: "</>"
-            opacity: (camada && camada.chaveSel !== "" && codigo) ? 1.0 : 0.4
-            onClicked: {
-                if (camada && camada.chaveSel !== "" && codigo) {
-                    codigo.ir_para(camada.chaveSel);
+            dica: "Ver no código"
+            onClicked: { if (codigo && painel.temSelecao) codigo.ir_para(camada.chaveSel); }
+        }
+    }
+
+    // `id:` editável (o motor troca a declaração e as referências).
+    CampoTexto {
+        id: campoId
+        width: painel.width
+        visible: painel.temSelecao
+        exemplo: "sem id"
+        text: painel.idDe(painel.selecao, ponte ? ponte.versao : 0)
+        property string gravado: ""
+        Component.onCompleted: gravado = text
+        onTextChanged: if (!focado) gravado = text
+        function gravarPendente() {
+            if (text !== "" && text !== gravado && painel.renomear(text)) gravado = text;
+        }
+        onAccepted: gravarPendente()
+        onParou: gravarPendente()
+    }
+
+    // Abas.
+    Rectangle {
+        width: painel.width
+        height: 32
+        visible: painel.temSelecao
+        radius: estilo.raioMedio
+        color: estilo.campo
+        Row {
+            anchors.fill: parent
+            anchors.margins: 3
+            Repeater {
+                model: [
+                    { qual: "propriedades", nome: "Propriedades" },
+                    { qual: "funcoes", nome: "Funções" },
+                    { qual: "codigo", nome: "Código" }
+                ]
+                delegate: Rectangle {
+                    width: (painel.width - 6) / 3
+                    height: parent.height
+                    radius: estilo.raioPequeno
+                    color: painel.aba === modelData.qual ? estilo.superficie : "transparent"
+                    Text {
+                        anchors.centerIn: parent
+                        text: modelData.nome
+                        color: painel.aba === modelData.qual ? estilo.textoForte : estilo.textoSecundario
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            painel.gravarPendentes();
+                            painel.aba = modelData.qual;
+                        }
+                    }
                 }
             }
         }
     }
 
-    // Objeto em edição (id · Tipo): trocar a seleção nunca passa despercebido.
     Text {
-        objectName: "objetoEditado"
         width: painel.width
-        visible: text !== ""
-        text: painel.objetoEditado(painel.selecao, ponte ? ponte.versao : 0)
-        color: estilo.acento
-        font.bold: true
-        elide: Text.ElideRight
+        visible: !painel.temSelecao
+        text: "Selecione um objeto no canvas ou na árvore."
+        wrapMode: Text.WordWrap
+        color: estilo.textoSecundario
+    }
+
+    // Busca por rótulo ou nome QML (filtra sem sair da seleção).
+    CampoTexto {
+        width: painel.width
+        visible: painel.temSelecao && painel.aba === "propriedades"
+        exemplo: "🔍 buscar propriedade…"
+        onTextChanged: painel.busca = text
+    }
+
+    // ── Aba Código: o bloco QML só deste objeto ─────────────────────────
+    Column {
+        width: painel.width
+        spacing: 6
+        visible: painel.temSelecao && painel.aba === "codigo"
+        Rectangle {
+            width: parent.width
+            height: blocoTexto.implicitHeight + 16
+            radius: estilo.raioPequeno
+            color: estilo.campo
+            border.color: estilo.linha
+            Text {
+                id: blocoTexto
+                x: 8
+                y: 8
+                width: parent.width - 16
+                text: painel.aba === "codigo"
+                      ? painel.blocoDoObjeto(painel.selecao, ponte ? ponte.versao : 0) : ""
+                color: estilo.texto
+                font.family: "monospace"
+                wrapMode: Text.WrapAnywhere
+            }
+        }
+        BotaoPlano {
+            text: "Editar no código"
+            onClicked: { if (codigo && painel.temSelecao) codigo.ir_para(camada.chaveSel); }
+        }
+    }
+
+    // ── Dados ───────────────────────────────────────────────────────────
+    // Linhas do selecionado (os campos que faltam ganham padrão).
+    function linhas(rev) {
+        if (!ponte || !camada || camada.chaveSel === "") return [];
+        var bruto = ponte.propriedades(camada.chaveSel).split("\n");
+        var saida = [];
+        for (var i = 0; i < bruto.length; i++) {
+            if (bruto[i] === "" || bruto[i].indexOf("erro: ") === 0) continue;
+            var p = bruto[i].split("|");
+            saida.push({
+                nome: p[0], texto: p[1], tipo: p[2],
+                secao: (p.length > 3 && p[3] !== "") ? p[3] : "Geral",
+                controle: (p.length > 4 && p[4] !== "") ? p[4] : "campo",
+                opcoes: (p.length > 5 && p[5] !== "") ? p[5].split(",") : [],
+                padrao: (p.length > 6) ? p[6] : "",
+                forma: (p.length > 7) ? p[7] : "",
+                atual: (p.length > 8) ? p.slice(8).join("|") : ""
+            });
+        }
+        return saida;
+    }
+
+    property var todas: linhas(revisao)
+
+    // Seções na ordem em que chegam (o Rust já ordena).
+    function secoes(lista) {
+        var saida = [];
+        for (var i = 0; i < lista.length; i++) {
+            if (saida.indexOf(lista[i].secao) < 0) saida.push(lista[i].secao);
+        }
+        return saida;
+    }
+
+    // Linhas da seção, já filtradas pela busca (rótulo ou nome QML).
+    function linhasDaSecao(lista, s, q) {
+        var saida = [];
+        q = q.toLowerCase();
+        for (var i = 0; i < lista.length; i++) {
+            var item = lista[i];
+            if (item.secao !== s) continue;
+            if (q !== "" && item.texto.toLowerCase().indexOf(q) < 0
+                    && item.nome.toLowerCase().indexOf(q) < 0) continue;
+            saida.push(item);
+        }
+        return saida;
+    }
+
+    // Grupo desenhado num controle só: estilo [I][U][S], margens e margens
+    // internas (padding) na caixa dos quatro lados.
+    readonly property var nomesRecuo: ["padding", "topPadding", "leftPadding",
+                                       "rightPadding", "bottomPadding"]
+    function grupoDe(item) {
+        if (!item) return "";
+        if (item.controle === "estilo") return "estilo";
+        if (item.controle === "margens") return "margens";
+        if (nomesRecuo.indexOf(item.nome) >= 0) return "recuo";
+        return "";
+    }
+
+    // Linhas de um mesmo grupo na seção.
+    function doGrupo(lista, grupo) {
+        var saida = [];
+        if (!lista) return saida;
+        for (var i = 0; i < lista.length; i++) {
+            if (grupoDe(lista[i]) === grupo) saida.push(lista[i]);
+        }
+        return saida;
+    }
+
+    // Opção que dá para gravar (valor da API ou texto entre aspas); o
+    // catálogo às vezes traz uma dica ("0 a 1"), que vira só exemplo.
+    function opcoesValidas(opcoes) {
+        var saida = [];
+        for (var i = 0; i < opcoes.length; i++) {
+            if (/^("[^"]*"|[A-Za-z_][A-Za-z0-9_.]*)$/.test(opcoes[i])) saida.push(opcoes[i]);
+        }
+        return saida;
+    }
+
+    // ── Textos ──────────────────────────────────────────────────────────
+    // Padrão limpo para o cinza (sem explicação técnica nem aspas vazias).
+    function padraoLimpo(p) {
+        if (p === "" || p === "\"\"") return "";
+        if (p.indexOf("do tema") === 0) return "do tema";
+        if (p.indexOf("Qt.rgba(0, 0, 0, 0)") === 0 || p === "transparent") return "transparente";
+        var i = p.indexOf(" (");
+        if (i > 0) p = p.slice(0, i);
+        if (p.length >= 2 && p[0] === "\"" && p[p.length - 1] === "\"") p = p.slice(1, -1);
+        return nomeDe(p);
+    }
+
+    // Nome em português de um valor da API (lista); sem tradução, o nome
+    // depois do último ponto, separado nas maiúsculas.
+    readonly property var nomes: ({
+        "Label.XxSmall": "Minúsculo", "Label.XSmall": "Muito pequeno",
+        "Label.Small": "Pequeno", "Label.Medium": "Médio",
+        "Label.Large": "Grande", "Label.XLarge": "Muito grande",
+        "Font.Thin": "Fino", "Font.ExtraLight": "Extraleve", "Font.Light": "Leve",
+        "Font.Normal": "Normal", "Font.Medium": "Médio", "Font.DemiBold": "Seminegrito",
+        "Font.Bold": "Negrito", "Font.ExtraBold": "Extranegrito", "Font.Black": "Preto",
+        "Font.MixedCase": "Como escrito", "Font.AllUppercase": "TUDO MAIÚSCULO",
+        "Font.AllLowercase": "tudo minúsculo", "Font.SmallCaps": "Versalete",
+        "Font.Capitalize": "Iniciais Maiúsculas",
+        "Text.ElideNone": "Sem corte", "Text.ElideLeft": "… no início",
+        "Text.ElideMiddle": "… no meio", "Text.ElideRight": "… no fim",
+        "Text.NoWrap": "Sem quebra", "Text.WordWrap": "Palavra",
+        "Text.WrapAnywhere": "Qualquer ponto",
+        "Text.WrapAtWordBoundaryOrAnywhere": "Palavra ou qualquer ponto",
+        "Text.Wrap": "Automática",
+        "TextEdit.NoWrap": "Sem quebra", "TextEdit.WordWrap": "Palavra",
+        "TextEdit.WrapAnywhere": "Qualquer ponto",
+        "TextEdit.WrapAtWordBoundaryOrAnywhere": "Palavra ou qualquer ponto",
+        "TextEdit.Wrap": "Automática",
+        "Text.AutoText": "Automático", "Text.PlainText": "Texto simples",
+        "Text.StyledText": "Com estilo", "Text.RichText": "Rico (HTML)",
+        "Text.MarkdownText": "Markdown",
+        "TextEdit.AutoText": "Automático", "TextEdit.PlainText": "Texto simples",
+        "TextEdit.RichText": "Rico (HTML)", "TextEdit.MarkdownText": "Markdown",
+        "Text.Normal": "Nenhum", "Text.Outline": "Contorno",
+        "Text.Raised": "Relevo", "Text.Sunken": "Afundado",
+        "Text.FixedSize": "Fixo", "Text.HorizontalFit": "Cabe na largura",
+        "Text.VerticalFit": "Cabe na altura", "Text.Fit": "Cabe no espaço",
+        "Text.QtRendering": "Qt", "Text.NativeRendering": "Nativa",
+        "Text.ProportionalHeight": "Proporcional", "Text.FixedHeight": "Fixa",
+        "TextInput.Normal": "Normal", "TextInput.Password": "Senha",
+        "TextInput.NoEcho": "Oculto", "TextInput.PasswordEchoOnEdit": "Senha ao editar",
+        "Qt.ImhNone": "Padrão", "Qt.ImhEmailCharactersOnly": "E-mail",
+        "Qt.ImhDigitsOnly": "Só números", "Qt.ImhFormattedNumbersOnly": "Números com vírgula",
+        "Qt.ImhUrlCharactersOnly": "Endereço (URL)", "Qt.ImhDialableCharactersOnly": "Telefone",
+        "Qt.ImhNoPredictiveText": "Sem sugestão", "Qt.ImhNoAutoUppercase": "Sem maiúscula automática",
+        "Qt.ImhSensitiveData": "Dado sensível",
+        "Qt.LeftToRight": "Esquerda → direita", "Qt.RightToLeft": "Direita → esquerda",
+        "Image.Stretch": "Esticar", "Image.PreserveAspectFit": "Caber inteira",
+        "Image.PreserveAspectCrop": "Preencher (corta)", "Image.Tile": "Repetir",
+        "Image.TileVertically": "Repetir na vertical", "Image.TileHorizontally": "Repetir na horizontal",
+        "Image.Pad": "Tamanho original",
+        "LomiriShape.Flat": "Plana", "LomiriShape.Inset": "Afundada",
+        "LomiriShape.DropShadow": "Com sombra",
+        "LomiriShape.Stretch": "Esticar", "LomiriShape.PreserveAspectFit": "Caber inteira",
+        "LomiriShape.PreserveAspectCrop": "Preencher (corta)", "LomiriShape.Pad": "Tamanho original",
+        "LomiriShape.Repeat": "Repetir",
+        "LomiriShape.SolidColor": "Cor sólida", "LomiriShape.VerticalGradient": "Degradê vertical",
+        "LomiriShape.Transparent": "Transparente",
+        "ListView.Vertical": "Vertical", "ListView.Horizontal": "Horizontal",
+        "ListView.TopToBottom": "De cima para baixo", "ListView.BottomToTop": "De baixo para cima",
+        "ListView.NoSnap": "Livre", "ListView.SnapToItem": "Para no item",
+        "ListView.SnapOneItem": "Um item por vez",
+        "Flickable.VerticalFlick": "Vertical", "Flickable.HorizontalFlick": "Horizontal",
+        "Flickable.HorizontalAndVerticalFlick": "Os dois sentidos",
+        "Flickable.AutoFlickDirection": "Automático", "Flickable.AutoFlickIfNeeded": "Só se precisar",
+        "Flickable.StopAtBounds": "Para na borda", "Flickable.DragOverBounds": "Arrasta além da borda",
+        "Flickable.OvershootBounds": "Passa da borda", "Flickable.DragAndOvershootBounds": "Arrasta e passa da borda",
+        "Grid.LeftToRight": "Por linhas", "Grid.TopToBottom": "Por colunas",
+        "BottomEdgeHint.Inactive": "Inativa", "BottomEdgeHint.Hidden": "Escondida",
+        "BottomEdgeHint.Active": "Ativa", "BottomEdgeHint.Locked": "Travada",
+        "TextInput.SelectCharacters": "Por letra", "TextInput.SelectWords": "Por palavra",
+        "TextEdit.SelectCharacters": "Por letra", "TextEdit.SelectWords": "Por palavra",
+        "left": "À esquerda", "right": "À direita",
+        "small": "Pequeno", "medium": "Médio", "large": "Grande"
+    })
+    function nomeDe(valor) {
+        var limpo = valor;
+        if (limpo.length >= 2 && limpo[0] === "\"" && limpo[limpo.length - 1] === "\"")
+            limpo = limpo.slice(1, -1);
+        if (nomes[limpo] !== undefined) return nomes[limpo];
+        var ponto = limpo.lastIndexOf(".");
+        var fim = ponto >= 0 ? limpo.slice(ponto + 1) : limpo;
+        return fim.replace(/([a-z])([A-Z])/g, "$1 $2");
+    }
+
+    // Letra do selo do tipo (T de Texto, B de Botão…).
+    function letraDoTipo(chave, rev) {
+        if (!ponte || chave === "") return "";
+        var partes = ponte.descrever(chave).split(" · ");
+        var tipo = partes.length > 1 ? partes[1] : partes[0];
+        if (tipo.indexOf("Label") >= 0) return "T";
+        return tipo.length > 0 ? tipo[0] : "";
     }
 
     // `id · Tipo` do rótulo da chave; sem id, só `Tipo (sem id)`. A versão
@@ -86,132 +406,41 @@ Column {
         return partes[0];
     }
 
-    Text {
-        width: painel.width
-        visible: !camada || camada.chaveSel === ""
-        text: "Selecione um objeto no canvas ou na árvore."
-        wrapMode: Text.WordWrap
-        color: estilo.texto
-        opacity: 0.7
-    }
-
-    // `id:` editável (o motor troca a declaração e as referências).
-    Row {
-        width: painel.width
-        spacing: 8
-        visible: camada && camada.chaveSel !== ""
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: "id"
-            font.bold: true
-            color: estilo.texto
-        }
-        CampoTexto {
-            id: campoId
-            width: parent.width - 40
-            exemplo: "sem id"
-            text: painel.idDe(painel.selecao, ponte ? ponte.versao : 0)
-            property string gravado: ""
-            Component.onCompleted: gravado = text
-            function gravarPendente() {
-                if (text !== "" && text !== gravado && painel.renomear(text)) {
-                    gravado = text;
-                }
+    // Bloco do objeto na página atual: da linha dele até a chave que fecha.
+    function blocoDoObjeto(chave, versao) {
+        if (!ponte || chave === "" || typeof ponte.codigo_ler !== "function") return "";
+        var texto = ponte.codigo_ler();
+        var n = ponte.codigo_linha(chave);
+        if (texto.indexOf("erro: ") === 0 || n < 1) return "Fora da página atual.";
+        var linhasTexto = texto.split("\n");
+        var saida = [];
+        var nivel = 0;
+        var abriu = false;
+        for (var i = n - 1; i < linhasTexto.length; i++) {
+            var l = linhasTexto[i];
+            saida.push(l);
+            for (var c = 0; c < l.length; c++) {
+                if (l[c] === "{") { nivel++; abriu = true; }
+                else if (l[c] === "}") nivel--;
             }
-            onAccepted: gravarPendente()
-            onParou: gravarPendente()
+            if (abriu && nivel <= 0) break;
         }
+        // Tira o recuo comum.
+        var recuo = saida.length > 0 ? saida[0].match(/^\s*/)[0].length : 0;
+        for (var k = 0; k < saida.length; k++) saida[k] = saida[k].slice(Math.min(recuo, saida[k].match(/^\s*/)[0].length));
+        return saida.join("\n");
     }
 
-    // Busca por rótulo ou nome QML (filtra sem sair da seleção).
-    CampoTexto {
-        width: painel.width
-        visible: camada && camada.chaveSel !== ""
-        exemplo: "Buscar propriedade…"
-        onTextChanged: painel.busca = text
-    }
-
-    // Todas as linhas do catálogo para a seleção (`p` tem 7 campos; os 4
-    // últimos ganham padrão quando o fio ainda é curto).
-    function linhas() {
-        if (!ponte || !camada || camada.chaveSel === "") return [];
-        var bruto = ponte.propriedades(camada.chaveSel).split("\n");
-        var saida = [];
-        for (var i = 0; i < bruto.length; i++) {
-            if (bruto[i] === "" || bruto[i].indexOf("erro: ") === 0) continue;
-            var p = bruto[i].split("|");
-            var opcoes = (p.length > 5 && p[5] !== "") ? p[5].split(",") : [];
-            saida.push({
-                nome: p[0], texto: p[1], tipo: p[2],
-                secao: (p.length > 3 && p[3] !== "") ? p[3] : "Geral",
-                controle: (p.length > 4 && p[4] !== "") ? p[4] : "campo",
-                opcoes: opcoes,
-                padrao: (p.length > 6) ? p[6] : ""
-            });
-        }
-        return saida;
-    }
-
-    // Seções na ordem em que aparecem no catálogo.
-    function secoes() {
-        var lista = linhas();
-        var saida = [];
-        for (var i = 0; i < lista.length; i++) {
-            if (saida.indexOf(lista[i].secao) < 0) saida.push(lista[i].secao);
-        }
-        return saida;
-    }
-
-    // Linhas da seção, já filtradas pela busca (rótulo ou nome QML).
-    function linhasDaSecao(s) {
-        var tudo = linhas();
-        var saida = [];
-        var q = busca.toLowerCase();
-        for (var i = 0; i < tudo.length; i++) {
-            var item = tudo[i];
-            if (item.secao !== s) continue;
-            if (q !== "" && item.texto.toLowerCase().indexOf(q) < 0
-                    && item.nome.toLowerCase().indexOf(q) < 0) continue;
-            saida.push(item);
-        }
-        return saida;
-    }
-
-    // Bool vira Sim/Não; o resto usa as opções do TOML como estão em QML.
-    function opcoesDe(item) {
-        if (item.controle === "interruptor" || item.controle === "estilo") {
-            return [{ valor: "true", nome: "Sim" },
-                    { valor: "false", nome: "Não" }];
-        }
-        var saida = [];
-        for (var i = 0; i < item.opcoes.length; i++) {
-            saida.push({ valor: item.opcoes[i], nome: item.opcoes[i] });
-        }
-        return saida;
-    }
-
-    function eEscolha(controle) {
-        return controle === "lista" || controle === "alinhamento"
-            || controle === "interruptor" || controle === "estilo";
-    }
-
-    // Texto, número, medida e nome da API — mais o `icone` e qualquer
-    // controle que o painel ainda não conhece (oferece campo em vez de
-    // esconder a propriedade).
-    function eTexto(controle) {
-        return !eEscolha(controle) && controle !== "cor";
-    }
-
-    function aplicar(nome, texto) {
-        if (!camada) return false;
-        return gravar(camada.chaveSel, nome, texto);
-    }
-
+    // ── Gravar ──────────────────────────────────────────────────────────
     // Grava no objeto `chave`; só re-seleciona se ele ainda é o selecionado.
     function gravar(chave, nome, texto) {
         if (!ponte || !camada || chave === "") return false;
         var r = ponte.definir(chave, nome, texto);
         print("PROPS: " + r);
+        return resposta(chave, r);
+    }
+
+    function resposta(chave, r) {
         if (r.indexOf("ok|") !== 0) {
             camada.mensagem = r;
             return false;
@@ -226,27 +455,32 @@ Column {
         if (!ponte || !camada || camada.chaveSel === "") return false;
         var r = ponte.renomear_id(camada.chaveSel, novo);
         print("PROPS: " + r);
-        if (r.indexOf("ok|") !== 0) {
-            camada.mensagem = r;
-            return false;
-        }
-        camada.pendente = r.split("|")[1];
-        camada.mensagem = r.split("|")[2];
-        return true;
+        return resposta(camada.chaveSel, r);
     }
 
     // O ↺ apaga a linha, voltando ao padrão do catálogo.
     function voltarAoPadrao(chave, nome) {
         if (!ponte || !camada || chave === "") return false;
-        var r = ponte.remover(chave, nome);
+        var r;
+        if (nome === "posicao") r = ponte.posicionar(chave, "nenhum", "nenhum");
+        else if (nome === "so_em") r = ponte.so_em(chave, "todos");
+        else r = ponte.remover(chave, nome);
         print("PROPS: " + r);
-        if (r.indexOf("ok|") !== 0) {
-            camada.mensagem = r;
-            return false;
-        }
-        if (chave === camada.chaveSel) camada.pendente = r.split("|")[1];
-        camada.mensagem = r.split("|")[2];
-        return true;
+        return resposta(chave, r);
+    }
+
+    function posicionar(chave, h, v) {
+        if (!ponte || !camada || chave === "") return false;
+        var r = ponte.posicionar(chave, h, v);
+        print("PROPS: " + r);
+        return resposta(chave, r);
+    }
+
+    function soEm(chave, qual) {
+        if (!ponte || !camada || chave === "") return false;
+        var r = ponte.so_em(chave, qual);
+        print("PROPS: " + r);
+        return resposta(chave, r);
     }
 
     // Linhas com texto ainda não gravado (cada uma sabe o seu objeto).
@@ -276,175 +510,829 @@ Column {
 
     // Trocar a seleção grava antes o que ficou digitado no objeto anterior.
     property string selecao: camada ? camada.chaveSel : ""
-    onSelecaoChanged: gravarPendentes()
+    onSelecaoChanged: {
+        gravarPendentes();
+        recargaPendente = false;
+        revisao++;
+    }
 
+    // ── Seções ──────────────────────────────────────────────────────────
     Repeater {
-        model: painel.secoes()
+        model: (painel.temSelecao && painel.aba === "propriedades")
+               ? painel.secoes(painel.todas) : []
         delegate: Secao {
-            id: grupo
+            id: secaoAtual
             width: painel.width
             titulo: modelData
-            Repeater {
-                model: painel.linhasDaSecao(modelData)
-                delegate: Column {
-                    id: linha
-                    width: grupo.width - 16
-                    spacing: 2
-                    property var item: modelData
-                    // Objeto, propriedade e tipo em que a linha nasceu: na
-                    // destruição (trocar a seleção) o modelo já mudou.
-                    property string chave: ""
-                    property string nome: ""
-                    property string gravado: ""
-                    Component.onCompleted: {
-                        chave = camada ? camada.chaveSel : "";
-                        nome = item.nome;
-                    }
-                    Component.onDestruction: painel.esquecer(linha)
+            aberto: modelData !== "Avançado"
+            property var daSecao: painel.linhasDaSecao(painel.todas, modelData, painel.busca)
+            visible: daSecao.length > 0
 
-                    // O CampoTexto grava pela pausa; a linha só traduz.
-                    function gravarPendente() {
-                        if (campo.visible && campo.text !== ""
-                                && campo.text !== gravado
-                                && painel.gravar(linha.chave, linha.nome,
-                                                 campo.text)) {
-                            gravado = campo.text;
-                        }
-                        if (campoHex.visible && campoHex.text !== ""
-                                && campoHex.text !== gravadoHex
-                                && painel.gravar(linha.chave, linha.nome,
-                                                 "\"" + campoHex.text + "\"")) {
-                            gravadoHex = campoHex.text;
-                        }
-                        if ((!campo.visible || campo.text === gravado
-                             || campo.text === "")
-                                && (!campoHex.visible || campoHex.text === gravadoHex
-                                    || campoHex.text === "")) {
-                            painel.esquecer(linha);
-                        }
-                    }
-                    property string gravadoHex: ""
-
-                    Row {
-                        width: parent.width
-                        spacing: 6
-                        Text {
-                            width: parent.width - (volta.visible ? 40 : 8)
-                            text: item.texto
-                            color: estilo.texto
-                            font.bold: true
-                            elide: Text.ElideRight
-                        }
-                        BotaoPlano {
-                            id: volta
-                            width: 32
-                            height: 24
-                            visible: item.padrao !== ""
-                            text: "↺"
-                            onClicked: painel.voltarAoPadrao(linha.chave,
-                                                            linha.nome)
-                        }
-                    }
-
-                    // Padrão do catálogo em cinza (o ↺ apaga a linha).
-                    Text {
-                        width: parent.width
-                        visible: item.padrao !== ""
-                        text: "Padrão: " + item.padrao
-                        color: estilo.textoApagado
-                        font.pixelSize: estilo.tamanhoMiudo
-                        elide: Text.ElideRight
-                    }
-
-                    // Texto, número, medida e nome da API: grava sozinho (o
-                    // Rust cita, converte ou valida conforme o tipo).
-                    CampoTexto {
-                        id: campo
-                        visible: painel.eTexto(item.controle)
-                        width: parent.width
-                        exemplo: item.padrao
-                        onTextChanged: {
-                            if (text === gravado) return;
-                            painel.registrar(linha);
-                        }
-                        onAccepted: linha.gravarPendente()
-                        onParou: linha.gravarPendente()
-                    }
-
-                    // Lista, alinhamento e interruptor: escolhe e aplica.
-                    Escolha {
-                        visible: painel.eEscolha(item.controle)
-                        width: parent.width
-                        opcoes: painel.opcoesDe(item)
-                        onEscolhido: painel.aplicar(linha.nome, valor)
-                    }
-
-                    // Cor: 4 papéis do tema + hex livre (o painel cita o hex).
-                    Grid {
-                        visible: item.controle === "cor"
-                        width: parent.width
-                        columns: 2
-                        spacing: 4
-                        property var fixas: [
-                            { nome: "Positiva", valor: "theme.palette.normal.positive",
-                              amostra: "#0d7c0d" },
-                            { nome: "Negativa", valor: "theme.palette.normal.negative",
-                              amostra: "#c7162b" },
-                            { nome: "Foco", valor: "theme.palette.normal.focus",
-                              amostra: "#e95420" },
-                            { nome: "Laranja", valor: "\"#E95420\"", amostra: "#e95420" }
-                        ]
-                        // Cores do projeto (T39) depois das fixas; recarrega
-                        // a cada versão.
-                        function montar(v) {
-                            var lista = fixas.slice();
-                            if (!ponte) return lista;
-                            var cores = ponte.tema_cores().split("\n");
-                            for (var i = 0; i < cores.length; i++) {
-                                if (cores[i] === ""
-                                        || cores[i].indexOf("erro: ") === 0) continue;
-                                var p = cores[i].split("|");
-                                if (p.length < 2) continue;
-                                var nomeCor = p[0], valor = p.slice(1).join("|");
-                                var amostraCor = "#888888";
-                                if (valor.length >= 2 && valor[0] === '"'
-                                        && valor[valor.length - 1] === '"') {
-                                    var dentro = valor.slice(1, -1);
-                                    if (dentro[0] === "#") amostraCor = dentro;
-                                }
-                                lista.push({ nome: "Projeto · " + nomeCor,
-                                             valor: "Theme." + nomeCor,
-                                             amostra: amostraCor });
-                            }
-                            return lista;
-                        }
-                        Repeater {
-                            model: parent.montar(ponte.versao)
-                            delegate: BotaoPlano {
-                                width: (linha.width - 4) / 2
-                                height: 30
-                                color: modelData.amostra
-                                text: modelData.nome
-                                onClicked: painel.aplicar(linha.nome,
-                                                         modelData.valor)
-                            }
-                        }
-                    }
-                    // Hex livre: grava sozinho, citado.
-                    CampoTexto {
-                        id: campoHex
-                        visible: item.controle === "cor"
-                        width: parent.width
-                        exemplo: "#rrggbb"
-                        onTextChanged: {
-                            if (text === gravadoHex) return;
-                            painel.registrar(linha);
-                        }
-                        onAccepted: linha.gravarPendente()
-                        onParou: linha.gravarPendente()
+            Flow {
+                id: fluxo
+                width: secaoAtual.width - 16
+                x: 8
+                spacing: 8
+                bottomPadding: 6
+                Repeater {
+                    model: secaoAtual.daSecao
+                    delegate: Linha {
+                        item: modelData
+                        lista: secaoAtual.daSecao
+                        largura: fluxo.width
                     }
                 }
             }
         }
+    }
+
+    // ── Uma linha do painel ─────────────────────────────────────────────
+    component Linha: Column {
+        id: linha
+        property var item
+        property var lista: []
+        property real largura: 200
+        // Objeto e propriedade em que a linha nasceu: na destruição
+        // (trocar a seleção) o modelo já mudou.
+        property string chave: ""
+        property string nome: ""
+        property bool substituindo: false
+        readonly property bool escrita: item.forma !== ""
+        readonly property bool expressao: item.forma === "expressao" && !substituindo
+        // Grupos desenhados uma vez, na primeira linha do grupo.
+        readonly property string grupo: painel.grupoDe(item)
+        readonly property bool doGrupo: grupo !== ""
+        readonly property bool primeiroDoGrupo: {
+            if (!doGrupo) return true;
+            var g = painel.doGrupo(lista, grupo);
+            return g.length > 0 && g[0].nome === item.nome;
+        }
+        readonly property var opcoes: painel.opcoesValidas(item.opcoes)
+        readonly property bool interruptor: item.controle === "interruptor" && !expressao
+        readonly property bool meia: painel.largo && grupo !== "margens" && grupo !== "recuo"
+            && (item.controle === "lista" || item.controle === "cor"
+                || item.controle === "medida" || item.controle === "estilo"
+                || item.controle === "alinhamento"
+                || (item.controle === "campo" && item.tipo !== "texto"))
+
+        visible: primeiroDoGrupo
+        width: meia ? (largura - 8) / 2 : largura
+        spacing: 4
+
+        Component.onCompleted: {
+            chave = camada ? camada.chaveSel : "";
+            nome = item.nome;
+        }
+        Component.onDestruction: painel.esquecer(linha)
+
+        // Rótulo, ● escrito, {} expressão e ↺ padrão.
+        Item {
+            width: parent.width
+            height: linha.interruptor ? 22 : 18
+            Row {
+                spacing: 5
+                anchors.verticalCenter: parent.verticalCenter
+                Text {
+                    text: linha.grupo === "estilo" ? "Estilo"
+                          : (linha.grupo === "margens" ? "em gu"
+                          : (linha.grupo === "recuo" ? "Margens internas, em gu" : linha.item.texto))
+                    color: estilo.textoSecundario
+                    font.pixelSize: estilo.tamanhoMiudo
+                    elide: Text.ElideRight
+                    width: Math.min(implicitWidth, linha.width - 40)
+                }
+                Text {
+                    visible: linha.item.forma === "expressao"
+                    text: "{}"
+                    color: estilo.elo
+                    font.pixelSize: estilo.tamanhoMiudo
+                }
+                Text {
+                    visible: linha.escrita && !linha.doGrupo
+                    text: "●"
+                    color: estilo.acento
+                    font.pixelSize: estilo.tamanhoMiudo
+                }
+            }
+            Chave {
+                id: chaveLinha
+                visible: linha.interruptor
+                anchors {
+                    right: parent.right
+                    verticalCenter: parent.verticalCenter
+                }
+                ligado: (linha.escrita ? linha.item.atual : linha.item.padrao) === "true"
+                onAlternado: painel.gravar(linha.chave, linha.nome, ligado ? "false" : "true")
+            }
+            Text {
+                visible: linha.escrita && !linha.doGrupo
+                anchors {
+                    right: linha.interruptor ? chaveLinha.left : parent.right
+                    rightMargin: linha.interruptor ? 8 : 0
+                    verticalCenter: parent.verticalCenter
+                }
+                text: "↺"
+                color: toqueVolta.containsMouse ? estilo.textoForte : estilo.textoSecundario
+                MouseArea {
+                    id: toqueVolta
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: painel.voltarAoPadrao(linha.chave, linha.nome)
+                }
+            }
+        }
+
+        // Expressão: só leitura até pedir.
+        Column {
+            visible: linha.expressao
+            width: parent.width
+            spacing: 4
+            Rectangle {
+                width: parent.width
+                height: textoExpr.implicitHeight + 12
+                radius: estilo.raioPequeno
+                color: estilo.campo
+                border.color: estilo.linha
+                Text {
+                    id: textoExpr
+                    x: 8
+                    y: 6
+                    width: parent.width - 16
+                    text: linha.item.atual
+                    color: estilo.textoSecundario
+                    font.family: "monospace"
+                    wrapMode: Text.WrapAnywhere
+                }
+            }
+            Row {
+                spacing: 4
+                BotaoPlano {
+                    text: "Editar no código"
+                    corTexto: estilo.elo
+                    onClicked: { if (codigo) codigo.ir_para(linha.chave); }
+                }
+                BotaoPlano {
+                    text: "Substituir"
+                    corTexto: estilo.elo
+                    onClicked: linha.substituindo = true
+                }
+            }
+        }
+
+        Loader {
+            id: controle
+            visible: !linha.expressao && !linha.interruptor
+            width: parent.width
+            sourceComponent: {
+                if (linha.expressao || linha.interruptor) return null;
+                if (linha.grupo === "margens" || linha.grupo === "recuo") return cMargens;
+                switch (linha.item.controle) {
+                case "lista": return linha.opcoes.length > 0 ? cLista : cCampo;
+                case "alinhamento": return linha.opcoes.length > 0 ? cAlinhamento : cCampo;
+                case "cor": return cCor;
+                case "estilo": return cEstilo;
+                case "intervalo": return cIntervalo;
+                case "margens": return cMargens;
+                case "posicao": return cPosicao;
+                case "so_em": return cSoEm;
+                default: return cCampo;
+                }
+            }
+        }
+
+        // Campo de texto, número, medida, ícone e nome solto.
+        function gravarPendente() {
+            if (controle.item && typeof controle.item.gravarPendente === "function") {
+                controle.item.gravarPendente();
+            } else {
+                painel.esquecer(linha);
+            }
+        }
+
+        Component {
+            id: cCampo
+            CampoTexto {
+                id: campo
+                objectName: "campo:" + linha.nome
+                width: linha.width
+                text: linha.item.forma === "expressao" ? "" : linha.item.atual
+                exemplo: linha.opcoes.length === 0 && linha.item.opcoes.length > 0
+                         ? linha.item.opcoes.join(", ") : painel.padraoLimpo(linha.item.padrao)
+                sufixo: linha.item.tipo === "medida" ? "gu" : ""
+                property string gravado: ""
+                Component.onCompleted: gravado = text
+                onFocadoChanged: painel.campoEmFoco = focado
+                onTextChanged: {
+                    if (text === gravado) return;
+                    painel.registrar(linha);
+                }
+                function gravarPendente() {
+                    if (text !== "" && text !== gravado
+                            && painel.gravar(linha.chave, linha.nome, text)) {
+                        gravado = text;
+                    }
+                    if (text === gravado || text === "") painel.esquecer(linha);
+                }
+                onAccepted: gravarPendente()
+                onParou: gravarPendente()
+            }
+        }
+
+        Component {
+            id: cLista
+            Seletor {
+                width: linha.width
+                valor: linha.item.atual
+                vazio: painel.padraoLimpo(linha.item.padrao)
+                opcoes: {
+                    var saida = [];
+                    for (var i = 0; i < linha.opcoes.length; i++) {
+                        var o = linha.opcoes[i];
+                        saida.push({ valor: o, nome: painel.nomeDe(o), amostra: "" });
+                    }
+                    return saida;
+                }
+                onEscolhido: painel.gravar(linha.chave, linha.nome, valor)
+            }
+        }
+
+        Component {
+            id: cCor
+            Column {
+                width: linha.width
+                spacing: 4
+                property bool hex: false
+                Seletor {
+                    width: parent.width
+                    valor: linha.item.atual
+                    vazio: painel.padraoLimpo(linha.item.padrao)
+                    opcoes: painel.coresDisponiveis(ponte ? ponte.versao : 0)
+                    rodape: "Outra cor (hex)…"
+                    onEscolhido: painel.gravar(linha.chave, linha.nome, valor)
+                    onRodapeEscolhido: parent.hex = true
+                }
+                CampoTexto {
+                    visible: parent.hex
+                    width: parent.width
+                    exemplo: "#rrggbb"
+                    onAccepted: { if (text !== "") painel.gravar(linha.chave, linha.nome, "\"" + text + "\""); }
+                    onParou: { if (text !== "") painel.gravar(linha.chave, linha.nome, "\"" + text + "\""); }
+                }
+            }
+        }
+
+        Component {
+            id: cAlinhamento
+            Rectangle {
+                width: Math.min(linha.width, linha.opcoes.length * 36)
+                height: 28
+                radius: estilo.raioPequeno
+                color: "transparent"
+                border.color: estilo.bordaCampo
+                clip: true
+                Row {
+                    anchors.fill: parent
+                    Repeater {
+                        model: linha.opcoes
+                        delegate: Rectangle {
+                            readonly property bool ativo: (linha.escrita ? linha.item.atual
+                                                                         : linha.item.padrao) === modelData
+                            width: parent.width / linha.opcoes.length
+                            height: parent.height
+                            color: ativo ? estilo.selecao : (toqueAl.containsMouse ? estilo.superficie : "transparent")
+                            Desenho {
+                                anchors.centerIn: parent
+                                qual: modelData
+                                cor: parent.ativo ? estilo.textoForte : estilo.textoSecundario
+                            }
+                            MouseArea {
+                                id: toqueAl
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: painel.gravar(linha.chave, linha.nome, modelData)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Itálico, sublinhado e tachado num grupo [I][U][S].
+        Component {
+            id: cEstilo
+            Rectangle {
+                property var membros: painel.doGrupo(linha.lista, "estilo")
+                width: Math.min(linha.width, membros.length * 36)
+                height: 28
+                radius: estilo.raioPequeno
+                color: "transparent"
+                border.color: estilo.bordaCampo
+                clip: true
+                Row {
+                    anchors.fill: parent
+                    Repeater {
+                        model: parent.parent.membros
+                        delegate: Rectangle {
+                            readonly property bool ativo: modelData.atual === "true"
+                            width: parent.width / parent.parent.membros.length
+                            height: parent.height
+                            color: ativo ? estilo.selecao : (toqueEs.containsMouse ? estilo.superficie : "transparent")
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData.nome === "font.italic" ? "I"
+                                      : (modelData.nome === "font.underline" ? "U"
+                                      : (modelData.nome === "font.strikeout" ? "S" : modelData.texto[0]))
+                                font.italic: modelData.nome === "font.italic"
+                                font.underline: modelData.nome === "font.underline"
+                                font.strikeout: modelData.nome === "font.strikeout"
+                                font.bold: true
+                                color: parent.ativo ? estilo.textoForte : estilo.textoSecundario
+                            }
+                            MouseArea {
+                                id: toqueEs
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: painel.gravar(linha.chave, modelData.nome,
+                                                         parent.ativo ? "false" : "true")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Barra + campo (opacidade).
+        Component {
+            id: cIntervalo
+            Item {
+                width: linha.width
+                height: 28
+                property real valor: {
+                    var v = parseFloat(linha.escrita ? linha.item.atual : linha.item.padrao);
+                    return isNaN(v) ? 1 : Math.max(0, Math.min(1, v));
+                }
+                Rectangle {
+                    id: trilho
+                    anchors {
+                        left: parent.left
+                        right: numero.left
+                        rightMargin: 10
+                        verticalCenter: parent.verticalCenter
+                    }
+                    height: 4
+                    radius: 2
+                    color: estilo.superficie
+                    Rectangle {
+                        width: parent.width * (arrasto.pressed ? arrasto.solto : parent.parent.valor)
+                        height: parent.height
+                        radius: 2
+                        color: estilo.acento
+                    }
+                    Rectangle {
+                        x: parent.width * (arrasto.pressed ? arrasto.solto : parent.parent.valor) - width / 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 14
+                        height: 14
+                        radius: 7
+                        color: estilo.textoForte
+                    }
+                    MouseArea {
+                        id: arrasto
+                        anchors.fill: parent
+                        anchors.margins: -8
+                        preventStealing: true
+                        property real solto: 0
+                        function medir(x) { solto = Math.max(0, Math.min(1, (x - 8) / trilho.width)); }
+                        onPressed: medir(mouse.x)
+                        onPositionChanged: medir(mouse.x)
+                        onReleased: painel.gravar(linha.chave, linha.nome, String(Math.round(solto * 100) / 100))
+                    }
+                }
+                CampoTexto {
+                    id: numero
+                    anchors.right: parent.right
+                    width: 52
+                    height: 28
+                    text: String(Math.round(parent.valor * 100) / 100).replace(".", ",")
+                    onAccepted: painel.gravar(linha.chave, linha.nome, text.replace(",", "."))
+                }
+            }
+        }
+
+        // Margens: a caixa dos quatro lados e "iguais".
+        Component {
+            id: cMargens
+            Column {
+                width: linha.width
+                spacing: 6
+                property var membros: painel.doGrupo(linha.lista, linha.grupo)
+                // Nomes de cada lado no grupo (margens: âncoras; recuo: padding).
+                readonly property var nomes: linha.grupo === "recuo"
+                    ? { cima: "topPadding", baixo: "bottomPadding", esq: "leftPadding",
+                        dir: "rightPadding", iguais: "padding" }
+                    : { cima: "anchors.topMargin", baixo: "anchors.bottomMargin",
+                        esq: "anchors.leftMargin", dir: "anchors.rightMargin",
+                        iguais: "anchors.margins" }
+                function de(lado) {
+                    var nome = nomes[lado];
+                    for (var i = 0; i < membros.length; i++)
+                        if (membros[i].nome === nome) return membros[i];
+                    return { nome: nome, atual: "", forma: "", padrao: "0" };
+                }
+                Rectangle {
+                    width: parent.width
+                    height: 92
+                    radius: estilo.raioPequeno
+                    color: "transparent"
+                    border.color: estilo.bordaCampo
+                    Lado { lado: parent.parent.de("cima"); anchors.horizontalCenter: parent.horizontalCenter; y: 4 }
+                    Lado { lado: parent.parent.de("baixo"); anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 4 }
+                    Lado { lado: parent.parent.de("esq"); x: 4; anchors.verticalCenter: parent.verticalCenter }
+                    Lado { lado: parent.parent.de("dir"); anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter }
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 70
+                        height: 24
+                        color: "transparent"
+                        border.color: estilo.linha
+                        Text {
+                            anchors.centerIn: parent
+                            text: "objeto"
+                            color: estilo.textoApagado
+                            font.pixelSize: estilo.tamanhoMiudo
+                        }
+                    }
+                }
+                Row {
+                    spacing: 8
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Iguais"
+                        color: estilo.textoSecundario
+                        font.pixelSize: estilo.tamanhoMiudo
+                    }
+                    Lado { lado: parent.parent.de("iguais") }
+                }
+            }
+        }
+
+        Component {
+            id: cPosicao
+            Row {
+                spacing: 14
+                width: linha.width
+                property var hv: (linha.item.atual || ",").split(",")
+                Grid {
+                    columns: 3
+                    spacing: 3
+                    Repeater {
+                        model: [
+                            { h: "esquerda", v: "topo" }, { h: "centro", v: "topo" }, { h: "direita", v: "topo" },
+                            { h: "esquerda", v: "meio" }, { h: "centro", v: "meio" }, { h: "direita", v: "meio" },
+                            { h: "esquerda", v: "base" }, { h: "centro", v: "base" }, { h: "direita", v: "base" }
+                        ]
+                        delegate: Rectangle {
+                            readonly property var hv: parent.parent.hv
+                            readonly property bool ativo: (hv[0] === modelData.h || (hv[0] === "preencher" && modelData.h !== "centro"))
+                                                          && hv[1] === modelData.v
+                            width: 22
+                            height: 18
+                            radius: 3
+                            color: ativo ? estilo.selecao : (toquePos.containsMouse ? estilo.superficie : estilo.campo)
+                            border.color: ativo ? estilo.acento : estilo.linha
+                            MouseArea {
+                                id: toquePos
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: painel.posicionar(linha.chave, modelData.h, modelData.v)
+                            }
+                        }
+                    }
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+                    Row {
+                        spacing: 8
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Preencher largura"
+                            color: estilo.textoSecundario
+                            font.pixelSize: estilo.tamanhoMiudo
+                        }
+                        Chave {
+                            ligado: parent.parent.parent.hv[0] === "preencher"
+                            onAlternado: painel.posicionar(linha.chave, ligado ? "nenhum" : "preencher", "")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Só em: celular e tablet (os dois = sempre).
+        Component {
+            id: cSoEm
+            Row {
+                spacing: 6
+                property string qual: linha.item.atual
+                Repeater {
+                    model: [{ q: "celular", nome: "▯ celular" }, { q: "tablet", nome: "▭ tablet" }]
+                    delegate: Rectangle {
+                        readonly property bool ativo: parent.qual === "" || parent.qual === modelData.q
+                        width: rotuloSo.implicitWidth + 16
+                        height: 26
+                        radius: estilo.raioPequeno
+                        color: ativo ? estilo.selecao : "transparent"
+                        border.color: ativo ? estilo.acento : estilo.bordaCampo
+                        Text {
+                            id: rotuloSo
+                            anchors.centerIn: parent
+                            text: modelData.nome
+                            color: parent.ativo ? estilo.textoForte : estilo.textoSecundario
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                var q = parent.parent.qual;
+                                var outro = modelData.q === "celular" ? "tablet" : "celular";
+                                if (q === "") painel.soEm(linha.chave, outro);
+                                else if (q !== modelData.q) painel.soEm(linha.chave, "todos");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Um lado das margens: campo pequeno em gu.
+    component Lado: CampoTexto {
+        property var lado: ({ nome: "", atual: "", padrao: "0" })
+        width: 46
+        height: 24
+        text: lado ? lado.atual : ""
+        exemplo: "0"
+        onFocadoChanged: painel.campoEmFoco = focado
+        function gravarLado() {
+            if (lado && text !== "" && text !== lado.atual) painel.gravar(painel.selecao, lado.nome, text);
+        }
+        onAccepted: gravarLado()
+        onParou: gravarLado()
+    }
+
+    // Interruptor do uStudio.
+    component Chave: Rectangle {
+        property bool ligado: false
+        signal alternado()
+        width: 34
+        height: 18
+        radius: 9
+        color: ligado ? estilo.acento : estilo.superficie
+        Rectangle {
+            width: 14
+            height: 14
+            radius: 7
+            y: 2
+            x: parent.ligado ? parent.width - width - 2 : 2
+            color: estilo.textoForte
+            Behavior on x { NumberAnimation { duration: estilo.duracaoRapida } }
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: parent.alternado()
+        }
+    }
+
+    // Ícone de alinhamento desenhado em traços (sem depender de fonte).
+    component Desenho: Item {
+        property string qual: ""
+        property color cor: estilo.textoSecundario
+        readonly property bool vertical: qual.indexOf("Top") >= 0 || qual.indexOf("VCenter") >= 0
+                                         || qual.indexOf("Bottom") >= 0
+        width: 14
+        height: 12
+        Repeater {
+            model: parent.vertical ? 1 : 3
+            delegate: Rectangle {
+                readonly property var pai: parent
+                height: 2
+                radius: 1
+                color: pai.cor
+                y: pai.vertical ? (pai.qual.indexOf("Top") >= 0 ? 0
+                                   : (pai.qual.indexOf("Bottom") >= 0 ? pai.height - 2 : pai.height / 2 - 1))
+                                : index * 5
+                width: (pai.vertical || pai.qual.indexOf("Justify") >= 0 || index === 1)
+                       ? pai.width : pai.width * 0.6
+                x: pai.qual.indexOf("Right") >= 0 ? pai.width - width
+                   : (pai.qual.indexOf("HCenter") >= 0 ? (pai.width - width) / 2 : 0)
+            }
+        }
+        Rectangle {
+            visible: parent.vertical
+            anchors.fill: parent
+            color: "transparent"
+            border.color: parent.cor
+            opacity: 0.4
+        }
+    }
+
+    // Lista com o valor atual e um menu das opções (com amostra de cor).
+    component Seletor: Rectangle {
+        id: seletor
+        property string valor: ""
+        property string vazio: ""
+        property var opcoes: []
+        property string rodape: ""
+        signal escolhido(string valor)
+        signal rodapeEscolhido()
+        height: 28
+        radius: estilo.raioPequeno
+        color: estilo.campo
+        border.color: menu.visible ? estilo.acento : estilo.bordaCampo
+
+        function achar(v) {
+            for (var i = 0; i < opcoes.length; i++) if (opcoes[i].valor === v) return opcoes[i];
+            return null;
+        }
+        readonly property var escolhida: achar(valor)
+
+        Rectangle {
+            id: amostraAtual
+            visible: seletor.escolhida !== null && seletor.escolhida.amostra !== ""
+            anchors {
+                left: parent.left
+                leftMargin: 8
+                verticalCenter: parent.verticalCenter
+            }
+            width: 12
+            height: 12
+            radius: 2
+            color: visible ? seletor.escolhida.amostra : "transparent"
+            border.color: estilo.linha
+        }
+        Text {
+            anchors {
+                left: amostraAtual.visible ? amostraAtual.right : parent.left
+                leftMargin: 8
+                right: seta.left
+                rightMargin: 4
+                verticalCenter: parent.verticalCenter
+            }
+            text: seletor.escolhida ? seletor.escolhida.nome
+                  : (seletor.valor !== "" ? painel.nomeDe(seletor.valor) : seletor.vazio)
+            color: (seletor.escolhida || seletor.valor !== "") ? estilo.texto : estilo.textoApagado
+            elide: Text.ElideRight
+        }
+        Text {
+            id: seta
+            anchors {
+                right: parent.right
+                rightMargin: 8
+                verticalCenter: parent.verticalCenter
+            }
+            text: "▾"
+            color: estilo.textoSecundario
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: menu.open()
+        }
+        QQC.Popup {
+            id: menu
+            y: seletor.height + 2
+            width: Math.max(seletor.width, 180)
+            height: Math.min(itens.implicitHeight + 8, 320)
+            padding: 4
+            background: Rectangle {
+                color: estilo.cartao
+                border.color: estilo.linha
+                radius: estilo.raioPequeno
+            }
+            contentItem: Flickable {
+                clip: true
+                contentHeight: itens.implicitHeight
+                Column {
+                    id: itens
+                    width: parent.width
+                    Repeater {
+                        model: seletor.opcoes
+                        delegate: Rectangle {
+                            width: itens.width
+                            height: modelData.grupo ? 22 : 26
+                            color: modelData.grupo ? "transparent"
+                                   : (toqueOp.containsMouse ? estilo.superficie
+                                      : (modelData.valor === seletor.valor ? estilo.selecao : "transparent"))
+                            Rectangle {
+                                visible: !modelData.grupo && modelData.amostra !== ""
+                                x: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 12
+                                height: 12
+                                radius: 2
+                                color: visible ? modelData.amostra : "transparent"
+                                border.color: estilo.linha
+                            }
+                            Text {
+                                x: modelData.grupo ? 8 : (modelData.amostra !== "" ? 28 : 8)
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: modelData.grupo ? modelData.grupo : modelData.nome
+                                color: modelData.grupo ? estilo.textoApagado : estilo.texto
+                                font.pixelSize: modelData.grupo ? estilo.tamanhoMiudo : estilo.tamanhoMedio
+                            }
+                            MouseArea {
+                                id: toqueOp
+                                anchors.fill: parent
+                                enabled: !modelData.grupo
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    menu.close();
+                                    seletor.escolhido(modelData.valor);
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        visible: seletor.rodape !== ""
+                        width: itens.width
+                        height: 26
+                        color: toqueRodape.containsMouse ? estilo.superficie : "transparent"
+                        Text {
+                            x: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: seletor.rodape
+                            color: estilo.elo
+                        }
+                        MouseArea {
+                            id: toqueRodape
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                menu.close();
+                                seletor.rodapeEscolhido();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Cores da lista: papéis do tema, LomiriColors e as do projeto.
+    readonly property var papeis: [
+        { papel: "backgroundText", nome: "Texto do tema" },
+        { papel: "baseText", nome: "Texto secundário" },
+        { papel: "positive", nome: "Positiva" },
+        { papel: "negative", nome: "Negativa" },
+        { papel: "focus", nome: "Foco" },
+        { papel: "activity", nome: "Atividade" },
+        { papel: "background", nome: "Fundo" },
+        { papel: "foreground", nome: "Primeiro plano" },
+        { papel: "base", nome: "Base" },
+        { papel: "field", nome: "Campo" }
+    ]
+    readonly property var lomiri: [
+        { cor: "orange", nome: "Laranja" }, { cor: "red", nome: "Vermelho" },
+        { cor: "green", nome: "Verde" }, { cor: "blue", nome: "Azul" },
+        { cor: "purple", nome: "Roxo" }, { cor: "jet", nome: "Jet" },
+        { cor: "inkstone", nome: "Inkstone" }, { cor: "slate", nome: "Slate" },
+        { cor: "graphite", nome: "Graphite" }, { cor: "ash", nome: "Ash" },
+        { cor: "silk", nome: "Silk" }, { cor: "porcelain", nome: "Porcelain" }
+    ]
+    function coresDisponiveis(versao) {
+        var saida = [{ grupo: "Tema" }];
+        var temTema = typeof theme !== "undefined" && theme && theme.palette;
+        for (var i = 0; i < papeis.length; i++) {
+            saida.push({ valor: "theme.palette.normal." + papeis[i].papel, nome: papeis[i].nome,
+                         amostra: temTema ? String(theme.palette.normal[papeis[i].papel]) : "" });
+        }
+        saida.push({ grupo: "Lomiri" });
+        for (var j = 0; j < lomiri.length; j++) {
+            saida.push({ valor: "LomiriColors." + lomiri[j].cor, nome: lomiri[j].nome,
+                         amostra: String(LomiriColors[lomiri[j].cor]) });
+        }
+        if (!ponte || typeof ponte.tema_cores !== "function") return saida;
+        var cores = ponte.tema_cores().split("\n");
+        var doProjeto = [];
+        for (var k = 0; k < cores.length; k++) {
+            if (cores[k] === "" || cores[k].indexOf("erro: ") === 0) continue;
+            var p = cores[k].split("|");
+            if (p.length < 2) continue;
+            var valor = p.slice(1).join("|");
+            var dentro = (valor.length >= 2 && valor[0] === "\"") ? valor.slice(1, -1) : "";
+            doProjeto.push({ valor: "Theme." + p[0], nome: p[0],
+                             amostra: dentro.indexOf("#") === 0 ? dentro : "" });
+        }
+        if (doProjeto.length > 0) saida = saida.concat([{ grupo: "Projeto" }], doProjeto);
+        return saida;
     }
 }

@@ -1,9 +1,9 @@
 import QtQuick 2.15
 import Lomiri.Components 1.3
 
-// Tema do projeto (T39): base (Ambiance/SuruDark grava `theme.name` no
-// `MainView`) e cores do `qml/Theme.qml` (cria, renomeia com os usos,
-// "usos" abre a busca filtrada).
+// Cores do projeto (T3.7, T39): as cores do `qml/Theme.qml` (cria, renomeia
+// com os usos, "usos" abre a busca filtrada). A base (Ambiance/SuruDark)
+// fica no menu de tema ao lado do aparelho, na barra do canvas.
 Column {
     id: tema
     // Tema Global: a única fonte de tokens da ferramenta.
@@ -11,140 +11,86 @@ Column {
         id: estilo
     }
 
-    spacing: 4
+    spacing: 8
 
-    // Dentro de uma Secao o cabeçalho dela faz as vezes do título.
+    // Mantido por compatibilidade (o título vem do diálogo).
     property bool comTitulo: true
     property var ponte: null
     property var busca: null
     property string erro: ""
-
-    Text {
-        visible: comTitulo
-        text: "Tema"
-        font.bold: true
-        color: estilo.textoForte
-    }
-
-    Row {
-        width: parent.width
-        spacing: 6
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Base:"
-            color: estilo.textoForte
-            opacity: 0.7
-        }
-        Repeater {
-            model: ["Ambiance", "SuruDark"]
-            delegate: BotaoPlano {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 100
-                height: 26
-                text: modelData
-                font.bold: tema.baseAtual(ponte.versao) === modelData
-                opacity: tema.baseAtual(ponte.versao) === modelData ? 1.0 : 0.5
-                onClicked: tema.escolherBase(modelData)
-            }
-        }
-    }
-
-    function baseAtual(v) {
-        if (!ponte) return "";
-        return ponte.tema_base();
-    }
-
-    function escolherBase(nome) {
-        if (!ponte) return;
-        var r = ponte.definir_base(nome);
-        print("TEMA: base " + r);
-        erro = (r === "ok") ? "" : r;
-    }
-
-    Text {
-        text: "Cores do projeto"
-        font.bold: true
-        color: estilo.textoForte
-    }
+    // "Onde usa" abriu a busca (quem mostra o painel se fecha para ela).
+    signal buscou()
 
     Text {
         width: parent.width
         visible: tema.cores(ponte ? ponte.versao : 0).length === 0
-        text: "Sem cores próprias. Crie a primeira (vira qml/Theme.qml)."
+        text: "Sem cores próprias ainda. Crie a primeira: ela vai para qml/Theme.qml e aparece na lista de cores do painel."
         wrapMode: Text.WordWrap
-        color: estilo.textoForte
-        opacity: 0.7
+        color: estilo.textoSecundario
     }
 
-    Flickable {
-        width: parent.width
-        height: 110
-        clip: true
-        contentHeight: colunaCores.height
-        flickableDirection: Flickable.VerticalFlick
-        Column {
-            id: colunaCores
-            width: parent.width
-            spacing: 4
-            Repeater {
-                model: tema.cores(ponte ? ponte.versao : 0)
-                delegate: Row {
-                    width: tema.width
-                    spacing: 6
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 22
-                        height: 22
-                        color: tema.amostra(modelData.valor)
-                        border.color: estilo.textoForte
-                    }
-                    TextInput {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 96
-                        text: modelData.nome
-                        color: estilo.textoForte
-                        selectByMouse: true
-                        onAccepted: tema.renomear(modelData.nome, text)
-                    }
-                    BotaoPlano {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 64
-                        height: 24
-                        text: "usos"
-                        opacity: 0.6
-                        onClicked: {
-                            if (busca) busca.buscarPor("Theme." + modelData.nome);
-                        }
+    Repeater {
+        model: tema.cores(ponte ? ponte.versao : 0)
+        delegate: Row {
+            width: tema.width
+            spacing: 8
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 24
+                height: 24
+                radius: estilo.raioPequeno
+                color: tema.amostra(modelData.valor)
+                border.color: estilo.linha
+            }
+            CampoTexto {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - 24 - 90 - 16
+                text: modelData.nome
+                onAccepted: tema.renomear(modelData.nome, text)
+            }
+            BotaoPlano {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 90
+                text: "Onde usa"
+                corTexto: estilo.textoSecundario
+                onClicked: {
+                    if (busca) {
+                        tema.buscou();
+                        busca.buscarPor("Theme." + modelData.nome);
                     }
                 }
             }
         }
     }
 
+    Rectangle {
+        width: parent.width
+        height: 1
+        color: estilo.linha
+    }
+
+    Text {
+        text: "Nova cor"
+        color: estilo.textoSecundario
+    }
     Row {
         width: parent.width
-        spacing: 6
-        TextInput {
+        spacing: 8
+        CampoTexto {
             id: novoNome
-            anchors.verticalCenter: parent.verticalCenter
-            width: 96
-            color: estilo.textoForte
-            selectByMouse: true
+            width: (parent.width - 110 - 16) * 0.55
+            exemplo: "destaque"
         }
-        TextInput {
+        CampoTexto {
             id: novoHex
-            anchors.verticalCenter: parent.verticalCenter
-            width: 70
-            color: estilo.textoForte
-            selectByMouse: true
+            width: (parent.width - 110 - 16) * 0.45
+            exemplo: "#rrggbb"
             onAccepted: tema.criar()
         }
         BotaoPlano {
-            anchors.verticalCenter: parent.verticalCenter
-            width: 40
-            height: 26
-            text: "＋"
-            font.bold: true
+            width: 110
+            text: "+ Criar cor"
+            primario: true
             onClicked: tema.criar()
         }
     }
@@ -154,7 +100,7 @@ Column {
         visible: erro !== ""
         text: erro
         wrapMode: Text.WordWrap
-        color: "red"
+        color: estilo.estadoCritico
     }
 
     function cores(v) {

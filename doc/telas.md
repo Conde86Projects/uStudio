@@ -93,6 +93,11 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 │ Versão do UT     (•) 24.04 noble      │
 │                  ( ) 20.04 focal      │
 │ Tema             (•) Ambiance ( ) SuruDark │
+│  ┌──────────┐  Ambiance: fundo claro…     │  ← prévia com os componentes
+│  │ MeuApp   │  Dá para trocar depois no   │    Lomiri reais no tema
+│  │[E-mail  ]│  menu ☀/☾ da barra do canvas│
+│  │[ Entrar ]│                             │
+│  └──────────┘                             │
 │ Visualizar em    [Fairphone 5      ▾] │  ← perfis de dispositivos.md
 │ Começar de       [Página em branco ▾] │
 │ Pasta            [~/uStudio/MeuApp ] 📁│
@@ -104,6 +109,7 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 |---|---|---|
 | App ID | Valida o formato `nome.autor` (minúsculas, sem espaços), como exige o clickable | — |
 | Versão do UT | Define os imports e o `framework` escritos no projeto novo; componentes indisponíveis somem da paleta | — |
+| Tema | Ambiance (claro) ou SuruDark (escuro), com uma prévia ao lado feita com os componentes Lomiri de verdade (rótulo, campo e botão) no tema escolhido, e a dica de que dá para trocar depois no menu de tema da barra do canvas (T3.6) | — |
 | Visualizar em | Perfil do canvas; avisa se o aparelho não roda a versão escolhida (ex.: Volla 22 só tem 20.04) | — |
 | Criar | `ustudio new`: escreve um projeto clickable comum na pasta + abre | T3 (página inicial selecionada) |
 | Cancelar | Fecha | tela anterior |
@@ -118,13 +124,13 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 ┌────────────────────────────────────────────────────────────────────────────────┐
 │ LoginPage.qml ▾  🔍 Buscar (Ctrl+K)  ↶ Desfazer              </> Código  ▶ Rodar │ ← barra superior
 ├────────────────┬───────────────────────────────────────┬───────────────────────┤
-│ ▾ Páginas  T3.1│ Canvas  Mapa  Teste      Fairphone 5 ▾ │ ▾ Propriedades   T3.4 │
+│ ▾ Páginas  T3.1│ Canvas Mapa Teste ☾ SuruDark ▾ Fairphone 5 ▾│ ▾ Propriedades   T3.4 │
 │ [nova página]+ │ ‾‾‾‾‾‾                                 │ enterButton · Button  │
 │ LoginPage ⌂ ×  │        ╭───────────────╮               │ Texto · text          │
 │ ▾ Árvore   T3.2│        │ Entrar        │               │ Cor · color           │
 │ loginPage · Page        │ [E-mail     ] │               │ ▾ Funções        T3.5 │
 │   form · Column│        │ [  Entrar   ]◄┼─ selecionado  │ onClicked → Navegar   │
-│     emailField │        │               │               │ ▸ Tema           T3.7 │
+│     emailField │        │               │               │                       │
 │     enterButton│        ╰───────────────╯               │ ▸ Padrões    2  T3.10 │
 │ ▾ Paleta   T3.3│   Fairphone 5 · tamanho estimado  T3.6 │                       │
 │ [buscar peça…] │                                        │                       │
@@ -137,7 +143,7 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 
 A janela abre com 85% da tela (mínimo 960 × 600) e se adapta ao tamanho:
 
-- **Três colunas com divisórias que se arrastam.** À esquerda, o que se usa para montar (Páginas, Árvore, Paleta); no centro, o canvas; à direita, o que se ajusta no objeto selecionado (Propriedades, Funções, Tema, Padrões). Cada coluna rola sozinha quando o conteúdo não cabe.
+- **Três colunas com divisórias que se arrastam.** À esquerda, o que se usa para montar (Páginas, Árvore, Paleta); no centro, o canvas; à direita, o que se ajusta no objeto selecionado (Propriedades, Funções, Código e Padrões). Cada coluna rola sozinha quando o conteúdo não cabe. As laterais têm largura fixa (260 e 340 px de padrão), que não estica com o monitor: só o canvas cresce. A largura que você deixar ao arrastar a divisória fica guardada nas Configurações (`largura_esquerda`, `largura_direita`).
 - **Seções que dobram** (▾ aberta, ▸ dobrada). Tema e Padrões começam dobradas; Padrões mostra no título quantos avisos tem.
 - **Código opcional** (T3.8): abre ao lado do canvas pelo `</> Código`, com divisória própria.
 - **Acabamento plano**: botões de texto com realce ao passar o mouse, linhas finas entre as seções, fundo escuro. A interface do uStudio é sempre escura; o tema do app aparece só dentro do canvas (T3.6).
@@ -152,7 +158,7 @@ A janela abre com 85% da tela (mínimo 960 × 600) e se adapta ao tamanho:
 | </> Código | Abre e fecha o painel do código real ao lado do canvas (T3.8) | T3.8 |
 | ▶ Rodar | Compila os arquivos do disco, instala e abre no dispositivo selecionado | T5 + T6 (veja o [fluxo ▶ Rodar](fluxos.md#2-rodar-do-designer-ao-emulador)) |
 
-Planejados e ainda não implementados: o seletor de versão do UT (`24.04 ▾`) e o ☀/☾ que troca o tema **só na visualização**. Hoje o tema muda pelo painel Tema (T3.7), que grava no `Main.qml`.
+Planejado e ainda não implementado: o seletor de versão do UT (`24.04 ▾`). O tema do app fica no menu ☀/☾ da barra do canvas (T3.7).
 
 ### T3.1 Páginas
 
@@ -289,15 +295,18 @@ O painel de ajuste do objeto selecionado. Ele se monta pelo **tipo** do objeto (
 | **Storyboard** | Todas as páginas em miniatura, com setas calculadas das funções; alertas de página inalcançável, sem saída ou destino quebrado | Arrastar pelo título move; clicar na miniatura abre a página; clicar no botão da seta seleciona o botão que navega | Canvas da página / T3.4 do botão |
 | **Modo Teste** | O app rodando no próprio uStudio (QML real, sem VM), começando na página inicial | Usar como no celular; navegação real (`pageStack`); `Esc` volta ao Canvas | — |
 
+**Tema do app.** O menu `☾ SuruDark ▾`, ao lado do aparelho, troca a base do tema do projeto inteiro (Ambiance claro ou SuruDark escuro): grava `theme.name` no `MainView` e o canvas recarrega no tema novo. No mesmo menu, "Editar cores do projeto…" abre as cores próprias (T3.7).
+
 **Moldura do aparelho.** O seletor `Fairphone 5 ▾`, à direita das abas, troca a moldura a qualquer momento (o código não muda): Fairphone 5, Fairphone 4, OnePlus Nord N100, Volla Phone 22, Volla Tablet (deitado) e Livre (sem moldura, a página ocupa a área). A tela tem a proporção real do perfil e encolhe para caber; o tamanho lógico é estimado pelo tamanho físico da tela até o `gridUnitPx` de cada aparelho ser medido, e a legenda diz "tamanho estimado" ([dispositivos.md](dispositivos.md#como-o-perfil-é-usado)). O Mapa ocupa a área toda, sem moldura.
 
 ### T3.7 Tema
 
+Fica no menu `☀/☾ ▾` da barra do canvas, ao lado do aparelho (não ocupa mais a coluna da direita).
+
 | Elemento | O que faz |
 |---|---|
-| Tema base | Ambiance ou SuruDark (vai para `theme.name` no `MainView`) |
-| Cores do projeto | As propriedades `color` do `qml/Theme.qml` do seu app: + cor, renomear (atualiza `Theme.<nome>` nos arquivos), "onde é usada" (abre a busca) |
-| Pré-visualização | Mostra a paleta aplicada nos componentes principais |
+| Ambiance (claro) / SuruDark (escuro) | A base do tema do app (vai para `theme.name` no `MainView`); o escolhido tem ✓ |
+| Editar cores do projeto… | Abre o diálogo "Cores do projeto": as propriedades `color` do `qml/Theme.qml` do seu app, com amostra; renomear (atualiza `Theme.<nome>` nos arquivos), "Onde usa" (abre a busca) e "+ Criar cor" (nome e `#rrggbb`). Elas aparecem no grupo "Projeto" da lista de cores do painel (T3.4) |
 
 ### T3.8 Código
 

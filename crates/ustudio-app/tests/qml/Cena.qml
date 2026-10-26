@@ -20,7 +20,8 @@ Item {
         property string paginas: ""
         property var chamadas: []
         function registrar(c) { var l = chamadas.slice(); l.push(c); chamadas = l; }
-        function propriedades(chave) { return geracao >= 0 ? "text|Texto|texto\n" : ""; }
+        function propriedades(chave) { return geracao >= 0 ? "text|Texto|texto|Texto|campo|||\n" : ""; }
+        function renomear_id(chave, novo) { registrar(chave + ":id=" + novo); return "ok|" + chave + "|rótulo"; }
         function tema_cores() { return ""; }
         function sinais(chave) { return ""; }
         function descrever(chave) {
@@ -51,7 +52,11 @@ Item {
         x: 320; y: 20; width: 200; height: 40; color: "gray"
         MouseArea { anchors.fill: parent }
     }
-    function campo() { return achar(painel, function(f) { return f.hasOwnProperty("acceptableInput"); }); }
+    // O campo da propriedade `text` (o do id fica no cabeçalho).
+    function campo() {
+        var c = achar(painel, function(f) { return f.objectName === "campo:text"; });
+        return c ? achar(c, function(f) { return f.hasOwnProperty("acceptableInput"); }) : null;
+    }
     function desfazer() { return achar(raiz, function(f) { return f.text === "Desfazer"; }); }
     // O que o topo do painel mostra como objeto em edição ("" = nada visível).
     function objetoEditado() {
