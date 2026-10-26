@@ -3113,6 +3113,74 @@ pub(crate) mod tests {
         assert!(!depois.contains("seta|"), "sem seta: {depois}");
     }
 
+    /// M15.2: três páginas navegando em cadeia — 3 `pag|`, 2 `seta|`,
+    /// zero `alerta|` (o grafo fecha sem destino quebrado).
+    #[test]
+    fn grafo_tres_paginas_sem_alerta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("grafo");
+        let mut estado = estado_local(origem);
+        super::criar_em(&mut estado, "Ajuda").expect("ajuda");
+        super::criar_em(&mut estado, "Sobre").expect("sobre");
+        let chave = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let chave_ajuda = chave(&estado, "ajuda");
+        let chave_enter = chave(&estado, "enterButton");
+        let (chave_btn, _) = super::inserir_em(&mut estado, &chave_ajuda, 99, "Button")
+            .expect("botão na ajuda");
+        super::navegar_em(&mut estado, &chave_enter, "clicked", "Ajuda").expect("ida");
+        super::navegar_em(&mut estado, &chave_btn, "clicked", "Sobre").expect("volta");
+        let mapa = super::mapa_em(&estado).expect("mapa");
+        for pagina in ["LoginPage.qml", "Ajuda.qml", "Sobre.qml"] {
+            assert!(mapa.contains(&format!("pag|{pagina}|")), "{pagina}: {mapa}");
+        }
+        assert!(
+            mapa.contains("seta|LoginPage.qml|Ajuda.qml|"),
+            "ida: {mapa}"
+        );
+        assert!(mapa.contains("seta|Ajuda.qml|Sobre.qml|"), "volta: {mapa}");
+        // Nenhum destino quebrado; os estruturais continuam informando:
+        // entrada sem quem chegue, terminal sem para onde ir.
+        assert!(!mapa.contains("destino-quebrado"), "quebrado: {mapa}");
+        assert!(mapa.contains("alerta|inalcancavel|LoginPage.qml"), "{mapa}");
+        assert!(mapa.contains("alerta|sem-saida|Sobre.qml"), "{mapa}");
+    }
+
+    /// M15.2: apagar o alvo mantém a seta (o push continua no código)
+    /// e levanta o alerta — o Storyboard desenha só seta entre caixas
+    /// existentes, a quebrada fica no alerta.
+    #[test]
+    fn apagar_alvo_vira_alerta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("alvo-apagado");
+        let mut estado = estado_local(origem);
+        super::criar_em(&mut estado, "Ajuda").expect("ajuda");
+        let chave_enter = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        super::navegar_em(&mut estado, &chave_enter, "clicked", "Ajuda").expect("ida");
+        let antes = super::mapa_em(&estado).expect("mapa");
+        assert!(antes.contains("seta|LoginPage.qml|Ajuda.qml|"), "{antes}");
+        assert!(!antes.contains("destino-quebrado"), "{antes}");
+        super::apagar_em(&mut estado, "Ajuda.qml").expect("apaga");
+        let depois = super::mapa_em(&estado).expect("mapa depois");
+        assert!(
+            depois.contains("alerta|destino-quebrado|LoginPage.qml → Ajuda.qml"),
+            "{depois}"
+        );
+    }
+
     /// M8.2: miniatura aponta o estagiado; fora de pages recusa em português.
     #[test]
     fn miniatura_aponta_estagiado() {
