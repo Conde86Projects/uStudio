@@ -124,11 +124,17 @@ Rectangle {
         contentHeight: conteudo.height + 64
         clip: true
 
-        // Faixa da marca (aubergine) atrás do título.
+        // Faixa escura atrás do título, como a barra do Designer.
         Rectangle {
             width: parent.width
             height: conteudo.y + cabecalho.height + 28
-            color: estilo.marca
+            color: estilo.fundoBarra
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: estilo.linha
+            }
         }
 
         Column {
@@ -175,7 +181,7 @@ Rectangle {
                 }
             }
 
-            // Respiro abaixo da faixa da marca.
+            // Respiro abaixo da faixa do título.
             Item {
                 width: 1
                 height: 22

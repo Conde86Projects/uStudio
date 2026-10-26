@@ -12,16 +12,16 @@ import Lomiri.Components 1.3
 //   valem estes ints centralizados (host desktop), e nos componentes
 //   Lomiri valem os nomes ao lado (mapa §5: 11→Small, 13→Medium,
 //   16→Large, 22→XLarge).
-// - Aubergine `#2C001E` × §2 (SuruDark usa Jet): aubergine é a marca do
-//   uStudio (trilho e Início), registrado em `doc/padroes-ut.md` §10;
-//   as superfícies de trabalho seguem o cinza SuruDark. Raios em `px` centralizados (host) com os nomes do §3
+// - Superfícies em cinza SuruDark (sem o aubergine da matriz da #49),
+//   registrado em `doc/padroes-ut.md` §10. Raios em `px` centralizados (host) com os nomes do §3
 //   (small/medium/large) como referência.
 QtObject {
     id: estilo
     // Papéis (matriz da #49, revista no lançamento: superfícies cinza
-    // SuruDark em camadas, aubergine só como marca, laranja como acento
-    // único — seleção, foco, aba ativa e botão primário).
-    readonly property color marca: "#2C001E"
+    // SuruDark em camadas, do trilho mais escuro ao cartão mais claro;
+    // laranja como acento único — seleção, foco, aba ativa e botão
+    // primário).
+    readonly property color fundoTrilho: "#1F1F1F"
     readonly property color fundo: "#2C2C2C"
     readonly property color fundoBarra: "#242424"
     readonly property color fundoCanvas: "#262626"

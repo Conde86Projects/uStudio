@@ -53,7 +53,7 @@ pub const MIGRADOS: &[&str] = &[
 
 /// Tokens que o `Estilo.qml` precisa expor (`nome` → valor aprovado).
 pub const TOKENS: &[(&str, &str)] = &[
-    ("marca", "#2C001E"),
+    ("fundoTrilho", "#1F1F1F"),
     ("fundo", "#2C2C2C"),
     ("fundoBarra", "#242424"),
     ("fundoCanvas", "#262626"),

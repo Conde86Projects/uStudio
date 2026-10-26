@@ -204,7 +204,7 @@ As regras da **loja** (OpenStore: app-id, metadados, hooks, apparmor, desktop, �
 
 ### Tema próprio do uStudio (M9.1)
 
-Estes padrões valem para **os apps que o uStudio edita**. A ferramenta em si usa o Tema Global (`crates/ustudio-app/qml/Estilo.qml`, trava `estilo` no Rust), com duas divergências decididas: (a) aubergine `#2C001E` (`estilo.marca`) como identidade do uStudio, só no trilho lateral e na faixa do Início; as superfícies de trabalho seguem o cinza SuruDark em camadas (`fundo`, `fundoBarra`, `fundoCanvas`, `campo`, `cartao`, `linha`) e o laranja `#E95420` é o acento único (botão primário, seleção, foco, aba ativa); (b) tipografia e raios centralizados em `px` nos tokens (`tamanhoMiudo/Medio/Grande/Titulo`, `raioPequeno/Medio/Grande`), porque o `textSize` e o `radius` nomeado só existem nos componentes Lomiri — mapa com o §5: 11→Small, 13→Medium, 16→Large, 22→XLarge. Todos os QML da ferramenta só usam `estilo.*`.
+Estes padrões valem para **os apps que o uStudio edita**. A ferramenta em si usa o Tema Global (`crates/ustudio-app/qml/Estilo.qml`, trava `estilo` no Rust), com duas divergências decididas: (a) sem o aubergine `#2C001E` da matriz da #49: todas as superfícies seguem o cinza SuruDark em camadas (`fundoTrilho`, `fundoBarra`, `fundo`, `fundoCanvas`, `campo`, `cartao`, `linha`) e o laranja `#E95420` é o acento único (botão primário, seleção, foco, aba ativa); (b) tipografia e raios centralizados em `px` nos tokens (`tamanhoMiudo/Medio/Grande/Titulo`, `raioPequeno/Medio/Grande`), porque o `textSize` e o `radius` nomeado só existem nos componentes Lomiri — mapa com o §5: 11→Small, 13→Medium, 16→Large, 22→XLarge. Todos os QML da ferramenta só usam `estilo.*`.
 
 ---
 

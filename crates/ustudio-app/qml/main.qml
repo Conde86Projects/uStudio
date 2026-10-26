@@ -310,7 +310,7 @@ Window {
         }
         width: 52
         z: 700
-        color: estilo.marca
+        color: estilo.fundoTrilho
 
         Rectangle {
             anchors {
