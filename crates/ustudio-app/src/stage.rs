@@ -2870,6 +2870,40 @@ pub(crate) mod tests {
         );
     }
 
+    /// M13.2: a seta injetada desfaz por inteiro — o push sai do disco e
+    /// do mapa, byte a byte (o refazer fica para follow-up: não existe
+    /// pilha de redo na sessão).
+    #[test]
+    fn navegar_desfazer_tira_seta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("navegar-desfazer");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        super::navegar_em(&mut estado, &chave, "clicked", "Sobre").expect("navega");
+        let com_push = std::fs::read_to_string(&arq).expect("lê2");
+        assert!(
+            com_push.contains("pageStack.push(Qt.resolvedUrl(\"Sobre.qml\"))"),
+            "{com_push}"
+        );
+        let mapa = super::mapa_em(&estado).expect("mapa");
+        assert!(
+            mapa.contains("seta|LoginPage.qml|Sobre.qml|enterButton · onClicked|"),
+            "{mapa}"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(std::fs::read_to_string(&arq).expect("lê3"), antes, "byte a byte");
+        let depois = super::mapa_em(&estado).expect("mapa depois");
+        assert!(!depois.contains("seta|"), "sem seta: {depois}");
+    }
+
     /// M8.2: miniatura aponta o estagiado; fora de pages recusa em português.
     #[test]
     fn miniatura_aponta_estagiado() {
