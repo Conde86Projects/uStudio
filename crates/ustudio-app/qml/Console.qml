@@ -49,6 +49,8 @@ Column {
                 return;
             }
             r = cons.ler_convidado("200", convidado);
+        } else if (fonte === "empacotar") {
+            r = cons.ler_empacotar("200");
         } else {
             r = cons.ler("200");
         }
@@ -218,6 +220,11 @@ Column {
             text: "Convidado"
             corTexto: consola.fonte === "convidado" ? estilo.elo : estilo.texto
             onClicked: { consola.fonte = "convidado"; consola.atualizar(); }
+        }
+        BotaoPlano {
+            text: "Empacotar"
+            corTexto: consola.fonte === "empacotar" ? estilo.elo : estilo.texto
+            onClicked: { consola.fonte = "empacotar"; consola.atualizar(); }
         }
     }
 

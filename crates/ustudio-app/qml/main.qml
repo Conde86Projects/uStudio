@@ -192,6 +192,58 @@ Window {
         camada.mensagem = r.indexOf("ok|") === 0 ? "Rodar parado." : r;
     }
 
+    // Empacotar em andamento; `pronto` quando o `clickable build` termina
+    // (o Console, na fonte Empacotar, mostra a cauda).
+    property bool empacotando: false
+    Timer {
+        interval: 1000
+        repeat: true
+        running: janela.empacotando
+        onTriggered: {
+            var e = ponte.empacotar_estado();
+            if (e === "empacotando") return;
+            janela.empacotando = false;
+            if (e.indexOf("pronto|") !== 0) return;
+            var codigoSaida = e.split("|")[1];
+            camada.mensagem = codigoSaida === "0"
+                ? "Pacote pronto."
+                : "O pacote falhou (código " + codigoSaida + "); veja o Console.";
+        }
+    }
+
+    // ▣ Empacotar (M16.1): `clickable build` destacado, progresso no Console.
+    function empacotarAgora() {
+        if (!codigo.salvar()) return;
+        var r = ponte.empacotar();
+        print("EMPACOTAR: " + r);
+        // Dependência ausente: abre a T0 (link "Ver o que falta").
+        if (r.indexOf("erro: sem ") === 0) {
+            camada.mensagem = r + " Ver o que falta em Verificar ambiente.";
+            ambiente.abrir();
+            return;
+        }
+        if (r.indexOf("ok|") === 0) {
+            empacotando = true;
+            camada.mensagem = "Empacotando (log em " + r.slice(3) + ").";
+            return;
+        }
+        if (r.indexOf("erro-sintaxe|") === 0) {
+            var resto = r.slice("erro-sintaxe|".length);
+            var i1 = resto.indexOf("|");
+            var i2 = resto.indexOf("|", i1 + 1);
+            var pag = resto.slice(0, i1);
+            var lin = resto.slice(i1 + 1, i2);
+            var msg = resto.slice(i2 + 1);
+            codigo.aberto = true;
+            if (!codigo.lerPagina(pag)) return;
+            lista.atual = pag;
+            codigo.gotoLinha(parseInt(lin, 10));
+            camada.mensagem = msg;
+            return;
+        }
+        camada.mensagem = r;
+    }
+
     // Desenvolvimento: `--tamanho=LxA` fixa a janela, `--codigo` abre o
     // painel Código, `--aparelho=id` escolhe a moldura, `--tela=nome` abre
     // uma tela (inicio, ambiente, novo, busca, dispositivos, emulador,
@@ -480,6 +532,14 @@ Window {
                     text: "■ Parar"
                     font.bold: true
                     onClicked: pararRodar()
+                }
+                // Botão Empacotar: build destacado com progresso no Console.
+                BotaoPlano {
+                    text: janela.empacotando ? "● Empacotando" : "▣ Empacotar"
+                    corTexto: janela.empacotando ? estilo.estadoOk : estilo.texto
+                    font.bold: true
+                    dica: janela.empacotando ? "O build está rodando no fundo" : ""
+                    onClicked: { if (!janela.empacotando) empacotarAgora(); }
                 }
             }
         }
