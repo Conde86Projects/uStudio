@@ -227,21 +227,46 @@ pub fn criar(raiz: &std::path::Path, params: &NovoProjeto) -> Result<Projeto, St
         .map_err(|e| format!("criar qml/components: {e}"))?;
     std::fs::write(
         raiz.join("clickable.yaml"),
-        "clickable_minimum_required: 8.0.0\nbuilder: pure-qml\n",
+        "clickable_minimum_required: 8.0.0\nbuilder: pure\n",
     )
     .map_err(|e| format!("gravar clickable.yaml: {e}"))?;
     let autor = params.app_id.rsplit('.').next().unwrap_or("voce");
+    // A loja exige "Nome <email>" (M12.1): o nome de exibição mais um
+    // e-mail provisório derivado do autor, como no golden de exemplo.
+    let mantenedor = format!("{nome} <{autor}@example.com>");
+    // Hooks do Rodar (T42) e da loja (M11.2): o clickable 8 executa o
+    // `Exec` do desktop com a raiz instalada como cwd; o qmlscene abre o
+    // Main.qml do projeto. QtQuick 2.12 roda no Qt 5.12 (20.04) e no 5.15
+    // (24.04); o 2.15 quebrava no 20.04 ("module is not installed").
     let manifesto = format!(
-        "{{\n    \"name\": \"{id}\",\n    \"description\": \"{nome}\",\n    \"architecture\": \"all\",\n    \"title\": \"{nome}\",\n    \"hooks\": {{}},\n    \"version\": \"0.1.0\",\n    \"maintainer\": \"{autor}\",\n    \"framework\" : \"{fw}\"\n}}\n",
+        "{{\n    \"name\": \"{id}\",\n    \"description\": \"{nome}\",\n    \"architecture\": \"all\",\n    \"title\": \"{nome}\",\n    \"hooks\": {{\n        \"{id}\": {{\n            \"apparmor\": \"{id}.apparmor\",\n            \"desktop\": \"{id}.desktop\"\n        }}\n    }},\n    \"version\": \"0.1.0\",\n    \"maintainer\": \"{mantenedor}\",\n    \"framework\" : \"{fw}\"\n}}\n",
         id = params.app_id,
         nome = nome,
-        autor = autor,
+        mantenedor = mantenedor,
         fw = params.framework,
     );
     std::fs::write(raiz.join("manifest.json"), manifesto)
         .map_err(|e| format!("gravar manifest.json: {e}"))?;
+    std::fs::write(
+        raiz.join(format!("{}.apparmor", params.app_id)),
+        "{\n    \"policy_groups\": [\n        \"networking\"\n    ],\n    \"policy_version\": 20.04\n}\n",
+    )
+    .map_err(|e| format!("gravar apparmor: {e}"))?;
+    std::fs::write(
+        raiz.join(format!("{}.desktop", params.app_id)),
+        format!(
+            "[Desktop Entry]\nName={nome}\nExec=qmlscene qml/Main.qml\nIcon=assets/logo.svg\nTerminal=false\nType=Application\nX-Lomiri-Touch=true\n"
+        ),
+    )
+    .map_err(|e| format!("gravar desktop: {e}"))?;
+    std::fs::create_dir_all(raiz.join("assets")).map_err(|e| format!("criar assets: {e}"))?;
+    std::fs::write(
+        raiz.join("assets/logo.svg"),
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"96\" height=\"96\"><rect width=\"96\" height=\"96\" fill=\"#0e8420\"/></svg>\n",
+    )
+    .map_err(|e| format!("gravar ícone: {e}"))?;
     let principal = format!(
-        "import QtQuick 2.15\nimport Lomiri.Components 1.3\n\nMainView {{\n    applicationName: \"{id}\"\n    width: units.gu(47)\n    height: units.gu(104)\n    theme.name: \"Lomiri.Components.Themes.{tema}\"\n\n    PageStack {{\n        id: pageStack\n        anchors.fill: parent\n        Component.onCompleted: pageStack.push(Qt.resolvedUrl(\"pages/{pag}\"))\n    }}\n}}\n",
+        "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nMainView {{\n    applicationName: \"{id}\"\n    width: units.gu(47)\n    height: units.gu(104)\n    theme.name: \"Lomiri.Components.Themes.{tema}\"\n\n    PageStack {{\n        id: pageStack\n        anchors.fill: parent\n        Component.onCompleted: pageStack.push(Qt.resolvedUrl(\"pages/{pag}\"))\n    }}\n}}\n",
         id = params.app_id,
         tema = params.tema,
         pag = PAGINA_INICIAL,
@@ -249,7 +274,7 @@ pub fn criar(raiz: &std::path::Path, params: &NovoProjeto) -> Result<Projeto, St
     std::fs::write(raiz.join("qml/Main.qml"), principal)
         .map_err(|e| format!("gravar qml/Main.qml: {e}"))?;
     let inicial = format!(
-        "import QtQuick 2.15\nimport Lomiri.Components 1.3\n\nPage {{\n    id: inicialPage\n\n    header: PageHeader {{\n        title: i18n.tr(\"{nome}\")\n    }}\n\n    Column {{\n        anchors {{\n            left: parent.left\n            right: parent.right\n            top: inicialPage.header.bottom\n            margins: units.gu(2)\n        }}\n        spacing: units.gu(2)\n    }}\n}}\n",
+        "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {{\n    id: inicialPage\n\n    header: PageHeader {{\n        title: i18n.tr(\"{nome}\")\n    }}\n\n    Column {{\n        anchors {{\n            left: parent.left\n            right: parent.right\n            top: inicialPage.header.bottom\n            margins: units.gu(2)\n        }}\n        spacing: units.gu(2)\n    }}\n}}\n",
         nome = nome,
     );
     std::fs::write(paginas.join(PAGINA_INICIAL), inicial)
@@ -391,7 +416,7 @@ mod tests {
         let base = std::env::temp_dir().join("ustudio-t28-home");
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(base.join("qml/pages")).expect("pastas");
-        std::fs::write(base.join("clickable.yaml"), "builder: pure-qml\n").expect("yaml");
+        std::fs::write(base.join("clickable.yaml"), "builder: pure\n").expect("yaml");
         std::fs::write(base.join("qml/pages/A.qml"), "import QtQuick 2.15\n").expect("página");
         marcar_inicial(&base, "A.qml").expect("marca");
         let projeto = abrir(&base).expect("reabre");
@@ -405,7 +430,7 @@ mod tests {
         let base = std::env::temp_dir().join("ustudio-t40-ignorar");
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(base.join("qml/pages")).expect("pastas");
-        std::fs::write(base.join("clickable.yaml"), "builder: pure-qml\n").expect("yaml");
+        std::fs::write(base.join("clickable.yaml"), "builder: pure\n").expect("yaml");
         std::fs::write(base.join("qml/pages/A.qml"), "import QtQuick 2.15\n").expect("página");
         marcar_inicial(&base, "A.qml").expect("marca");
         assert!(ignorar(&base, "us:A.qml#1:cor-fixa").expect("ignora"));
@@ -451,6 +476,54 @@ mod tests {
         // O abrir relê o que o criar escreveu.
         let relido = abrir(&base).expect("reabre");
         assert_eq!(relido, projeto);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Rodar (T42): o app criado sai publicável e rodável — `builder`
+    /// aceito pelo clickable 8, hooks com desktop/apparmor presentes,
+    /// `Exec` via qmlscene, imports que o framework atende e zero avisos.
+    #[test]
+    fn criar_gera_app_rodavel_e_publicavel() {
+        let base = std::env::temp_dir().join("ustudio-rodar-criar");
+        let _ = std::fs::remove_dir_all(&base);
+        let params = NovoProjeto {
+            nome: "Roda".to_string(),
+            app_id: "roda.teste".to_string(),
+            framework: "ubuntu-sdk-20.04.1".to_string(),
+            tema: "Ambiance".to_string(),
+            aparelho: "mimameid".to_string(),
+        };
+        criar(&base, &params).expect("cria");
+        let clicavel = std::fs::read_to_string(base.join("clickable.yaml")).expect("yaml existe");
+        assert!(clicavel.contains("builder: pure\n"), "{clicavel}");
+        let principal =
+            std::fs::read_to_string(base.join("qml/Main.qml")).expect("Main.qml existe");
+        assert!(principal.contains("import QtQuick 2.12"), "{principal}");
+        let atalho =
+            std::fs::read_to_string(base.join("roda.teste.desktop")).expect("desktop existe");
+        assert!(atalho.contains("Exec=qmlscene qml/Main.qml"), "{atalho}");
+        assert!(
+            base.join("roda.teste.apparmor").is_file(),
+            "apparmor existe"
+        );
+        // M12.1: o contrato do manifesto fica travado — `policy_version`
+        // numeral (a loja recusa texto) e `maintainer` em "Nome <email>".
+        let apparmor =
+            std::fs::read_to_string(base.join("roda.teste.apparmor")).expect("apparmor legível");
+        assert!(
+            apparmor.contains("\"policy_version\": 20.04"),
+            "{apparmor}"
+        );
+        let manifesto =
+            std::fs::read_to_string(base.join("manifest.json")).expect("manifest legível");
+        assert!(
+            manifesto.contains("\"maintainer\": \"Roda <teste@example.com>\""),
+            "{manifesto}"
+        );
+        assert!(
+            ustudio_core::loja::verificar(&base).is_empty(),
+            "criado já publica"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -530,7 +603,7 @@ mod tests {
         let base = std::env::temp_dir().join("ustudio-inicial-ignorar");
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(base.join("qml/pages")).expect("pastas");
-        std::fs::write(base.join("clickable.yaml"), "builder: pure-qml\n").expect("yaml");
+        std::fs::write(base.join("clickable.yaml"), "builder: pure\n").expect("yaml");
         std::fs::write(base.join("qml/pages/A.qml"), "import QtQuick 2.15\n").expect("página");
         std::fs::write(base.join("qml/pages/B.qml"), "import QtQuick 2.15\n").expect("página");
         assert!(ignorar(&base, "us:A.qml#1:cor-fixa").expect("ignora"));

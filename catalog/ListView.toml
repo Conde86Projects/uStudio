@@ -1,0 +1,317 @@
+type = "ListView"
+label = "Lista"
+group = "Listas"
+aceita_filhos = false
+sinais = ["currentIndexChanged", "movementStarted", "movementEnded", "flickEnded"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+ListView {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "layoutDirection"
+rotulo = "Direção horizontal"
+tipo = "nome"
+secao = "Layout"
+controle = "lista"
+opcoes = ["Qt.LeftToRight", "Qt.RightToLeft"]
+padrao = "Qt.LeftToRight"
+
+[[propriedades]]
+nome = "verticalLayoutDirection"
+rotulo = "Direção vertical"
+tipo = "nome"
+secao = "Layout"
+controle = "lista"
+opcoes = ["ListView.TopToBottom", "ListView.BottomToTop"]
+padrao = "ListView.TopToBottom"
+
+[[propriedades]]
+nome = "topMargin"
+rotulo = "Margem superior"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "bottomMargin"
+rotulo = "Margem inferior"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "model"
+rotulo = "Modelo"
+tipo = "texto"
+secao = "Lista"
+controle = "campo"
+padrao = "undefined"
+
+[[propriedades]]
+nome = "delegate"
+rotulo = "Delegado"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+padrao = "null"
+
+[[propriedades]]
+nome = "orientation"
+rotulo = "Orientação"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+opcoes = ["ListView.Horizontal", "ListView.Vertical"]
+padrao = "ListView.Vertical"
+
+[[propriedades]]
+nome = "spacing"
+rotulo = "Espaçamento"
+tipo = "medida"
+secao = "Lista"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "currentIndex"
+rotulo = "Item atual"
+tipo = "numero"
+secao = "Lista"
+controle = "campo"
+padrao = "−1"
+
+[[propriedades]]
+nome = "snapMode"
+rotulo = "Encaixe"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+opcoes = ["ListView.NoSnap", "ListView.SnapToItem", "ListView.SnapOneItem"]
+padrao = "ListView.NoSnap"
+
+[[propriedades]]
+nome = "header"
+rotulo = "Cabeçalho da lista"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+padrao = "null"
+
+[[propriedades]]
+nome = "headerPositioning"
+rotulo = "Posição do cabeçalho"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+opcoes = ["ListView.InlineHeader", "ListView.OverlayHeader", "ListView.PullBackHeader"]
+padrao = "ListView.InlineHeader"
+
+[[propriedades]]
+nome = "footer"
+rotulo = "Rodapé da lista"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+padrao = "null"
+
+[[propriedades]]
+nome = "footerPositioning"
+rotulo = "Posição do rodapé"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+opcoes = ["ListView.InlineFooter", "ListView.OverlayFooter", "ListView.PullBackFooter"]
+padrao = "ListView.InlineFooter"
+
+[[propriedades]]
+nome = "section.property"
+rotulo = "Agrupar por (papel)"
+tipo = "texto"
+secao = "Lista"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "section.criteria"
+rotulo = "Critério do agrupamento"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+opcoes = ["ViewSection.FullString", "ViewSection.FirstCharacter"]
+padrao = "ViewSection.FullString"
+
+[[propriedades]]
+nome = "section.labelPositioning"
+rotulo = "Posição do rótulo do grupo"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+opcoes = ["ViewSection.InlineLabels", "ViewSection.CurrentLabelAtStart", "ViewSection.NextLabelAtEnd"]
+padrao = "ViewSection.InlineLabels"
+
+[[propriedades]]
+nome = "section.delegate"
+rotulo = "Delegado do grupo"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+padrao = "null"
+
+[[propriedades]]
+nome = "interactive"
+rotulo = "Interativo"
+tipo = "bool"
+secao = "Lista"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "boundsBehavior"
+rotulo = "Comportamento nas bordas"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+opcoes = ["Flickable.StopAtBounds", "Flickable.DragOverBounds", "Flickable.OvershootBounds", "Flickable.DragAndOvershootBounds"]
+padrao = "Flickable.DragAndOvershootBounds"
+
+[[propriedades]]
+nome = "highlight"
+rotulo = "Destaque"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+padrao = "null"
+
+[[propriedades]]
+nome = "highlightFollowsCurrentItem"
+rotulo = "Destaque segue o item atual"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "highlightRangeMode"
+rotulo = "Faixa do destaque"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+opcoes = ["ListView.NoHighlightRange", "ListView.ApplyRange", "ListView.StrictlyEnforceRange"]
+padrao = "ListView.NoHighlightRange"
+
+[[propriedades]]
+nome = "preferredHighlightBegin"
+rotulo = "Início preferido do destaque"
+tipo = "medida"
+secao = "Avançado"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "preferredHighlightEnd"
+rotulo = "Fim preferido do destaque"
+tipo = "medida"
+secao = "Avançado"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "highlightMoveDuration"
+rotulo = "Duração do movimento do destaque (ms)"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "−1"
+
+[[propriedades]]
+nome = "highlightMoveVelocity"
+rotulo = "Velocidade do movimento do destaque"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "400"
+
+[[propriedades]]
+nome = "highlightResizeDuration"
+rotulo = "Duração do redimensionamento do destaque (ms)"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "−1"
+
+[[propriedades]]
+nome = "highlightResizeVelocity"
+rotulo = "Velocidade do redimensionamento do destaque"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "400"
+
+[[propriedades]]
+nome = "keyNavigationEnabled"
+rotulo = "Navegação por teclado"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "keyNavigationWraps"
+rotulo = "Teclado volta ao início"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "cacheBuffer"
+rotulo = "Buffer de cache (px)"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "320"
+
+[[propriedades]]
+nome = "displayMarginBeginning"
+rotulo = "Margem de exibição no início"
+tipo = "medida"
+secao = "Avançado"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "displayMarginEnd"
+rotulo = "Margem de exibição no fim"
+tipo = "medida"
+secao = "Avançado"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "reuseItems"
+rotulo = "Reaproveitar itens"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "flickDeceleration"
+rotulo = "Desaceleração"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "1500"
+
+[[propriedades]]
+nome = "maximumFlickVelocity"
+rotulo = "Velocidade máxima"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "2500"

@@ -1,0 +1,150 @@
+type = "ListItemLayout"
+label = "Layout de item de lista"
+group = "Listas"
+aceita_filhos = true
+sinais = []
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+ListItemLayout {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "title.text"
+rotulo = "Título"
+tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "title.textSize"
+rotulo = "Tamanho do título"
+tipo = "nome"
+secao = "Texto"
+controle = "lista"
+opcoes = ["Label.XxSmall", "Label.XSmall", "Label.Small", "Label.Medium", "Label.Large", "Label.XLarge"]
+padrao = "Label.Medium"
+
+[[propriedades]]
+nome = "title.color"
+rotulo = "Cor do título"
+tipo = "cor"
+secao = "Texto"
+controle = "cor"
+padrao = "do tema (#111111 no Ambiance)"
+
+[[propriedades]]
+nome = "title.maximumLineCount"
+rotulo = "Linhas máximas do título"
+tipo = "numero"
+secao = "Texto"
+controle = "campo"
+padrao = "1"
+
+[[propriedades]]
+nome = "subtitle.text"
+rotulo = "Subtítulo"
+tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "subtitle.textSize"
+rotulo = "Tamanho do subtítulo"
+tipo = "nome"
+secao = "Texto"
+controle = "lista"
+opcoes = ["Label.XxSmall", "Label.XSmall", "Label.Small", "Label.Medium", "Label.Large", "Label.XLarge"]
+padrao = "Label.Small"
+
+[[propriedades]]
+nome = "subtitle.color"
+rotulo = "Cor do subtítulo"
+tipo = "cor"
+secao = "Texto"
+controle = "cor"
+padrao = "do tema (#3b3b3b no Ambiance)"
+
+[[propriedades]]
+nome = "subtitle.maximumLineCount"
+rotulo = "Linhas máximas do subtítulo"
+tipo = "numero"
+secao = "Texto"
+controle = "campo"
+padrao = "1"
+
+[[propriedades]]
+nome = "summary.text"
+rotulo = "Resumo"
+tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "summary.textSize"
+rotulo = "Tamanho do resumo"
+tipo = "nome"
+secao = "Texto"
+controle = "lista"
+opcoes = ["Label.XxSmall", "Label.XSmall", "Label.Small", "Label.Medium", "Label.Large", "Label.XLarge"]
+padrao = "Label.Small"
+
+[[propriedades]]
+nome = "summary.color"
+rotulo = "Cor do resumo"
+tipo = "cor"
+secao = "Texto"
+controle = "cor"
+padrao = "do tema (#666666 no Ambiance)"
+
+[[propriedades]]
+nome = "summary.maximumLineCount"
+rotulo = "Linhas máximas do resumo"
+tipo = "numero"
+secao = "Texto"
+controle = "campo"
+padrao = "2"
+
+[[propriedades]]
+nome = "padding.leading"
+rotulo = "Margem interna inicial"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "1 gu"
+
+[[propriedades]]
+nome = "padding.trailing"
+rotulo = "Margem interna final"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "1 gu"
+
+[[propriedades]]
+nome = "padding.top"
+rotulo = "Margem interna superior"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "2 gu"
+
+[[propriedades]]
+nome = "padding.bottom"
+rotulo = "Margem interna inferior"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "2 gu"
+
+[[propriedades]]
+nome = "mainSlot"
+rotulo = "Slot principal"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+padrao = "slot interno com title/subtitle/summary"

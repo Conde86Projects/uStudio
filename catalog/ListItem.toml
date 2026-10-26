@@ -1,0 +1,123 @@
+type = "ListItem"
+label = "Item de lista"
+group = "Listas"
+aceita_filhos = true
+sinais = ["clicked", "pressAndHold", "swipedChanged", "contentMovementStarted", "contentMovementEnded"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+ListItem {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "color"
+rotulo = "Cor de fundo"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "transparent (#00000000)"
+
+[[propriedades]]
+nome = "highlightColor"
+rotulo = "Cor de destaque"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema (#cdcdcd no Ambiance)"
+
+[[propriedades]]
+nome = "action"
+rotulo = "Ação ao tocar"
+tipo = "nome"
+secao = "Botão"
+controle = "lista"
+padrao = "null"
+
+[[propriedades]]
+nome = "selected"
+rotulo = "Selecionado"
+tipo = "bool"
+secao = "Valor"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "divider.visible"
+rotulo = "Divisória visível"
+tipo = "bool"
+secao = "Forma"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "divider.colorFrom"
+rotulo = "Cor inicial da divisória"
+tipo = "cor"
+secao = "Forma"
+controle = "cor"
+padrao = "do tema (#cdcdcd no Ambiance)"
+
+[[propriedades]]
+nome = "divider.colorTo"
+rotulo = "Cor final da divisória"
+tipo = "cor"
+secao = "Forma"
+controle = "cor"
+padrao = "do tema (#cdcdcd no Ambiance)"
+
+[[propriedades]]
+nome = "leadingActions"
+rotulo = "Ações à esquerda"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+padrao = "null"
+
+[[propriedades]]
+nome = "trailingActions"
+rotulo = "Ações à direita"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+padrao = "null"
+
+[[propriedades]]
+nome = "swipeEnabled"
+rotulo = "Deslizar habilitado"
+tipo = "bool"
+secao = "Lista"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "selectMode"
+rotulo = "Modo de seleção"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "dragMode"
+rotulo = "Modo de arrastar (reordenar)"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "expansion.expanded"
+rotulo = "Expandido"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "expansion.height"
+rotulo = "Altura expandida"
+tipo = "medida"
+secao = "Avançado"
+controle = "medida"
+padrao = "0"

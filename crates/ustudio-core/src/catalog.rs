@@ -17,8 +17,15 @@ pub struct Propriedade {
     pub nome: String,
     /// Rótulo em português para o painel.
     pub rotulo: String,
-    /// Tipo do valor (`texto`, `cor`, `numero`, `bool`).
+    /// Tipo do valor (`texto`, `cor`, `numero`, `bool`, `nome`, `medida`).
     pub tipo: String,
+    /// Seção do painel (`Texto`, `Entrada`, `Avançado`, …).
+    pub secao: String,
+    /// Controle do painel (`campo`, `medida`, `cor`, `interruptor`,
+    /// `lista`, `alinhamento`, `estilo`, `icone`).
+    pub controle: String,
+    /// Opções do controle (`lista`, `alinhamento`), como se escrevem em QML.
+    pub opcoes: Vec<String>,
     /// Valor padrão do modelo de inserção, se houver.
     pub padrao: Option<String>,
 }
@@ -214,10 +221,29 @@ fn ler_tipo(caminho: &Path) -> Result<Tipo, Error> {
                 .get("padrao")
                 .and_then(|v| v.as_str())
                 .map(str::to_string);
+            let secao = item
+                .get("secao")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+                .unwrap_or_else(|| "Geral".to_string());
+            let controle = item
+                .get("controle")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+                .unwrap_or_else(|| "campo".to_string());
+            let mut opcoes = Vec::new();
+            if let Some(lista) = item.get("opcoes").and_then(|v| v.as_array()) {
+                for opcao in lista {
+                    opcoes.push(opcao.as_str().map(str::to_string).ok_or_else(falha)?);
+                }
+            }
             propriedades.push(Propriedade {
                 nome,
                 rotulo,
                 tipo: tipo_prop,
+                secao,
+                controle,
+                opcoes,
                 padrao,
             });
         }
@@ -294,7 +320,7 @@ mod testes {
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 10, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 29, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -357,6 +383,47 @@ mod testes {
             let texto = format!("Item {{\n{bloco}\n}}\n");
             crate::qml_source::parse(Path::new("molde.qml"), &texto)
                 .expect("{nome}: molde relê sem erro");
+        }
+    }
+
+    /// M12.2: toda propriedade traz seção/controle/opções para o painel
+    /// dinâmico; opções sem `|`/`,` (o fio `ponte.propriedades` usa `|`
+    /// entre campos e `,` entre opções).
+    #[test]
+    fn painel_tem_secao_controle_opcoes() {
+        let cat = catalogo_repo();
+        let text = cat
+            .propriedade("TextField", "text")
+            .expect("TextField.text existe");
+        assert_eq!(text.secao, "Texto");
+        assert_eq!(text.controle, "campo");
+        let alinhar = cat
+            .propriedade("TextField", "horizontalAlignment")
+            .expect("alinhamento existe");
+        assert_eq!(alinhar.controle, "alinhamento");
+        assert!(
+            alinhar.opcoes.contains(&"TextInput.AlignLeft".to_string()),
+            "opções: {:?}",
+            alinhar.opcoes
+        );
+        for tipo in cat.tipos.values() {
+            for p in &tipo.propriedades {
+                assert!(!p.secao.is_empty(), "{}.{}: sem secao", tipo.nome, p.nome);
+                assert!(
+                    !p.controle.is_empty(),
+                    "{}.{}: sem controle",
+                    tipo.nome,
+                    p.nome
+                );
+                for o in &p.opcoes {
+                    assert!(
+                        !o.contains(['|', ',']),
+                        "{}.{}: opção com separador: {o}",
+                        tipo.nome,
+                        p.nome
+                    );
+                }
+            }
         }
     }
 

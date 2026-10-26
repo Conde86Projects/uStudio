@@ -1,0 +1,59 @@
+type = "Slider"
+label = "Controle deslizante"
+group = "Entrada"
+aceita_filhos = false
+sinais = ["valueChanged", "touched", "pressedChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Slider {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "enabled"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Entrada"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "minimumValue"
+rotulo = "Valor mínimo"
+tipo = "numero"
+secao = "Valor"
+controle = "campo"
+padrao = "0.0"
+
+[[propriedades]]
+nome = "maximumValue"
+rotulo = "Valor máximo"
+tipo = "numero"
+secao = "Valor"
+controle = "campo"
+padrao = "100.0"
+
+[[propriedades]]
+nome = "value"
+rotulo = "Valor"
+tipo = "numero"
+secao = "Valor"
+controle = "intervalo"
+padrao = "0.0"
+
+[[propriedades]]
+nome = "stepSize"
+rotulo = "Passo"
+tipo = "numero"
+secao = "Valor"
+controle = "campo"
+padrao = "(Math.abs(minimumValue) + Math.abs(maximumValue)) / 100.0"
+
+[[propriedades]]
+nome = "live"
+rotulo = "Atualizar ao arrastar"
+tipo = "bool"
+secao = "Valor"
+controle = "interruptor"
+padrao = "false"

@@ -1,0 +1,99 @@
+type = "Popover"
+label = "Balão"
+group = "Feedback"
+aceita_filhos = true
+sinais = ["visibleChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Popover {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "contentWidth"
+rotulo = "Largura do conteúdo"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "40 gu (limitada pela tela)"
+
+[[propriedades]]
+nome = "contentHeight"
+rotulo = "Altura do conteúdo"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "automática (pelo conteúdo)"
+
+[[propriedades]]
+nome = "edgeMargins"
+rotulo = "Margem até as bordas"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "2 gu (0 se quadrado)"
+
+[[propriedades]]
+nome = "callerMargin"
+rotulo = "Distância até quem abriu"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "autoClose"
+rotulo = "Fechar ao tocar fora"
+tipo = "bool"
+secao = "Página"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "caller"
+rotulo = "Quem abriu (caller)"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+padrao = "null"
+
+[[propriedades]]
+nome = "pointerTarget"
+rotulo = "Alvo da seta"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+padrao = "igual a caller"
+
+[[propriedades]]
+nome = "anchorToKeyboard"
+rotulo = "Subir com o teclado"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "grabDismissAreaEvents"
+rotulo = "Capturar toques fora"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "dismissArea"
+rotulo = "Área de dispensa"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+padrao = "o próprio Popover"
+
+[[propriedades]]
+nome = "automaticOrientation"
+rotulo = "Orientação automática"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "herda da MainView (false se ela não definir)"

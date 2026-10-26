@@ -1,0 +1,75 @@
+type = "OptionSelector"
+label = "Seletor de opções"
+group = "Entrada"
+aceita_filhos = false
+sinais = ["delegateClicked", "selectedIndexChanged", "expansionCompleted", "triggered"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+OptionSelector {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "text"
+rotulo = "Rótulo"
+tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "enabled"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Entrada"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "colourImage"
+rotulo = "Colorir ícones pelo tema"
+tipo = "bool"
+secao = "Imagem"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "model"
+rotulo = "Opções"
+tipo = "texto"
+secao = "Lista"
+controle = "campo"
+padrao = "(indefinido)"
+
+[[propriedades]]
+nome = "selectedIndex"
+rotulo = "Opção selecionada"
+tipo = "numero"
+secao = "Lista"
+controle = "campo"
+padrao = "0"
+
+[[propriedades]]
+nome = "expanded"
+rotulo = "Sempre expandido"
+tipo = "bool"
+secao = "Lista"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "multiSelection"
+rotulo = "Seleção múltipla"
+tipo = "bool"
+secao = "Lista"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "containerHeight"
+rotulo = "Altura da lista"
+tipo = "medida"
+secao = "Lista"
+controle = "medida"
+padrao = "altura do conteúdo da lista (limitada à altura do pai)"

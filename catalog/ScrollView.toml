@@ -1,0 +1,27 @@
+type = "ScrollView"
+label = "Visão rolável"
+group = "Layout"
+aceita_filhos = true
+sinais = []
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+ScrollView {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "verticalScrollbar.visible"
+rotulo = "Barra vertical visível"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "horizontalScrollbar.visible"
+rotulo = "Barra horizontal visível"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"

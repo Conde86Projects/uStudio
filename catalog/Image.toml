@@ -1,0 +1,110 @@
+type = "Image"
+label = "Imagem"
+group = "Básicos"
+aceita_filhos = false
+sinais = ["statusChanged", "progressChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Image {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "source"
+rotulo = "Arquivo"
+tipo = "texto"
+secao = "Imagem"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "fillMode"
+rotulo = "Preenchimento"
+tipo = "nome"
+secao = "Imagem"
+controle = "lista"
+opcoes = ["Image.Stretch", "Image.PreserveAspectFit", "Image.PreserveAspectCrop", "Image.Tile", "Image.TileVertically", "Image.TileHorizontally", "Image.Pad"]
+padrao = "Image.Stretch"
+
+[[propriedades]]
+nome = "horizontalAlignment"
+rotulo = "Alinhamento horizontal"
+tipo = "nome"
+secao = "Imagem"
+controle = "alinhamento"
+opcoes = ["Image.AlignLeft", "Image.AlignHCenter", "Image.AlignRight"]
+padrao = "Image.AlignHCenter"
+
+[[propriedades]]
+nome = "verticalAlignment"
+rotulo = "Alinhamento vertical"
+tipo = "nome"
+secao = "Imagem"
+controle = "alinhamento"
+opcoes = ["Image.AlignTop", "Image.AlignVCenter", "Image.AlignBottom"]
+padrao = "Image.AlignVCenter"
+
+[[propriedades]]
+nome = "mirror"
+rotulo = "Espelhar"
+tipo = "bool"
+secao = "Imagem"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "smooth"
+rotulo = "Suavizar"
+tipo = "bool"
+secao = "Imagem"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "mipmap"
+rotulo = "Mipmap"
+tipo = "bool"
+secao = "Imagem"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "sourceSize.width"
+rotulo = "Largura de carga"
+tipo = "medida"
+secao = "Avançado"
+controle = "medida"
+padrao = "0 (tamanho original)"
+
+[[propriedades]]
+nome = "sourceSize.height"
+rotulo = "Altura de carga"
+tipo = "medida"
+secao = "Avançado"
+controle = "medida"
+padrao = "0 (tamanho original)"
+
+[[propriedades]]
+nome = "asynchronous"
+rotulo = "Carregar em segundo plano"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "cache"
+rotulo = "Guardar em cache"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "autoTransform"
+rotulo = "Girar pela EXIF"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"

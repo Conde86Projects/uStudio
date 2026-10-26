@@ -1,0 +1,35 @@
+type = "Sections"
+label = "Seções"
+group = "Estrutura"
+aceita_filhos = false
+sinais = ["selectedIndexChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Sections {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "selectedIndex"
+rotulo = "Seção selecionada"
+tipo = "numero"
+secao = "Valor"
+controle = "campo"
+padrao = "0 (−1 sem seções)"
+
+[[propriedades]]
+nome = "model"
+rotulo = "Seções (textos)"
+tipo = "texto"
+secao = "Lista"
+controle = "campo"
+padrao = "igual a actions (vazio)"
+
+[[propriedades]]
+nome = "actions"
+rotulo = "Seções (ações)"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+padrao = "[]"

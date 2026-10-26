@@ -1,0 +1,92 @@
+type = "Dialog"
+label = "Diálogo"
+group = "Feedback"
+aceita_filhos = true
+sinais = ["visibleChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Dialog {
+    id: ${id}
+    title: i18n.tr("Título")
+}
+'''
+
+[[propriedades]]
+nome = "title"
+rotulo = "Título"
+tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "text"
+rotulo = "Texto (pergunta)"
+tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "contentWidth"
+rotulo = "Largura do conteúdo"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "38 gu (limitada à largura da tela)"
+
+[[propriedades]]
+nome = "contentHeight"
+rotulo = "Altura do conteúdo"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "automática (pelo conteúdo)"
+
+[[propriedades]]
+nome = "edgeMargins"
+rotulo = "Margem até as bordas"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "2 gu"
+
+[[propriedades]]
+nome = "modal"
+rotulo = "Modal"
+tipo = "bool"
+secao = "Página"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "anchorToKeyboard"
+rotulo = "Subir com o teclado"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "grabDismissAreaEvents"
+rotulo = "Capturar toques fora"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "dismissArea"
+rotulo = "Área de dispensa"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+padrao = "o próprio Dialog"
+
+[[propriedades]]
+nome = "automaticOrientation"
+rotulo = "Orientação automática"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "herda da MainView (false se ela não definir)"

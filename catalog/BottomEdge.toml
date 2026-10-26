@@ -1,0 +1,92 @@
+type = "BottomEdge"
+label = "Borda inferior"
+group = "Estrutura"
+aceita_filhos = false
+sinais = ["commitStarted", "commitCompleted", "collapseStarted", "collapseCompleted", "statusChanged", "dragProgressChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+BottomEdge {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "hint.text"
+rotulo = "Texto da dica"
+tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "hint.action"
+rotulo = "Ação da dica"
+tipo = "nome"
+secao = "Botão"
+controle = "lista"
+padrao = "null"
+
+[[propriedades]]
+nome = "hint.status"
+rotulo = "Estado da dica"
+tipo = "nome"
+secao = "Valor"
+controle = "lista"
+opcoes = ["BottomEdgeHint.Hidden", "BottomEdgeHint.Inactive", "BottomEdgeHint.Active", "BottomEdgeHint.Locked"]
+padrao = "BottomEdgeHint.Inactive"
+
+[[propriedades]]
+nome = "hint.iconName"
+rotulo = "Ícone da dica"
+tipo = "texto"
+secao = "Imagem"
+controle = "icone"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "hint.iconSource"
+rotulo = "Ícone da dica (arquivo)"
+tipo = "texto"
+secao = "Imagem"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "contentUrl"
+rotulo = "Página de conteúdo (arquivo)"
+tipo = "texto"
+secao = "Página"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "contentComponent"
+rotulo = "Conteúdo (componente)"
+tipo = "nome"
+secao = "Página"
+controle = "lista"
+padrao = "null"
+
+[[propriedades]]
+nome = "preloadContent"
+rotulo = "Pré-carregar conteúdo"
+tipo = "bool"
+secao = "Página"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "hint.deactivateTimeout"
+rotulo = "Tempo para desativar a dica (ms)"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "800"
+
+[[propriedades]]
+nome = "hint.flickable"
+rotulo = "Flickable que esconde a dica"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+padrao = "null"

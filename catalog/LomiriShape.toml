@@ -1,0 +1,126 @@
+type = "LomiriShape"
+label = "Forma Lomiri"
+group = "Layout"
+aceita_filhos = true
+sinais = []
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+LomiriShape {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "source"
+rotulo = "Imagem de origem"
+tipo = "nome"
+secao = "Imagem"
+controle = "campo"
+opcoes = ["id de um Image"]
+padrao = "null"
+
+[[propriedades]]
+nome = "sourceOpacity"
+rotulo = "Opacidade da imagem"
+tipo = "numero"
+secao = "Imagem"
+controle = "intervalo"
+opcoes = ["0 a 1"]
+padrao = "1"
+
+[[propriedades]]
+nome = "sourceFillMode"
+rotulo = "Preenchimento da imagem"
+tipo = "nome"
+secao = "Imagem"
+controle = "lista"
+opcoes = ["LomiriShape.Stretch", "LomiriShape.PreserveAspectFit", "LomiriShape.PreserveAspectCrop", "LomiriShape.Pad"]
+padrao = "LomiriShape.Stretch"
+
+[[propriedades]]
+nome = "sourceHorizontalAlignment"
+rotulo = "Alinhamento horizontal da imagem"
+tipo = "nome"
+secao = "Imagem"
+controle = "alinhamento"
+opcoes = ["LomiriShape.AlignLeft", "LomiriShape.AlignHCenter", "LomiriShape.AlignRight"]
+padrao = "LomiriShape.AlignHCenter"
+
+[[propriedades]]
+nome = "sourceVerticalAlignment"
+rotulo = "Alinhamento vertical da imagem"
+tipo = "nome"
+secao = "Imagem"
+controle = "alinhamento"
+opcoes = ["LomiriShape.AlignTop", "LomiriShape.AlignVCenter", "LomiriShape.AlignBottom"]
+padrao = "LomiriShape.AlignVCenter"
+
+[[propriedades]]
+nome = "sourceHorizontalWrapMode"
+rotulo = "Repetir na horizontal"
+tipo = "nome"
+secao = "Imagem"
+controle = "lista"
+opcoes = ["LomiriShape.Transparent", "LomiriShape.Repeat"]
+padrao = "LomiriShape.Transparent"
+
+[[propriedades]]
+nome = "sourceVerticalWrapMode"
+rotulo = "Repetir na vertical"
+tipo = "nome"
+secao = "Imagem"
+controle = "lista"
+opcoes = ["LomiriShape.Transparent", "LomiriShape.Repeat"]
+padrao = "LomiriShape.Transparent"
+
+[[propriedades]]
+nome = "radius"
+rotulo = "Raio"
+tipo = "texto"
+secao = "Forma"
+controle = "lista"
+opcoes = ['"small"', '"medium"', '"large"']
+padrao = '"small"'
+
+[[propriedades]]
+nome = "relativeRadius"
+rotulo = "Raio relativo"
+tipo = "numero"
+secao = "Forma"
+controle = "intervalo"
+opcoes = ["0 a 1 (0 usa radius)"]
+padrao = "0"
+
+[[propriedades]]
+nome = "aspect"
+rotulo = "Aspecto"
+tipo = "nome"
+secao = "Forma"
+controle = "lista"
+opcoes = ["LomiriShape.Flat", "LomiriShape.Inset", "LomiriShape.DropShadow"]
+padrao = "LomiriShape.Flat"
+
+[[propriedades]]
+nome = "backgroundColor"
+rotulo = "Cor de fundo"
+tipo = "cor"
+secao = "Forma"
+controle = "cor"
+padrao = "Qt.rgba(0, 0, 0, 0) (transparente)"
+
+[[propriedades]]
+nome = "secondaryBackgroundColor"
+rotulo = "Cor de fundo secundária"
+tipo = "cor"
+secao = "Forma"
+controle = "cor"
+padrao = "Qt.rgba(0, 0, 0, 0) (transparente)"
+
+[[propriedades]]
+nome = "backgroundMode"
+rotulo = "Modo do fundo"
+tipo = "nome"
+secao = "Forma"
+controle = "lista"
+opcoes = ["LomiriShape.SolidColor", "LomiriShape.VerticalGradient"]
+padrao = "LomiriShape.SolidColor"

@@ -1,0 +1,44 @@
+type = "Switch"
+label = "Interruptor"
+group = "Entrada"
+aceita_filhos = false
+sinais = ["checkedChanged", "clicked", "triggered"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Switch {
+    id: ${id}
+    checked: false
+}
+'''
+
+[[propriedades]]
+nome = "enabled"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Entrada"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "checked"
+rotulo = "Ligado"
+tipo = "bool"
+secao = "Valor"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "activeFocusOnPress"
+rotulo = "Foco ao tocar"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "activeFocusOnTab"
+rotulo = "Foco pelo Tab"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"

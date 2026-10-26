@@ -1,0 +1,127 @@
+type = "Grid"
+label = "Grade"
+group = "Layout"
+aceita_filhos = true
+sinais = ["positioningComplete"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Grid {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "columns"
+rotulo = "Colunas"
+tipo = "numero"
+secao = "Layout"
+controle = "campo"
+padrao = "−1 (automático)"
+
+[[propriedades]]
+nome = "rows"
+rotulo = "Linhas"
+tipo = "numero"
+secao = "Layout"
+controle = "campo"
+padrao = "−1 (automático)"
+
+[[propriedades]]
+nome = "flow"
+rotulo = "Fluxo"
+tipo = "nome"
+secao = "Layout"
+controle = "lista"
+opcoes = ["Grid.LeftToRight", "Grid.TopToBottom"]
+padrao = "Grid.LeftToRight"
+
+[[propriedades]]
+nome = "spacing"
+rotulo = "Espaçamento"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "rowSpacing"
+rotulo = "Espaço entre linhas"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "−1 (usa spacing)"
+
+[[propriedades]]
+nome = "columnSpacing"
+rotulo = "Espaço entre colunas"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "−1 (usa spacing)"
+
+[[propriedades]]
+nome = "padding"
+rotulo = "Margem interna"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "topPadding"
+rotulo = "Margem interna superior"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0 (usa padding)"
+
+[[propriedades]]
+nome = "bottomPadding"
+rotulo = "Margem interna inferior"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0 (usa padding)"
+
+[[propriedades]]
+nome = "leftPadding"
+rotulo = "Margem interna esquerda"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0 (usa padding)"
+
+[[propriedades]]
+nome = "rightPadding"
+rotulo = "Margem interna direita"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0 (usa padding)"
+
+[[propriedades]]
+nome = "horizontalItemAlignment"
+rotulo = "Alinhamento horizontal dos itens"
+tipo = "nome"
+secao = "Layout"
+controle = "alinhamento"
+opcoes = ["Grid.AlignLeft", "Grid.AlignRight", "Grid.AlignHCenter"]
+padrao = "Grid.AlignLeft"
+
+[[propriedades]]
+nome = "verticalItemAlignment"
+rotulo = "Alinhamento vertical dos itens"
+tipo = "nome"
+secao = "Layout"
+controle = "alinhamento"
+opcoes = ["Grid.AlignTop", "Grid.AlignBottom", "Grid.AlignVCenter"]
+padrao = "Grid.AlignTop"
+
+[[propriedades]]
+nome = "layoutDirection"
+rotulo = "Direção"
+tipo = "nome"
+secao = "Layout"
+controle = "lista"
+opcoes = ["Qt.LeftToRight", "Qt.RightToLeft"]
+padrao = "Qt.LeftToRight"

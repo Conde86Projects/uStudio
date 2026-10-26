@@ -1278,7 +1278,8 @@ pub fn mover_em(
     Ok((chave, rotulo))
 }
 
-/// Lista as propriedades editáveis do objeto (nome, rótulo, tipo).
+/// Lista as propriedades editáveis do objeto (nome, rótulo, tipo, seção,
+/// controle, opções e padrão vindos do catálogo).
 pub fn propriedades_de(chave: &str) -> Result<Vec<PropriedadePainel>, String> {
     use ustudio_core::catalog::Catalogo;
     let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
@@ -1289,27 +1290,47 @@ pub fn propriedades_de(chave: &str) -> Result<Vec<PropriedadePainel>, String> {
         .cloned()
         .ok_or_else(|| format!("chave fora do mapa: {chave}"))?;
     let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
-    let nomes = cat.propriedades_de(&alvo.tipo);
-    Ok(nomes
+    Ok(painel_do_tipo(&cat, &alvo.tipo))
+}
+
+/// Mapeia o tipo do catálogo para as linhas do painel (ordem do TOML).
+fn painel_do_tipo(
+    cat: &ustudio_core::catalog::Catalogo,
+    tipo: &str,
+) -> Vec<PropriedadePainel> {
+    cat.propriedades_de(tipo)
         .iter()
         .filter_map(|n| {
-            cat.propriedade(&alvo.tipo, n).map(|p| PropriedadePainel {
+            cat.propriedade(tipo, n).map(|p| PropriedadePainel {
                 nome: p.nome,
                 rotulo: p.rotulo,
                 tipo: p.tipo,
+                secao: p.secao,
+                controle: p.controle,
+                opcoes: p.opcoes,
+                padrao: p.padrao.unwrap_or_default(),
             })
         })
-        .collect())
+        .collect()
 }
 
-/// Propriedade para o painel (`nome|rotulo|tipo`).
+/// Propriedade para o painel
+/// (`nome|rotulo|tipo|secao|controle|opcoes|padrao`, opções com `,`).
 pub struct PropriedadePainel {
     /// Nome QML (`text`).
     pub nome: String,
     /// Rótulo em português.
     pub rotulo: String,
-    /// Tipo do valor (`texto`, `cor`, `numero`, `bool`).
+    /// Tipo do valor (`texto`, `cor`, `numero`, `bool`, `nome`, `medida`).
     pub tipo: String,
+    /// Seção do painel (`Texto`, `Entrada`, `Avançado`, …).
+    pub secao: String,
+    /// Controle do painel (`campo`, `cor`, `interruptor`, `lista`, …).
+    pub controle: String,
+    /// Opções do controle, como se escrevem em QML.
+    pub opcoes: Vec<String>,
+    /// Padrão do catálogo (`""` quando não há).
+    pub padrao: String,
 }
 
 /// Formata o valor cru do painel para o QML exato (T32).
@@ -1390,6 +1411,78 @@ pub fn definir(chave: &str, nome: &str, texto: &str) -> String {
         None => return "erro: sessão de edição ausente".to_string(),
     };
     match definir_em(&mut guarda, chave, nome, texto) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Troca o `id:` do objeto e as referências a ele no arquivo (M12.2).
+///
+/// Devolve a chave (a mesma) e o rótulo novo. A validação do `id` QML
+/// mora no motor (`RenameId` recusa maiúscula, `id`/`parent` e duplicado).
+pub fn renomear_id_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    novo: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let op = EditOp::RenameId {
+        obj: doc.referencia(obj),
+        new_id: novo.to_string(),
+    };
+    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    let rotulo = estado
+        .mapa
+        .get(chave)
+        .cloned()
+        .ok_or("renomeado sumiu do mapa")?;
+    Ok((chave.to_string(), rotulo))
+}
+
+/// Renomeia o `id:` pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
+pub fn renomear_id(chave: &str, novo: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match renomear_id_em(&mut guarda, chave, novo) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Apaga a linha da propriedade, voltando ao padrão do catálogo (M12.2,
+/// o `↺` do painel).
+///
+/// Devolve a chave (a mesma) e o rótulo novo.
+pub fn remover_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    nome: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let op = EditOp::RemoveProperty {
+        obj: doc.referencia(obj),
+        name: nome.to_string(),
+    };
+    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    let rotulo = estado
+        .mapa
+        .get(chave)
+        .cloned()
+        .ok_or("removido sumiu do mapa")?;
+    Ok((chave.to_string(), rotulo))
+}
+
+/// Remove a propriedade pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
+pub fn remover(chave: &str, nome: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match remover_em(&mut guarda, chave, nome) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
         Err(e) => format!("erro: {e}"),
     }
@@ -2271,6 +2364,75 @@ pub(crate) mod tests {
             "escapou: {texto3}"
         );
         assert!(texto3.contains("cor: vermelha"), "crua: {texto3}");
+    }
+
+    /// M12.2: o painel recebe seção/controle/opções/padrão do catálogo.
+    #[test]
+    fn painel_traz_catalogo() {
+        use ustudio_core::catalog::Catalogo;
+        let cat =
+            Catalogo::carregar(&PathBuf::from(super::CATALOGO)).expect("catálogo do repo");
+        let linhas = super::painel_do_tipo(&cat, "TextField");
+        let texto = linhas.iter().find(|p| p.nome == "text").expect("text");
+        assert_eq!(texto.secao, "Texto");
+        assert_eq!(texto.controle, "campo");
+        let alinhar = linhas
+            .iter()
+            .find(|p| p.nome == "horizontalAlignment")
+            .expect("alinhamento");
+        assert_eq!(alinhar.tipo, "nome");
+        assert!(alinhar.opcoes.contains(&"TextInput.AlignLeft".to_string()));
+        assert!(!linhas.iter().any(|p| p.secao.is_empty() || p.controle.is_empty()));
+        assert!(super::painel_do_tipo(&cat, "MedidorXyz").is_empty());
+    }
+
+    /// M12.2: renomear o `id:` troca a declaração; inválido e duplicado
+    /// recusam explicando.
+    #[test]
+    fn renomear_id_troca_e_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("renomear-id");
+        let mut estado = estado_local(origem);
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        let (chave, rotulo) =
+            super::renomear_id_em(&mut estado, &chave_botao, "entrar").expect("renomeia");
+        assert_eq!(chave, chave_botao, "mesma chave");
+        assert!(rotulo.contains("entrar"), "rótulo novo: {rotulo}");
+        let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
+        assert!(texto.contains("id: entrar"), "trocou: {texto}");
+        assert!(!texto.contains("enterButton"), "sem resto: {texto}");
+        let e = super::renomear_id_em(&mut estado, &chave_botao, "Entrar")
+            .expect_err("maiúscula recusa");
+        assert!(e.contains("id") || e.contains("Id"), "erro: {e}");
+        let e = super::renomear_id_em(&mut estado, &chave_botao, "form")
+            .expect_err("duplicado recusa");
+        assert!(!e.is_empty(), "erro explica");
+    }
+
+    /// M12.2: remover apaga a linha da propriedade (o `↺` volta ao padrão).
+    #[test]
+    fn remover_apaga_a_linha() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("remover");
+        let mut estado = estado_local(origem);
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        super::definir_em(&mut estado, &chave_botao, "text", "Vai").expect("define");
+        let (chave, _) = super::remover_em(&mut estado, &chave_botao, "text").expect("remove");
+        assert_eq!(chave, chave_botao, "mesmo objeto");
+        let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
+        assert!(!texto.contains("text: \"Vai\""), "apagou: {texto}");
     }
 
     /// T33: a função cria o `onClicked` vazio; repetir é ok sem gravar.

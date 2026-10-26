@@ -134,6 +134,14 @@ pub mod ponte {
         #[qinvokable]
         fn definir(self: Pin<&mut Self>, chave: QString, nome: QString, texto: QString) -> QString;
 
+        /// Renomeia o `id:` do objeto (`"ok|chave|rotulo"` ou `"erro: …"`).
+        #[qinvokable]
+        fn renomear_id(self: Pin<&mut Self>, chave: QString, novo: QString) -> QString;
+
+        /// Apaga a linha da propriedade (`"ok|chave|rotulo"` ou `"erro: …"`).
+        #[qinvokable]
+        fn remover(self: Pin<&mut Self>, chave: QString, nome: QString) -> QString;
+
         /// Sinais do tipo do objeto (um por linha).
         #[qinvokable]
         fn sinais(self: Pin<&mut Self>, chave: QString) -> QString;
@@ -432,14 +440,27 @@ impl ponte::Ponte {
         crate::stage::indice_soltar(&String::from(&caixas), ponto, margem)
     }
 
-    /// Propriedades editáveis da chave (`"nome|rotulo|tipo"`, uma por linha).
+    /// Propriedades editáveis da chave
+    /// (`"nome|rotulo|tipo|secao|controle|opcoes|padrao"`, uma por linha;
+    /// opções com `,`).
     pub fn propriedades(self: Pin<&mut Self>, chave: QString) -> QString {
         let chave = String::from(&chave);
         match crate::stage::propriedades_de(&chave) {
             Ok(props) => QString::from(
                 &props
                     .iter()
-                    .map(|p| format!("{}|{}|{}", p.nome, p.rotulo, p.tipo))
+                    .map(|p| {
+                        format!(
+                            "{}|{}|{}|{}|{}|{}|{}",
+                            p.nome,
+                            p.rotulo,
+                            p.tipo,
+                            p.secao,
+                            p.controle,
+                            p.opcoes.join(","),
+                            p.padrao
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join("\n"),
             ),
@@ -654,6 +675,28 @@ impl ponte::Ponte {
             &String::from(&nome),
             &String::from(&texto),
         );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Renomeia o `id:` do objeto (`"ok|chave|rotulo"` ou `"erro: …"`).
+    pub fn renomear_id(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        novo: QString,
+    ) -> QString {
+        let r = crate::stage::renomear_id(&String::from(&chave), &String::from(&novo));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Apaga a linha da propriedade (`"ok|chave|rotulo"` ou `"erro: …"`).
+    pub fn remover(mut self: Pin<&mut Self>, chave: QString, nome: QString) -> QString {
+        let r = crate::stage::remover(&String::from(&chave), &String::from(&nome));
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }

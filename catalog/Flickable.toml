@@ -1,0 +1,150 @@
+type = "Flickable"
+label = "Área rolável"
+group = "Layout"
+aceita_filhos = true
+sinais = ["movementStarted", "movementEnded", "flickStarted", "flickEnded", "dragStarted", "dragEnded"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Flickable {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "contentWidth"
+rotulo = "Largura do conteúdo"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "−1 (usa a largura)"
+
+[[propriedades]]
+nome = "contentHeight"
+rotulo = "Altura do conteúdo"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "−1 (usa a altura)"
+
+[[propriedades]]
+nome = "topMargin"
+rotulo = "Margem superior"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "bottomMargin"
+rotulo = "Margem inferior"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "leftMargin"
+rotulo = "Margem esquerda"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "rightMargin"
+rotulo = "Margem direita"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "flickableDirection"
+rotulo = "Direção da rolagem"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+opcoes = ["Flickable.AutoFlickDirection", "Flickable.HorizontalFlick", "Flickable.VerticalFlick", "Flickable.HorizontalAndVerticalFlick", "Flickable.AutoFlickIfNeeded"]
+padrao = "Flickable.AutoFlickDirection"
+
+[[propriedades]]
+nome = "interactive"
+rotulo = "Interativo"
+tipo = "bool"
+secao = "Lista"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "boundsBehavior"
+rotulo = "Comportamento nas bordas"
+tipo = "nome"
+secao = "Lista"
+controle = "lista"
+opcoes = ["Flickable.StopAtBounds", "Flickable.DragOverBounds", "Flickable.OvershootBounds", "Flickable.DragAndOvershootBounds"]
+padrao = "Flickable.DragAndOvershootBounds"
+
+[[propriedades]]
+nome = "boundsMovement"
+rotulo = "Movimento nas bordas"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+opcoes = ["Flickable.FollowBoundsBehavior", "Flickable.StopAtBounds"]
+padrao = "Flickable.FollowBoundsBehavior"
+
+[[propriedades]]
+nome = "contentX"
+rotulo = "Posição inicial X"
+tipo = "medida"
+secao = "Avançado"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "contentY"
+rotulo = "Posição inicial Y"
+tipo = "medida"
+secao = "Avançado"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "pressDelay"
+rotulo = "Atraso do toque (ms)"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "0"
+
+[[propriedades]]
+nome = "maximumFlickVelocity"
+rotulo = "Velocidade máxima"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "2500"
+
+[[propriedades]]
+nome = "flickDeceleration"
+rotulo = "Desaceleração"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "1500"
+
+[[propriedades]]
+nome = "pixelAligned"
+rotulo = "Alinhar ao pixel"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "synchronousDrag"
+rotulo = "Arraste síncrono"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"

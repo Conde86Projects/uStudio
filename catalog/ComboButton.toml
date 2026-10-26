@@ -1,0 +1,117 @@
+type = "ComboButton"
+label = "Botão combinado"
+group = "Entrada"
+aceita_filhos = true
+sinais = ["clicked", "pressAndHold", "expandedChanged", "triggered"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+ComboButton {
+    id: ${id}
+    text: i18n.tr("Opções")
+}
+'''
+
+[[propriedades]]
+nome = "font.bold"
+rotulo = "Negrito"
+tipo = "bool"
+secao = "Texto"
+controle = "interruptor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "font.italic"
+rotulo = "Itálico"
+tipo = "bool"
+secao = "Texto"
+controle = "estilo"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "font.underline"
+rotulo = "Sublinhado"
+tipo = "bool"
+secao = "Texto"
+controle = "estilo"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "font.strikeout"
+rotulo = "Tachado"
+tipo = "bool"
+secao = "Texto"
+controle = "estilo"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "text"
+rotulo = "Texto"
+tipo = "texto"
+secao = "Botão"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "iconName"
+rotulo = "Ícone"
+tipo = "texto"
+secao = "Botão"
+controle = "icone"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "iconSource"
+rotulo = "Arquivo do ícone"
+tipo = "texto"
+secao = "Botão"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "iconPosition"
+rotulo = "Posição do ícone"
+tipo = "texto"
+secao = "Botão"
+controle = "lista"
+opcoes = ['"left"', '"right"']
+padrao = '"left"'
+
+[[propriedades]]
+nome = "enabled"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Entrada"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "collapsedHeight"
+rotulo = "Altura recolhido"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "implicitHeight"
+
+[[propriedades]]
+nome = "expandedHeight"
+rotulo = "Altura expandido"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "collapsedHeight + units.gu(19.5) (-1 = altura do conteúdo)"
+
+[[propriedades]]
+nome = "expanded"
+rotulo = "Expandido"
+tipo = "bool"
+secao = "Lista"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "font.pixelSize"
+rotulo = "Tamanho da fonte"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "do tema"

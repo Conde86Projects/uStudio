@@ -1,0 +1,20 @@
+type = "ActivityIndicator"
+label = "Indicador de atividade"
+group = "Feedback"
+aceita_filhos = false
+sinais = ["runningChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+ActivityIndicator {
+    id: ${id}
+    running: true
+}
+'''
+
+[[propriedades]]
+nome = "running"
+rotulo = "Girando"
+tipo = "bool"
+secao = "Valor"
+controle = "interruptor"
+padrao = "false"

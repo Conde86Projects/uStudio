@@ -1,0 +1,52 @@
+type = "Icon"
+label = "Ícone"
+group = "Básicos"
+aceita_filhos = false
+sinais = []
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Icon {
+    id: ${id}
+    name: "info"
+}
+'''
+
+[[propriedades]]
+nome = "name"
+rotulo = "Ícone"
+tipo = "texto"
+secao = "Imagem"
+controle = "icone"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "source"
+rotulo = "Arquivo"
+tipo = "texto"
+secao = "Imagem"
+controle = "campo"
+padrao = '"" (tem precedência sobre name)'
+
+[[propriedades]]
+nome = "color"
+rotulo = "Cor"
+tipo = "cor"
+secao = "Imagem"
+controle = "cor"
+padrao = "Qt.rgba(0, 0, 0, 0) (sem colorir)"
+
+[[propriedades]]
+nome = "keyColor"
+rotulo = "Cor a substituir"
+tipo = "cor"
+secao = "Imagem"
+controle = "cor"
+padrao = '"#808080"'
+
+[[propriedades]]
+nome = "asynchronous"
+rotulo = "Carregar em segundo plano"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"

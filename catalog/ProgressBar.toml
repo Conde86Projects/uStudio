@@ -1,0 +1,43 @@
+type = "ProgressBar"
+label = "Barra de progresso"
+group = "Feedback"
+aceita_filhos = false
+sinais = ["valueChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+ProgressBar {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "indeterminate"
+rotulo = "Indeterminado"
+tipo = "bool"
+secao = "Valor"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "minimumValue"
+rotulo = "Valor mínimo"
+tipo = "numero"
+secao = "Valor"
+controle = "campo"
+padrao = "0.0"
+
+[[propriedades]]
+nome = "maximumValue"
+rotulo = "Valor máximo"
+tipo = "numero"
+secao = "Valor"
+controle = "campo"
+padrao = "1.0"
+
+[[propriedades]]
+nome = "value"
+rotulo = "Valor"
+tipo = "numero"
+secao = "Valor"
+controle = "intervalo"
+padrao = "0.5"
