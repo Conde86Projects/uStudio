@@ -1191,6 +1191,20 @@ pub fn inserir_em(
     use ustudio_core::qml_source::EditOp;
     let (_alvo, doc, pai) = alvo_por_chave(estado, chave_pai)?;
     let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    // M14.2: folha não aceita filho (fora do catálogo, aceita).
+    let tipo_pai = doc.objeto(pai).type_name.clone();
+    if !cat.aceita_filhos(&tipo_pai) {
+        return Err(format!("{tipo_pai} não aceita filho ({componente})"));
+    }
+    // M14.2: tipo fora do framework do projeto recusa; sem manifesto
+    // na raiz, o portão fica aberto.
+    if let Some(raiz) = estado.origem.parent() {
+        if let Some(fw) = crate::projeto::ler_chave_texto(&raiz.join("manifest.json")) {
+            if !cat.suportado_em(componente, &fw) {
+                return Err(format!("{componente} não roda em {fw}"));
+            }
+        }
+    }
     // Mesma base do `molde` (`nome.to_lowercase()`): o id nasce do componente.
     let id_novo = ustudio_core::qml_source::proximo_id(&doc, &componente.to_lowercase());
     let snippet = cat
@@ -2327,6 +2341,85 @@ pub(crate) mod tests {
         let e = super::inserir_em(&mut estado, &chave_form, 99, "MedidorXyz")
             .expect_err("desconhecido recusa");
         assert!(e.contains("molde"), "erro: {e}");
+    }
+
+    /// M14.2: folha não aceita filho — o catálogo manda, o inserir obedece.
+    #[test]
+    fn inserir_em_folha_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("folha");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        let e = super::inserir_em(&mut estado, &chave_botao, 99, "Label")
+            .expect_err("folha recusa");
+        assert!(e.contains("filho"), "erro: {e}");
+        assert_eq!(std::fs::read_to_string(&arq).expect("relê"), antes, "nada gravou");
+    }
+
+    /// M14.2: tipo fora do framework do projeto recusa; sem manifesto,
+    /// o portão fica aberto (a amostra nua continua instalando).
+    #[test]
+    fn inserir_fora_do_framework_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("framework");
+        let raiz = origem.parent().expect("raiz").to_path_buf();
+        std::fs::write(
+            raiz.join("manifest.json"),
+            "{\"name\": \"a.b\", \"framework\": \"ubuntu-sdk-16.04\"}\n",
+        )
+        .expect("manifesto");
+        let mut estado = estado_local(origem);
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let e = super::inserir_em(&mut estado, &chave_form, 99, "Button")
+            .expect_err("framework recusa");
+        assert!(e.contains("não roda"), "erro: {e}");
+        let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
+        assert!(!texto.contains("id: button1"), "nada gravou: {texto}");
+    }
+
+    /// M14.2: complexo instala, edita e desfaz por inteiro (Dialog com
+    /// título formatado, bloco some no segundo desfazer).
+    #[test]
+    fn complexo_instala_edita_e_desfaz() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("complexo");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_nova, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "Dialog").expect("insere");
+        let com_bloco = std::fs::read_to_string(&arq).expect("lê2");
+        assert!(com_bloco.contains("Dialog {"), "bloco: {com_bloco}");
+        super::definir_em(&mut estado, &chave_nova, "title", "Sair?").expect("edita");
+        let com_titulo = std::fs::read_to_string(&arq).expect("lê3");
+        assert!(com_titulo.contains("title: \"Sair?\""), "texto: {com_titulo}");
+        super::desfazer_em(&mut estado).expect("desfaz edição");
+        let sem_titulo = std::fs::read_to_string(&arq).expect("lê4");
+        assert!(!sem_titulo.contains("Sair?"), "voltou: {sem_titulo}");
+        assert!(sem_titulo.contains("Dialog {"), "bloco fica");
+        super::desfazer_em(&mut estado).expect("desfaz arrasto");
+        assert_eq!(std::fs::read_to_string(&arq).expect("lê5"), antes, "byte a byte");
     }
 
     /// M13.1: a cadeia síncrona arrasto→propriedade→desfazer→desfazer

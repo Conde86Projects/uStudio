@@ -339,7 +339,7 @@ fn listar_qml(dir: &std::path::Path) -> Vec<String> {
 }
 
 /// Valor de `"chave": "valor"` num JSON raso (uma chave por linha basta).
-fn ler_chave_texto(caminho: &std::path::Path) -> Option<String> {
+pub(crate) fn ler_chave_texto(caminho: &std::path::Path) -> Option<String> {
     let texto = std::fs::read_to_string(caminho).ok()?;
     let chave = if caminho.ends_with("designer.json") {
         "home"
