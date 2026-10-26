@@ -1327,7 +1327,21 @@ fn formatar_valor(categoria: &str, texto: &str) -> Result<String, String> {
             .parse::<f64>()
             .map(|_| texto.to_string())
             .map_err(|_| format!("numero inválido: {texto}")),
-        // `cor` e o resto passam crus (o painel manda `theme.…` ou `"#hex"`);
+        // Medida: número puro (vírgula ou ponto) vira grid unit; `units.…`
+        // passa como está.
+        "medida" => {
+            let limpo = texto.trim();
+            if limpo.starts_with("units.") {
+                return Ok(limpo.to_string());
+            }
+            let numero = limpo.replace(',', ".");
+            numero
+                .parse::<f64>()
+                .map(|_| format!("units.gu({numero})"))
+                .map_err(|_| format!("medida inválida: {texto} (ex.: 2 ou units.dp(1))"))
+        }
+        // `cor`, `nome` (valor da API, como `Label.Large`) e o resto passam
+        // crus (o painel manda `theme.…` ou `"#hex"`);
         // desconhecido o motor grava e avisa.
         _ => Ok(texto.to_string()),
     }
@@ -1976,6 +1990,18 @@ pub fn mover(chave_obj: &str, chave_pai: &str, indice_visual: usize) -> String {
 pub(crate) mod tests {
     use super::*;
 
+    /// Valores de lista (enums) e medidas gravam sem aspas: `textSize:
+    /// Label.Large`, `spacing: units.gu(2)` (número puro vira gu).
+    #[test]
+    fn formatar_nome_e_medida_sem_aspas() {
+        assert_eq!(formatar_valor("nome", "Label.Large").unwrap(), "Label.Large");
+        assert_eq!(formatar_valor("medida", "2").unwrap(), "units.gu(2)");
+        assert_eq!(formatar_valor("medida", "1,5").unwrap(), "units.gu(1.5)");
+        assert_eq!(formatar_valor("medida", "units.dp(1)").unwrap(), "units.dp(1)");
+        assert!(formatar_valor("medida", "largo").is_err());
+        assert_eq!(formatar_valor("texto", "Oi").unwrap(), "\"Oi\"");
+    }
+
     /// Serializa os testes que mexem em `destino()`/`PRONTO`.
     pub(crate) static SERIE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -2217,7 +2243,7 @@ pub(crate) mod tests {
         let texto2 =
             std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê");
         assert!(texto2.contains("enabled: false"), "bool: {texto2}");
-        // Número e recusas.
+        // Medida (vira grid unit) e recusas.
         let chave_form = estado
             .todos
             .iter()
@@ -2225,10 +2251,13 @@ pub(crate) mod tests {
             .expect("coluna form")
             .chave
             .clone();
-        super::definir_em(&mut estado, &chave_form, "spacing", "30").expect("número");
+        super::definir_em(&mut estado, &chave_form, "spacing", "3").expect("medida");
+        let gravado =
+            std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê medida");
+        assert!(gravado.contains("spacing: units.gu(3)"), "medida: {gravado}");
         let e = super::definir_em(&mut estado, &chave_form, "spacing", "alto")
-            .expect_err("número ruim");
-        assert!(e.contains("numero"), "erro: {e}");
+            .expect_err("medida ruim");
+        assert!(e.contains("medida"), "erro: {e}");
         let e =
             super::definir_em(&mut estado, &chave_botao, "enabled", "sim").expect_err("bool ruim");
         assert!(e.contains("true/false"), "erro: {e}");

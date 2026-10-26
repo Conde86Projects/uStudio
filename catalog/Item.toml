@@ -10,16 +10,34 @@ Item {
 '''
 
 [[propriedades]]
-nome = "width"
-rotulo = "Largura"
-tipo = "numero"
-
-[[propriedades]]
-nome = "height"
-rotulo = "Altura"
-tipo = "numero"
-
-[[propriedades]]
-nome = "visible"
-rotulo = "Visível"
+nome = "enabled"
+rotulo = "Habilitado"
 tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "rotation"
+rotulo = "Rotação (graus)"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "0"
+
+[[propriedades]]
+nome = "scale"
+rotulo = "Escala"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "1"
+
+[[propriedades]]
+nome = "transformOrigin"
+rotulo = "Origem da transformação"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+opcoes = ["Item.TopLeft", "Item.Top", "Item.TopRight", "Item.Left", "Item.Center", "Item.Right", "Item.BottomLeft", "Item.Bottom", "Item.BottomRight"]
+padrao = "Item.Center"

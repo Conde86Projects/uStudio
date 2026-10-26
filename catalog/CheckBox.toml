@@ -15,13 +15,38 @@ CheckBox {
 nome = "text"
 rotulo = "Texto"
 tipo = "texto"
-
-[[propriedades]]
-nome = "checked"
-rotulo = "Marcado"
-tipo = "bool"
+secao = "Entrada"
+controle = "campo"
+padrao = "\"\""
 
 [[propriedades]]
 nome = "enabled"
 rotulo = "Ativo"
 tipo = "bool"
+secao = "Entrada"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "checked"
+rotulo = "Marcado"
+tipo = "bool"
+secao = "Valor"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "activeFocusOnPress"
+rotulo = "Foco ao tocar"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "activeFocusOnTab"
+rotulo = "Foco pelo Tab"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"

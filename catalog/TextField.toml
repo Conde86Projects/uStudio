@@ -12,16 +12,190 @@ TextField {
 '''
 
 [[propriedades]]
+nome = "color"
+rotulo = "Cor do texto"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "selectionColor"
+rotulo = "Cor da seleção"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "selectedTextColor"
+rotulo = "Cor do texto selecionado"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "highlighted"
+rotulo = "Destacado"
+tipo = "bool"
+secao = "Estilo do tema"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "errorHighlight"
+rotulo = "Destacar erro"
+tipo = "bool"
+secao = "Estilo do tema"
+controle = "interruptor"
+padrao = "!acceptableInput"
+
+[[propriedades]]
 nome = "text"
 rotulo = "Texto"
 tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
 
 [[propriedades]]
 nome = "placeholderText"
 rotulo = "Texto de ajuda"
 tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "horizontalAlignment"
+rotulo = "Alinhamento horizontal"
+tipo = "nome"
+secao = "Texto"
+controle = "alinhamento"
+opcoes = ["TextInput.AlignLeft", "TextInput.AlignHCenter", "TextInput.AlignRight"]
+padrao = "TextInput.AlignLeft"
+
+[[propriedades]]
+nome = "verticalAlignment"
+rotulo = "Alinhamento vertical"
+tipo = "nome"
+secao = "Texto"
+controle = "alinhamento"
+opcoes = ["TextInput.AlignTop", "TextInput.AlignVCenter", "TextInput.AlignBottom"]
+padrao = "TextInput.AlignTop"
+
+[[propriedades]]
+nome = "font.bold"
+rotulo = "Negrito"
+tipo = "bool"
+secao = "Texto"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "enabled"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Entrada"
+controle = "interruptor"
+padrao = "true"
 
 [[propriedades]]
 nome = "readOnly"
 rotulo = "Somente leitura"
 tipo = "bool"
+secao = "Entrada"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "echoMode"
+rotulo = "Modo de exibição"
+tipo = "nome"
+secao = "Entrada"
+controle = "lista"
+opcoes = ["TextInput.Normal", "TextInput.Password", "TextInput.PasswordEchoOnEdit", "TextInput.NoEcho"]
+padrao = "TextInput.Normal"
+
+[[propriedades]]
+nome = "inputMethodHints"
+rotulo = "Tipo de teclado"
+tipo = "nome"
+secao = "Entrada"
+controle = "lista"
+opcoes = ["Qt.ImhNone", "Qt.ImhEmailCharactersOnly", "Qt.ImhDigitsOnly", "Qt.ImhFormattedNumbersOnly", "Qt.ImhUrlCharactersOnly", "Qt.ImhDialableCharactersOnly", "Qt.ImhNoPredictiveText", "Qt.ImhNoAutoUppercase", "Qt.ImhSensitiveData"]
+padrao = "Qt.ImhNone"
+
+[[propriedades]]
+nome = "hasClearButton"
+rotulo = "Botão de limpar"
+tipo = "bool"
+secao = "Entrada"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "maximumLength"
+rotulo = "Tamanho máximo"
+tipo = "numero"
+secao = "Entrada"
+controle = "campo"
+padrao = "32767"
+
+[[propriedades]]
+nome = "inputMask"
+rotulo = "Máscara de entrada"
+tipo = "texto"
+secao = "Entrada"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "font.pixelSize"
+rotulo = "Tamanho da fonte"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "FontUtils.sizeToPixels(\"medium\")"
+
+[[propriedades]]
+nome = "passwordCharacter"
+rotulo = "Caractere de senha"
+tipo = "texto"
+secao = "Avançado"
+controle = "campo"
+padrao = "\"•\" (•)"
+
+[[propriedades]]
+nome = "selectByMouse"
+rotulo = "Selecionar com o mouse"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "mouseSelectionMode"
+rotulo = "Modo de seleção"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+opcoes = ["TextInput.SelectCharacters", "TextInput.SelectWords"]
+padrao = "TextInput.SelectCharacters"
+
+[[propriedades]]
+nome = "persistentSelection"
+rotulo = "Manter seleção"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "autoScroll"
+rotulo = "Rolagem automática"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"

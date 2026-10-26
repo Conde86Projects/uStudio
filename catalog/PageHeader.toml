@@ -14,8 +14,86 @@ PageHeader {
 nome = "title"
 rotulo = "Título"
 tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
 
 [[propriedades]]
 nome = "subtitle"
 rotulo = "Subtítulo"
 tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "leadingActionBar.actions"
+rotulo = "Ações à esquerda"
+tipo = "nome"
+secao = "Página"
+controle = "lista"
+padrao = "[] (vem de navigationActions)"
+
+[[propriedades]]
+nome = "leadingActionBar.numberOfSlots"
+rotulo = "Espaços à esquerda"
+tipo = "numero"
+secao = "Página"
+controle = "campo"
+padrao = "1"
+
+[[propriedades]]
+nome = "trailingActionBar.actions"
+rotulo = "Ações à direita"
+tipo = "nome"
+secao = "Página"
+controle = "lista"
+padrao = "[]"
+
+[[propriedades]]
+nome = "trailingActionBar.numberOfSlots"
+rotulo = "Espaços à direita"
+tipo = "numero"
+secao = "Página"
+controle = "campo"
+padrao = "3 a 6, conforme a largura"
+
+[[propriedades]]
+nome = "exposed"
+rotulo = "Exposto"
+tipo = "bool"
+secao = "Página"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "automaticHeight"
+rotulo = "Altura automática"
+tipo = "bool"
+secao = "Página"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "flickable"
+rotulo = "Flickable ligado"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+padrao = "null"
+
+[[propriedades]]
+nome = "contents"
+rotulo = "Conteúdo (substitui título)"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+padrao = "null"
+
+[[propriedades]]
+nome = "extension"
+rotulo = "Extensão (ex.: Sections)"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+padrao = "null"

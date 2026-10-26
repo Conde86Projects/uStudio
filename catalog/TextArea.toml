@@ -11,16 +11,167 @@ TextArea {
 '''
 
 [[propriedades]]
+nome = "color"
+rotulo = "Cor do texto"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "selectionColor"
+rotulo = "Cor da seleção"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "selectedTextColor"
+rotulo = "Cor do texto selecionado"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "highlighted"
+rotulo = "Destacado"
+tipo = "bool"
+secao = "Estilo do tema"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
 nome = "text"
 rotulo = "Texto"
 tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
 
 [[propriedades]]
 nome = "placeholderText"
 rotulo = "Texto de ajuda"
 tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "textFormat"
+rotulo = "Formato do texto"
+tipo = "nome"
+secao = "Texto"
+controle = "lista"
+opcoes = ["TextEdit.PlainText", "TextEdit.RichText", "TextEdit.AutoText", "TextEdit.MarkdownText"]
+padrao = "TextEdit.PlainText"
+
+[[propriedades]]
+nome = "wrapMode"
+rotulo = "Quebra de linha"
+tipo = "nome"
+secao = "Texto"
+controle = "lista"
+opcoes = ["TextEdit.NoWrap", "TextEdit.WordWrap", "TextEdit.WrapAnywhere", "TextEdit.Wrap"]
+padrao = "TextEdit.WrapAtWordBoundaryOrAnywhere (= TextEdit.Wrap)"
+
+[[propriedades]]
+nome = "horizontalAlignment"
+rotulo = "Alinhamento horizontal"
+tipo = "nome"
+secao = "Texto"
+controle = "alinhamento"
+opcoes = ["TextEdit.AlignLeft", "TextEdit.AlignHCenter", "TextEdit.AlignRight", "TextEdit.AlignJustify"]
+padrao = "TextEdit.AlignLeft"
+
+[[propriedades]]
+nome = "verticalAlignment"
+rotulo = "Alinhamento vertical"
+tipo = "nome"
+secao = "Texto"
+controle = "alinhamento"
+opcoes = ["TextEdit.AlignTop", "TextEdit.AlignVCenter", "TextEdit.AlignBottom"]
+padrao = "TextEdit.AlignTop"
+
+[[propriedades]]
+nome = "font.bold"
+rotulo = "Negrito"
+tipo = "bool"
+secao = "Texto"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "enabled"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Entrada"
+controle = "interruptor"
+padrao = "true"
 
 [[propriedades]]
 nome = "readOnly"
 rotulo = "Somente leitura"
 tipo = "bool"
+secao = "Entrada"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "inputMethodHints"
+rotulo = "Tipo de teclado"
+tipo = "nome"
+secao = "Entrada"
+controle = "lista"
+opcoes = ["Qt.ImhNone", "Qt.ImhEmailCharactersOnly", "Qt.ImhDigitsOnly", "Qt.ImhFormattedNumbersOnly", "Qt.ImhUrlCharactersOnly", "Qt.ImhDialableCharactersOnly", "Qt.ImhNoPredictiveText", "Qt.ImhNoAutoUppercase", "Qt.ImhSensitiveData"]
+padrao = "Qt.ImhNone"
+
+[[propriedades]]
+nome = "autoSize"
+rotulo = "Crescer com o texto"
+tipo = "bool"
+secao = "Layout"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "maximumLineCount"
+rotulo = "Máximo de linhas"
+tipo = "numero"
+secao = "Layout"
+controle = "campo"
+padrao = "5 (0 = sem limite)"
+
+[[propriedades]]
+nome = "font.pixelSize"
+rotulo = "Tamanho da fonte"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "FontUtils.sizeToPixels(\"medium\")"
+
+[[propriedades]]
+nome = "selectByMouse"
+rotulo = "Selecionar com o mouse"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "mouseSelectionMode"
+rotulo = "Modo de seleção"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+opcoes = ["TextEdit.SelectCharacters", "TextEdit.SelectWords"]
+padrao = "TextEdit.SelectWords"
+
+[[propriedades]]
+nome = "persistentSelection"
+rotulo = "Manter seleção"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"

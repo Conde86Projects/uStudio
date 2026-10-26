@@ -160,17 +160,18 @@ Column {
                 font.bold: true
             }
 
-            // Texto e número: grava sozinho (o Rust cita/valida).
+            // Texto, número, medida e nome da API: grava sozinho (o Rust cita,
+            // converte ou valida conforme o tipo).
             TextInput {
                 id: campoTexto
-                visible: item.tipo === "texto" || item.tipo === "numero"
+                visible: item.tipo !== "bool" && item.tipo !== "cor"
                 width: parent.width
                 color: estilo.texto
                 selectByMouse: true
                 property string gravado: ""
                 function gravarPendente() {
                     esperaTexto.stop();
-                    var usado = linha.tipo === "texto" || linha.tipo === "numero";
+                    var usado = linha.tipo !== "bool" && linha.tipo !== "cor";
                     if (usado && text !== "" && text !== gravado
                             && painel.gravar(linha.chave, linha.nome, text)) {
                         gravado = text;
@@ -191,7 +192,7 @@ Column {
                 }
             }
             Rectangle {
-                visible: item.tipo === "texto" || item.tipo === "numero"
+                visible: item.tipo !== "bool" && item.tipo !== "cor"
                 width: parent.width
                 height: 1
                 color: estilo.linha

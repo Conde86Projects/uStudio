@@ -13,4 +13,56 @@ Row {
 [[propriedades]]
 nome = "spacing"
 rotulo = "Espaçamento"
-tipo = "numero"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "padding"
+rotulo = "Margem interna"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "topPadding"
+rotulo = "Margem interna superior"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0 (usa padding)"
+
+[[propriedades]]
+nome = "bottomPadding"
+rotulo = "Margem interna inferior"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0 (usa padding)"
+
+[[propriedades]]
+nome = "leftPadding"
+rotulo = "Margem interna esquerda"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0 (usa padding)"
+
+[[propriedades]]
+nome = "rightPadding"
+rotulo = "Margem interna direita"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0 (usa padding)"
+
+[[propriedades]]
+nome = "layoutDirection"
+rotulo = "Direção"
+tipo = "nome"
+secao = "Layout"
+controle = "lista"
+opcoes = ["Qt.LeftToRight", "Qt.RightToLeft"]
+padrao = "Qt.LeftToRight"

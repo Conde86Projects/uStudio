@@ -176,7 +176,7 @@ Button {
 '''
 ```
 
-Cada propriedade do catálogo diz **em que seção** do painel ela aparece e **com que controle** ([telas.md T3.4](telas.md#t34-propriedades)). Sem `secao`, vai para Avançado; sem `controle`, o painel escolhe pelo `tipo`. As seções Visibilidade, Margens e Posição no pai valem para todo objeto e não precisam ser repetidas em cada arquivo.
+As propriedades de cada componente (31, com rótulo, controle, opções e padrão conferidos no Lomiri) estão em [propriedades.md](propriedades.md). Cada propriedade do catálogo diz **em que seção** do painel ela aparece e **com que controle** ([telas.md T3.4](telas.md#t34-propriedades)). Sem `secao`, vai para Avançado; sem `controle`, o painel escolhe pelo `tipo`. As seções Visibilidade, Margens e Posição no pai valem para todo objeto e não precisam ser repetidas em cada arquivo.
 
 ```toml
 [[propriedades]]
@@ -200,7 +200,7 @@ padrao = "Text.AlignLeft"
 |---|---|
 | `nome` | Nome QML exato (`font.weight`, `anchors.margins`) |
 | `rotulo` | Texto em português no painel; a busca acha pelos dois |
-| `tipo` | `texto`, `numero`, `cor`, `bool` ou `nome` (valor da API, como `Text.ElideRight`) |
+| `tipo` | `texto` (grava entre aspas), `numero`, `medida` (número vira `units.gu`), `cor`, `bool` ou `nome` (valor da API sem aspas, como `Text.ElideRight`) |
 | `secao` | Seção do painel (Estilo do tema, Texto, Botão, Entrada, Layout, Avançado) |
 | `controle` | `campo`, `medida` (gu/dp), `cor`, `interruptor`, `lista`, `alinhamento`, `estilo` (I/U/S), `margens`, `posicao`, `intervalo` |
 | `opcoes` | Valores da lista ou dos botões, na ordem em que aparecem |

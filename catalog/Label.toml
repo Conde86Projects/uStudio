@@ -12,16 +12,245 @@ Label {
 '''
 
 [[propriedades]]
+nome = "textSize"
+rotulo = "Tamanho"
+tipo = "nome"
+secao = "Estilo do tema"
+controle = "lista"
+opcoes = ["Label.XxSmall", "Label.XSmall", "Label.Small", "Label.Medium", "Label.Large", "Label.XLarge"]
+padrao = "Label.Medium"
+
+[[propriedades]]
 nome = "text"
 rotulo = "Texto"
 tipo = "texto"
+secao = "Texto"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "font.weight"
+rotulo = "Peso"
+tipo = "nome"
+secao = "Texto"
+controle = "lista"
+opcoes = ["Font.Thin", "Font.ExtraLight", "Font.Light", "Font.Normal", "Font.Medium", "Font.DemiBold", "Font.Bold", "Font.ExtraBold", "Font.Black"]
+padrao = "Font.Light"
+
+[[propriedades]]
+nome = "font.italic"
+rotulo = "Itálico"
+tipo = "bool"
+secao = "Texto"
+controle = "estilo"
+padrao = "false"
+
+[[propriedades]]
+nome = "font.underline"
+rotulo = "Sublinhado"
+tipo = "bool"
+secao = "Texto"
+controle = "estilo"
+padrao = "false"
+
+[[propriedades]]
+nome = "font.strikeout"
+rotulo = "Tachado"
+tipo = "bool"
+secao = "Texto"
+controle = "estilo"
+padrao = "false"
+
+[[propriedades]]
+nome = "font.capitalization"
+rotulo = "Maiúsculas"
+tipo = "nome"
+secao = "Texto"
+controle = "lista"
+opcoes = ["Font.MixedCase", "Font.AllUppercase", "Font.AllLowercase", "Font.SmallCaps", "Font.Capitalize"]
+padrao = "Font.MixedCase"
+
+[[propriedades]]
+nome = "textFormat"
+rotulo = "Formato"
+tipo = "nome"
+secao = "Texto"
+controle = "lista"
+opcoes = ["Text.AutoText", "Text.PlainText", "Text.StyledText", "Text.RichText", "Text.MarkdownText"]
+padrao = "Text.AutoText"
 
 [[propriedades]]
 nome = "color"
 rotulo = "Cor"
 tipo = "cor"
+secao = "Texto"
+controle = "cor"
+padrao = "do tema (theme.palette.normal.backgroundText; #111111 no Ambiance)"
 
 [[propriedades]]
-nome = "textSize"
-rotulo = "Tamanho do texto"
+nome = "linkColor"
+rotulo = "Cor dos links"
+tipo = "cor"
+secao = "Texto"
+controle = "cor"
+padrao = "#0000ff"
+
+[[propriedades]]
+nome = "horizontalAlignment"
+rotulo = "Alinhamento horizontal"
+tipo = "nome"
+secao = "Texto"
+controle = "alinhamento"
+opcoes = ["Text.AlignLeft", "Text.AlignHCenter", "Text.AlignRight", "Text.AlignJustify"]
+padrao = "Text.AlignLeft"
+
+[[propriedades]]
+nome = "verticalAlignment"
+rotulo = "Alinhamento vertical"
+tipo = "nome"
+secao = "Texto"
+controle = "alinhamento"
+opcoes = ["Text.AlignTop", "Text.AlignVCenter", "Text.AlignBottom"]
+padrao = "Text.AlignTop"
+
+[[propriedades]]
+nome = "wrapMode"
+rotulo = "Quebra de linha"
+tipo = "nome"
+secao = "Texto"
+controle = "lista"
+opcoes = ["Text.NoWrap", "Text.WordWrap", "Text.WrapAnywhere", "Text.WrapAtWordBoundaryOrAnywhere", "Text.Wrap"]
+padrao = "Text.NoWrap"
+
+[[propriedades]]
+nome = "elide"
+rotulo = "Reticências"
+tipo = "nome"
+secao = "Texto"
+controle = "lista"
+opcoes = ["Text.ElideNone", "Text.ElideLeft", "Text.ElideMiddle", "Text.ElideRight"]
+padrao = "Text.ElideNone"
+
+[[propriedades]]
+nome = "maximumLineCount"
+rotulo = "Máximo de linhas"
+tipo = "numero"
+secao = "Texto"
+controle = "campo"
+padrao = "2147483647 (sem limite)"
+
+[[propriedades]]
+nome = "lineHeight"
+rotulo = "Altura da linha"
+tipo = "numero"
+secao = "Texto"
+controle = "campo"
+padrao = "1"
+
+[[propriedades]]
+nome = "lineHeightMode"
+rotulo = "Modo da altura da linha"
+tipo = "nome"
+secao = "Texto"
+controle = "lista"
+opcoes = ["Text.ProportionalHeight", "Text.FixedHeight"]
+padrao = "Text.ProportionalHeight"
+
+[[propriedades]]
+nome = "padding"
+rotulo = "Margem interna"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "topPadding"
+rotulo = "Margem interna superior"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0 (segue padding)"
+
+[[propriedades]]
+nome = "bottomPadding"
+rotulo = "Margem interna inferior"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0 (segue padding)"
+
+[[propriedades]]
+nome = "leftPadding"
+rotulo = "Margem interna esquerda"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0 (segue padding)"
+
+[[propriedades]]
+nome = "rightPadding"
+rotulo = "Margem interna direita"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "0 (segue padding)"
+
+[[propriedades]]
+nome = "font.family"
+rotulo = "Família da fonte"
 tipo = "texto"
+secao = "Avançado"
+controle = "campo"
+padrao = "\"Noto Sans\""
+
+[[propriedades]]
+nome = "style"
+rotulo = "Efeito do texto"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+opcoes = ["Text.Normal", "Text.Outline", "Text.Raised", "Text.Sunken"]
+padrao = "Text.Normal"
+
+[[propriedades]]
+nome = "styleColor"
+rotulo = "Cor do efeito"
+tipo = "cor"
+secao = "Avançado"
+controle = "cor"
+padrao = "#000000"
+
+[[propriedades]]
+nome = "fontSizeMode"
+rotulo = "Ajuste ao espaço"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+opcoes = ["Text.FixedSize", "Text.HorizontalFit", "Text.VerticalFit", "Text.Fit"]
+padrao = "Text.FixedSize"
+
+[[propriedades]]
+nome = "minimumPixelSize"
+rotulo = "Tamanho mínimo (px)"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "12"
+
+[[propriedades]]
+nome = "font.pixelSize"
+rotulo = "Tamanho exato (px)"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "derivado de textSize (14 px com 1 gu = 8 px)"
+
+[[propriedades]]
+nome = "renderType"
+rotulo = "Renderização"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+opcoes = ["Text.QtRendering", "Text.NativeRendering"]
+padrao = "Text.NativeRendering"

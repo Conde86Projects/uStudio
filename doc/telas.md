@@ -229,7 +229,7 @@ O painel de ajuste do objeto selecionado. Ele se monta pelo **tipo** do objeto (
 | Abas | **Propriedades** (este painel), **Funções** (T3.5, os sinais e o que fazem), **Código** (o bloco QML só deste objeto, editável) | T3.5 / T3.8 |
 | buscar propriedade… | Filtra as seções pelo rótulo em português ou pelo nome QML (`cor`, `color`, `margem`, `anchors`); com texto, mostra só as linhas que batem, de todas as seções | — |
 
-**Seções.** Cada seção dobra (▾/▸) e lembra o estado por tipo. A ordem é sempre a mesma: o estilo do tema primeiro, as propriedades próprias do tipo, depois as que todo objeto tem.
+**Seções.** Cada seção dobra (▾/▸) e lembra o estado por tipo. A lista completa, componente por componente, está em [propriedades.md](propriedades.md); a tabela abaixo é o resumo. A ordem é sempre a mesma: o estilo do tema primeiro, as propriedades próprias do tipo, depois as que todo objeto tem.
 
 | Seção | Aparece em | Propriedades (rótulo → QML) |
 |---|---|---|

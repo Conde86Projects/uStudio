@@ -11,6 +11,10 @@ Page {
 '''
 
 [[propriedades]]
-nome = "title"
-rotulo = "Título"
-tipo = "texto"
+nome = "header"
+rotulo = "Cabeçalho"
+tipo = "nome"
+secao = "Página"
+controle = "lista"
+opcoes = ["PageHeader { … }", "nenhum"]
+padrao = "null"

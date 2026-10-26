@@ -12,16 +12,124 @@ Button {
 '''
 
 [[propriedades]]
+nome = "color"
+rotulo = "Cor de fundo"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema (ButtonStyle.defaultColor = LomiriColors.graphite, #666666)"
+
+[[propriedades]]
+nome = "strokeColor"
+rotulo = "Cor do contorno"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "Qt.rgba(0, 0, 0, 0) (transparente, botão preenchido)"
+
+[[propriedades]]
+nome = "gradient"
+rotulo = "Degradê"
+tipo = "nome"
+secao = "Estilo do tema"
+controle = "lista"
+opcoes = ["LomiriColors.orangeGradient", "LomiriColors.greyGradient"]
+padrao = "do tema (nenhum)"
+
+[[propriedades]]
+nome = "font.weight"
+rotulo = "Peso"
+tipo = "nome"
+secao = "Texto"
+controle = "lista"
+opcoes = ["Font.Thin", "Font.ExtraLight", "Font.Light", "Font.Normal", "Font.Medium", "Font.DemiBold", "Font.Bold", "Font.ExtraBold", "Font.Black"]
+padrao = "do tema (Font.Light)"
+
+[[propriedades]]
+nome = "font.italic"
+rotulo = "Itálico"
+tipo = "bool"
+secao = "Texto"
+controle = "estilo"
+padrao = "do tema (false)"
+
+[[propriedades]]
+nome = "font.underline"
+rotulo = "Sublinhado"
+tipo = "bool"
+secao = "Texto"
+controle = "estilo"
+padrao = "do tema (false)"
+
+[[propriedades]]
+nome = "font.strikeout"
+rotulo = "Tachado"
+tipo = "bool"
+secao = "Texto"
+controle = "estilo"
+padrao = "do tema (false)"
+
+[[propriedades]]
 nome = "text"
 rotulo = "Texto"
 tipo = "texto"
+secao = "Botão"
+controle = "campo"
+padrao = "\"\""
 
 [[propriedades]]
-nome = "color"
-rotulo = "Cor"
-tipo = "cor"
+nome = "iconName"
+rotulo = "Ícone"
+tipo = "texto"
+secao = "Botão"
+controle = "icone"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "iconSource"
+rotulo = "Arquivo do ícone"
+tipo = "texto"
+secao = "Botão"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "iconPosition"
+rotulo = "Posição do ícone"
+tipo = "texto"
+secao = "Botão"
+controle = "lista"
+opcoes = ["\"left\"", "\"right\""]
+padrao = "\"left\""
 
 [[propriedades]]
 nome = "enabled"
 rotulo = "Ativo"
 tipo = "bool"
+secao = "Botão"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "font.pixelSize"
+rotulo = "Tamanho (px)"
+tipo = "numero"
+secao = "Avançado"
+controle = "campo"
+padrao = "do tema (FontUtils.sizeToPixels(\"medium\"))"
+
+[[propriedades]]
+nome = "activeFocusOnPress"
+rotulo = "Foco ao tocar"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "activeFocusOnTab"
+rotulo = "Foco pelo Tab"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"

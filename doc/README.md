@@ -25,7 +25,8 @@ A referência de produto é o FlutterLow (`C:\Users\merli\Projetos\FlutterLow`):
 | [dispositivos.md](dispositivos.md) | Perfis dos 6 aparelhos com estrela do devices.ubuntu-touch.io e as versões do UT |
 | [arquitetura.md](arquitetura.md) | Stack (Rust + QML/Lomiri), módulos, comandos, estrutura de pastas e testes |
 | [telas.md](telas.md) | O app tela por tela: cada botão, painel e para onde ele leva |
-| [fluxos.md](fluxos.md) | Fluxogramas: navegação, ▶ Rodar, clique → cor → código, arrastar → inserção, ciclo de vida da VM |
+| [propriedades.md](propriedades.md) | Cada componente no painel de Propriedades: seções, propriedades QML, controles, opções e padrões |
+| [fluxos.md](fluxos.md) | Fluxogramas: navegação, ▶ Rodar, clique → cor → código, arrastar → inserção, ciclo de vida da VM, painel de Propriedades |
 
 ## Premissas (corrija antes de aprovarmos)
 
