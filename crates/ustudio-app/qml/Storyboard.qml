@@ -9,6 +9,10 @@ Item {
     id: mapa
 
     property var ponte: null
+    // Tema base do projeto (Ambiance/SuruDark) para as miniaturas.
+    readonly property string temaBase: (ponte && ponte.versao >= 0
+                                        && typeof ponte.tema_base === "function")
+                                       ? ponte.tema_base() : ""
     property var camada: null
     property var lista: null
     property var janela: null
@@ -226,11 +230,22 @@ Item {
                             onReleased: mapa.moverPara(nomeNo, no.x, no.y)
                         }
                     }
-                    Item {
+                    // Miniatura no tema do projeto (como o canvas): sem isso a
+                    // página pegaria o tema padrão (Ambiance) da ferramenta.
+                    StyledItem {
+                        id: miniatura
                         y: altTitulo
                         width: parent.width
                         height: altMini
                         clip: true
+                        theme: ThemeSettings {
+                            name: "Lomiri.Components.Themes."
+                                  + (mapa.temaBase !== "" ? mapa.temaBase : "Ambiance")
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            color: miniatura.theme.palette.normal.background
+                        }
                         Loader {
                             anchors.fill: parent
                             active: modelData.mini !== "" && modelData.mini.indexOf("erro: ") !== 0

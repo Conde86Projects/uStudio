@@ -1611,6 +1611,7 @@ fn painel_do_objeto(
     for linha in &mut linhas {
         let (forma, atual) = match linha.nome.as_str() {
             "posicao" => {
+                linha.opcoes = eixos_validos(doc, obj);
                 let (h, v) = posicao_atual(objeto);
                 if h.is_empty() && v.is_empty() {
                     (String::new(), String::new())
@@ -1733,6 +1734,20 @@ fn posicao_atual(objeto: &ustudio_core::qml_source::QmlObject) -> (String, Strin
     (h.to_string(), v.to_string())
 }
 
+/// Eixos que a Posição no pai pode mudar (`h`, `v`): o contêiner que
+/// posiciona os filhos (Column, Row, Grid, Flow) tira o eixo dele.
+fn eixos_validos(doc: &QmlDocument, obj: usize) -> Vec<String> {
+    let pai = pai_de(doc, obj).map(|p| doc.objeto(p).type_name.as_str()).unwrap_or("");
+    let mut eixos = Vec::new();
+    if !matches!(pai, "Row" | "Grid" | "Flow") {
+        eixos.push("h".to_string());
+    }
+    if !matches!(pai, "Column" | "Grid" | "Flow") {
+        eixos.push("v".to_string());
+    }
+    eixos
+}
+
 /// Pai do objeto (`None` na raiz).
 fn pai_de(doc: &QmlDocument, obj: usize) -> Option<usize> {
     doc.objects.iter().position(|o| o.children.contains(&obj))
@@ -1750,9 +1765,9 @@ fn ops_posicionar(
 ) -> Vec<ustudio_core::qml_source::EditOp> {
     use ustudio_core::qml_source::EditOp;
     let objeto = doc.objeto(obj);
-    let pai = pai_de(doc, obj).map(|p| doc.objeto(p).type_name.as_str()).unwrap_or("");
-    let h_vale = !matches!(pai, "Row" | "Grid" | "Flow");
-    let v_vale = !matches!(pai, "Column" | "Grid" | "Flow");
+    let eixos = eixos_validos(doc, obj);
+    let h_vale = eixos.iter().any(|e| e == "h");
+    let v_vale = eixos.iter().any(|e| e == "v");
     let (h_atual, v_atual) = posicao_atual(objeto);
     let escolha = |pedido: &str, vale: bool, atual: String| -> String {
         if pedido.is_empty() || !vale {
@@ -3498,6 +3513,29 @@ pub(crate) mod tests {
         assert!(pos("Margens") < pos("Posição no pai"));
         assert!(pos("Posição no pai") < pos("Avançado"));
         assert_eq!(linhas.iter().filter(|p| p.nome == "visible").count(), 1, "sem repetir");
+    }
+
+    /// A linha "posicao" diz quais eixos valem: dentro de Column só o
+    /// horizontal, de Row só o vertical, de Grid/Flow nenhum.
+    #[test]
+    fn posicao_traz_os_eixos_validos() {
+        use ustudio_core::catalog::Catalogo;
+        let cat =
+            Catalogo::carregar(&PathBuf::from(super::CATALOGO)).expect("catálogo do repo");
+        let doc = doc_de(
+            "import QtQuick 2.12\nItem {\n    id: raiz\n    Label {\n        id: solto\n    }\n    Column {\n        Label {\n            id: emColuna\n        }\n    }\n    Row {\n        Label {\n            id: emLinha\n        }\n    }\n}\n",
+        );
+        let eixos = |id: &str| {
+            let obj = doc.por_id(id).expect("id");
+            super::painel_do_objeto(&cat, &doc, obj)
+                .into_iter()
+                .find(|p| p.nome == "posicao")
+                .expect("posicao")
+                .opcoes
+        };
+        assert_eq!(eixos("solto"), vec!["h", "v"]);
+        assert_eq!(eixos("emColuna"), vec!["h"]);
+        assert_eq!(eixos("emLinha"), vec!["v"]);
     }
 
     /// Posição no pai: a grade troca as âncoras (remove as que conflitam);

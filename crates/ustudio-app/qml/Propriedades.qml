@@ -294,10 +294,44 @@ Column {
         if (p === "" || p === "\"\"") return "";
         if (p.indexOf("do tema") === 0) return "do tema";
         if (p.indexOf("Qt.rgba(0, 0, 0, 0)") === 0 || p === "transparent") return "transparente";
+        if (p.indexOf("[]") === 0) return "nenhuma";
+        if (p === "null") return "nenhum";
         var i = p.indexOf(" (");
         if (i > 0) p = p.slice(0, i);
         if (p.length >= 2 && p[0] === "\"" && p[p.length - 1] === "\"") p = p.slice(1, -1);
+        // Número fica número ("100.0" → "100"); o maior inteiro é "sem limite".
+        if (/^-?[0-9]+(\.[0-9]+)?$/.test(p)) {
+            var n = parseFloat(p);
+            if (n >= 1000000) return "sem limite";
+            return String(n).replace(".", ",");
+        }
         return nomeDe(p);
+    }
+
+    // Propriedade que recebe um objeto (cabeçalho, lista de ações): não
+    // cabe num campo; o painel aponta para o código.
+    function ehObjeto(item) {
+        if (!item) return false;
+        for (var i = 0; i < item.opcoes.length; i++)
+            if (item.opcoes[i].indexOf("{") >= 0) return true;
+        return item.padrao.indexOf("[]") === 0 || item.padrao === "null";
+    }
+
+    // Faixa da barra de valor: Opacidade de 0 a 1; nos outros, o mínimo e o
+    // máximo do próprio objeto (escritos ou padrão), senão 0 a 100.
+    function faixaDe(item, lista) {
+        if (!item || item.nome === "opacity") return [0, 1];
+        var lido = function(nome, padrao) {
+            for (var i = 0; lista && i < lista.length; i++) {
+                if (lista[i].nome !== nome) continue;
+                var v = parseFloat(lista[i].forma !== "" ? lista[i].atual : lista[i].padrao);
+                return isNaN(v) ? padrao : v;
+            }
+            return padrao;
+        };
+        var min = lido("minimumValue", 0);
+        var max = lido("maximumValue", 100);
+        return max > min ? [min, max] : [0, 100];
     }
 
     // Nome em português de um valor da API (lista); sem tradução, o nome
@@ -579,6 +613,7 @@ Column {
         readonly property var opcoes: painel.opcoesValidas(item.opcoes)
         readonly property bool interruptor: item.controle === "interruptor" && !expressao
         readonly property bool meia: painel.largo && grupo !== "margens" && grupo !== "recuo"
+            && !painel.ehObjeto(item)
             && (item.controle === "lista" || item.controle === "cor"
                 || item.controle === "medida" || item.controle === "estilo"
                 || item.controle === "alinhamento"
@@ -697,6 +732,7 @@ Column {
             sourceComponent: {
                 if (linha.expressao || linha.interruptor) return null;
                 if (linha.grupo === "margens" || linha.grupo === "recuo") return cMargens;
+                if (painel.ehObjeto(linha.item)) return cObjeto;
                 switch (linha.item.controle) {
                 case "arquivo": return cArquivo;
                 case "lista": return linha.opcoes.length > 0 ? cLista : cCampo;
@@ -924,9 +960,17 @@ Column {
             Item {
                 width: linha.width
                 height: 28
-                property real valor: {
+                readonly property var faixa: painel.faixaDe(linha.item, linha.lista)
+                readonly property real real: {
                     var v = parseFloat(linha.escrita ? linha.item.atual : linha.item.padrao);
-                    return isNaN(v) ? 1 : Math.max(0, Math.min(1, v));
+                    return isNaN(v) ? faixa[0] : Math.max(faixa[0], Math.min(faixa[1], v));
+                }
+                // Fração 0–1 para a barra.
+                readonly property real valor: (real - faixa[0]) / (faixa[1] - faixa[0])
+                function arredondar(v) {
+                    var largura = faixa[1] - faixa[0];
+                    var casas = largura <= 1 ? 100 : (largura <= 10 ? 10 : 1);
+                    return Math.round(v * casas) / casas;
                 }
                 Rectangle {
                     id: trilho
@@ -962,7 +1006,11 @@ Column {
                         function medir(x) { solto = Math.max(0, Math.min(1, (x - 8) / trilho.width)); }
                         onPressed: medir(mouse.x)
                         onPositionChanged: medir(mouse.x)
-                        onReleased: painel.gravar(linha.chave, linha.nome, String(Math.round(solto * 100) / 100))
+                        onReleased: {
+                            var item = trilho.parent;
+                            var v = item.faixa[0] + solto * (item.faixa[1] - item.faixa[0]);
+                            painel.gravar(linha.chave, linha.nome, String(item.arredondar(v)));
+                        }
                     }
                 }
                 CampoTexto {
@@ -970,8 +1018,31 @@ Column {
                     anchors.right: parent.right
                     width: 52
                     height: 28
-                    text: String(Math.round(parent.valor * 100) / 100).replace(".", ",")
+                    text: String(parent.arredondar(parent.real)).replace(".", ",")
                     onAccepted: painel.gravar(linha.chave, linha.nome, text.replace(",", "."))
+                }
+            }
+        }
+
+        // Propriedade que recebe objeto: nota e atalho para o código.
+        Component {
+            id: cObjeto
+            Row {
+                width: linha.width
+                spacing: 8
+                Text {
+                    width: parent.width - irCodigo.width - 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: linha.escrita ? "Definido no código." : "Objeto: monte no código."
+                    color: estilo.textoApagado
+                    font.pixelSize: estilo.tamanhoMiudo
+                    elide: Text.ElideRight
+                }
+                BotaoPlano {
+                    id: irCodigo
+                    text: "Editar no código"
+                    corTexto: estilo.elo
+                    onClicked: { if (codigo) codigo.ir_para(linha.chave); }
                 }
             }
         }
@@ -1039,19 +1110,35 @@ Column {
                 spacing: 14
                 width: linha.width
                 property var hv: (linha.item.atual || ",").split(",")
+                // Eixos que o pai deixa mudar (Column só o horizontal…).
+                readonly property bool eixoH: linha.item.opcoes.length === 0 || linha.item.opcoes.indexOf("h") >= 0
+                readonly property bool eixoV: linha.item.opcoes.length === 0 || linha.item.opcoes.indexOf("v") >= 0
+                readonly property var celulas: {
+                    var hs = eixoH ? ["esquerda", "centro", "direita"] : [""];
+                    var vs = eixoV ? ["topo", "meio", "base"] : [""];
+                    var saida = [];
+                    for (var a = 0; a < vs.length; a++)
+                        for (var b = 0; b < hs.length; b++) saida.push({ h: hs[b], v: vs[a] });
+                    return (eixoH || eixoV) ? saida : [];
+                }
+                Text {
+                    visible: !parent.eixoH && !parent.eixoV
+                    text: "O contêiner posiciona este objeto."
+                    color: estilo.textoApagado
+                    font.pixelSize: estilo.tamanhoMiudo
+                }
                 Grid {
-                    columns: 3
+                    columns: parent.eixoH ? 3 : 1
                     spacing: 3
                     Repeater {
-                        model: [
-                            { h: "esquerda", v: "topo" }, { h: "centro", v: "topo" }, { h: "direita", v: "topo" },
-                            { h: "esquerda", v: "meio" }, { h: "centro", v: "meio" }, { h: "direita", v: "meio" },
-                            { h: "esquerda", v: "base" }, { h: "centro", v: "base" }, { h: "direita", v: "base" }
-                        ]
+                        model: parent.parent.celulas
                         delegate: Rectangle {
                             readonly property var hv: parent.parent.hv
-                            readonly property bool ativo: (hv[0] === modelData.h || (hv[0] === "preencher" && modelData.h !== "centro"))
-                                                          && hv[1] === modelData.v
+                            readonly property bool ativo: (modelData.h === ""
+                                                           || hv[0] === modelData.h
+                                                           || (hv[0] === "preencher" && modelData.h !== "centro"))
+                                                          && (modelData.v === "" || hv[1] === modelData.v)
+                                                          && (hv[0] !== "" || hv[1] !== "")
                             width: 22
                             height: 18
                             radius: 3
@@ -1068,6 +1155,7 @@ Column {
                     }
                 }
                 Column {
+                    visible: parent.eixoH
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 6
                     Row {
