@@ -340,14 +340,43 @@ Encontra por id, tipo, texto visível, nome de página, cor da paleta e função
 
 ### T3.10 Padrões
 
-Painel com os avisos do Verificador ([padroes-ut.md §10](padroes-ut.md#10-verificador-de-padrões-no-designer)): medida em px, fonte em px, cor fixa onde existe papel do tema, diálogo com duas ações coloridas etc.
+Seção da coluna direita (dobrada ao abrir) com duas verificações. O selo ao lado do título soma os avisos das duas; sem avisos, cada uma mostra um ✓ verde.
+
+```
+▾ Padrões                                  3
+  Esta página
+  Medidas, fontes e cores fora do padrão do Ubuntu Touch.
+  ┃ Cor fixa #0E8420: o papel …positive resolve
+  ┃ [Ver] [Corrigir] Por quê?  Ignorar aqui
+  Loja (OpenStore)
+  O que a OpenStore exige para publicar: manifesto, …
+  ┃ sample.ustudio.desktop:4
+  ┃ ícone "assets/logo.svg" não encontrado
+  ┃ Por quê?
+```
+
+**Esta página** — os avisos do Verificador de padrões ([padroes-ut.md §10](padroes-ut.md#10-verificador-de-padrões-no-designer)) na página aberta: medida em px, fonte em px, cor fixa onde existe papel do tema, diálogo com duas ações coloridas etc.
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
-| Aviso | Clicar seleciona o objeto | T3.6 + T3.4 |
-| "Corrigir" | Quando a correção é óbvia (ex.: `color: "#0E8420"` → `theme.palette.normal.positive`), aplica como edição normal (desfazível) | — |
-| "Por quê?" | Abre a seção do padrão oficial | — |
+| Ver | Seleciona o objeto do aviso | T3.6 + T3.4 |
+| Corrigir | Quando a correção é óbvia (ex.: `color: "#0E8420"` → `theme.palette.normal.positive`), aplica como edição normal (desfazível) | — |
+| Por quê? | Mostra a seção do padrão oficial na barra de baixo | — |
 | Ignorar aqui | Grava a exceção em `.ustudio/designer.json` (o código não é tocado) | — |
+
+**Loja (OpenStore)** — o que a OpenStore, a loja de apps do Ubuntu Touch, exige antes de aceitar o app. Vale para o projeto inteiro, não só para a página aberta. São 7 regras, decididas na Q3 do [README.md](README.md#questões-da-suíte-todas-decididas) e verificadas também por `ustudio check <pasta>`:
+
+| Regra | Confere |
+|---|---|
+| `loja-manifest` | `manifest.json` presente e em JSON válido |
+| `loja-nome` | app-id no formato `nome.autor` (minúsculas) |
+| `loja-metadados` | `title`, `description`, `version` N.N.N, `maintainer` (`Nome <email>`), `framework`, `architecture` |
+| `loja-hooks` | ao menos um hook com `apparmor` e `desktop` |
+| `loja-apparmor` | apparmor em JSON válido, com `policy_groups` e `policy_version` numérico (ex.: `20.04`) |
+| `loja-desktop` | `.desktop` com `[Desktop Entry]`, `Name`, `Exec`, `Icon` e `Type` |
+| `loja-icone` | o ícone apontado pelo `Icon` existe no disco |
+
+Cada aviso da loja mostra o `arquivo:linha` exato e "Por quê?". Não há "Corrigir": o conserto é no manifesto, no apparmor, no `.desktop` ou no ícone. Projeto criado pelo Novo projeto (T2) já nasce passando nas 7.
 
 **Chega-se ao Designer por:** T1 (cartão, Abrir, Exemplos) · T2 Criar · barra lateral ✏.
 

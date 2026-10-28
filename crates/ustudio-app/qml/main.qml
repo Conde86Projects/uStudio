@@ -268,7 +268,7 @@ Window {
 
     // Desenvolvimento: `--tamanho=LxA` fixa a janela, `--codigo` abre o
     // painel Código, `--aparelho=id` escolhe a moldura, `--tela=nome` abre
-    // uma tela (inicio, ambiente, novo, busca, dispositivos, emulador,
+    // uma tela (inicio, ambiente, novo, busca, dispositivos, emulador, padroes,
     // ajustes, console, mapa) e `--captura=arq.png` salva uma imagem da
     // janela depois que a página carrega, e fecha.
     function argumento(nome) {
@@ -290,6 +290,7 @@ Window {
         else if (nome === "ajustes") ajustes.abrir();
         else if (nome === "console") consola.visivel = true;
         else if (nome === "mapa") { modo = "mapa"; roteiro.recarregar(); }
+        else if (nome === "padroes") secaoPadroes.aberto = true;
     }
 
     Timer {
@@ -1053,18 +1054,23 @@ Window {
                     }
                     Secao {
                         width: parent.width
+                        id: secaoPadroes
                         titulo: "Padrões"
                         aberto: false
-                        selo: {
-                            var n = padroes.avisos(padroes.chaveAtual()).length;
-                            return n > 0 ? String(n) : "";
-                        }
-                        Padroes {
-                            id: padroes
+                        // Avisos da página e da loja somados.
+                        selo: padroes.total > 0 ? String(padroes.total) : ""
+                        Item {
                             width: parent.width
-                            comTitulo: false
-                            ponte: ponte
-                            camada: camada
+                            height: padroes.height + 16
+                            Padroes {
+                                id: padroes
+                                x: 10
+                                y: 6
+                                width: parent.width - 20
+                                comTitulo: false
+                                ponte: ponte
+                                camada: camada
+                            }
                         }
                     }
                 }
