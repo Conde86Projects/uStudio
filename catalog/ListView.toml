@@ -7,6 +7,26 @@ frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
 insert = '''
 ListView {
     id: ${id}
+    model: ListModel {
+        ListElement {
+            nome: "Exemplo 1"
+            detalhe: "Detalhe 1"
+        }
+        ListElement {
+            nome: "Exemplo 2"
+            detalhe: "Detalhe 2"
+        }
+        ListElement {
+            nome: "Exemplo 3"
+            detalhe: "Detalhe 3"
+        }
+    }
+    delegate: ListItem {
+        ListItemLayout {
+            title.text: nome
+            subtitle.text: detalhe
+        }
+    }
 }
 '''
 

@@ -2053,9 +2053,29 @@ pub fn remover_em(
 ) -> Result<(String, String), String> {
     use ustudio_core::qml_source::EditOp;
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
-    let op = EditOp::RemoveProperty {
-        obj: doc.referencia(obj),
-        name: nome.to_string(),
+    // Valor-objeto (ex. `model: ListModel { … }` do mock M18.2): não há
+    // propriedade escalar; apaga o filho ligado a `nome` pelo binding.
+    let escalar = doc.objeto(obj).props.iter().any(|p| p.name == nome);
+    let op = if escalar {
+        EditOp::RemoveProperty {
+            obj: doc.referencia(obj),
+            name: nome.to_string(),
+        }
+    } else {
+        let prefixo = format!("{nome}:");
+        let filho = doc
+            .objeto(obj)
+            .children
+            .iter()
+            .find(|c| {
+                doc.text[doc.objeto(**c).member_span.clone()]
+                    .trim_start()
+                    .starts_with(&prefixo)
+            })
+            .ok_or_else(|| format!("propriedade ausente: {nome}"))?;
+        EditOp::DeleteObject {
+            obj: doc.referencia(*filho),
+        }
     };
     aplicar_e_gravar(estado, &alvo, &doc, &op)?;
     let rotulo = estado
@@ -2917,6 +2937,250 @@ pub(crate) mod tests {
         let e = super::inserir_em(&mut estado, &chave_form, 99, "MedidorXyz")
             .expect_err("desconhecido recusa");
         assert!(e.contains("molde"), "erro: {e}");
+    }
+
+    /// M18.1: ListView instancia com delegado placeholder — o esqueleto
+    /// que a M18.2 preenche com o mock.
+    #[test]
+    fn lista_instancia_com_delegado_placeholder() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("lista-esqueleto");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave, rotulo) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ListView").expect("lista");
+        let texto = std::fs::read_to_string(&arq).expect("relê");
+        assert!(texto.contains("delegate: ListItem {"), "placeholder: {texto}");
+        assert!(texto.contains("id: listview1"), "id sequencial");
+        let doc = ustudio_core::qml_source::parse(&arq, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        assert!(estado.todos.iter().any(|i| i.chave == chave), "canvas");
+        assert!(!rotulo.is_empty(), "rótulo");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("volta"),
+            antes,
+            "bloco inteiro removido"
+        );
+        assert!(
+            !estado.todos.iter().any(|i| i.chave == chave),
+            "saiu do mapa"
+        );
+    }
+
+    /// M18.1: ListItem instancia contendo o ListItemLayout — a
+    /// hierarquia canônica que a M18.2 preenche com o mock.
+    #[test]
+    fn item_de_lista_contem_layout() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("item-layout");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ListItem").expect("item");
+        let texto = std::fs::read_to_string(&arq).expect("relê");
+        assert!(texto.contains("ListItem {"), "bloco: {texto}");
+        assert!(texto.contains("ListItemLayout {"), "filho: {texto}");
+        assert!(texto.contains("id: listitem1"), "id sequencial");
+        let doc = ustudio_core::qml_source::parse(&arq, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        assert!(
+            estado.todos.iter().any(|i| i.id.as_deref() == Some("listitem1")),
+            "pai no canvas: {:?}",
+            estado.todos.iter().map(|i| &i.id).collect::<Vec<_>>()
+        );
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("volta"),
+            antes,
+            "hierarquia inteira removida"
+        );
+        assert!(
+            !estado.todos.iter().any(|i| i.chave == chave),
+            "saiu do mapa"
+        );
+    }
+
+    /// M18.2: ListView instancia com ListModel mockado e delegate fiado —
+    /// preview imediato, reversível por desfazer/refazer byte a byte.
+    #[test]
+    fn lista_instancia_com_mock_inline() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("lista-mock");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave, _) = super::inserir_em(&mut estado, &chave_form, 99, "ListView").expect("lista");
+        let texto = std::fs::read_to_string(&arq).expect("relê");
+        assert!(texto.contains("model: ListModel {"), "mock: {texto}");
+        for i in 1..=3 {
+            assert!(texto.contains(&format!("nome: \"Exemplo {i}\"")), "nome {i}: {texto}");
+            assert!(
+                texto.contains(&format!("detalhe: \"Detalhe {i}\"")),
+                "detalhe {i}: {texto}"
+            );
+        }
+        assert!(texto.contains("title.text: nome"), "fiação título: {texto}");
+        assert!(texto.contains("subtitle.text: detalhe"), "fiação subtítulo: {texto}");
+        // D1/D4: o mock e a página nunca carregam dado do app de consulta.
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !texto.to_lowercase().contains(proibido),
+                "D1/D4: {proibido} em {texto}"
+            );
+        }
+        let doc = ustudio_core::qml_source::parse(&arq, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        assert!(estado.todos.iter().any(|i| i.chave == chave), "canvas");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(std::fs::read_to_string(&arq).expect("volta"), antes, "tudo removido");
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("revive"),
+            texto,
+            "mock volta idêntico"
+        );
+    }
+
+    /// M18.2: Seletor instancia com opções fictícias — preview imediato,
+    /// reversível por desfazer/refazer byte a byte.
+    #[test]
+    fn seletor_instancia_com_opcoes_ficticias() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("seletor-mock");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "OptionSelector").expect("seletor");
+        let texto = std::fs::read_to_string(&arq).expect("relê");
+        assert!(
+            texto.contains("model: [\"Exemplo 1\", \"Exemplo 2\", \"Exemplo 3\"]"),
+            "opções: {texto}"
+        );
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !texto.to_lowercase().contains(proibido),
+                "D1/D4: {proibido} em {texto}"
+            );
+        }
+        let doc = ustudio_core::qml_source::parse(&arq, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        assert!(estado.todos.iter().any(|i| i.chave == chave), "canvas");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(std::fs::read_to_string(&arq).expect("volta"), antes, "tudo removido");
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("revive"),
+            texto,
+            "mock volta idêntico"
+        );
+    }
+
+    /// M18.2: remover o mock deixa QML válido — volta a sem modelo,
+    /// parseando e passando no `verificar` (o ↺ do painel chama `remover`).
+    #[test]
+    fn mock_removivel_sem_corromper() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("mock-remove");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave, _) = super::inserir_em(&mut estado, &chave_form, 99, "ListView").expect("lista");
+        super::remover_em(&mut estado, &chave, "model").expect("remove mock");
+        let texto = std::fs::read_to_string(&arq).expect("lê");
+        assert!(!texto.contains("ListModel"), "mock saiu: {texto}");
+        assert!(!texto.contains("Exemplo"), "resíduo: {texto}");
+        assert!(texto.contains("delegate: ListItem {"), "esqueleto fica: {texto}");
+        let doc = ustudio_core::qml_source::parse(&arq, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+    }
+
+    /// M18.1: os 5 tipos de dados instanciam QML que parseia e passa no
+    /// `verificar` — o piso que a M18.2 preenche com o mock.
+    #[test]
+    fn dados_instanciam_qml_valido() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("dados-validos");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        for tipo in [
+            "ListView",
+            "ListItem",
+            "ListItemLayout",
+            "OptionSelector",
+            "ComboButton",
+        ] {
+            let (chave, _) = super::inserir_em(&mut estado, &chave_form, 99, tipo).expect(tipo);
+            let texto = std::fs::read_to_string(&arq).expect("lê");
+            assert!(texto.contains(&format!("{tipo} {{")), "{tipo}: bloco");
+            assert!(
+                estado.todos.iter().any(|i| i.chave == chave),
+                "{tipo}: canvas"
+            );
+        }
+        let texto = std::fs::read_to_string(&arq).expect("relê");
+        let doc = ustudio_core::qml_source::parse(&arq, &texto).expect("parse limpo");
+        let avisos = ustudio_core::qml_source::verificar(&doc);
+        assert!(avisos.is_empty(), "travas: {avisos:?}");
     }
 
     /// M14.2: folha não aceita filho — o catálogo manda, o inserir obedece.

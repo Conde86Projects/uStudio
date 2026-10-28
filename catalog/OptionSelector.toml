@@ -7,6 +7,7 @@ frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
 insert = '''
 OptionSelector {
     id: ${id}
+    model: ["Exemplo 1", "Exemplo 2", "Exemplo 3"]
 }
 '''
 
