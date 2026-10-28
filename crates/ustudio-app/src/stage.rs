@@ -2102,6 +2102,44 @@ pub fn remover(chave: &str, nome: &str) -> String {
 ///
 /// Devolve a chave (a mesma) e o rótulo. Se o handler já existe, não toca
 /// no disco — clicar duas vezes não empilha linha em branco.
+/// Corpo do sinal de controle (M19.1): `console.log(<id>.<prop>)` com a
+/// propriedade real do emissor — válido, com escopo fiado, sem inventar
+/// API. `None` mantém o handler vazio de hoje (M13).
+///
+/// Corpos de evento (M19.2): repassam o parâmetro do sinal
+/// (`delegateClicked(index)`, `triggered(value)`, cf.
+/// `doc/propriedades.md`) ou a propriedade do emissor que o espelha
+/// (`selectedIndex`, `currentIndex`).
+fn codigo_sinal(tipo: &str, sinal: &str, id: &str) -> Option<String> {
+    let prop = match (tipo, sinal) {
+        ("Button", "clicked") => "text",
+        ("Switch", "clicked" | "checkedChanged") => "checked",
+        ("Slider", "valueChanged") => "value",
+        ("TextField", "accepted") => "text",
+        ("OptionSelector", "selectedIndexChanged") => "selectedIndex",
+        ("ListView", "currentIndexChanged") => "currentIndex",
+        _ => "",
+    };
+    if !prop.is_empty() {
+        return Some(format!("console.log({id}.{prop})"));
+    }
+    match (tipo, sinal) {
+        ("OptionSelector", "delegateClicked") => Some("console.log(\"index\", index)".to_string()),
+        ("OptionSelector", "triggered") => Some("console.log(\"value\", value)".to_string()),
+        _ => None,
+    }
+}
+
+/// Bloco `{ … }` sem código (handler recém-criado vazio): pronto para
+/// receber o corpo sem mexer no que o usuário escreveu.
+fn bloco_vazio(code: &str) -> bool {
+    let dentro = code.trim();
+    dentro.len() >= 2
+        && dentro.starts_with('{')
+        && dentro.ends_with('}')
+        && dentro[1..dentro.len() - 1].trim().is_empty()
+}
+
 pub fn funcao_em(
     estado: &mut EstadoCanvas,
     chave: &str,
@@ -2114,20 +2152,32 @@ pub fn funcao_em(
     }
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
     let handler = Catalogo::nome_handler(sinal);
-    if doc.objeto(obj).handlers.iter().any(|h| h.signal == handler) {
-        let rotulo = estado
-            .mapa
-            .get(chave)
-            .cloned()
-            .ok_or("função sumiu do mapa")?;
-        return Ok((chave.to_string(), rotulo));
-    }
-    let op = EditOp::SetHandler {
-        obj: doc.referencia(obj),
-        signal: handler,
-        code: String::new(),
+    let existente = doc
+        .objeto(obj)
+        .handlers
+        .iter()
+        .find(|h| h.signal == handler);
+    let corpo = doc
+        .objeto(obj)
+        .id
+        .clone()
+        .and_then(|id| codigo_sinal(&doc.objeto(obj).type_name, sinal, &id));
+    // Idempotente: corpo igual não grava; código do usuário nunca é
+    // alterado; vazio recebe o corpo; inexistente nasce com ele (ou vazio).
+    let codigo = match (existente, corpo) {
+        (Some(h), Some(c)) if h.code.contains(&c) => None,
+        (Some(h), Some(c)) if bloco_vazio(&h.code) => Some(c),
+        (Some(_), _) => None,
+        (None, c) => Some(c.unwrap_or_default()),
     };
-    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    if let Some(code) = codigo {
+        let op = EditOp::SetHandler {
+            obj: doc.referencia(obj),
+            signal: handler,
+            code,
+        };
+        aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    }
     let rotulo = estado
         .mapa
         .get(chave)
@@ -3601,6 +3651,261 @@ pub(crate) mod tests {
         assert_eq!(antes, depois, "não tocou no disco");
         let e = super::funcao_em(&mut estado, &chave_botao, "").expect_err("sinal vazio");
         assert!(e.contains("vazio"), "erro: {e}");
+    }
+
+    /// M19.1: ligar `clicked` injeta corpo fiado ao botão — válido,
+    /// idempotente, reversível byte a byte.
+    #[test]
+    fn funcao_injeta_corpo_fiado() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sinal-corpo");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        // Botão fresco (o `enterButton` da amostra já tem código do usuário,
+        // que a M19.1 preserva sem tocar).
+        let chave_form_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_botao, _) =
+            super::inserir_em(&mut estado, &chave_form_botao, 99, "Button").expect("botão");
+        let (chave, _) = super::funcao_em(&mut estado, &chave_botao, "clicked").expect("liga");
+        assert_eq!(chave, chave_botao, "mesmo objeto");
+        let texto = std::fs::read_to_string(&arq).expect("relê");
+        assert!(
+            texto.contains("console.log(button1.text)"),
+            "corpo fiado: {texto}"
+        );
+        let doc = ustudio_core::qml_source::parse(&arq, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        // Re-ligar não duplica nem toca no disco.
+        super::funcao_em(&mut estado, &chave_botao, "clicked").expect("idempotente");
+        let texto2 = std::fs::read_to_string(&arq).expect("relê2");
+        assert_eq!(texto2, texto, "disco intacto");
+        assert_eq!(
+            texto.matches("console.log(button1.text)").count(),
+            1,
+            "sem duplicar"
+        );
+        // Desfazer tira o handler; o segundo tira o botão inserido.
+        super::desfazer_em(&mut estado).expect("desfaz handler");
+        let sem_handler = std::fs::read_to_string(&arq).expect("volta1");
+        assert!(!sem_handler.contains("console.log"), "handler removido");
+        assert!(sem_handler.contains("Button {"), "botão fica");
+        super::desfazer_em(&mut estado).expect("desfaz botão");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("volta2"),
+            antes,
+            "tudo removido"
+        );
+        super::refazer_em(&mut estado).expect("refaz botão");
+        super::refazer_em(&mut estado).expect("refaz handler");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("revive"),
+            texto,
+            "corpo volta idêntico"
+        );
+    }
+
+    /// M19.1: tabela sinal→corpo por tipo de controle; sem mapeamento,
+    /// handler vazio como antes; código do usuário nunca é alterado.
+    #[test]
+    fn funcao_mapeia_sinais_por_tipo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sinal-tipos");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_slider, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "Slider").expect("slider");
+        let (chave_switch, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "Switch").expect("switch");
+        let chave_email = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("emailField"))
+            .expect("campo e-mail")
+            .chave
+            .clone();
+        super::funcao_em(&mut estado, &chave_slider, "valueChanged").expect("slider");
+        super::funcao_em(&mut estado, &chave_email, "accepted").expect("campo");
+        super::funcao_em(&mut estado, &chave_switch, "checkedChanged").expect("switch");
+        // Sem mapeamento: scaffold vazio como na M13.
+        super::funcao_em(&mut estado, &chave_slider, "touched").expect("sem mapa");
+        // Código do usuário: preservado sem tocar.
+        let chave_enter = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        let antes_enter = std::fs::read_to_string(&arq).expect("lê");
+        super::funcao_em(&mut estado, &chave_enter, "clicked").expect("preserva");
+        let texto = std::fs::read_to_string(&arq).expect("relê");
+        assert!(texto.contains("console.log(slider1.value)"), "slider: {texto}");
+        assert!(
+            texto.contains("console.log(emailField.text)"),
+            "campo: {texto}"
+        );
+        assert!(
+            texto.contains("console.log(switch1.checked)"),
+            "switch: {texto}"
+        );
+        assert!(texto.contains("onTouched:"), "scaffold: {texto}");
+        assert!(
+            !texto.contains("console.log(slider1.touched)"),
+            "sem corpo inventado: {texto}"
+        );
+        assert_eq!(
+            texto.matches("print(\"entrar:\", emailField.text)").count(),
+            antes_enter.matches("print(\"entrar:\", emailField.text)").count(),
+            "usuário intacto"
+        );
+        assert!(
+            !texto.contains("console.log(enterButton"),
+            "não invade handler alheio: {texto}"
+        );
+        let doc = ustudio_core::qml_source::parse(&arq, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+    }
+
+    /// M19.2: ligar `delegateClicked` injeta corpo com o índice do evento —
+    /// válido, idempotente, reversível byte a byte.
+    #[test]
+    fn funcao_repassa_indice_do_evento() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sinal-indice");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sel, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "OptionSelector").expect("seletor");
+        let (chave, _) =
+            super::funcao_em(&mut estado, &chave_sel, "delegateClicked").expect("liga");
+        assert_eq!(chave, chave_sel, "mesmo objeto");
+        let texto = std::fs::read_to_string(&arq).expect("relê");
+        assert!(
+            texto.contains("onDelegateClicked:"),
+            "handler: {texto}"
+        );
+        assert!(
+            texto.contains("console.log(\"index\", index)"),
+            "índice do evento: {texto}"
+        );
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !texto.to_lowercase().contains(proibido),
+                "D1/D4: {proibido}"
+            );
+        }
+        let doc = ustudio_core::qml_source::parse(&arq, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        super::funcao_em(&mut estado, &chave_sel, "delegateClicked").expect("idempotente");
+        let texto2 = std::fs::read_to_string(&arq).expect("relê2");
+        assert_eq!(texto2, texto, "disco intacto");
+        assert_eq!(
+            texto.matches("console.log(\"index\", index)").count(),
+            1,
+            "sem duplicar"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz handler");
+        super::desfazer_em(&mut estado).expect("desfaz seletor");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("volta"),
+            antes,
+            "tudo removido"
+        );
+        super::refazer_em(&mut estado).expect("refaz seletor");
+        super::refazer_em(&mut estado).expect("refaz handler");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("revive"),
+            texto,
+            "corpo volta idêntico"
+        );
+    }
+
+    /// M19.2: `triggered(value)`, `selectedIndexChanged` e
+    /// `currentIndexChanged` repassam valor/índice com a tipagem do catálogo.
+    #[test]
+    fn funcao_repassa_valor_e_indices() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sinal-valor");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sel, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "OptionSelector").expect("seletor");
+        let (chave_lista, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ListView").expect("lista");
+        super::funcao_em(&mut estado, &chave_sel, "triggered").expect("valor");
+        super::funcao_em(&mut estado, &chave_sel, "selectedIndexChanged").expect("índice");
+        super::funcao_em(&mut estado, &chave_lista, "currentIndexChanged").expect("atual");
+        super::funcao_em(&mut estado, &chave_sel, "expansionCompleted").expect("sem mapa");
+        let texto = std::fs::read_to_string(&arq).expect("relê");
+        assert!(
+            texto.contains("console.log(\"value\", value)"),
+            "valor: {texto}"
+        );
+        assert!(
+            texto.contains("console.log(optionselector1.selectedIndex)"),
+            "selecionado: {texto}"
+        );
+        assert!(
+            texto.contains("console.log(listview1.currentIndex)"),
+            "atual: {texto}"
+        );
+        assert!(texto.contains("onExpansionCompleted:"), "scaffold: {texto}");
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !texto.to_lowercase().contains(proibido),
+                "D1/D4: {proibido}"
+            );
+        }
+        let doc = ustudio_core::qml_source::parse(&arq, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        // Re-ligar o parametrizado também não duplica.
+        super::funcao_em(&mut estado, &chave_sel, "triggered").expect("idempotente");
+        assert_eq!(
+            texto.matches("console.log(\"value\", value)").count(),
+            1,
+            "sem duplicar"
+        );
     }
 
     /// T34: desfazer volta o texto e esvazia a pilha.
