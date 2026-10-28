@@ -246,6 +246,21 @@ pub mod ponte {
         /// Salva o texto (`"ok"` ou `"erro: …"` com a linha).
         #[qinvokable]
         fn codigo_salvar(self: Pin<&mut Self>, texto: QString) -> QString;
+
+        /// Importa a mídia externa para `<raiz>/assets/` (M17.1):
+        /// `"ok|assets/<nome>"` ou `"erro: …"` (a #78 vincula no painel).
+        #[qinvokable]
+        fn importar_asset(self: Pin<&mut Self>, fonte: QString) -> QString;
+
+        /// Vincula o asset à propriedade com caminho relativo (M17.2):
+        /// `"ok|chave|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_asset(
+            self: Pin<&mut Self>,
+            chave: QString,
+            nome: QString,
+            fonte: QString,
+        ) -> QString;
     }
 }
 
@@ -645,6 +660,32 @@ impl ponte::Ponte {
     pub fn codigo_salvar(mut self: Pin<&mut Self>, texto: QString) -> QString {
         let r = crate::stage::codigo_salvar(&String::from(&texto));
         if r == "ok" {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Importa a mídia externa para `<raiz>/assets/` (M17.1, sem
+    /// recarregar: nenhum `.qml` muda na importação).
+    pub fn importar_asset(self: Pin<&mut Self>, fonte: QString) -> QString {
+        let r = crate::stage::importar_asset(&String::from(&fonte));
+        QString::from(&r)
+    }
+
+    /// Vincula o asset à propriedade (M17.2): o QML mudou, o canvas
+    /// recarrega para espelhar a imagem.
+    pub fn vincular_asset(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        nome: QString,
+        fonte: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_asset(
+            &String::from(&chave),
+            &String::from(&nome),
+            &String::from(&fonte),
+        );
+        if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }
         QString::from(&r)

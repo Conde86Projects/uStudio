@@ -141,7 +141,7 @@ Herda de: Image (QQuickImage) → ImageBase (QQuickImageBase) → ImplicitSizeIt
 
 | Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
 |---|---|---|---|---|---|---|
-| Imagem | Arquivo | `source` | texto | campo |  | "" |
+| Imagem | Arquivo | `source` | texto | arquivo |  | "" |
 | Imagem | Preenchimento | `fillMode` | nome | lista | Image.Stretch, Image.PreserveAspectFit, Image.PreserveAspectCrop, Image.Tile, Image.TileVertically, Image.TileHorizontally, Image.Pad | Image.Stretch |
 | Imagem | Alinhamento horizontal | `horizontalAlignment` | nome | alinhamento | Image.AlignLeft, Image.AlignHCenter, Image.AlignRight | Image.AlignHCenter |
 | Imagem | Alinhamento vertical | `verticalAlignment` | nome | alinhamento | Image.AlignTop, Image.AlignVCenter, Image.AlignBottom | Image.AlignVCenter |

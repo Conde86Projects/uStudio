@@ -315,6 +315,19 @@ mod testes {
         Catalogo::carregar(&dir).expect("catálogo do repo carrega")
     }
 
+    /// M17.2: `Image.source` usa o controle de arquivo (o painel roteia
+    /// pelo `vincular_asset`; absoluto cru nunca persiste).
+    #[test]
+    fn image_source_usa_controle_arquivo() {
+        let cat = catalogo_repo();
+        let source = cat
+            .propriedade("Image", "source")
+            .expect("Image.source existe");
+        assert_eq!(source.secao, "Imagem");
+        assert_eq!(source.tipo, "texto");
+        assert_eq!(source.controle, "arquivo");
+    }
+
     /// T31: a paleta lista os 10 componentes agrupados e ordenados.
     #[test]
     fn paleta_lista_tudo() {

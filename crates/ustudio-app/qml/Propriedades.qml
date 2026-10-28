@@ -440,6 +440,15 @@ Column {
         return resposta(chave, r);
     }
 
+    // Importa a mídia externa quando preciso e grava o caminho relativo
+    // (M17.2): o campo de arquivo nunca persiste caminho absoluto cru.
+    function vincular(chave, nome, fonte) {
+        if (!ponte || !camada || chave === "" || fonte === "") return false;
+        var r = ponte.vincular_asset(chave, nome, fonte);
+        print("PROPS: " + r);
+        return resposta(chave, r);
+    }
+
     function resposta(chave, r) {
         if (r.indexOf("ok|") !== 0) {
             camada.mensagem = r;
@@ -689,6 +698,7 @@ Column {
                 if (linha.expressao || linha.interruptor) return null;
                 if (linha.grupo === "margens" || linha.grupo === "recuo") return cMargens;
                 switch (linha.item.controle) {
+                case "arquivo": return cArquivo;
                 case "lista": return linha.opcoes.length > 0 ? cLista : cCampo;
                 case "alinhamento": return linha.opcoes.length > 0 ? cAlinhamento : cCampo;
                 case "cor": return cCor;
@@ -737,6 +747,49 @@ Column {
                 }
                 onAccepted: gravarPendente()
                 onParou: gravarPendente()
+            }
+        }
+
+        // Arquivo de mídia (M17.2): caminho digitado ou externo; Enter,
+        // saída do campo ou o botão importam quando preciso e gravam o
+        // relativo no QML — nunca o absoluto cru.
+        Component {
+            id: cArquivo
+            Column {
+                id: arquivo
+                width: linha.width
+                spacing: 4
+                property string gravado: ""
+                Component.onCompleted: gravado = campoArq.text
+                function gravarPendente() {
+                    if (campoArq.text !== "" && campoArq.text !== gravado
+                            && painel.vincular(linha.chave, linha.nome, campoArq.text)) {
+                        gravado = campoArq.text;
+                    }
+                    if (campoArq.text === gravado || campoArq.text === "") painel.esquecer(linha);
+                }
+                CampoTexto {
+                    id: campoArq
+                    width: parent.width
+                    text: linha.item.forma === "expressao" ? "" : linha.item.atual
+                    exemplo: "assets/foto.png ou /caminho/externo.png"
+                    onFocadoChanged: painel.campoEmFoco = focado
+                    onTextChanged: {
+                        if (text === gravado) return;
+                        painel.registrar(linha);
+                    }
+                    onAccepted: arquivo.gravarPendente()
+                    onParou: arquivo.gravarPendente()
+                }
+                Row {
+                    spacing: 4
+                    anchors.right: parent.right
+                    BotaoPlano {
+                        text: "Importar e vincular"
+                        corTexto: estilo.elo
+                        onClicked: arquivo.gravarPendente()
+                    }
+                }
             }
         }
 

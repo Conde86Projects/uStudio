@@ -924,6 +924,187 @@ fn copiar_dir(origem: &Path, destino: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Extensões de mídia aceitas na importação (M17.1).
+fn midia_aceita(extensao: &str) -> bool {
+    matches!(
+        extensao.to_ascii_lowercase().as_str(),
+        "png" | "svg" | "jpg" | "jpeg"
+    )
+}
+
+/// Pasta de assets do projeto (`<raiz>/assets/`, M17.1). A origem é a
+/// pasta `qml`; a raiz do projeto é a mãe dela. O registro do emulador
+/// (`dispositivos::dir_imagens`, M6.5) nunca é destino de mídia.
+fn dir_assets(origem: &Path) -> Result<PathBuf, String> {
+    origem
+        .parent()
+        .map(|raiz| raiz.join("assets"))
+        .ok_or_else(|| "origem sem pasta mãe para assets".to_string())
+}
+
+/// Nome livre em `dir`: `foto.png` ocupado vira `foto_1.png`,
+/// `foto_2.png`, … (determinístico, sem sobrescrita).
+fn nome_livre(dir: &Path, nome: &str) -> String {
+    let candidato = dir.join(nome);
+    if !candidato.exists() {
+        return nome.to_string();
+    }
+    let (base, extensao) = match nome.rsplit_once('.') {
+        Some((b, e)) => (b, format!(".{e}")),
+        None => (nome, String::new()),
+    };
+    let mut n = 1;
+    loop {
+        let proximo = format!("{base}_{n}{extensao}");
+        if !dir.join(&proximo).exists() {
+            return proximo;
+        }
+        n += 1;
+    }
+}
+
+/// Importa a mídia externa para `<raiz>/assets/` (M17.1, cópia hermética).
+///
+/// Só bytes, extensão e caminho: nenhuma regra do app de consulta
+/// (D1/D4). Colisão de nome resolve com sufixo sequencial (`foto_1.png`);
+/// arquivo que já mora em `assets/` volta como está, sem duplicar nem
+/// truncar. Devolve o caminho do asset gravado.
+pub fn importar_asset_em(estado: &EstadoCanvas, fonte: &Path) -> Result<PathBuf, String> {
+    if !fonte.is_file() {
+        return Err(format!("mídia inexistente: {}", fonte.display()));
+    }
+    let nome = fonte
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| format!("nome de mídia inválido: {}", fonte.display()))?;
+    let extensao = fonte
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default();
+    if !midia_aceita(extensao) {
+        return Err(format!("extensão recusada: {extensao} (png, svg, jpg)"));
+    }
+    let dir = dir_assets(&estado.origem)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("criar assets: {e}"))?;
+    let dir_canon = std::fs::canonicalize(&dir).map_err(|e| format!("ler assets: {e}"))?;
+    let fonte_canon = std::fs::canonicalize(fonte).map_err(|e| format!("ler mídia: {e}"))?;
+    if fonte_canon.parent() == Some(dir_canon.as_path()) {
+        return Ok(fonte_canon);
+    }
+    let destino = dir.join(nome_livre(&dir, nome));
+    let bytes = std::fs::read(fonte).map_err(|e| format!("ler mídia: {e}"))?;
+    std::fs::write(&destino, &bytes).map_err(|e| format!("copiar mídia: {e}"))?;
+    let volta = std::fs::read(&destino).map_err(|e| format!("conferir mídia: {e}"))?;
+    if volta != bytes {
+        return Err(format!("cópia divergiu: {}", destino.display()));
+    }
+    Ok(destino)
+}
+
+/// Caminho relativo de `de_dir` até `para` (M17.2, portátil entre
+/// checkouts): de `qml/pages/` até `assets/` vira
+/// `../../assets/foto.png`. Só barras, nunca absoluto.
+fn caminho_relativo(de_dir: &Path, para: &Path) -> Result<String, String> {
+    let de = std::fs::canonicalize(de_dir).map_err(|e| format!("relativo de: {e}"))?;
+    let ate = std::fs::canonicalize(para).map_err(|e| format!("relativo para: {e}"))?;
+    let dec: Vec<_> = de.components().collect();
+    let atec: Vec<_> = ate.components().collect();
+    let mut comum = 0;
+    while comum < dec.len() && comum < atec.len() && dec[comum] == atec[comum] {
+        comum += 1;
+    }
+    if comum == 0 {
+        return Err("asset fora do projeto".to_string());
+    }
+    let mut partes: Vec<String> = vec!["..".to_string(); dec.len() - comum];
+    for c in &atec[comum..] {
+        partes.push(c.as_os_str().to_string_lossy().into_owned());
+    }
+    if partes.is_empty() {
+        return Err("asset é a própria pasta".to_string());
+    }
+    Ok(partes.join("/"))
+}
+
+/// Vincula a mídia à propriedade (M17.2): importa o externo para
+/// `<raiz>/assets/` quando preciso e grava o caminho relativo à
+/// página/componente (nunca absoluto) via `definir_em` — desfazer e
+/// refazer vêm de graça. Asset apagado ou ausente falha sem tocar no
+/// QML. D1/D4: só bytes, caminho e propriedade genérica.
+pub fn vincular_asset_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    nome: &str,
+    fonte: &Path,
+) -> Result<(String, String), String> {
+    let raiz = estado
+        .origem
+        .parent()
+        .ok_or_else(|| "origem sem raiz".to_string())?
+        .to_path_buf();
+    // Relativo ao projeto primeiro (`assets/foto.png` digitado), depois
+    // como veio (absoluto externo ou relativo ao processo).
+    let candidata = if fonte.is_absolute() {
+        fonte.to_path_buf()
+    } else {
+        let dentro = raiz.join(fonte);
+        if dentro.is_file() {
+            dentro
+        } else {
+            fonte.to_path_buf()
+        }
+    };
+    if !candidata.is_file() {
+        return Err(format!("asset inexistente: {}", fonte.display()));
+    }
+    let canon = std::fs::canonicalize(&candidata).map_err(|e| format!("ler asset: {e}"))?;
+    let dir = dir_assets(&estado.origem)?;
+    let em_casa = match std::fs::canonicalize(&dir) {
+        Ok(d) => canon.parent() == Some(d.as_path()),
+        Err(_) => false,
+    };
+    let asset = if em_casa {
+        canon
+    } else {
+        let copiado = importar_asset_em(estado, &candidata)?;
+        std::fs::canonicalize(&copiado).map_err(|e| format!("ler asset: {e}"))?
+    };
+    let (alvo, _, _) = alvo_por_chave(estado, chave)?;
+    let base = alvo
+        .caminho
+        .parent()
+        .ok_or_else(|| "página sem pasta".to_string())?;
+    let relativo = caminho_relativo(base, &asset)?;
+    definir_em(estado, chave, nome, &relativo)
+}
+
+/// Vincula pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
+pub fn vincular_asset(chave: &str, nome: &str, fonte: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_asset_em(&mut guarda, chave, nome, Path::new(fonte)) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Importa pelo `PRONTO` (`"ok|assets/<nome>"` ou `"erro: …"`).
+pub fn importar_asset(fonte: &str) -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match importar_asset_em(&guarda, Path::new(fonte)) {
+        Ok(destino) => format!(
+            "ok|assets/{}",
+            destino.file_name().and_then(|n| n.to_str()).unwrap_or("?")
+        ),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Hash dos fontes originais (confere antes × depois no mesmo processo).
 fn hash_fontes(raiz: &Path) -> Result<u64, String> {
     let mut arquivos = coletar_qml(raiz)?;
@@ -4070,6 +4251,281 @@ pub(crate) mod tests {
                 .iter()
                 .any(|a| a.regra == "loja-nome" && a.arquivo == "manifest.json" && a.linha == 2)
         );
+    }
+
+    /// Raiz mínima de projeto para a M17.1 (`qml/` observável + pasta
+    /// externa de mídias), sem depender do conteúdo da amostra.
+    fn projeto_asset_temp(nome: &str) -> (super::EstadoCanvas, PathBuf) {
+        let raiz =
+            std::env::temp_dir().join(format!("ustudio-m17-{nome}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&raiz);
+        let origem = raiz.join("qml");
+        std::fs::create_dir_all(origem.join("pages")).expect("qml");
+        let externa = raiz.join("externa");
+        std::fs::create_dir_all(&externa).expect("externa");
+        let estado = super::EstadoCanvas {
+            versao: 0,
+            origem: origem.clone(),
+            pagina: "qml/pages/Nada.qml".to_string(),
+            mapa: HashMap::new(),
+            todos: Vec::new(),
+            alvos: HashMap::new(),
+            sessao: SessaoEdicao::abrir(&origem).expect("sessão"),
+        };
+        (estado, externa)
+    }
+
+    /// M17.1: importar PNG copia os bytes para `<raiz>/assets/`, com o
+    /// original intacto.
+    #[test]
+    fn importar_png_copia_bytes_para_assets() {
+        let (estado, externa) = projeto_asset_temp("png-ok");
+        let fonte = externa.join("foto.png");
+        std::fs::write(&fonte, [0x89, b'P', b'N', b'G']).expect("fonte");
+        let destino = super::importar_asset_em(&estado, &fonte).expect("importa");
+        assert_eq!(
+            destino.file_name().and_then(|n| n.to_str()),
+            Some("foto.png"),
+            "mantém o nome: {}",
+            destino.display()
+        );
+        assert_eq!(
+            std::fs::read(&destino).expect("lê a cópia"),
+            [0x89, b'P', b'N', b'G'],
+            "cópia hermética"
+        );
+        assert!(fonte.is_file(), "original intacto");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M17.1: duas origens distintas com o mesmo nome geram dois assets
+    /// (`foto.png`, `foto_1.png`), sem sobrescrita e sem corromper.
+    #[test]
+    fn importar_mesmo_nome_gera_sufixo_sem_sobrescrever() {
+        let (estado, externa) = projeto_asset_temp("colisao");
+        let dir_a = externa.join("a");
+        let dir_b = externa.join("b");
+        std::fs::create_dir_all(&dir_a).expect("a");
+        std::fs::create_dir_all(&dir_b).expect("b");
+        let fonte_a = dir_a.join("foto.png");
+        let fonte_b = dir_b.join("foto.png");
+        std::fs::write(&fonte_a, b"AAA").expect("fonte a");
+        std::fs::write(&fonte_b, b"BBBB").expect("fonte b");
+        let um = super::importar_asset_em(&estado, &fonte_a).expect("primeira");
+        let dois = super::importar_asset_em(&estado, &fonte_b).expect("segunda");
+        assert_ne!(um, dois, "destinos distintos");
+        assert_eq!(
+            dois.file_name().and_then(|n| n.to_str()),
+            Some("foto_1.png"),
+            "sufixo sequencial: {}",
+            dois.display()
+        );
+        assert_eq!(std::fs::read(&um).expect("lê um"), b"AAA", "primeira intacta");
+        assert_eq!(std::fs::read(&dois).expect("lê dois"), b"BBBB", "segunda íntegra");
+        assert_eq!(std::fs::read(&fonte_a).expect("lê a"), b"AAA");
+        assert_eq!(std::fs::read(&fonte_b).expect("lê b"), b"BBBB");
+        let tres = super::importar_asset_em(&estado, &fonte_b).expect("terceira");
+        assert_eq!(
+            tres.file_name().and_then(|n| n.to_str()),
+            Some("foto_2.png"),
+            "sequência avança: {}",
+            tres.display()
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M17.1: SVG, JPG, JPEG e caixa alta entram; extensão estranha e
+    /// origem inexistente falham sem efeito parcial em `assets/`.
+    #[test]
+    fn importar_recusas_e_variacoes_de_extensao() {
+        let (estado, externa) = projeto_asset_temp("recusas");
+        for (nome, bytes) in [
+            ("vetor.svg", b"<svg/>".as_slice()),
+            ("foto.jpg", b"JPEG"),
+            ("foto.jpeg", b"JPEG"),
+            ("MAIUSCULA.PNG", b"PNG"),
+        ] {
+            let fonte = externa.join(nome);
+            std::fs::write(&fonte, bytes).expect("fonte");
+            let destino = super::importar_asset_em(&estado, &fonte).expect("aceita");
+            assert_eq!(
+                std::fs::read(&destino).expect("lê"),
+                bytes,
+                "{nome} íntegro"
+            );
+        }
+        let assets = estado.origem.parent().expect("raiz").join("assets");
+        let antes = std::fs::read_dir(&assets).map(|r| r.count()).unwrap_or(0);
+        for (fonte, pista) in [
+            (externa.join("texto.txt"), "recusada"),
+            (externa.join("sem-extensao"), "recusada"),
+            (externa.join("fantasma.png"), "inexistente"),
+        ] {
+            if pista == "recusada" {
+                std::fs::write(&fonte, b"x").expect("fonte");
+            }
+            let e = super::importar_asset_em(&estado, &fonte).expect_err(pista);
+            assert!(e.contains(pista), "{fonte:?}: {e}");
+        }
+        let depois = std::fs::read_dir(&assets).map(|r| r.count()).unwrap_or(0);
+        assert_eq!(antes, depois, "recusa não deixa parcial");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M17.2: vincular PNG externo ao `source` de um `Image` grava o
+    /// caminho relativo no QML, com o original intacto e parse limpo.
+    #[test]
+    fn vincular_png_externo_grava_source_relativo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("vinculo");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let externa = raiz.join("externa");
+        std::fs::create_dir_all(&externa).expect("externa");
+        let fonte = externa.join("foto.png");
+        std::fs::write(&fonte, [0x89, b'P', b'N', b'G']).expect("fonte");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_img, _) = super::inserir_em(&mut estado, &chave_form, 99, "Image")
+            .expect("insere imagem");
+        let (chave, _rotulo) =
+            super::vincular_asset_em(&mut estado, &chave_img, "source", &fonte)
+                .expect("vincula");
+        assert_eq!(chave, chave_img, "mesma chave");
+        let caminho_pagina = estado
+            .alvos
+            .get(&chave_img)
+            .expect("alvo")
+            .caminho
+            .clone();
+        let texto = std::fs::read_to_string(&caminho_pagina).expect("lê página");
+        assert!(
+            texto.contains("source: \"../../assets/foto.png\""),
+            "relativo portátil: {texto}"
+        );
+        assert!(!texto.contains(externa.to_string_lossy().as_ref()), "sem absoluto");
+        let doc = ustudio_core::qml_source::parse(&caminho_pagina, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        assert!(fonte.is_file(), "original intacto");
+        assert!(
+            raiz.join("assets/foto.png").is_file(),
+            "asset dentro do projeto"
+        );
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M17.2: segundo vínculo com o mesmo nome deduplica (`foto_1.png`) e
+    /// cada `Image` aponta para o seu relativo.
+    #[test]
+    fn vincular_mesmo_nome_deduplica_relativo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("vinculo-2");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let externa = raiz.join("externa");
+        let (da, db) = (externa.join("a"), externa.join("b"));
+        std::fs::create_dir_all(&da).expect("a");
+        std::fs::create_dir_all(&db).expect("b");
+        std::fs::write(da.join("foto.png"), b"AAA").expect("a");
+        std::fs::write(db.join("foto.png"), b"BBBB").expect("b");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (img1, _) = super::inserir_em(&mut estado, &chave_form, 99, "Image").expect("img1");
+        let (img2, _) = super::inserir_em(&mut estado, &chave_form, 99, "Image").expect("img2");
+        super::vincular_asset_em(&mut estado, &img1, "source", &da.join("foto.png"))
+            .expect("vincula 1");
+        super::vincular_asset_em(&mut estado, &img2, "source", &db.join("foto.png"))
+            .expect("vincula 2");
+        let texto = std::fs::read_to_string(
+            estado.alvos.get(&img1).expect("alvo").caminho.clone(),
+        )
+        .expect("lê página");
+        assert!(texto.contains("source: \"../../assets/foto.png\""), "{texto}");
+        assert!(texto.contains("source: \"../../assets/foto_1.png\""), "{texto}");
+        assert_eq!(std::fs::read(raiz.join("assets/foto_1.png")).expect("lê"), b"BBBB");
+        // Desfazer do segundo vínculo restaura, sem corromper o primeiro.
+        super::desfazer_em(&mut estado).expect("desfaz");
+        let texto2 = std::fs::read_to_string(
+            estado.alvos.get(&img1).expect("alvo").caminho.clone(),
+        )
+        .expect("relê página");
+        assert!(texto2.contains("source: \"../../assets/foto.png\""), "{texto2}");
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M17.2: asset apagado à mão falha com erro claro e o QML fica intacto;
+    /// `assets/foto.png` digitado resolve relativo ao projeto.
+    #[test]
+    fn vincular_asset_ausente_falha_sem_tocar_qml() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("vinculo-3");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let externa = raiz.join("externa");
+        std::fs::create_dir_all(&externa).expect("externa");
+        let fonte = externa.join("some.png");
+        std::fs::write(&fonte, b"PNG").expect("fonte");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (img, _) = super::inserir_em(&mut estado, &chave_form, 99, "Image").expect("img");
+        let caminho = estado.alvos.get(&img).expect("alvo").caminho.clone();
+        let antes = std::fs::read_to_string(&caminho).expect("lê");
+        // Apagado à mão: falha clara, QML intacto.
+        std::fs::remove_file(&fonte).expect("apaga");
+        let e = super::vincular_asset_em(&mut estado, &img, "source", &fonte).expect_err("ausente");
+        assert!(e.contains("inexistente"), "{e}");
+        assert_eq!(std::fs::read_to_string(&caminho).expect("relê"), antes, "sem tocar");
+        // Relativo ao projeto: importa e grava relativo.
+        let fonte2 = externa.join("outra.jpg");
+        std::fs::write(&fonte2, b"JPG").expect("fonte2");
+        super::vincular_asset_em(&mut estado, &img, "source", &fonte2).expect("vincula");
+        super::vincular_asset_em(
+            &mut estado,
+            &img,
+            "source",
+            Path::new("assets/outra.jpg"),
+        )
+        .expect("relativo resolve");
+        let texto = std::fs::read_to_string(&caminho).expect("lê vínculo");
+        assert!(texto.contains("source: \"../../assets/outra.jpg\""), "{texto}");
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M17.1: arquivo que já mora em `assets/` volta como está —
+    /// sem duplicar (`foto_1.png` fantasma) nem truncar.
+    #[test]
+    fn importar_arquivo_em_assets_e_idempotente() {
+        let (estado, externa) = projeto_asset_temp("em-casa");
+        let fonte = externa.join("emblema.svg");
+        std::fs::write(&fonte, b"<svg/>").expect("fonte");
+        let um = super::importar_asset_em(&estado, &fonte).expect("primeira");
+        let dois = super::importar_asset_em(&estado, &um).expect("reimporta");
+        assert_eq!(um, dois, "mesmo caminho");
+        assert_eq!(std::fs::read(&dois).expect("lê"), b"<svg/>", "sem truncar");
+        let nomes: Vec<String> = std::fs::read_dir(um.parent().expect("assets"))
+            .expect("lista")
+            .map(|e| e.expect("entrada").file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(nomes, vec!["emblema.svg".to_string()], "sem duplicata");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
     /// M7.4: renomear remarca o home, acompanha a aberta e recusa explicando.
