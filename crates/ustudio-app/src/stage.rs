@@ -61,6 +61,37 @@ pub struct EstadoCanvas {
 /// Partilha staging → ponte.
 pub static PRONTO: OnceLock<Mutex<EstadoCanvas>> = OnceLock::new();
 
+/// Banco de instâncias de projeto (M23.1): retém um [`EstadoCanvas`] por
+/// raiz de projeto para alternar o foco sem descartar histórico. O focado
+/// mora no `PRONTO`; aqui ficam só os desfocados.
+pub struct Projetos {
+    instancias: HashMap<PathBuf, EstadoCanvas>,
+}
+
+impl Projetos {
+    /// Banco vazio.
+    pub fn novo() -> Self {
+        Self {
+            instancias: HashMap::new(),
+        }
+    }
+
+    /// Guarda a instância pela sua raiz (a focada entra ao perder o foco).
+    pub fn reter(&mut self, estado: EstadoCanvas) {
+        self.instancias.insert(estado.origem.clone(), estado);
+    }
+
+    /// Tira do banco a instância da raiz (o foco assume) ou `None`.
+    pub fn tomar(&mut self, origem: &std::path::Path) -> Option<EstadoCanvas> {
+        self.instancias.remove(origem)
+    }
+
+    /// A raiz tem instância retida.
+    pub fn tem(&self, origem: &std::path::Path) -> bool {
+        self.instancias.contains_key(origem)
+    }
+}
+
 /// Tempos do boot frio (M10.3): quanto o `preparar` gastou no total e
 /// quanto, dentro dele, foi o `reestagiar` (copiar + instrumentar).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -138,13 +169,71 @@ pub fn abrir_pagina(pagina: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Troca o projeto aberto (T2): aponta a origem para a `qml` nova, reabre a
-/// sessão de edição e reestagia com a página inicial (recarrega o `Loader`).
+/// Instâncias desfocadas (M23.1): o focado mora no `PRONTO`.
+static ARQUIVO: OnceLock<Mutex<Projetos>> = OnceLock::new();
+
+/// Acesso ao arquivo de instâncias.
+fn arquivo() -> &'static Mutex<Projetos> {
+    ARQUIVO.get_or_init(|| Mutex::new(Projetos::novo()))
+}
+
+/// Troca o projeto aberto (T2/M23.1): foca a instância da `qml` pedida e
+/// reestagia com a página (recarrega o `Loader`). A instância que perde o
+/// foco fica retida no arquivo com seu histórico intacto; voltar a ela
+/// restaura canvas e Undo/Redo sem reconstruir a sessão. Origem inválida
+/// recusa antes de mexer no foco ou no arquivo (erro isolado).
 pub fn trocar_origem(origem: &std::path::Path, pagina: &str) -> Result<(), String> {
     let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
     let mut estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+    // Valida o destino antes de aposentar o foco (nada muda em erro).
     let antes = hash_fontes(origem)?;
-    estado.origem = origem.to_path_buf();
+    if estado.origem != origem {
+        if arquivo()
+            .lock()
+            .map_err(|_| "ponte ocupada")?
+            .tem(origem)
+        {
+            let mut novo = arquivo()
+                .lock()
+                .map_err(|_| "ponte ocupada")?
+                .tomar(origem)
+                .expect("instância retida");
+            novo.pagina = pagina.to_string();
+            if let Err(e) = reestagiar(&mut novo) {
+                arquivo()
+                    .lock()
+                    .map_err(|_| "ponte ocupada")?
+                    .reter(novo);
+                return Err(e);
+            }
+            let anterior = std::mem::replace(&mut *estado, novo);
+            arquivo()
+                .lock()
+                .map_err(|_| "ponte ocupada")?
+                .reter(anterior);
+            return Ok(());
+        }
+        let mut novo = EstadoCanvas {
+            versao: 0,
+            origem: origem.to_path_buf(),
+            pagina: pagina.to_string(),
+            mapa: HashMap::new(),
+            todos: Vec::new(),
+            alvos: HashMap::new(),
+            sessao: SessaoEdicao::abrir(origem).map_err(|e| format!("observar: {e}"))?,
+        };
+        let depois = hash_fontes(origem)?;
+        if antes != depois {
+            return Err("o original mudou durante a sessão de edição (recusado)".to_string());
+        }
+        reestagiar(&mut novo)?;
+        let anterior = std::mem::replace(&mut *estado, novo);
+        arquivo()
+            .lock()
+            .map_err(|_| "ponte ocupada")?
+            .reter(anterior);
+        return Ok(());
+    }
     estado.pagina = pagina.to_string();
     estado.sessao = SessaoEdicao::abrir(origem).map_err(|e| format!("observar: {e}"))?;
     let depois = hash_fontes(origem)?;
@@ -3192,6 +3281,293 @@ pub(crate) mod tests {
                 .unwrap_or_default()
                 .is_empty(),
             "mapa tem a raiz"
+        );
+    }
+
+    /// M23.1: o banco retém uma instância por raiz e restaura pelo caminho.
+    #[test]
+    fn projetos_retem_e_restaura_por_raiz() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut banco = super::Projetos::novo();
+        let origem_a = copia_amostra("m23-a");
+        let origem_b = copia_amostra("m23-b");
+        assert!(!banco.tem(&origem_a), "nada retido");
+        banco.reter(estado_local(origem_a.clone()));
+        banco.reter(estado_local(origem_b.clone()));
+        assert!(banco.tem(&origem_a) && banco.tem(&origem_b), "duas retidas");
+        let rea = banco.tomar(&origem_a).expect("a retida");
+        assert_eq!(rea.origem, origem_a, "restaura a certa");
+        assert!(!banco.tem(&origem_a), "saiu do banco");
+        assert!(banco.tomar(&origem_a).is_none(), "tomar duas vezes dá nada");
+        banco.reter(rea);
+        assert!(banco.tem(&origem_a), "foco volta ao banco");
+    }
+
+    /// M23.1: trocar de projeto retém a instância — voltar reencontra o
+    /// histórico (o desfazer alcança a edição feita antes da troca).
+    #[test]
+    fn trocar_origem_preserva_historico_entre_projetos() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let base_a = copia_amostra("m23-foco-a");
+        let base_b = copia_amostra("m23-foco-b");
+        let arq_a = base_a.join("pages/LoginPage.qml");
+        if PRONTO.get().is_none() {
+            preparar(&base_a, "qml/pages/LoginPage.qml").expect("prepara A");
+        } else {
+            trocar_origem(&base_a, "qml/pages/LoginPage.qml").expect("foca A");
+        }
+        let antes_a = std::fs::read_to_string(&arq_a).expect("lê A");
+        let chave_a = PRONTO
+            .get()
+            .expect("foco")
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão A")
+            .chave
+            .clone();
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            definir_em(&mut estado, &chave_a, "text", "\"EntrarA\"").expect("edita A");
+        }
+        assert!(
+            std::fs::read_to_string(&arq_a).expect("lê A2").contains("EntrarA"),
+            "editou A"
+        );
+        // Troca para B (instância nova) e volta para A (instância retida).
+        trocar_origem(&base_b, "qml/pages/LoginPage.qml").expect("foca B");
+        trocar_origem(&base_a, "qml/pages/LoginPage.qml").expect("volta A");
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            assert_eq!(estado.origem, base_a, "foco em A");
+            // Sem reeditar: o desfazer tem que alcançar a edição de antes
+            // da troca (instância retida, não reconstruída).
+            desfazer_em(&mut estado).expect("desfaz A");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&arq_a).expect("lê A3"),
+            antes_a,
+            "histórico de A sobreviveu à troca"
+        );
+    }
+
+    /// M23.1: origem inválida recusa sem mexer no foco nem nas retidas —
+    /// a sessão ativa segue editável e a retida volta com histórico.
+    #[test]
+    fn trocar_origem_invalida_isola_erro_das_sessoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let base_a = copia_amostra("m23-erro-a");
+        let base_b = copia_amostra("m23-erro-b");
+        let arq_a = base_a.join("pages/LoginPage.qml");
+        if PRONTO.get().is_none() {
+            preparar(&base_a, "qml/pages/LoginPage.qml").expect("prepara A");
+        } else {
+            trocar_origem(&base_a, "qml/pages/LoginPage.qml").expect("foca A");
+        }
+        let antes_a = std::fs::read_to_string(&arq_a).expect("lê A");
+        let chave_a = PRONTO
+            .get()
+            .expect("foco")
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão A")
+            .chave
+            .clone();
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            definir_em(&mut estado, &chave_a, "text", "\"EntrarA\"").expect("edita A");
+        }
+        trocar_origem(&base_b, "qml/pages/LoginPage.qml").expect("foca B");
+        let e = trocar_origem(
+            &PathBuf::from("/inexistente-m23-xyz"),
+            "qml/pages/LoginPage.qml",
+        )
+        .expect_err("origem ruim");
+        assert!(!e.is_empty(), "erro explica");
+        {
+            let estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            assert_eq!(estado.origem, base_b, "foco segue em B");
+        }
+        // A retida volta com o histórico intacto, apesar do erro no meio.
+        trocar_origem(&base_a, "qml/pages/LoginPage.qml").expect("volta A");
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            desfazer_em(&mut estado).expect("desfaz A");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&arq_a).expect("lê A2"),
+            antes_a,
+            "A intacta após erro isolado"
+        );
+    }
+
+    /// M23.2: roteiro cruzado A→B→A — desfazer/refazer e `.ustudio/` de um
+    /// projeto nunca tocam o outro; a volta restaura bytes e pilhas.
+    #[test]
+    fn buffers_confinados_roteiro_cruzado_aba() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let base_a = copia_amostra("m23-cruz-a");
+        let base_b = copia_amostra("m23-cruz-b");
+        let arq_a = base_a.join("pages/LoginPage.qml");
+        let arq_b = base_b.join("pages/LoginPage.qml");
+        if PRONTO.get().is_none() {
+            preparar(&base_a, "qml/pages/LoginPage.qml").expect("prepara A");
+        } else {
+            trocar_origem(&base_a, "qml/pages/LoginPage.qml").expect("foca A");
+        }
+        let antes_a = std::fs::read_to_string(&arq_a).expect("lê A");
+        let antes_b = std::fs::read_to_string(&arq_b).expect("lê B");
+        let chave = |campo: &str| {
+            PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(campo))
+                .expect(campo)
+                .chave
+                .clone()
+        };
+        // Edita A e ancora a posição da caixa no `.ustudio/` de A.
+        let chave_a = chave("enterButton");
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            definir_em(&mut estado, &chave_a, "text", "\"EntrarA\"").expect("edita A");
+            super::guardar_posicao_em(&mut estado, "LoginPage.qml", 10, 20).expect("pos A");
+        }
+        let edit_a = std::fs::read_to_string(&arq_a).expect("lê A2");
+        assert!(edit_a.contains("EntrarA"), "A editado");
+        // Troca para B: edita e ancora — sem tocar em A.
+        trocar_origem(&base_b, "qml/pages/LoginPage.qml").expect("foca B");
+        let chave_b = chave("enterButton");
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            definir_em(&mut estado, &chave_b, "text", "\"EntrarB\"").expect("edita B");
+            super::guardar_posicao_em(&mut estado, "LoginPage.qml", 30, 40).expect("pos B");
+        }
+        let edit_b = std::fs::read_to_string(&arq_b).expect("lê B2");
+        assert!(edit_b.contains("EntrarB"), "B editado");
+        assert_eq!(
+            std::fs::read_to_string(&arq_a).expect("lê A3"),
+            edit_a,
+            "A intacto enquanto B edita"
+        );
+        // Desfazer em B volta B e não encosta em A (arquivo e `.ustudio/`).
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            desfazer_em(&mut estado).expect("desfaz B");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&arq_b).expect("lê B3"),
+            antes_b,
+            "B voltou"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&arq_a).expect("lê A4"),
+            edit_a,
+            "desfazer de B não toca A"
+        );
+        // Metadados confinados por raiz (fonte independente: disco).
+        let raiz_a = base_a.parent().expect("raiz A");
+        let raiz_b = base_b.parent().expect("raiz B");
+        assert_eq!(
+            crate::projeto::ler_canvas(raiz_a),
+            vec![(
+                "LoginPage.qml".to_string(),
+                crate::projeto::PosicaoCaixa { x: 10, y: 20 }
+            )],
+            "canvas de A"
+        );
+        assert_eq!(
+            crate::projeto::ler_canvas(raiz_b),
+            vec![(
+                "LoginPage.qml".to_string(),
+                crate::projeto::PosicaoCaixa { x: 30, y: 40 }
+            )],
+            "canvas de B"
+        );
+        // Volta a A: desfazer alcança a edição de antes da troca; refazer
+        // restaura — simetria das pilhas retidas.
+        trocar_origem(&base_a, "qml/pages/LoginPage.qml").expect("volta A");
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            desfazer_em(&mut estado).expect("desfaz A");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&arq_a).expect("lê A5"),
+            antes_a,
+            "A voltou byte a byte"
+        );
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            refazer_em(&mut estado).expect("refaz A");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&arq_a).expect("lê A6"),
+            edit_a,
+            "A refeito idêntico"
+        );
+        // Refazer de B sobreviveu à viagem: B volta ao editado.
+        trocar_origem(&base_b, "qml/pages/LoginPage.qml").expect("volta B");
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            refazer_em(&mut estado).expect("refaz B");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&arq_b).expect("lê B4"),
+            edit_b,
+            "B refeito idêntico após viagem"
         );
     }
 
