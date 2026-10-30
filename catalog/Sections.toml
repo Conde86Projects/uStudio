@@ -7,6 +7,8 @@ frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
 insert = '''
 Sections {
     id: ${id}
+    model: ["Aba 1", "Aba 2"]
+    selectedIndex: 0
 }
 '''
 

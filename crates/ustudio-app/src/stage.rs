@@ -1391,9 +1391,22 @@ pub fn inserir_em(
     use ustudio_core::qml_source::EditOp;
     let (_alvo, doc, pai) = alvo_por_chave(estado, chave_pai)?;
     let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
-    // M14.2: folha não aceita filho (fora do catálogo, aceita).
     let tipo_pai = doc.objeto(pai).type_name.clone();
-    if !cat.aceita_filhos(&tipo_pai) {
+    // M20.1: par estrutural canônico — Page → header: PageHeader,
+    // PageHeader → extension: Sections. Fora do par, os dois tipos
+    // recusam com erro claro.
+    let vinculo = Catalogo::vinculo_estrutural(componente, &tipo_pai);
+    if matches!(componente, "PageHeader" | "Sections") && vinculo.is_none() {
+        let esperado = if componente == "PageHeader" {
+            "Page"
+        } else {
+            "PageHeader"
+        };
+        return Err(format!("{componente} só entra em {esperado}"));
+    }
+    // M14.2: folha não aceita filho (fora do catálogo, aceita). O par
+    // estrutural passa ao largo: a amarra não é filho visual.
+    if vinculo.is_none() && !cat.aceita_filhos(&tipo_pai) {
         return Err(format!("{tipo_pai} não aceita filho ({componente})"));
     }
     // M14.2: tipo fora do framework do projeto recusa; sem manifesto
@@ -1405,11 +1418,28 @@ pub fn inserir_em(
             }
         }
     }
+    // M20.1: sem duplicar a amarra (um `header:` por Page, um
+    // `extension:` por PageHeader).
+    if let Some(amarra) = vinculo {
+        if doc
+            .objeto(pai)
+            .children
+            .iter()
+            .any(|c| doc.objeto(*c).type_name == componente)
+        {
+            return Err(format!("{tipo_pai} já tem {amarra} ({componente})"));
+        }
+    }
     // Mesma base do `molde` (`nome.to_lowercase()`): o id nasce do componente.
     let id_novo = ustudio_core::qml_source::proximo_id(&doc, &componente.to_lowercase());
-    let snippet = cat
+    let molde = cat
         .molde(&doc, componente)
         .map_err(|e| format!("molde: {e}"))?;
+    // M20.1: no par canônico, o molde entra como binding (`header:`).
+    let snippet = match vinculo {
+        Some(amarra) => format!("{amarra}: {}", molde.trim_start()),
+        None => molde,
+    };
     let relativo: PathBuf = _alvo
         .caminho
         .strip_prefix(&estado.origem)
@@ -1964,6 +1994,40 @@ fn formatar_valor(categoria: &str, texto: &str) -> Result<String, String> {
     }
 }
 
+/// Serializa a lista de ações do cabeçalho (M20.2) no formato do fonte:
+/// uma ação por linha `icone|texto|destino`, onde o destino é a página
+/// (`pageStack.push`, mesmo protocolo de [`codigo_navegar`]) ou `voltar`
+/// (`pageStack.pop`); vazio vira `[]`. Sem inventar API fora de
+/// `doc/propriedades.md`: `Action { iconName; text; onTriggered }`.
+fn serializar_acoes(texto: &str, recuo_lista: &str, passo: &str) -> Result<String, String> {
+    let linhas: Vec<&str> = texto
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if linhas.is_empty() {
+        return Ok("[]".to_string());
+    }
+    let mut acoes = Vec::with_capacity(linhas.len());
+    for linha in linhas {
+        let partes: Vec<&str> = linha.split('|').map(str::trim).collect();
+        if partes.len() != 3 || partes.iter().any(|p| p.is_empty()) {
+            return Err(format!("ação inválida (icone|texto|destino): {linha}"));
+        }
+        let icone = partes[0].replace('\\', "\\\\").replace('"', "\\\"");
+        let titulo = partes[1].replace('\\', "\\\\").replace('"', "\\\"");
+        let rota = codigo_navegar(partes[2])?;
+        acoes.push(format!(
+            "Action {{ iconName: \"{icone}\"; text: i18n.tr(\"{titulo}\"); onTriggered: {{ {rota} }} }}"
+        ));
+    }
+    if acoes.len() == 1 {
+        return Ok(format!("[{}]", acoes[0]));
+    }
+    let dentro = acoes.join(&format!(",\n{recuo_lista}{passo}"));
+    Ok(format!("[\n{recuo_lista}{passo}{dentro}\n{recuo_lista}]"))
+}
+
 /// Troca a propriedade, grava e reestagia (T32).
 ///
 /// Devolve a chave (a mesma) e o rótulo novo. O `texto` é o valor cru do
@@ -1979,19 +2043,50 @@ pub fn definir_em(
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
     let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
     let tipo_objeto = doc.objeto(obj).type_name.clone();
+    // M20.2: barras de ações do cabeçalho serializam no formato do fonte.
+    let eh_barra_acoes = tipo_objeto == "PageHeader"
+        && (nome == "leadingActionBar.actions" || nome == "trailingActionBar.actions");
     let categoria = cat
         .propriedade(&tipo_objeto, nome)
         .map(|p| p.tipo)
         .unwrap_or_default();
-    let mut valor = formatar_valor(&categoria, texto)?;
+    let mut valor = if eh_barra_acoes {
+        let recuo = doc.objeto(obj).indent.clone();
+        let passo = if recuo.contains('\t') { "\t" } else { "    " };
+        serializar_acoes(texto, &format!("{recuo}{passo}"), passo)?
+    } else {
+        formatar_valor(&categoria, texto)?
+    };
     // Texto já traduzido continua traduzido (doc/telas.md T3.4).
     let era_traduzido = doc
         .objeto(obj)
         .props
         .iter()
         .any(|p| p.name == nome && traduzido(p.text.trim()).is_some());
-    if categoria == "texto" && era_traduzido {
+    // M20.2: título do cabeçalho sempre nasce traduzido (o molde já vem
+    // com `i18n.tr`; o genérico só preserva quando já traduzido).
+    let titulo_cabecalho =
+        tipo_objeto == "PageHeader" && (nome == "title" || nome == "subtitle");
+    if categoria == "texto" && (era_traduzido || titulo_cabecalho) {
         valor = format!("i18n.tr({valor})");
+    }
+    // Idempotente como `funcao_em`/`navegar_em`: valor igual não grava
+    // (nem empilha passo vazio no desfazer).
+    let rotulo_atual = || {
+        estado
+            .mapa
+            .get(chave)
+            .cloned()
+            .ok_or("definido sumiu do mapa")
+    };
+    let igual = doc
+        .objeto(obj)
+        .props
+        .iter()
+        .any(|p| p.name == nome && p.text.trim() == valor.trim());
+    if igual {
+        let rotulo = rotulo_atual()?;
+        return Ok((chave.to_string(), rotulo));
     }
     let op = EditOp::SetProperty {
         obj: doc.referencia(obj),
@@ -2939,10 +3034,13 @@ pub(crate) mod tests {
         assert!(texto2.contains("id: button2"), "gravou button2");
     }
 
-    /// M14.1: a fábrica instancia os 29 tipos do catálogo — molde no
+    /// M14.1: a fábrica instancia os tipos livres do catálogo — molde no
     /// disco, id sequencial sem colisão, objeto visível no canvas.
+    /// M20.1: `PageHeader` e `Sections` saíram da matriz — têm par
+    /// estrutural fixo (`Page → header:`, `PageHeader → extension:`) e
+    /// cobertura própria em `navegacao_global_*`.
     #[test]
-    fn fabrica_instancia_os_29_tipos() {
+    fn fabrica_instancia_os_tipos_livres() {
         let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
         let origem = copia_amostra("fabrica");
         let mut estado = estado_local(origem);
@@ -2976,12 +3074,10 @@ pub(crate) mod tests {
             "LomiriShape",
             "OptionSelector",
             "Page",
-            "PageHeader",
             "Popover",
             "ProgressBar",
             "Row",
             "ScrollView",
-            "Sections",
             "Slider",
             "Switch",
             "TextArea",
@@ -3002,6 +3098,343 @@ pub(crate) mod tests {
         let e = super::inserir_em(&mut estado, &chave_form, 99, "MedidorXyz")
             .expect_err("desconhecido recusa");
         assert!(e.contains("molde"), "erro: {e}");
+    }
+
+    /// M20.1: o par canônico aninha Page → header: PageHeader →
+    /// extension: Sections — scaffold no disco, ids sequenciais,
+    /// canvas/árvore síncronos, desfazer/refazer byte a byte.
+    #[test]
+    fn navegacao_global_aninha_cabecalho_e_abas() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("navegacao-abas");
+        // A amostra traz `Page` com header; o par canônico exige página nua.
+        let arq = origem.join("pages/LoginPage.qml");
+        let nua = std::fs::read_to_string(&arq)
+            .expect("lê")
+            .replacen(
+                "    header: PageHeader {\n        title: i18n.tr(\"Entrar\")\n    }\n\n",
+                "",
+                1,
+            );
+        assert!(
+            !nua.contains("PageHeader"),
+            "página nua: {nua}"
+        );
+        std::fs::write(&arq, &nua).expect("página nua");
+        let mut estado = estado_local(origem);
+        let antes = std::fs::read_to_string(&arq).expect("relê");
+        let chave_pagina = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("loginPage"))
+            .expect("página login")
+            .chave
+            .clone();
+        // `PageHeader` em `Page` cai como binding `header:`.
+        let (chave_cabecalho, rotulo) =
+            super::inserir_em(&mut estado, &chave_pagina, 99, "PageHeader")
+                .expect("cabeçalho");
+        assert!(rotulo.contains("PageHeader"), "rótulo: {rotulo}");
+        let com_cabecalho = std::fs::read_to_string(&arq).expect("lê2");
+        assert!(
+            com_cabecalho.contains("header: PageHeader {"),
+            "amarra: {com_cabecalho}"
+        );
+        assert!(
+            com_cabecalho.contains("id: pageheader1"),
+            "id: {com_cabecalho}"
+        );
+        let doc = ustudio_core::qml_source::parse(&arq, &com_cabecalho).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas"
+        );
+        assert!(
+            estado.todos.iter().any(|i| i.chave == chave_cabecalho),
+            "canvas"
+        );
+        // `Sections` em `PageHeader` cai como binding `extension:`.
+        let (chave_abas, _) =
+            super::inserir_em(&mut estado, &chave_cabecalho, 99, "Sections").expect("abas");
+        let com_abas = std::fs::read_to_string(&arq).expect("lê3");
+        assert!(
+            com_abas.contains("extension: Sections {"),
+            "amarra: {com_abas}"
+        );
+        assert!(com_abas.contains("id: sections1"), "id: {com_abas}");
+        assert!(
+            com_abas.contains("model: [\"Aba 1\", \"Aba 2\"]"),
+            "modelo: {com_abas}"
+        );
+        assert!(
+            com_abas.contains("selectedIndex: 0"),
+            "seleção: {com_abas}"
+        );
+        let doc_abas = ustudio_core::qml_source::parse(&arq, &com_abas).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc_abas).is_empty(),
+            "travas"
+        );
+        // Árvore síncrona: página → cabeçalho → abas.
+        let nos = super::arvore_em(&estado).expect("árvore");
+        let pos = |m: &str| nos.iter().position(|n| n.chave == m).expect(m);
+        assert!(
+            pos(&chave_cabecalho) > pos(&chave_pagina),
+            "cabeçalho sob a página"
+        );
+        assert!(
+            pos(&chave_abas) > pos(&chave_cabecalho),
+            "abas sob o cabeçalho"
+        );
+        // Sem duplicar a amarra.
+        let e = super::inserir_em(&mut estado, &chave_pagina, 99, "PageHeader")
+            .expect_err("não duplica");
+        assert!(e.contains("já tem"), "erro: {e}");
+        let e2 = super::inserir_em(&mut estado, &chave_cabecalho, 99, "Sections")
+            .expect_err("não duplica");
+        assert!(e2.contains("já tem"), "erro: {e2}");
+        // Desfazer volta byte a byte; refazer restaura idêntico.
+        super::desfazer_em(&mut estado).expect("desfaz abas");
+        assert!(
+            !std::fs::read_to_string(&arq).expect("lê4").contains("Sections"),
+            "saiu"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz cabeçalho");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê5"),
+            antes,
+            "byte a byte"
+        );
+        super::refazer_em(&mut estado).expect("refaz cabeçalho");
+        super::refazer_em(&mut estado).expect("refaz abas");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê6"),
+            com_abas,
+            "idêntico"
+        );
+    }
+
+    /// M20.1: fora do par canônico, recusa com erro claro — e a folha
+    /// `PageHeader` continua recusando filho visual (M14.2).
+    #[test]
+    fn navegacao_global_recusa_fora_do_par() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("navegacao-par");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        let chave_pagina = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("loginPage"))
+            .expect("página login")
+            .chave
+            .clone();
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        // `PageHeader` só entra em `Page`.
+        let e = super::inserir_em(&mut estado, &chave_form, 99, "PageHeader")
+            .expect_err("par errado");
+        assert!(e.contains("só entra em Page"), "erro: {e}");
+        // `Sections` só entra em `PageHeader` (nem na página, nem na coluna).
+        let e2 = super::inserir_em(&mut estado, &chave_pagina, 99, "Sections")
+            .expect_err("par errado");
+        assert!(e2.contains("só entra em PageHeader"), "erro: {e2}");
+        let e3 = super::inserir_em(&mut estado, &chave_form, 99, "Sections")
+            .expect_err("par errado");
+        assert!(e3.contains("só entra em PageHeader"), "erro: {e3}");
+        // A página da amostra já traz header: sem duplicar a amarra.
+        let e4 = super::inserir_em(&mut estado, &chave_pagina, 99, "PageHeader")
+            .expect_err("não duplica");
+        assert!(e4.contains("já tem"), "erro: {e4}");
+        // `PageHeader` é folha visual: botão dentro dela recusa (M14.2).
+        let chave_cabecalho = super::arvore_em(&estado)
+            .expect("árvore")
+            .iter()
+            .find(|n| n.rotulo.contains("PageHeader"))
+            .expect("cabeçalho")
+            .chave
+            .clone();
+        let e5 = super::inserir_em(&mut estado, &chave_cabecalho, 99, "Button")
+            .expect_err("folha");
+        assert!(e5.contains("não aceita filho"), "erro: {e5}");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("relê"),
+            antes,
+            "nada gravou"
+        );
+    }
+
+    /// M20.2: título e subtítulo do cabeçalho gravam via `i18n.tr`,
+    /// com idempotência e desfazer/refazer byte a byte.
+    #[test]
+    fn cabecalho_edita_titulo_e_subtitulo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("cabecalho-titulo");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&arq).expect("lê");
+        let chave_cabecalho = super::arvore_em(&estado)
+            .expect("árvore")
+            .iter()
+            .find(|n| n.rotulo.contains("PageHeader"))
+            .expect("cabeçalho")
+            .chave
+            .clone();
+        super::definir_em(&mut estado, &chave_cabecalho, "title", "Cardápio")
+            .expect("título");
+        let com_titulo = std::fs::read_to_string(&arq).expect("lê2");
+        assert!(
+            com_titulo.contains("title: i18n.tr(\"Cardápio\")"),
+            "título: {com_titulo}"
+        );
+        super::definir_em(&mut estado, &chave_cabecalho, "subtitle", "Hoje")
+            .expect("subtítulo");
+        let com_tudo = std::fs::read_to_string(&arq).expect("lê3");
+        assert!(
+            com_tudo.contains("subtitle: i18n.tr(\"Hoje\")"),
+            "subtítulo: {com_tudo}"
+        );
+        // Re-aplicar igual não duplica nem suja o arquivo.
+        super::definir_em(&mut estado, &chave_cabecalho, "title", "Cardápio")
+            .expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê4"),
+            com_tudo,
+            "idêntico"
+        );
+        // Bool do cabeçalho valida como qualquer bool; erro não grava.
+        super::definir_em(&mut estado, &chave_cabecalho, "exposed", "false")
+            .expect("expõe");
+        let final_ = std::fs::read_to_string(&arq).expect("lê5");
+        assert!(final_.contains("exposed: false"), "bool: {final_}");
+        let e = super::definir_em(&mut estado, &chave_cabecalho, "exposed", "talvez")
+            .expect_err("bool ruim");
+        assert!(e.contains("bool aceita"), "erro: {e}");
+        let doc = ustudio_core::qml_source::parse(&arq, &final_).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz bool");
+        super::desfazer_em(&mut estado).expect("desfaz subtítulo");
+        super::desfazer_em(&mut estado).expect("desfaz título");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê6"),
+            antes,
+            "byte a byte"
+        );
+        super::refazer_em(&mut estado).expect("refaz título");
+        super::refazer_em(&mut estado).expect("refaz subtítulo");
+        super::refazer_em(&mut estado).expect("refaz bool");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê7"),
+            final_,
+            "idêntico"
+        );
+    }
+
+    /// M20.2: barras de ações serializam `Action { iconName; text;
+    /// onTriggered }` no formato do fonte, com `push`/`pop` nas rotas —
+    /// e o grafo do storyboard segue intacto.
+    #[test]
+    fn cabecalho_amarra_acoes_e_preserva_rotas() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("cabecalho-acoes");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        // A árvore só lista a página aberta; o `criar_em` abre a nova —
+        // captura as chaves da LoginPage antes.
+        let chave_enter = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        let chave_cabecalho = super::arvore_em(&estado)
+            .expect("árvore")
+            .iter()
+            .find(|n| n.rotulo.contains("PageHeader"))
+            .expect("cabeçalho")
+            .chave
+            .clone();
+        super::criar_em(&mut estado, "Sobre").expect("sobre");
+        super::navegar_em(&mut estado, &chave_enter, "clicked", "Sobre").expect("rota");
+        let base = std::fs::read_to_string(&arq).expect("lê");
+        let mapa_antes = super::mapa_em(&estado).expect("mapa");
+        assert!(
+            mapa_antes.contains("seta|LoginPage.qml|Sobre.qml|enterButton · onClicked|"),
+            "seta: {mapa_antes}"
+        );
+        // Linha malformada e destino ruim recusam sem gravar.
+        let e = super::definir_em(&mut estado, &chave_cabecalho, "leadingActionBar.actions", "só-icone")
+            .expect_err("linha ruim");
+        assert!(e.contains("ação inválida"), "erro: {e}");
+        let e2 = super::definir_em(&mut estado, &chave_cabecalho, "leadingActionBar.actions", "gear|Configurar|123")
+            .expect_err("destino ruim");
+        assert!(e2.contains("nome de página inválido"), "erro: {e2}");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê2"),
+            base,
+            "nada gravou"
+        );
+        // Barra da esquerda: duas ações, forma expandida do fonte.
+        super::definir_em(
+            &mut estado,
+            &chave_cabecalho,
+            "leadingActionBar.actions",
+            "gear|Configurar|Sobre\nstar|Favoritar|Sobre",
+        )
+        .expect("esquerda");
+        // Barra da direita: voltar vira `pop`.
+        super::definir_em(
+            &mut estado,
+            &chave_cabecalho,
+            "trailingActionBar.actions",
+            "back|Voltar|voltar",
+        )
+        .expect("direita");
+        let com_acoes = std::fs::read_to_string(&arq).expect("lê3");
+        assert!(
+            com_acoes.contains("leadingActionBar.actions: ["),
+            "lista: {com_acoes}"
+        );
+        assert!(
+            com_acoes.contains("Action { iconName: \"gear\"; text: i18n.tr(\"Configurar\"); onTriggered: { pageStack.push(Qt.resolvedUrl(\"Sobre.qml\")) } }"),
+            "ação: {com_acoes}"
+        );
+        assert!(
+            com_acoes.contains("Action { iconName: \"back\"; text: i18n.tr(\"Voltar\"); onTriggered: { pageStack.pop() } }"),
+            "volta: {com_acoes}"
+        );
+        let doc = ustudio_core::qml_source::parse(&arq, &com_acoes).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas"
+        );
+        // O grafo não mexe: a seta de antes continua a única.
+        let mapa_depois = super::mapa_em(&estado).expect("mapa depois");
+        assert_eq!(mapa_depois, mapa_antes, "grafo intacto: {mapa_depois}");
+        super::desfazer_em(&mut estado).expect("desfaz direita");
+        super::desfazer_em(&mut estado).expect("desfaz esquerda");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê4"),
+            base,
+            "byte a byte"
+        );
+        super::refazer_em(&mut estado).expect("refaz esquerda");
+        super::refazer_em(&mut estado).expect("refaz direita");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê5"),
+            com_acoes,
+            "idêntico"
+        );
     }
 
     /// M18.1: ListView instancia com delegado placeholder — o esqueleto

@@ -29,6 +29,8 @@ Page {
             width: parent.width
             text: i18n.tr("Entrar")
             color: theme.palette.normal.positive
+            opacity: 1
+            iconPosition: "\"right\""
             onClicked: print("entrar:", emailField.text)
         }
     }

@@ -104,6 +104,19 @@ impl Catalogo {
         self.por_nome(tipo).is_none_or(|t| t.aceita_filhos)
     }
 
+    /// Amarra estrutural canônica da navegação global (M20.1): o
+    /// componente só entra no pai como binding (`PageHeader` em `Page`
+    /// vira `header:`, `Sections` em `PageHeader` vira `extension:`).
+    /// `None` = sem amarra (vale a regra de `aceita_filhos`).
+    #[must_use]
+    pub fn vinculo_estrutural(componente: &str, tipo_pai: &str) -> Option<&'static str> {
+        match (componente, tipo_pai) {
+            ("PageHeader", "Page") => Some("header"),
+            ("Sections", "PageHeader") => Some("extension"),
+            _ => None,
+        }
+    }
+
     /// Sinais do tipo (vazio se fora do catálogo).
     #[must_use]
     pub fn sinais_de(&self, tipo: &str) -> Vec<String> {
@@ -343,6 +356,23 @@ mod testes {
         let mut ordenados = todos.clone();
         ordenados.sort_by(|a, b| (&a.2, &a.1, &a.0).cmp(&(&b.2, &b.1, &b.0)));
         assert_eq!(todos, ordenados, "ordem grupo→rótulo");
+    }
+
+    /// M20.1: amarra estrutural da navegação global — só o par
+    /// canônico (`Page → header:`, `PageHeader → extension:`).
+    #[test]
+    fn vinculo_estrutural_so_o_par_canonico() {
+        assert_eq!(
+            Catalogo::vinculo_estrutural("PageHeader", "Page"),
+            Some("header")
+        );
+        assert_eq!(
+            Catalogo::vinculo_estrutural("Sections", "PageHeader"),
+            Some("extension")
+        );
+        assert_eq!(Catalogo::vinculo_estrutural("PageHeader", "Column"), None);
+        assert_eq!(Catalogo::vinculo_estrutural("Sections", "Page"), None);
+        assert_eq!(Catalogo::vinculo_estrutural("Button", "Page"), None);
     }
 
     /// T33: sinal vira handler (`clicked` → `onClicked`).
