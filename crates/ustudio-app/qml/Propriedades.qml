@@ -1062,7 +1062,8 @@ Column {
                         if (a.icone === "" || a.texto === "" || a.destino === "") continue;
                         linhasNovas.push(a.icone + "|" + a.texto + "|" + a.destino);
                     }
-                    painel.gravar(linha.chave, linha.nome, linhasNovas.join("\n"));
+                    // Protocolo M22.1: um registro por U+001E, sem quebra bruta.
+                    painel.gravar(linha.chave, linha.nome, linhasNovas.join("\u001e"));
                 }
                 function trocar(i, campo, valor) {
                     var lista = itens.slice();
@@ -1140,7 +1141,8 @@ Column {
                 spacing: 6
                 property var campos: {
                     var saida = [];
-                    var partes = linha.item.forma === "esquema" ? linha.item.atual.split(",") : [];
+                    // Protocolo M22.1 na leitura, com "," legado de tolerância.
+                    var partes = linha.item.forma === "esquema" ? linha.item.atual.split(/[\u001e,]/) : [];
                     for (var i = 0; i < partes.length; i++) {
                         var p = partes[i].trim().split(":");
                         if (p.length === 2) saida.push({ nome: p[0], tipo: p[1] });
@@ -1153,7 +1155,8 @@ Column {
                     var partes = [];
                     for (var i = 0; i < rascunho.length; i++)
                         if (rascunho[i].nome !== "") partes.push(rascunho[i].nome + ":" + rascunho[i].tipo);
-                    return partes.join(", ");
+                    // Protocolo M22.1: um campo por U+001E, sem quebra bruta.
+                    return partes.join("\u001e");
                 }
                 function trocar(i, campo, valor) {
                     var lista = rascunho.slice();

@@ -2101,13 +2101,26 @@ fn formatar_valor(categoria: &str, texto: &str) -> Result<String, String> {
     }
 }
 
+/// Quebra o payload multilinha do painel em registros (M22.1): o
+/// protocolo novo separa por U+001E (separador de registro, sem quebra
+/// bruta no fio); `\n` e `\r\n` legados valem como fallback.
+fn quebrar_registros(texto: &str) -> Vec<&str> {
+    texto
+        .split(['\u{1e}', '\n'])
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .collect()
+}
+
 /// Interpreta o esquema de lista (M21.2) `chave:tipo[, chave:tipo]`:
 /// só o vocabulário do catálogo (`texto`, `numero`, `bool`); chave é
 /// identificador QML válido, único e diferente de `id` (vira papel do
-/// `ListElement`, sem colidir com a identidade do objeto).
+/// `ListElement`, sem colidir com a identidade do objeto). Campos
+/// chegam separados por U+001E (protocolo M22.1) ou pelos legados
+/// `,`, `\n`, `\r\n`.
 fn parse_esquema(texto: &str) -> Result<Vec<(String, String)>, String> {
     let invalido = || format!("esquema inválido (chave:tipo, tipos texto|numero|bool): {texto}");
-    let partes: Vec<&str> = texto.split([',', '\n']).map(str::trim).collect();
+    let partes: Vec<&str> = texto.split([',', '\u{1e}', '\n']).map(str::trim).collect();
     if partes.iter().any(|p| p.is_empty()) {
         return Err(invalido());
     }
@@ -2172,16 +2185,13 @@ fn serializar_modelo(campos: &[(String, String)], recuo: &str, passo: &str) -> S
 }
 
 /// Serializa a lista de ações do cabeçalho (M20.2) no formato do fonte:
-/// uma ação por linha `icone|texto|destino`, onde o destino é a página
+/// uma ação por registro `icone|texto|destino`, onde o destino é a página
 /// (`pageStack.push`, mesmo protocolo de [`codigo_navegar`]) ou `voltar`
-/// (`pageStack.pop`); vazio vira `[]`. Sem inventar API fora de
-/// `doc/propriedades.md`: `Action { iconName; text; onTriggered }`.
+/// (`pageStack.pop`); vazio vira `[]`. Registros chegam separados por
+/// U+001E (protocolo M22.1) ou pelos legados `\n`, `\r\n`. Sem inventar
+/// API fora de `doc/propriedades.md`: `Action { iconName; text; onTriggered }`.
 fn serializar_acoes(texto: &str, recuo_lista: &str, passo: &str) -> Result<String, String> {
-    let linhas: Vec<&str> = texto
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .collect();
+    let linhas: Vec<&str> = quebrar_registros(texto);
     if linhas.is_empty() {
         return Ok("[]".to_string());
     }
@@ -3803,6 +3813,170 @@ pub(crate) mod tests {
         super::refazer_em(&mut estado).expect("refaz esquema");
         assert_eq!(
             std::fs::read_to_string(&arq).expect("lê6"),
+            com_modelo,
+            "idêntico"
+        );
+    }
+
+    /// M22.1: ações separadas por U+001E gravam `Action { ... }` — e o
+    /// legado (`\n`, `\r\n`) continua valendo como fallback.
+    #[test]
+    fn acoes_u001e_separa_registros_com_fallback() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("cabecalho-acoes");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let chave_cabecalho = super::arvore_em(&estado)
+            .expect("árvore")
+            .iter()
+            .find(|n| n.rotulo.contains("PageHeader"))
+            .expect("cabeçalho")
+            .chave
+            .clone();
+        let base = std::fs::read_to_string(&arq).expect("lê");
+        // Protocolo novo: um registro por U+001E, sem quebra bruta.
+        super::definir_em(
+            &mut estado,
+            &chave_cabecalho,
+            "leadingActionBar.actions",
+            "gear|Configurar|voltar\u{1e}star|Favoritar|voltar",
+        )
+        .expect("u001e");
+        let com_u001e = std::fs::read_to_string(&arq).expect("lê2");
+        assert!(
+            com_u001e.contains("Action { iconName: \"gear\"; text: i18n.tr(\"Configurar\"); onTriggered: { pageStack.pop() } }"),
+            "primeira: {com_u001e}"
+        );
+        assert!(
+            com_u001e.contains("Action { iconName: \"star\"; text: i18n.tr(\"Favoritar\"); onTriggered: { pageStack.pop() } }"),
+            "segunda: {com_u001e}"
+        );
+        let doc = ustudio_core::qml_source::parse(&arq, &com_u001e).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas"
+        );
+        // Linha ruim no protocolo novo recusa sem gravar.
+        let e = super::definir_em(
+            &mut estado,
+            &chave_cabecalho,
+            "leadingActionBar.actions",
+            "gear|Configurar|voltar\u{1e}só-icone",
+        )
+        .expect_err("linha ruim");
+        assert!(e.contains("ação inválida"), "erro: {e}");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê3"),
+            com_u001e,
+            "nada gravou"
+        );
+        // Fallback legado: `\r\n` grava o mesmo desenho (idempotente:
+        // valor igual não empilha passo vazio).
+        super::definir_em(
+            &mut estado,
+            &chave_cabecalho,
+            "leadingActionBar.actions",
+            "gear|Configurar|voltar\r\nstar|Favoritar|voltar",
+        )
+        .expect("legado");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê4"),
+            com_u001e,
+            "mesmo desenho"
+        );
+        // Um passo de desfazer volta à base; refazer restaura.
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê5"),
+            base,
+            "byte a byte"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê6"),
+            com_u001e,
+            "idêntico"
+        );
+    }
+
+    /// M22.1: esquema separado por U+001E gera `ListModel` tipado — e o
+    /// legado (`,`, `\n`, `\r\n`) continua valendo como fallback.
+    #[test]
+    fn esquema_u001e_separa_campos_com_fallback() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("lista-esquema");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_lista, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ListView").expect("lista");
+        let com_mock = std::fs::read_to_string(&arq).expect("lê0");
+        assert!(com_mock.contains("nome: \"Exemplo 1\""), "mock fixo");
+        // Protocolo novo: um campo por U+001E, sem quebra bruta.
+        super::definir_em(
+            &mut estado,
+            &chave_lista,
+            "model",
+            "titulo:texto\u{1e}feito:bool",
+        )
+        .expect("u001e");
+        let com_modelo = std::fs::read_to_string(&arq).expect("lê");
+        assert!(
+            com_modelo.contains("model: ListModel {"),
+            "bloco: {com_modelo}"
+        );
+        assert!(
+            com_modelo.contains("titulo: \"Exemplo 1\""),
+            "texto: {com_modelo}"
+        );
+        assert!(
+            com_modelo.contains("feito: true"),
+            "bool: {com_modelo}"
+        );
+        let doc = ustudio_core::qml_source::parse(&arq, &com_modelo).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas"
+        );
+        // Campo ruim no protocolo novo recusa sem gravar.
+        let e = super::definir_em(
+            &mut estado,
+            &chave_lista,
+            "model",
+            "titulo:texto\u{1e}titulo:numero",
+        )
+        .expect_err("duplicata");
+        assert!(e.contains("esquema inválido"), "erro: {e}");
+        // Fallback legado: `\r\n` grava o mesmo desenho (idempotente:
+        // valor igual não empilha passo vazio).
+        super::definir_em(
+            &mut estado,
+            &chave_lista,
+            "model",
+            "titulo:texto\r\nfeito:bool",
+        )
+        .expect("legado");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê2"),
+            com_modelo,
+            "mesmo desenho"
+        );
+        // Desfazer volta ao mock fixo byte a byte; refazer restaura.
+        super::desfazer_em(&mut estado).expect("desfaz u001e");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê3"),
+            com_mock,
+            "mock de volta"
+        );
+        super::refazer_em(&mut estado).expect("refaz u001e");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê4"),
             com_modelo,
             "idêntico"
         );
