@@ -1669,8 +1669,107 @@ fn painel_do_objeto(
         };
         linha.forma = forma;
         linha.atual = atual;
+        // Editores próprios (M20.2/M21.2): ações do cabeçalho e o esquema
+        // do ListModel voltam no formato que o painel grava.
+        let tipo = objeto.type_name.as_str();
+        if tipo == "PageHeader" && linha.nome.ends_with("ActionBar.actions") {
+            linha.controle = "acoes".to_string();
+            if let Some(lido) = objeto
+                .props
+                .iter()
+                .find(|p| p.name == linha.nome)
+                .and_then(|p| acoes_de(&p.text))
+            {
+                linha.forma = "acoes".to_string();
+                linha.atual = lido;
+            }
+        }
+        if tipo == "ListView" && linha.nome == "model" {
+            linha.controle = "esquema".to_string();
+            // `model: ListModel { … }` é um filho (objeto como valor), não
+            // uma propriedade: lê o trecho do filho ligado a `model:`.
+            let do_filho = objeto.children.iter().map(|f| doc.objeto(*f)).find(|f| {
+                f.type_name == "ListModel"
+                    && doc.text[f.member_span.clone()].trim_start().starts_with("model:")
+            });
+            let trecho = do_filho
+                .map(|f| doc.text[f.span.clone()].to_string())
+                .or_else(|| {
+                    objeto.props.iter().find(|p| p.name == "model").map(|p| p.text.clone())
+                });
+            if let Some(lido) = trecho.as_deref().and_then(esquema_de) {
+                linha.forma = "esquema".to_string();
+                linha.atual = lido;
+            }
+        }
     }
     linhas
+}
+
+/// Texto entre aspas logo depois de `chave` (`iconName: "info"` → `info`),
+/// aceitando `i18n.tr("…")` em volta.
+fn texto_apos(trecho: &str, chave: &str) -> Option<String> {
+    let resto = &trecho[trecho.find(chave)? + chave.len()..];
+    let resto = resto.trim_start();
+    let resto = resto.strip_prefix("i18n.tr(").unwrap_or(resto).trim_start();
+    let resto = resto.strip_prefix('"')?;
+    let fim = resto.find('"')?;
+    Some(resto[..fim].to_string())
+}
+
+/// Lê `[Action {…}, …]` de volta como `icone|texto|destino` por linha
+/// (o formato de [`serializar_acoes`]); `None` quando foge do desenho.
+fn acoes_de(texto: &str) -> Option<String> {
+    let t = texto.trim();
+    if t == "[]" {
+        return Some(String::new());
+    }
+    let mut saida = Vec::new();
+    for bloco in t.split("Action {").skip(1) {
+        let icone = texto_apos(bloco, "iconName:")?;
+        let titulo = texto_apos(bloco, "text:")?;
+        let destino = if bloco.contains("pageStack.pop()") {
+            "voltar".to_string()
+        } else {
+            texto_apos(bloco, "Qt.resolvedUrl(")?
+        };
+        saida.push(format!("{icone}|{titulo}|{destino}"));
+    }
+    if saida.is_empty() {
+        None
+    } else {
+        Some(saida.join("\n"))
+    }
+}
+
+/// Lê o primeiro `ListElement` de um `ListModel` como esquema
+/// `campo:tipo, …` (o formato de [`parse_esquema`]).
+fn esquema_de(texto: &str) -> Option<String> {
+    let resto = &texto[texto.find("ListElement")?..];
+    let dentro = &resto[resto.find('{')? + 1..resto.find('}')?];
+    let mut campos = Vec::new();
+    for parte in dentro.split(['\n', ';']) {
+        let Some((nome, valor)) = parte.split_once(':') else {
+            continue;
+        };
+        let (nome, valor) = (nome.trim(), valor.trim());
+        if nome.is_empty() {
+            continue;
+        }
+        let tipo = if valor == "true" || valor == "false" {
+            "bool"
+        } else if valor.parse::<f64>().is_ok() {
+            "numero"
+        } else {
+            "texto"
+        };
+        campos.push(format!("{nome}:{tipo}"));
+    }
+    if campos.is_empty() {
+        None
+    } else {
+        Some(campos.join(", "))
+    }
 }
 
 /// Como o painel mostra um valor escrito (forma, valor).
@@ -1962,6 +2061,14 @@ pub struct PropriedadePainel {
 /// Formata o valor cru do painel para o QML exato (T32).
 fn formatar_valor(categoria: &str, texto: &str) -> Result<String, String> {
     match categoria {
+        // Já vem citado (opção da lista como `"right"`): passa como está.
+        "texto" if texto.len() >= 2
+            && texto.starts_with('"')
+            && texto.ends_with('"')
+            && !texto[1..texto.len() - 1].replace("\\\"", "").contains('"') =>
+        {
+            Ok(texto.to_string())
+        }
         "texto" => {
             let escapado = texto.replace('\\', "\\\\").replace('"', "\\\"");
             Ok(format!("\"{escapado}\""))
@@ -4210,6 +4317,51 @@ pub(crate) mod tests {
         assert!(pos("Margens") < pos("Posição no pai"));
         assert!(pos("Posição no pai") < pos("Avançado"));
         assert_eq!(linhas.iter().filter(|p| p.nome == "visible").count(), 1, "sem repetir");
+    }
+
+    /// Ações do cabeçalho e ListModel voltam para o painel no mesmo formato
+    /// que gravam (M20.2/M21.2): o painel edita com controle próprio.
+    #[test]
+    fn painel_le_acoes_e_esquema() {
+        use ustudio_core::catalog::Catalogo;
+        let cat =
+            Catalogo::carregar(&PathBuf::from(super::CATALOGO)).expect("catálogo do repo");
+        let doc = doc_de(concat!(
+            "import QtQuick 2.12\nimport Lomiri.Components 1.3\nPage {\n    id: pagina\n",
+            "    header: PageHeader {\n        id: topo\n",
+            "        trailingActionBar.actions: [\n",
+            "            Action { iconName: \"info\"; text: i18n.tr(\"Sobre\"); onTriggered: { pageStack.push(Qt.resolvedUrl(\"SobrePage.qml\")) } },\n",
+            "            Action { iconName: \"back\"; text: i18n.tr(\"Sair\"); onTriggered: { pageStack.pop() } }\n",
+            "        ]\n    }\n",
+            "    ListView {\n        id: lista\n        model: ListModel {\n",
+            "            ListElement {\n                nome: \"Exemplo 1\"\n                idade: 1\n                ativo: true\n            }\n",
+            "        }\n    }\n}\n"
+        ));
+        let de = |id: &str, nome: &str| {
+            let obj = doc.por_id(id).expect("id");
+            super::painel_do_objeto(&cat, &doc, obj)
+                .into_iter()
+                .find(|p| p.nome == nome)
+                .unwrap_or_else(|| panic!("{nome}"))
+        };
+        let acoes = de("topo", "trailingActionBar.actions");
+        assert_eq!(acoes.controle, "acoes");
+        assert_eq!(acoes.forma, "acoes");
+        assert_eq!(acoes.atual, "info|Sobre|SobrePage.qml\nback|Sair|voltar");
+        let vazio = de("topo", "leadingActionBar.actions");
+        assert_eq!((vazio.controle.as_str(), vazio.forma.as_str()), ("acoes", ""));
+        let modelo = de("lista", "model");
+        assert_eq!(modelo.controle, "esquema");
+        assert_eq!(modelo.forma, "esquema");
+        assert_eq!(modelo.atual, "nome:texto, idade:numero, ativo:bool");
+    }
+
+    /// Opção da lista que já vem entre aspas (`"right"`) não ganha aspas de
+    /// novo (gravava `"\"right\""`).
+    #[test]
+    fn texto_ja_entre_aspas_nao_dobra() {
+        assert_eq!(formatar_valor("texto", "\"right\"").unwrap(), "\"right\"");
+        assert_eq!(formatar_valor("texto", "Oi").unwrap(), "\"Oi\"");
     }
 
     /// A linha "posicao" diz quais eixos valem: dentro de Column só o

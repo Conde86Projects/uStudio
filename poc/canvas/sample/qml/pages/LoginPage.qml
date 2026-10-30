@@ -30,7 +30,7 @@ Page {
             text: i18n.tr("Entrar")
             color: theme.palette.normal.positive
             opacity: 1
-            iconPosition: "\"right\""
+            iconPosition: "right"
             onClicked: print("entrar:", emailField.text)
         }
     }

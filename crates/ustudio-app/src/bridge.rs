@@ -505,7 +505,9 @@ impl ponte::Ponte {
                             p.opcoes.join(","),
                             p.padrao.replace('|', "/"),
                             p.forma,
-                            p.atual.replace('\n', " ")
+                            // Quebra de linha vira o separador de registro
+                            // (U+001E): as ações do cabeçalho são uma por linha.
+                            p.atual.replace('\n', "\u{1e}")
                         )
                     })
                     .collect::<Vec<_>>()

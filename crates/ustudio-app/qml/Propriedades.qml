@@ -400,6 +400,15 @@ Column {
         "BottomEdgeHint.Active": "Ativa", "BottomEdgeHint.Locked": "Travada",
         "TextInput.SelectCharacters": "Por letra", "TextInput.SelectWords": "Por palavra",
         "TextEdit.SelectCharacters": "Por letra", "TextEdit.SelectWords": "Por palavra",
+        "ListView.InlineHeader": "Rola junto", "ListView.OverlayHeader": "Fixo por cima",
+        "ListView.PullBackHeader": "Some ao rolar",
+        "ListView.InlineFooter": "Rola junto", "ListView.OverlayFooter": "Fixo por cima",
+        "ListView.PullBackFooter": "Some ao rolar",
+        "ListView.ApplyRange": "Aplicar faixa", "ListView.StrictlyEnforceRange": "Faixa estrita",
+        "ListView.NoHighlightRange": "Sem faixa",
+        "ViewSection.FullString": "Texto inteiro", "ViewSection.FirstCharacter": "Primeira letra",
+        "ViewSection.InlineLabels": "No meio da lista", "ViewSection.CurrentLabelAtStart": "Atual no topo",
+        "ViewSection.NextLabelAtEnd": "Próximo no fim",
         "left": "À esquerda", "right": "À direita",
         "small": "Pequeno", "medium": "Médio", "large": "Grande"
     })
@@ -408,6 +417,8 @@ Column {
         if (limpo.length >= 2 && limpo[0] === "\"" && limpo[limpo.length - 1] === "\"")
             limpo = limpo.slice(1, -1);
         if (nomes[limpo] !== undefined) return nomes[limpo];
+        // Página (`LoginPage.qml`) aparece pelo nome, sem a extensão.
+        if (/\.qml$/.test(limpo)) return limpo.slice(0, -4);
         var ponto = limpo.lastIndexOf(".");
         var fim = ponto >= 0 ? limpo.slice(ponto + 1) : limpo;
         return fim.replace(/([a-z])([A-Z])/g, "$1 $2");
@@ -732,6 +743,8 @@ Column {
             sourceComponent: {
                 if (linha.expressao || linha.interruptor) return null;
                 if (linha.grupo === "margens" || linha.grupo === "recuo") return cMargens;
+                if (linha.item.controle === "acoes") return cAcoes;
+                if (linha.item.controle === "esquema") return cEsquema;
                 if (painel.ehObjeto(linha.item)) return cObjeto;
                 switch (linha.item.controle) {
                 case "arquivo": return cArquivo;
@@ -1020,6 +1033,206 @@ Column {
                     height: 28
                     text: String(parent.arredondar(parent.real)).replace(".", ",")
                     onAccepted: painel.gravar(linha.chave, linha.nome, text.replace(",", "."))
+                }
+            }
+        }
+
+        // Ações do cabeçalho (M20.2): cada ação é ícone, texto e destino
+        // (uma página ou Voltar). Grava a lista inteira a cada mudança.
+        Component {
+            id: cAcoes
+            Column {
+                id: acoes
+                width: linha.width
+                spacing: 6
+                property var itens: {
+                    var saida = [];
+                    var linhasAtuais = linha.item.forma === "acoes" && linha.item.atual !== ""
+                                       ? linha.item.atual.split("\u001e") : [];
+                    for (var i = 0; i < linhasAtuais.length; i++) {
+                        var p = linhasAtuais[i].split("|");
+                        if (p.length === 3) saida.push({ icone: p[0], texto: p[1], destino: p[2] });
+                    }
+                    return saida;
+                }
+                function gravar(lista) {
+                    var linhasNovas = [];
+                    for (var i = 0; i < lista.length; i++) {
+                        var a = lista[i];
+                        if (a.icone === "" || a.texto === "" || a.destino === "") continue;
+                        linhasNovas.push(a.icone + "|" + a.texto + "|" + a.destino);
+                    }
+                    painel.gravar(linha.chave, linha.nome, linhasNovas.join("\n"));
+                }
+                function trocar(i, campo, valor) {
+                    var lista = itens.slice();
+                    var a = { icone: lista[i].icone, texto: lista[i].texto, destino: lista[i].destino };
+                    a[campo] = valor;
+                    lista[i] = a;
+                    gravar(lista);
+                }
+                Text {
+                    visible: acoes.itens.length === 0
+                    text: "Nenhuma ação."
+                    color: estilo.textoApagado
+                    font.pixelSize: estilo.tamanhoMiudo
+                }
+                Repeater {
+                    model: acoes.itens
+                    delegate: Row {
+                        width: acoes.width
+                        spacing: 4
+                        CampoTexto {
+                            width: 64
+                            text: modelData.icone
+                            exemplo: "ícone"
+                            onFocadoChanged: painel.campoEmFoco = focado
+                            onAccepted: if (text !== modelData.icone) acoes.trocar(index, "icone", text)
+                            onParou: if (text !== "" && text !== modelData.icone) acoes.trocar(index, "icone", text)
+                        }
+                        CampoTexto {
+                            width: acoes.width - 64 - 96 - 28 - 12
+                            text: modelData.texto
+                            exemplo: "texto"
+                            onFocadoChanged: painel.campoEmFoco = focado
+                            onAccepted: if (text !== modelData.texto) acoes.trocar(index, "texto", text)
+                            onParou: if (text !== "" && text !== modelData.texto) acoes.trocar(index, "texto", text)
+                        }
+                        Seletor {
+                            width: 96
+                            valor: modelData.destino
+                            vazio: "destino"
+                            opcoes: painel.destinos(ponte ? ponte.paginas : "")
+                            onEscolhido: acoes.trocar(index, "destino", valor)
+                        }
+                        BotaoPlano {
+                            width: 28
+                            text: "×"
+                            corTexto: estilo.textoSecundario
+                            dica: "Tirar a ação"
+                            onClicked: {
+                                var lista = acoes.itens.slice();
+                                lista.splice(index, 1);
+                                acoes.gravar(lista);
+                            }
+                        }
+                    }
+                }
+                BotaoPlano {
+                    text: "+ Ação"
+                    corTexto: estilo.elo
+                    onClicked: {
+                        var lista = acoes.itens.slice();
+                        lista.push({ icone: "info", texto: "Ação", destino: "voltar" });
+                        acoes.gravar(lista);
+                    }
+                }
+            }
+        }
+
+        // Dados de exemplo da Lista (M21.2): os campos de cada item e o
+        // tipo; "Gerar" escreve um ListModel com 3 itens de exemplo.
+        Component {
+            id: cEsquema
+            Column {
+                id: esquema
+                width: linha.width
+                spacing: 6
+                property var campos: {
+                    var saida = [];
+                    var partes = linha.item.forma === "esquema" ? linha.item.atual.split(",") : [];
+                    for (var i = 0; i < partes.length; i++) {
+                        var p = partes[i].trim().split(":");
+                        if (p.length === 2) saida.push({ nome: p[0], tipo: p[1] });
+                    }
+                    return saida.length > 0 ? saida : [{ nome: "titulo", tipo: "texto" }];
+                }
+                // Cópia editável (só grava ao gerar).
+                property var rascunho: JSON.parse(JSON.stringify(campos))
+                function texto() {
+                    var partes = [];
+                    for (var i = 0; i < rascunho.length; i++)
+                        if (rascunho[i].nome !== "") partes.push(rascunho[i].nome + ":" + rascunho[i].tipo);
+                    return partes.join(", ");
+                }
+                function trocar(i, campo, valor) {
+                    var lista = rascunho.slice();
+                    var c = { nome: lista[i].nome, tipo: lista[i].tipo };
+                    c[campo] = valor;
+                    lista[i] = c;
+                    rascunho = lista;
+                }
+                Text {
+                    width: parent.width
+                    text: linha.item.forma === "esquema"
+                          ? "Cada item da lista tem estes campos:"
+                          : "Monte os campos de cada item e gere dados de exemplo:"
+                    color: estilo.textoSecundario
+                    font.pixelSize: estilo.tamanhoMiudo
+                    wrapMode: Text.WordWrap
+                }
+                Repeater {
+                    model: esquema.rascunho
+                    delegate: Row {
+                        width: esquema.width
+                        spacing: 4
+                        CampoTexto {
+                            width: esquema.width - 110 - 28 - 8
+                            text: modelData.nome
+                            exemplo: "nome do campo"
+                            // Guarda sem remontar a lista (manteria o foco).
+                            onTextChanged: esquema.rascunho[index].nome = text
+                        }
+                        Seletor {
+                            width: 110
+                            valor: modelData.tipo
+                            opcoes: [
+                                { valor: "texto", nome: "Texto", amostra: "" },
+                                { valor: "numero", nome: "Número", amostra: "" },
+                                { valor: "bool", nome: "Sim/não", amostra: "" }
+                            ]
+                            onEscolhido: esquema.trocar(index, "tipo", valor)
+                        }
+                        BotaoPlano {
+                            width: 28
+                            text: "×"
+                            corTexto: estilo.textoSecundario
+                            dica: "Tirar o campo"
+                            onClicked: {
+                                var lista = esquema.rascunho.slice();
+                                lista.splice(index, 1);
+                                esquema.rascunho = lista;
+                            }
+                        }
+                    }
+                }
+                Row {
+                    spacing: 6
+                    BotaoPlano {
+                        text: "+ Campo"
+                        corTexto: estilo.elo
+                        onClicked: {
+                            var lista = esquema.rascunho.slice();
+                            lista.push({ nome: "", tipo: "texto" });
+                            esquema.rascunho = lista;
+                        }
+                    }
+                    BotaoPlano {
+                        text: linha.item.forma === "esquema" ? "Gerar de novo" : "Gerar 3 itens de exemplo"
+                        primario: true
+                        onClicked: {
+                            var t = esquema.texto();
+                            if (t !== "") painel.gravar(linha.chave, linha.nome, t);
+                        }
+                    }
+                }
+                Text {
+                    visible: linha.item.forma === "esquema"
+                    width: parent.width
+                    text: "Gerar de novo troca os itens por exemplos; valores reais você troca no código."
+                    color: estilo.textoApagado
+                    font.pixelSize: estilo.tamanhoMiudo
+                    wrapMode: Text.WordWrap
                 }
             }
         }
@@ -1426,6 +1639,17 @@ Column {
                 }
             }
         }
+    }
+
+    // Destinos de uma ação: Voltar e as páginas do projeto.
+    function destinos(paginas) {
+        var saida = [{ valor: "voltar", nome: "← Voltar", amostra: "" }];
+        var lista = (paginas || "").split("\n");
+        for (var i = 0; i < lista.length; i++) {
+            if (lista[i] === "") continue;
+            saida.push({ valor: lista[i], nome: lista[i].replace(".qml", ""), amostra: "" });
+        }
+        return saida;
     }
 
     // Cores da lista: papéis do tema, LomiriColors e as do projeto.

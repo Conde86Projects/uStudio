@@ -261,7 +261,10 @@ O painel de ajuste do objeto selecionado. Ele se monta pelo **tipo** do objeto (
 | Alinhamento | Botões com ícone | `horizontalAlignment: Text.AlignHCenter` |
 | Margens | Caixa com os quatro lados, iguais ou separadas | `anchors.margins: units.gu(2)` |
 | Posição | Grade 3×3 | `anchors.centerIn: parent` |
-| Intervalo | Barra + campo | `opacity: 0.6` |
+| Intervalo | Barra + campo, na faixa do próprio objeto (Opacidade de 0 a 1; Controle deslizante do mínimo ao máximo dele) | `opacity: 0.6` |
+| Ações do cabeçalho | Uma linha por ação: ícone, texto, destino (← Voltar ou uma página) e ×; "+ Ação" | `trailingActionBar.actions: [Action { iconName: "info"; text: i18n.tr("Sobre"); onTriggered: { pageStack.push(…) } }]` |
+| Dados da lista | Os campos de cada item (nome e tipo: texto, número, sim/não), "+ Campo" e "Gerar 3 itens de exemplo" | `model: ListModel { ListElement { nome: "Exemplo 1"; idade: 1 } … }` |
+| Objeto | Nota "Objeto: monte no código" e "Editar no código" (delegado, cabeçalho da lista…) | — |
 
 **Estado de cada linha**
 
