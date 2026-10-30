@@ -132,6 +132,106 @@ pub fn ignorar(raiz: &std::path::Path, item: &str) -> Result<bool, String> {
     Ok(true)
 }
 
+/// Posição da caixa de uma página no Storyboard (M21.1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PosicaoCaixa {
+    /// Coluna em px (inteiro ≥ 0, como o `moverPara` do QML).
+    pub x: i64,
+    /// Linha em px (inteiro ≥ 0).
+    pub y: i64,
+}
+
+impl PosicaoCaixa {
+    /// Ancora em zero, como o `moverPara` do Storyboard.
+    #[must_use]
+    pub fn ancorada(x: i64, y: i64) -> Self {
+        Self {
+            x: x.max(0),
+            y: y.max(0),
+        }
+    }
+}
+
+/// Nome de página válido para o canvas: termina em `.qml`, base não
+/// vazia, sem pastas nem caracteres que quebram JSON/chave/ponte. Segue
+/// o que `listar_qml` aceita (qualquer nome de arquivo `.qml`), não a
+/// regra estrita de criação de páginas.
+fn pagina_canvas_valida(nome: &str) -> bool {
+    nome.ends_with(".qml")
+        && nome
+            .strip_suffix(".qml")
+            .is_some_and(|b| !b.is_empty() && !b.contains(['/', '\\', '"', ':', '|', '\n']))
+}
+
+/// Lê `.ustudio/canvas.json` (`{"posicoes": {"A.qml": {"x": 1, "y": 2}}}`).
+/// Ausente ou inválido: fila padrão (vazio), sem erro. Negativo ancora
+/// em zero; chave fora do formato de página é ignorada; com páginas
+/// listadas, entradas órfãs são podadas (a apagada some ao reabrir).
+pub fn ler_canvas(raiz: &std::path::Path) -> Vec<(String, PosicaoCaixa)> {
+    let texto = match std::fs::read_to_string(raiz.join(".ustudio/canvas.json")) {
+        Ok(texto) => texto,
+        Err(_) => return Vec::new(),
+    };
+    let valor: serde_json::Value = match serde_json::from_str(&texto) {
+        Ok(valor) => valor,
+        Err(_) => return Vec::new(),
+    };
+    let mut saidas: Vec<(String, PosicaoCaixa)> = valor
+        .get("posicoes")
+        .and_then(|p| p.as_object())
+        .map(|mapa| {
+            mapa.iter()
+                .filter(|(nome, _)| pagina_canvas_valida(nome))
+                .map(|(nome, ponto)| {
+                    let x = ponto.get("x").and_then(serde_json::Value::as_i64).unwrap_or(0);
+                    let y = ponto.get("y").and_then(serde_json::Value::as_i64).unwrap_or(0);
+                    (nome.clone(), PosicaoCaixa::ancorada(x, y))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    // Poda as órfãs sem tocar no arquivo (a próxima guarda reescreve).
+    let paginas = listar_qml(&raiz.join("qml/pages"));
+    if !paginas.is_empty() {
+        saidas.retain(|(pagina, _)| paginas.iter().any(|p| p == pagina));
+    }
+    saidas.sort_by(|a, b| a.0.cmp(&b.0));
+    saidas
+}
+
+/// Grava `.ustudio/canvas.json` ordenado por página, com clamp ≥ 0.
+/// Idêntico ao salvo: não reescreve o arquivo (devolve `false`). Nome
+/// fora do formato de página recusa sem gravar.
+pub fn gravar_canvas(
+    raiz: &std::path::Path,
+    posicoes: &[(String, PosicaoCaixa)],
+) -> Result<bool, String> {
+    for (nome, _) in posicoes {
+        if !pagina_canvas_valida(nome) {
+            return Err(format!("página inválida para o canvas: {nome}"));
+        }
+    }
+    // Última ocorrência vence; coordenadas ancoradas no construtor.
+    let mut mapa = std::collections::BTreeMap::new();
+    for (nome, ponto) in posicoes {
+        let ponto = PosicaoCaixa::ancorada(ponto.x, ponto.y);
+        mapa.insert(nome.clone(), serde_json::json!({"x": ponto.x, "y": ponto.y}));
+    }
+    let texto = format!(
+        "{{\n  \"posicoes\": {}\n}}\n",
+        serde_json::to_string_pretty(&mapa).map_err(|e| format!("serializar canvas: {e}"))?
+    );
+    let caminho = raiz.join(".ustudio/canvas.json");
+    if std::fs::read_to_string(&caminho).map(|atual| atual == texto).unwrap_or(false) {
+        return Ok(false);
+    }
+    if let Some(pai) = caminho.parent() {
+        std::fs::create_dir_all(pai).map_err(|e| format!("criar .ustudio: {e}"))?;
+    }
+    std::fs::write(&caminho, &texto).map_err(|e| format!("gravar canvas.json: {e}"))?;
+    Ok(true)
+}
+
 /// Único escritor do `.ustudio/designer.json`: grava `home` e `ignorar`
 /// juntos, para uma chave nunca apagar a outra.
 fn gravar_designer(
@@ -325,7 +425,7 @@ pub fn aviso_aparelho(aparelho: &str, framework: &str) -> Option<String> {
 }
 
 /// `.qml` da pasta (só o arquivo, ordenado); pasta ausente = vazio.
-fn listar_qml(dir: &std::path::Path) -> Vec<String> {
+pub(crate) fn listar_qml(dir: &std::path::Path) -> Vec<String> {
     let Ok(entradas) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -611,6 +711,89 @@ mod tests {
         let projeto = abrir(&base).expect("reabre");
         assert_eq!(projeto.home.as_deref(), Some("B.qml"));
         assert_eq!(projeto.ignorar, vec!["us:A.qml#1:cor-fixa".to_string()]);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M21.1: canvas.json salva e restaura posições; regravar igual não
+    /// toca o arquivo; nome fora do formato recusa sem gravar.
+    #[test]
+    fn canvas_salva_e_restaura_posicoes() {
+        let base = std::env::temp_dir().join("ustudio-m211-canvas");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("qml/pages")).expect("pastas");
+        let pos = |x: i64, y: i64| PosicaoCaixa { x, y };
+        // Fora de ordem: o arquivo sai ordenado por página.
+        let gravadas = vec![
+            ("Sobre.qml".to_string(), pos(410, 10)),
+            ("LoginPage.qml".to_string(), pos(210, 30)),
+        ];
+        assert!(gravar_canvas(&base, &gravadas).expect("grava"));
+        let texto = std::fs::read_to_string(base.join(".ustudio/canvas.json")).expect("lê");
+        assert!(
+            texto.find("LoginPage.qml").expect("página") < texto.find("Sobre.qml").expect("página2"),
+            "ordenado: {texto}"
+        );
+        // Reabrir: as posições voltam idênticas.
+        assert_eq!(
+            ler_canvas(&base),
+            vec![
+                ("LoginPage.qml".to_string(), pos(210, 30)),
+                ("Sobre.qml".to_string(), pos(410, 10)),
+            ],
+            "restaura"
+        );
+        // Reaplicar igual não reescreve o arquivo.
+        let mtime = std::fs::metadata(base.join(".ustudio/canvas.json"))
+            .expect("meta")
+            .modified()
+            .expect("tempo");
+        assert!(!gravar_canvas(&base, &gravadas).expect("repete"));
+        assert_eq!(
+            std::fs::metadata(base.join(".ustudio/canvas.json"))
+                .expect("meta2")
+                .modified()
+                .expect("tempo2"),
+            mtime,
+            "arquivo intacto"
+        );
+        // Nome fora do formato recusa sem gravar por cima.
+        let ruim = vec![("../fora.qml".to_string(), pos(1, 1))];
+        let e = gravar_canvas(&base, &ruim).expect_err("nome ruim");
+        assert!(e.contains("página inválida"), "erro: {e}");
+        assert_eq!(ler_canvas(&base).len(), 2, "nada gravou");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M21.1: ausente ou corrompido cai na fila padrão (vazio), sem erro;
+    /// negativo ancora em zero.
+    #[test]
+    fn canvas_tolerante_e_ancorado() {
+        let base = std::env::temp_dir().join("ustudio-m211-canvas-tolerante");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("qml/pages")).expect("pastas");
+        assert!(ler_canvas(&base).is_empty(), "sem arquivo: fila");
+        std::fs::create_dir_all(base.join(".ustudio")).expect("oculto");
+        std::fs::write(base.join(".ustudio/canvas.json"), "{ quebrou").expect("corrompe");
+        assert!(ler_canvas(&base).is_empty(), "corrompido: fila");
+        let pos = |x: i64, y: i64| PosicaoCaixa { x, y };
+        assert!(gravar_canvas(&base, &[("A.qml".to_string(), pos(-5, 7))]).expect("grava"));
+        assert_eq!(
+            ler_canvas(&base),
+            vec![("A.qml".to_string(), pos(0, 7))],
+            "ancora em zero"
+        );
+        // Órfã some ao reabrir (poda na leitura, sem tocar no arquivo).
+        std::fs::write(base.join("qml/pages/A.qml"), "import QtQuick 2.15\n").expect("página");
+        assert!(gravar_canvas(
+            &base,
+            &[("A.qml".to_string(), pos(0, 7)), ("Zzz.qml".to_string(), pos(1, 1))]
+        )
+        .expect("órfã"));
+        assert_eq!(
+            ler_canvas(&base),
+            vec![("A.qml".to_string(), pos(0, 7))],
+            "podou"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 }

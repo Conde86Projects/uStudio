@@ -190,6 +190,14 @@ pub mod ponte {
         #[qinvokable]
         fn miniatura(self: Pin<&mut Self>, nome: QString) -> QString;
 
+        /// Posições salvas do Storyboard (JSON ou `"erro: …"`).
+        #[qinvokable]
+        fn posicoes(self: Pin<&mut Self>) -> QString;
+
+        /// Guarda a posição da caixa (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn guardar_posicao(self: Pin<&mut Self>, nome: QString, x: i32, y: i32) -> QString;
+
         /// Desfaz a última edição: `"ok|Arq.qml"`.
         #[qinvokable]
         fn desfazer(self: Pin<&mut Self>) -> QString;
@@ -735,6 +743,20 @@ impl ponte::Ponte {
     /// Miniatura da página para o storyboard.
     pub fn miniatura(self: Pin<&mut Self>, nome: QString) -> QString {
         QString::from(&crate::stage::miniatura(&String::from(&nome)))
+    }
+
+    /// Posições salvas do Storyboard (JSON ou `"erro: …"`).
+    pub fn posicoes(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::posicoes())
+    }
+
+    /// Guarda a posição da caixa (`"ok"` ou `"erro: …"`).
+    pub fn guardar_posicao(self: Pin<&mut Self>, nome: QString, x: i32, y: i32) -> QString {
+        QString::from(&crate::stage::guardar_posicao(
+            &String::from(&nome),
+            x as i64,
+            y as i64,
+        ))
     }
 
     /// Define a propriedade (valor cru do painel): `"ok|chave|rotulo"`.

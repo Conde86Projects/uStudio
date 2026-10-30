@@ -2447,6 +2447,74 @@ pub fn miniatura(nome: &str) -> String {
     }
 }
 
+/// Raiz do projeto a partir do estado (a origem JÁ é a pasta qml).
+fn raiz_projeto(estado: &EstadoCanvas) -> Result<std::path::PathBuf, String> {
+    estado
+        .origem
+        .parent()
+        .ok_or("sem raiz do projeto".to_string())
+        .map(|r| r.to_path_buf())
+}
+
+/// Guarda a posição da caixa no `.ustudio/canvas.json` (M21.1): funde com
+/// o salvo, poda páginas apagadas e ancora em zero. Devolve se gravou.
+pub fn guardar_posicao_em(
+    estado: &mut EstadoCanvas,
+    nome: &str,
+    x: i64,
+    y: i64,
+) -> Result<bool, String> {
+    let paginas = crate::projeto::listar_qml(&estado.origem.join("pages"));
+    if !paginas.iter().any(|p| p == nome) {
+        return Err(format!("página fora de qml/pages: {nome}"));
+    }
+    let raiz = raiz_projeto(estado)?;
+    let mut salvas = crate::projeto::ler_canvas(&raiz);
+    // Poda as apagadas sem corromper o resto; a nova entra no lugar.
+    salvas.retain(|(pagina, _)| paginas.iter().any(|p| p == pagina));
+    let ponto = crate::projeto::PosicaoCaixa::ancorada(x, y);
+    match salvas.iter_mut().find(|(pagina, _)| pagina == nome) {
+        Some((_, atual)) => *atual = ponto,
+        None => salvas.push((nome.to_string(), ponto)),
+    }
+    crate::projeto::gravar_canvas(&raiz, &salvas)
+}
+
+/// Posições salvas como JSON (`{"A.qml": {"x": 1, "y": 2}}`) para o
+/// Storyboard semear `pos` antes do primeiro desenho (M21.1).
+pub fn posicoes_em(estado: &EstadoCanvas) -> Result<String, String> {
+    let raiz = raiz_projeto(estado)?;
+    let mut mapa = serde_json::Map::new();
+    for (nome, ponto) in crate::projeto::ler_canvas(&raiz) {
+        mapa.insert(nome, serde_json::json!({"x": ponto.x, "y": ponto.y}));
+    }
+    serde_json::to_string(&mapa).map_err(|e| format!("serializar posições: {e}"))
+}
+
+/// Posições salvas do Storyboard pelo `PRONTO` (JSON ou `"erro: …"`).
+pub fn posicoes() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match posicoes_em(&guarda) {
+        Ok(json) => json,
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Guarda a posição da caixa pelo `PRONTO` (`"ok"` ou `"erro: …"`).
+pub fn guardar_posicao(nome: &str, x: i64, y: i64) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match guardar_posicao_em(&mut guarda, nome, x, y) {
+        Ok(_) => "ok".to_string(),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Mapa do storyboard pelo `PRONTO` (linhas ou `"erro: …"`).
 pub fn mapa() -> String {
     let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
@@ -4871,6 +4939,72 @@ pub(crate) mod tests {
         assert_eq!(std::fs::read_to_string(&arq).expect("lê3"), antes, "byte a byte");
         let depois = super::mapa_em(&estado).expect("mapa depois");
         assert!(!depois.contains("seta|"), "sem seta: {depois}");
+    }
+
+    /// M21.1: guardar_posicao persiste, poda a página apagada e alimenta
+    /// o `posicoes_em` que semeia o Storyboard ao reabrir.
+    #[test]
+    fn storyboard_posicao_persiste_e_poda() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("storyboard-pos");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        assert!(
+            super::guardar_posicao_em(&mut estado, "LoginPage.qml", 210, 30).expect("guarda"),
+            "gravou"
+        );
+        let json = super::posicoes_em(&estado).expect("json");
+        assert!(
+            json.contains("\"LoginPage.qml\"") && json.contains("\"x\":210") && json.contains("\"y\":30"),
+            "semeia: {json}"
+        );
+        // Reabrir: leitura fresca do disco volta idêntica.
+        assert_eq!(
+            crate::projeto::ler_canvas(&raiz),
+            vec![(
+                "LoginPage.qml".to_string(),
+                crate::projeto::PosicaoCaixa { x: 210, y: 30 }
+            )],
+            "restaura"
+        );
+        // Repetir igual não reescreve.
+        assert!(
+            !super::guardar_posicao_em(&mut estado, "LoginPage.qml", 210, 30).expect("repete"),
+            "idêntico não grava"
+        );
+        // Página desconhecida recusa sem tocar no salvo.
+        let e = super::guardar_posicao_em(&mut estado, "Fantasma.qml", 1, 1).expect_err("desconhecida");
+        assert!(e.contains("fora de qml/pages"), "erro: {e}");
+        // Entrada órfã é podada no próximo guardar, sem corromper o resto.
+        crate::projeto::gravar_canvas(
+            &raiz,
+            &[
+                ("Fantasma.qml".to_string(), crate::projeto::PosicaoCaixa { x: 1, y: 2 }),
+                ("LoginPage.qml".to_string(), crate::projeto::PosicaoCaixa { x: 210, y: 30 }),
+            ],
+        )
+        .expect("órfã");
+        super::guardar_posicao_em(&mut estado, "LoginPage.qml", 220, 30).expect("move");
+        let salvas = crate::projeto::ler_canvas(&raiz);
+        assert!(
+            !salvas.iter().any(|(n, _)| n == "Fantasma.qml"),
+            "podou: {salvas:?}"
+        );
+        assert_eq!(
+            salvas,
+            vec![(
+                "LoginPage.qml".to_string(),
+                crate::projeto::PosicaoCaixa { x: 220, y: 30 }
+            )],
+            "resto intacto"
+        );
+        // JSON corrompido semeia fila vazia, sem erro.
+        std::fs::write(raiz.join(".ustudio/canvas.json"), "{ quebrou").expect("corrompe");
+        assert_eq!(
+            super::posicoes_em(&estado).expect("fila"),
+            "{}",
+            "corrompido: fila"
+        );
     }
 
     /// M15.2: três páginas navegando em cadeia — 3 `pag|`, 2 `seta|`,

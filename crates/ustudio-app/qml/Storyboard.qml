@@ -59,6 +59,8 @@ Item {
         var p = pos;
         p[nome] = { x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)) };
         pos = p;
+        if (ponte && typeof ponte.guardar_posicao === "function")
+            ponte.guardar_posicao(nome, p[nome].x, p[nome].y);
         tela.requestPaint();
     }
 
@@ -80,6 +82,23 @@ Item {
 
     function recarregar() {
         if (!ponte) return;
+        // Semeia as posições salvas (M21.1); sem salvo, vale a fila.
+        // Valida como o `moverPara`: objeto com números finitos, inteiros ≥ 0.
+        if (typeof ponte.posicoes === "function") {
+            try {
+                var salvas = JSON.parse(ponte.posicoes());
+                if (salvas && typeof salvas === "object") {
+                    var limpas = {};
+                    for (var nome in salvas) {
+                        var p = salvas[nome];
+                        if (p && typeof p === "object" && isFinite(p.x) && isFinite(p.y))
+                            limpas[nome] = { x: Math.max(0, Math.round(p.x)), y: Math.max(0, Math.round(p.y)) };
+                    }
+                    pos = limpas;
+                }
+            } catch (e) {
+            }
+        }
         var bruto = ponte.storyboard();
         if (bruto.indexOf("erro: ") === 0) {
             erro = bruto;
