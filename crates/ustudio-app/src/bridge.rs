@@ -73,6 +73,16 @@ pub mod ponte {
         fn inserir(self: Pin<&mut Self>, pai: QString, indice: i32, componente: QString)
             -> QString;
 
+        /// Insere a cascata (contêiner + filhos separados por `,`): mesmo protocolo.
+        #[qinvokable]
+        fn inserir_cascata(
+            self: Pin<&mut Self>,
+            pai: QString,
+            indice: i32,
+            componente: QString,
+            filhos: QString,
+        ) -> QString;
+
         /// Move o objeto para o (pai, índice visual): mesmo protocolo.
         #[qinvokable]
         fn mover(self: Pin<&mut Self>, objeto: QString, pai: QString, indice: i32) -> QString;
@@ -522,6 +532,33 @@ impl ponte::Ponte {
             &String::from(&pai),
             indice.max(0) as usize,
             &String::from(&componente),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Insere a cascata (contêiner + filhos separados por `,`): mesmo protocolo.
+    pub fn inserir_cascata(
+        mut self: Pin<&mut Self>,
+        pai: QString,
+        indice: i32,
+        componente: QString,
+        filhos: QString,
+    ) -> QString {
+        let partes: Vec<String> = String::from(&filhos)
+            .split(',')
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect();
+        let refs: Vec<&str> = partes.iter().map(String::as_str).collect();
+        let r = crate::stage::inserir_cascata(
+            &String::from(&pai),
+            indice.max(0) as usize,
+            &String::from(&componente),
+            &refs,
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());

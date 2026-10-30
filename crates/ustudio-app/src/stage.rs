@@ -1683,6 +1683,120 @@ pub fn inserir_em(
     Ok((chave, rotulo))
 }
 
+/// Id sequencial da cascata: livre no documento e entre os já
+/// reservados do bloco (dois `Button` viram `button1`, `button2`).
+fn proximo_id_reservado(doc: &QmlDocument, usados: &mut Vec<String>, base: &str) -> String {
+    let mut n = 1;
+    loop {
+        let candidato = format!("{base}{n}");
+        if doc.por_id(&candidato).is_none() && !usados.contains(&candidato) {
+            usados.push(candidato.clone());
+            return candidato;
+        }
+        n += 1;
+    }
+}
+
+/// Insere o contêiner com os filhos encadeados num passo só do desfazer
+/// (M27.2): um `InsertObject` com o bloco composto. Valida o pai (aceita
+/// filhos), o contêiner (objeto que aceita filhos, no framework) e cada
+/// filho (tipo do catálogo, framework, amarra estrutural); ids
+/// sequenciais estáveis sem colidir entre si nem com o documento.
+pub fn inserir_cascata_em(
+    estado: &mut EstadoCanvas,
+    chave_pai: &str,
+    indice_visual: usize,
+    componente: &str,
+    filhos: &[&str],
+) -> Result<(String, String), String> {
+    use ustudio_core::catalog::Catalogo;
+    use ustudio_core::qml_source::EditOp;
+    let (_alvo, doc, pai) = alvo_por_chave(estado, chave_pai)?;
+    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let tipo_pai = doc.objeto(pai).type_name.clone();
+    if !cat.aceita_filhos(&tipo_pai) {
+        return Err(format!("{tipo_pai} não aceita filho ({componente})"));
+    }
+    // Amarra estrutural entra pelo inserir simples (vira `header:` ou
+    // `extension:`, nunca objeto em cascata).
+    if matches!(componente, "PageHeader" | "Sections") {
+        return Err(format!("{componente} entra pelo inserir simples"));
+    }
+    if !cat.aceita_filhos(componente) {
+        return Err(format!("{componente} não aceita filho"));
+    }
+    // Mesmo portão de framework do inserir simples, para o contêiner e
+    // cada filho.
+    if let Some(raiz) = estado.origem.parent() {
+        if let Some(fw) = crate::projeto::ler_chave_texto(&raiz.join("manifest.json")) {
+            for tipo in std::iter::once(componente).chain(filhos.iter().copied()) {
+                if !cat.suportado_em(tipo, &fw) {
+                    return Err(format!("{tipo} não roda em {fw}"));
+                }
+            }
+        }
+    }
+    for filho in filhos {
+        if matches!(*filho, "PageHeader" | "Sections")
+            && Catalogo::vinculo_estrutural(filho, componente).is_none()
+        {
+            let esperado = if *filho == "PageHeader" {
+                "Page"
+            } else {
+                "PageHeader"
+            };
+            return Err(format!("{filho} só entra em {esperado}"));
+        }
+    }
+    let mut usados = Vec::new();
+    let id_chapeu = proximo_id_reservado(&doc, &mut usados, &componente.to_lowercase());
+    let base = cat
+        .molde_com_id(componente, &id_chapeu)
+        .map_err(|e| format!("molde: {e}"))?;
+    let Some(base) = base.trim_end().strip_suffix('}') else {
+        return Err(format!("molde sem bloco: {componente}"));
+    };
+    let mut bloco = base.to_string();
+    for filho in filhos {
+        let id_filho = proximo_id_reservado(&doc, &mut usados, &filho.to_lowercase());
+        let pepita = cat
+            .molde_com_id(filho, &id_filho)
+            .map_err(|e| format!("molde: {e}"))?;
+        for linha in pepita.lines() {
+            bloco.push('\n');
+            bloco.push_str("    ");
+            bloco.push_str(linha);
+        }
+    }
+    bloco.push_str("\n}");
+    let relativo: PathBuf = _alvo
+        .caminho
+        .strip_prefix(&estado.origem)
+        .map_err(|_| "fora da origem".to_string())?
+        .to_path_buf();
+    let marcados = marcados_no_staging(estado, &relativo, pai)?;
+    let irmaos: Vec<usize> = doc.objeto(pai).children.clone();
+    let real = indice_real(&irmaos, &marcados, indice_visual);
+    let op = EditOp::InsertObject {
+        parent: doc.referencia(pai),
+        index: real,
+        snippet: bloco,
+    };
+    aplicar_e_gravar(estado, &_alvo, &doc, &op)?;
+    let chave = estado
+        .todos
+        .iter()
+        .find(|i| i.id.as_deref() == Some(&id_chapeu))
+        .map(|i| i.chave.clone())
+        .ok_or("inserido sumiu do mapa")?;
+    let rotulo = estado
+        .mapa
+        .get(&chave)
+        .cloned()
+        .ok_or("inserido sem rótulo")?;
+    Ok((chave, rotulo))
+}
+
 /// Move o bloco para o (pai, índice visual) e reestagia.
 ///
 /// Mesmo pai: o visual conta com o próprio objeto; o ajuste (−1 depois
@@ -2097,6 +2211,53 @@ fn pai_de(doc: &QmlDocument, obj: usize) -> Option<usize> {
     doc.objects.iter().position(|o| o.children.contains(&obj))
 }
 
+/// Valida a amarração (M27.1): `fill`/`centerIn` querem `parent` nu;
+/// lateral quer `<alvo>.<linha>` do próprio eixo, com `parent` ou id
+/// existente no documento (nunca o próprio). Devolve o valor normalizado;
+/// fora disso recusa em português, sem gravar nada.
+fn validar_amarracao(
+    doc: &QmlDocument,
+    obj: usize,
+    nome: &str,
+    texto: &str,
+) -> Result<String, String> {
+    let limpo = texto.trim();
+    if nome == "anchors.fill" || nome == "anchors.centerIn" {
+        return if limpo == "parent" {
+            Ok(limpo.to_string())
+        } else {
+            Err(format!("{nome} aceita só parent: {texto}"))
+        };
+    }
+    let (alvo, linha) = limpo
+        .split_once('.')
+        .ok_or_else(|| format!("{nome} quer alvo.linha (ex.: parent.left): {texto}"))?;
+    let eixo_h = matches!(
+        nome,
+        "anchors.left" | "anchors.right" | "anchors.horizontalCenter"
+    );
+    let linha_ok = if eixo_h {
+        matches!(linha, "left" | "right" | "horizontalCenter")
+    } else {
+        matches!(linha, "top" | "bottom" | "verticalCenter")
+    };
+    if !linha_ok {
+        return Err(format!("{nome} fora do eixo ({linha}): {texto}"));
+    }
+    if alvo == "parent" {
+        return Ok(format!("parent.{linha}"));
+    }
+    let proprio = doc.objeto(obj).id.as_deref().unwrap_or("");
+    if !alvo.is_empty() && alvo == proprio {
+        return Err(format!("âncora no próprio id ({alvo}): {texto}"));
+    }
+    let existe = doc.objects.iter().any(|o| o.id.as_deref() == Some(alvo));
+    if !existe {
+        return Err(format!("alvo da âncora não existe ({alvo}): {texto}"));
+    }
+    Ok(format!("{alvo}.{linha}"))
+}
+
 /// Edições da Posição no pai: `h` (esquerda, centro, direita, preencher,
 /// nenhum) e `v` (topo, meio, base, nenhum); `""` mantém o eixo. Dentro
 /// de Column o vertical não vale; em Row, o horizontal; em Grid/Flow,
@@ -2448,10 +2609,22 @@ pub fn definir_em(
     // M20.2: barras de ações do cabeçalho serializam no formato do fonte.
     let eh_barra_acoes = tipo_objeto == "PageHeader"
         && (nome == "leadingActionBar.actions" || nome == "trailingActionBar.actions");
-    let categoria = cat
-        .propriedade(&tipo_objeto, nome)
-        .map(|p| p.tipo)
-        .unwrap_or_default();
+    // M27.1: margem de âncora é medida em todo `Item` (o catálogo por
+    // tipo não repete o óbvio); o resto segue o catálogo.
+    let categoria = if matches!(
+        nome,
+        "anchors.margins"
+            | "anchors.topMargin"
+            | "anchors.leftMargin"
+            | "anchors.rightMargin"
+            | "anchors.bottomMargin"
+    ) {
+        "medida".to_string()
+    } else {
+        cat.propriedade(&tipo_objeto, nome)
+            .map(|p| p.tipo)
+            .unwrap_or_default()
+    };
     // M21.2: `model` da ListView com `:` (ou vazio) vira esquema
     // `chave:tipo`; sem dois-pontos, vale o caminho genérico de antes.
     // O vazio recusa em vez de gravar `""` sem sentido.
@@ -2460,7 +2633,11 @@ pub fn definir_em(
         && (texto.contains(':') || texto.trim().is_empty());
     let recuo = doc.objeto(obj).indent.clone();
     let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
-    let mut valor = if eh_barra_acoes {
+    // M27.1: amarração valida o alvo (parent ou id existente + linha do
+    // eixo); margem continua medida (`units.gu`, minúsculo canônico).
+    let mut valor = if ANCORAS.contains(&nome) {
+        validar_amarracao(&doc, obj, nome, texto)?
+    } else if eh_barra_acoes {
         serializar_acoes(texto, &format!("{recuo}{passo}"), passo)?
     } else if eh_esquema {
         let campos = parse_esquema(texto)?;
@@ -3321,6 +3498,24 @@ pub fn inserir(chave_pai: &str, indice_visual: usize, componente: &str) -> Strin
     }
 }
 
+/// Insere a cascata pelo `PRONTO` (mesmo protocolo do inserir; filhos
+/// como fatia).
+pub fn inserir_cascata(
+    chave_pai: &str,
+    indice_visual: usize,
+    componente: &str,
+    filhos: &[&str],
+) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match inserir_cascata_em(&mut guarda, chave_pai, indice_visual, componente, filhos) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Move pelo `PRONTO` (mesmo protocolo do inserir).
 pub fn mover(chave_obj: &str, chave_pai: &str, indice_visual: usize) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
@@ -4075,6 +4270,127 @@ pub(crate) mod tests {
         let texto2 =
             std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê");
         assert!(texto2.contains("id: button2"), "gravou button2");
+    }
+
+    /// M27.2: cascata insere contêiner + filhos num passo só; um desfazer
+    /// tira o bloco inteiro sem resíduo e o refazer traz tudo de volta.
+    #[test]
+    fn inserir_cascata_bloco_unico_desfaz_tudo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m27-cascata");
+        let mut estado = estado_local(origem);
+        let fundo = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
+        let base = super::medir_em(&estado);
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave, rotulo) =
+            super::inserir_cascata_em(&mut estado, &chave_form, 99, "Column", &["Button", "Label"])
+                .expect("cascata");
+        assert!(chave.starts_with("us:LoginPage.qml#"), "chave: {chave}");
+        assert!(rotulo.contains("Column"), "rótulo: {rotulo}");
+        let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
+        assert!(texto.contains("Column {"), "bloco: {texto}");
+        assert!(texto.contains("id: column1"), "contêiner: {texto}");
+        assert!(texto.contains("spacing: units.gu(2)"), "grade: {texto}");
+        assert!(texto.contains("id: button1"), "filho 1: {texto}");
+        assert!(texto.contains("id: label1"), "filho 2: {texto}");
+        let cheio = super::medir_em(&estado);
+        assert_eq!(cheio.nos, base.nos + 3, "três nós a mais");
+        assert_eq!((cheio.desfazer, cheio.refazer), (1, 0), "um passo só");
+        super::desfazer_em(&mut estado).expect("desfaz o bloco");
+        assert_eq!(
+            std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê"),
+            fundo,
+            "sem resíduo"
+        );
+        let vazio = super::medir_em(&estado);
+        assert_eq!((vazio.desfazer, vazio.refazer), (0, 1), "vai e volta");
+        assert_eq!(vazio.nos, base.nos, "nós de volta");
+        super::refazer_em(&mut estado).expect("refaz o bloco");
+        let texto2 =
+            std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê");
+        assert!(texto2.contains("id: column1"), "bloco voltou: {texto2}");
+    }
+
+    /// M27.2: a grade sai com espaçamento em `gu` como linha e coluna.
+    #[test]
+    fn inserir_cascata_grade_traz_espacamento() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m27-cascata-grade");
+        let mut estado = estado_local(origem);
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        super::inserir_cascata_em(&mut estado, &chave_form, 99, "Grid", &["Label"])
+            .expect("grade");
+        let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
+        assert!(texto.contains("Grid {"), "bloco: {texto}");
+        assert!(texto.contains("spacing: units.gu(2)"), "grade: {texto}");
+        assert!(!texto.contains("Units.gu"), "minúsculo: {texto}");
+        super::desfazer_em(&mut estado).expect("desfaz a grade");
+        let texto2 =
+            std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê");
+        assert!(!texto2.contains("Grid {"), "sem resíduo: {texto2}");
+    }
+
+    /// M27.2: cascata recusa contêiner-folha, filho estrutural e tipo
+    /// fora do catálogo sem gravar nada nem empilhar passo.
+    #[test]
+    fn inserir_cascata_recusa_sem_gravar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m27-cascata-recusa");
+        let mut estado = estado_local(origem);
+        let fundo = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        for (pai, cont, filhos, dica) in [
+            (chave_botao.clone(), "Column", &["Button"][..], "folha não contém"),
+            (chave_form.clone(), "Button", &["Label"][..], "contêiner-folha"),
+            (
+                chave_form.clone(),
+                "Column",
+                &["PageHeader"][..],
+                "amarra estrutural",
+            ),
+            (
+                chave_form.clone(),
+                "Column",
+                &["Fantasma"][..],
+                "tipo desconhecido",
+            ),
+        ] {
+            let e = super::inserir_cascata_em(&mut estado, &pai, 99, cont, filhos)
+                .expect_err(&format!("recusa: {dica}"));
+            assert!(!e.is_empty(), "erro explica: {dica}");
+        }
+        assert_eq!(
+            std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê"),
+            fundo,
+            "nada gravado"
+        );
+        let base = super::medir_em(&estado);
+        assert_eq!((base.desfazer, base.refazer), (0, 0), "sem passo");
     }
 
     /// M14.1: a fábrica instancia os tipos livres do catálogo — molde no
@@ -5370,6 +5686,131 @@ pub(crate) mod tests {
             nomes(&super::ops_posicionar(&doc, b, "direita", "base")),
             vec!["+anchors.right=parent.right"],
             "Column ignora o vertical"
+        );
+    }
+
+    /// M27.1: amarrações aceitam `parent` e ids irmãos com a linha do
+    /// eixo; o resto recusa em português, sem normalizar nada.
+    #[test]
+    fn validar_amarracao_resolve_alvo_e_linha() {
+        let doc = doc_de(
+            "import QtQuick 2.12\nItem {\n    id: raiz\n    Label {\n        id: a\n    }\n    Label {\n        id: b\n    }\n}\n",
+        );
+        let a = doc.por_id("a").expect("a");
+        let vale = |nome: &str, texto: &str| super::validar_amarracao(&doc, a, nome, texto);
+        assert_eq!(vale("anchors.fill", "parent").expect("fill"), "parent");
+        assert_eq!(
+            vale("anchors.left", "parent.left").expect("pai"),
+            "parent.left"
+        );
+        assert_eq!(vale("anchors.top", "b.bottom").expect("irmão"), "b.bottom");
+        for (nome, texto) in [
+            ("anchors.left", "parent"),
+            ("anchors.fill", "parent.left"),
+            ("anchors.left", "parent.top"),
+            ("anchors.left", "fantasma.right"),
+            ("anchors.left", "a.right"),
+            ("anchors.left", "b"),
+            ("anchors.centerIn", "b"),
+        ] {
+            let e = vale(nome, texto).expect_err(&format!("recusa {nome}={texto}"));
+            assert!(!e.is_empty(), "erro explica: {nome}={texto}");
+        }
+    }
+
+    /// M27.1: amarrações gravam pelo `definir` (margem vira `units.gu`),
+    /// reestagiam e desfazem byte a byte; recusa não grava nem reestagia.
+    #[test]
+    fn amarracao_grava_margem_em_gu_e_desfaz() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let base = copia_amostra("m27-amarracao");
+        let arq = base.join("pages/LoginPage.qml");
+        if PRONTO.get().is_none() {
+            preparar(&base, "qml/pages/LoginPage.qml").expect("prepara");
+        } else {
+            trocar_origem(&base, "qml/pages/LoginPage.qml").expect("foca");
+        }
+        let fundo = std::fs::read_to_string(&arq).expect("lê");
+        let chave = PRONTO
+            .get()
+            .expect("foco")
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let versao_antes = PRONTO
+            .get()
+            .expect("foco")
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .versao;
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            definir_em(&mut estado, &chave, "anchors.fill", "parent").expect("ancora");
+            definir_em(&mut estado, &chave, "anchors.margins", "4").expect("margem");
+        }
+        let texto = std::fs::read_to_string(&arq).expect("lê editado");
+        assert!(texto.contains("anchors.fill: parent"), "amarra: {texto}");
+        assert!(texto.contains("anchors.margins: units.gu(4)"), "gu: {texto}");
+        assert!(
+            !texto.contains("Units.gu") && !texto.contains(": 4"),
+            "sem pixel bruto: {texto}"
+        );
+        assert_eq!(
+            PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .versao,
+            versao_antes + 2,
+            "cada gravação reestagia"
+        );
+        for (nome, texto) in [
+            ("anchors.left", "fantasma.right"),
+            ("anchors.margins", "quatro"),
+        ] {
+            let e = {
+                let mut estado = PRONTO
+                    .get()
+                    .expect("foco")
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                definir_em(&mut estado, &chave, nome, texto).expect_err("recusa")
+            };
+            assert!(!e.is_empty(), "erro em português: {nome}");
+        }
+        assert_eq!(
+            PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .versao,
+            versao_antes + 2,
+            "recusa não reestagia"
+        );
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            desfazer_em(&mut estado).expect("desfaz margem");
+            desfazer_em(&mut estado).expect("desfaz âncora");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê final"),
+            fundo,
+            "byte a byte"
         );
     }
 
