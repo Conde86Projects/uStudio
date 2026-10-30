@@ -237,6 +237,20 @@ impl SessaoEdicao {
         Ok(arquivo.to_path_buf())
     }
 
+    /// Profundidade das pilhas `(desfazer, refazer)` somando todos os
+    /// arquivos (M24.2: telemetria só-leitura, sem tocar na sessão).
+    /// Conta os textos guardados (`refeitos` só repete `posteriores`).
+    #[must_use]
+    pub fn passos(&self) -> (usize, usize) {
+        let (mut desfazer, mut refazer) = (0, 0);
+        for historico in self.historicos.values() {
+            let (d, r) = historico.passos();
+            desfazer += d;
+            refazer += r;
+        }
+        (desfazer, refazer)
+    }
+
     /// Desfaz a última gravação da sessão, em qualquer arquivo.
     ///
     /// # Erros

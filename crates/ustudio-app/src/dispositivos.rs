@@ -477,6 +477,169 @@ pub fn perfil_de(base: &Path, nome: &str) -> Option<String> {
 }
 
 /// Todos os registrados, por nome (pasta sem `dispositivo.json` é ignorada).
+/// Entradas da amostra de telemetria (M24.1): caminhos explícitos para a
+/// suite não depender do hospedeiro; a produção resolve os reais.
+pub struct Fontes<'a> {
+    /// Registro de aparelhos (`devices/`).
+    pub base: &'a Path,
+    /// Arquivo de registro de processos (`processos.rs`).
+    pub registro_processos: &'a Path,
+    /// Pastas a sondar no disco.
+    pub pastas: &'a [&'a Path],
+    /// `(nome, presente)` dos binários exigidos.
+    pub bins: &'a [(&'a str, bool)],
+}
+
+/// Sonda de escrita numa pasta: cria e apaga um arquivo de prova.
+fn disco_sondar(pasta: &Path) -> &'static str {
+    if !pasta.exists() {
+        return "ausente";
+    }
+    let prova = pasta.join(".ustudio-sonda");
+    match std::fs::write(&prova, "sonda").and_then(|()| std::fs::remove_file(&prova)) {
+        Ok(()) => "ok",
+        Err(_) => "restrito",
+    }
+}
+
+/// Amostra do GuardaCadeia (M24.1): `"fonte|estado|detalhe"`, uma linha por
+/// fonte, em português para a T0 consumir (`aparelhos`, `processos`, `bin`,
+/// `disco`). Sem QEMU de verdade: só registro, contagens e sondas de disco.
+#[must_use]
+pub fn amostrar_em(fontes: &Fontes) -> String {
+    let mut linhas = vec![
+        format!(
+            "aparelhos|{}|registrados",
+            listar_em(fontes.base).len()
+        ),
+        format!(
+            "processos|{}|ativos",
+            crate::processos::listar_em(fontes.registro_processos, usize::MAX).len()
+        ),
+    ];
+    for (nome, presente) in fontes.bins {
+        linhas.push(format!(
+            "bin|{}|{nome}",
+            if *presente { "ok" } else { "ausente" }
+        ));
+    }
+    for pasta in fontes.pastas {
+        linhas.push(format!("disco|{}|{}", disco_sondar(pasta), pasta.display()));
+    }
+    linhas.join("\n")
+}
+
+/// Última amostra publicada (M24.1): a ponte lê aqui a cada polling.
+static ULTIMA: std::sync::OnceLock<std::sync::Mutex<String>> = std::sync::OnceLock::new();
+
+fn ultima() -> &'static std::sync::Mutex<String> {
+    ULTIMA.get_or_init(|| std::sync::Mutex::new(String::new()))
+}
+
+/// Guarda a amostra para a ponte (`telemetria`).
+pub fn publicar_amostra(texto: &str) {
+    if let Ok(mut guarda) = ultima().lock() {
+        *guarda = texto.to_string();
+    }
+}
+
+/// Amostra mais recente (vazia antes da primeira).
+#[must_use]
+pub fn ultima_amostra() -> String {
+    ultima().lock().map(|g| g.clone()).unwrap_or_default()
+}
+
+/// Sonda periódica (M24.1): o fio amostra e publica até parar.
+pub struct Sonda {
+    parada: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    fio: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Sonda {
+    /// Liga o fio (`fonte` a cada `intervalo_ms`; 0 = sem pausa, só teste).
+    pub fn iniciar(
+        intervalo_ms: u64,
+        fonte: impl Fn() -> String + Send + 'static,
+    ) -> std::io::Result<Self> {
+        use std::sync::atomic::Ordering;
+        let parada = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let volta = parada.clone();
+        let fio = std::thread::Builder::new()
+            .name("telemetria".to_string())
+            .spawn(move || {
+                while !volta.load(Ordering::Relaxed) {
+                    publicar_amostra(&fonte());
+                    std::thread::sleep(std::time::Duration::from_millis(intervalo_ms));
+                }
+            })?;
+        Ok(Self {
+            parada,
+            fio: Some(fio),
+        })
+    }
+
+    /// Para e espera o fio (idempotente).
+    pub fn parar(&mut self) {
+        use std::sync::atomic::Ordering;
+        self.parada.store(true, Ordering::Relaxed);
+        if let Some(fio) = self.fio.take() {
+            let _ = fio.join();
+        }
+    }
+}
+
+impl Drop for Sonda {
+    fn drop(&mut self) {
+        self.parar();
+    }
+}
+
+/// Sonda ligada pela ponte (M24.1): só uma por vez, troca a anterior.
+static SONDA: std::sync::OnceLock<std::sync::Mutex<Option<Sonda>>> =
+    std::sync::OnceLock::new();
+
+fn sonda() -> &'static std::sync::Mutex<Option<Sonda>> {
+    SONDA.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Amostra padrão (M24.1): resolve os caminhos reais do hospedeiro; nunca
+/// explode — base ausente vira contagem zero e disco ausente.
+#[must_use]
+pub fn amostra_padrao() -> String {
+    let base = pasta_base().unwrap_or_else(|_| PathBuf::from(""));
+    let registro = crate::processos::caminho_registro().unwrap_or_else(|_| PathBuf::from(""));
+    let bins = [
+        ("qemu-img", crate::rodar::tem_bin("qemu-img")),
+        ("clickable", crate::rodar::tem_bin("clickable")),
+    ];
+    let pastas = [base.as_path(), std::path::Path::new(crate::stage::destino())];
+    amostrar_em(&Fontes {
+        base: &base,
+        registro_processos: &registro,
+        pastas: &pastas,
+        bins: &bins,
+    })
+}
+
+/// Liga a sonda padrão (troca a anterior; mínimo 100 ms).
+pub fn sonda_iniciar(intervalo_ms: u64) -> std::io::Result<()> {
+    let mut guarda = sonda().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(mut antiga) = guarda.take() {
+        antiga.parar();
+    }
+    *guarda = Some(Sonda::iniciar(intervalo_ms.max(100), amostra_padrao)?);
+    Ok(())
+}
+
+/// Para a sonda (`true` se estava ligada).
+pub fn sonda_parar() -> bool {
+    let mut guarda = sonda().lock().unwrap_or_else(|e| e.into_inner());
+    guarda.take().map(|mut s| {
+        s.parar();
+        true
+    }).unwrap_or(false)
+}
+
 pub fn listar_em(base: &Path) -> Vec<Dispositivo> {
     let Ok(entradas) = std::fs::read_dir(base.join("devices")) else {
         return Vec::new();
@@ -1558,6 +1721,82 @@ mod testes {
         assert!(combina("mimir", "24.04"));
         assert!(combina("billie2", "20.04"));
         assert!(!combina("nokia", "24.04"));
+    }
+
+    /// M24.1: amostra com stubs — payload em português, sem QEMU de verdade.
+    #[test]
+    fn amostra_hospedeiro_com_stubs() {
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let base = base_temp("m24-amostra-base");
+        let disco_ok = base.join("imagens");
+        std::fs::create_dir_all(&disco_ok).expect("pasta");
+        let fontes = super::Fontes {
+            base: &base,
+            registro_processos: &base.join("rodando.log"),
+            pastas: &[&disco_ok, std::path::Path::new("/inexistente-m24-xyz")],
+            bins: &[("qemu-img", true), ("clickable", false)],
+        };
+        let esperado = format!(
+            "aparelhos|0|registrados\nprocessos|0|ativos\nbin|ok|qemu-img\nbin|ausente|clickable\ndisco|ok|{}\ndisco|ausente|/inexistente-m24-xyz",
+            disco_ok.display()
+        );
+        assert_eq!(super::amostrar_em(&fontes), esperado);
+    }
+
+    /// M24.1: a sonda publica amostras e para sem vazar thread.
+    #[test]
+    fn sonda_publica_e_para_sem_vazar() {
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let contador = std::sync::Arc::new(std::sync::Mutex::new(0usize));
+        let fonte = {
+            let contador = contador.clone();
+            move || {
+                let mut n = contador.lock().unwrap_or_else(|e| e.into_inner());
+                *n += 1;
+                format!("sonda|ok|{n}")
+            }
+        };
+        let mut sonda = super::Sonda::iniciar(5, fonte).expect("inicia");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        sonda.parar();
+        let n = *contador.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(n >= 3, "amostrou: {n}");
+        assert_eq!(
+            super::ultima_amostra(),
+            format!("sonda|ok|{n}"),
+            "última publicada"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert_eq!(
+            *contador.lock().unwrap_or_else(|e| e.into_inner()),
+            n,
+            "parada não amostra"
+        );
+    }
+
+    /// M24.1: a entrada de produção publica amostra real e para sem vazar.
+    #[test]
+    fn sonda_padrao_publica_e_para() {
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        super::sonda_parar();
+        super::sonda_iniciar(100).expect("liga");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let payload = super::ultima_amostra();
+        assert!(
+            payload.starts_with("aparelhos|"),
+            "cabeçalho: {payload}"
+        );
+        for fonte in ["processos|", "\nbin|", "\ndisco|"] {
+            assert!(payload.contains(fonte), "tem {fonte}: {payload}");
+        }
+        assert!(super::sonda_parar(), "estava ligada");
+        assert!(!super::sonda_parar(), "segunda para dá falso");
     }
 
     /// T4: o fluxo 10 inteiro passa nas transições, e inválida recusa.

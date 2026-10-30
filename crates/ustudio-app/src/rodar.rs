@@ -461,6 +461,11 @@ mod tests {
     /// T42: binário ausente recusa explicando.
     #[test]
     fn rodar_recusa_sem_bin() {
+        // Sem o cadeado, um gerador vizinho ocupa o pid global e a recusa
+        // vira "já rodando": determinismo exige a vez, como nos geradores.
+        let _cadeado = crate::processos::BLOQUEIO_CONFIG
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let origem = copia_amostra("sem-bin");
         let erro = rodar_em(&estado_em(origem), "/bin/inexistente-xyz", None).expect_err("sem bin");
         assert!(erro.starts_with("erro: sem "), "{erro}");

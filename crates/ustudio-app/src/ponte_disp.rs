@@ -60,6 +60,20 @@ pub mod ponte_disp {
         #[qinvokable]
         fn estado_de(self: Pin<&mut Self>, nome: QString) -> QString;
 
+        /// Telemetria do GuardaCadeia (`"fonte|estado|detalhe"`, uma por
+        /// linha; vazia antes da primeira amostra; a T0 consome por polling).
+        #[qinvokable]
+        fn telemetria(self: Pin<&mut Self>) -> QString;
+
+        /// Liga a sonda periódica (`"ok"` ou `"erro: …"`; `ms` mínimo 100,
+        /// troca a anterior).
+        #[qinvokable]
+        fn telemetria_iniciar(self: Pin<&mut Self>, ms: QString) -> QString;
+
+        /// Para a sonda (`"ok"` ou `"erro: sem sonda"`).
+        #[qinvokable]
+        fn telemetria_parar(self: Pin<&mut Self>) -> QString;
+
         /// Restaura de fábrica (`"ok|Criado"` ou `"erro: …"`).
         #[qinvokable]
         fn restaurar(self: Pin<&mut Self>, nome: QString) -> QString;

@@ -15,6 +15,7 @@ Dialogo {
     property var camada
 
     property var linhas: []
+    property var projetos: []
     property string erro: ""
     property string resumo: ""
 
@@ -45,6 +46,20 @@ Dialogo {
         visible = false;
     }
 
+    // `"id|rotulo|estado|detalhe|comando"`, um por linha (vale para o
+    // doctor e para a telemetria de projetos).
+    function linhasDe(r) {
+        var itens = [];
+        var partes = r.split("\n");
+        for (var i = 0; i < partes.length; i++) {
+            if (partes[i] === "") continue;
+            var c = partes[i].split("|");
+            if (c.length < 5) continue;
+            itens.push({ id: c[0], rotulo: c[1], estado: c[2], detalhe: c[3], comando: c[4] });
+        }
+        return itens;
+    }
+
     function atualizar() {
         var r = ponte.verificar();
         print("AMBIENTE: " + r.split("\n").length + " itens");
@@ -54,20 +69,19 @@ Dialogo {
             resumo = "";
             return;
         }
-        var itens = [];
+        var itens = linhasDe(r);
         var pior = "";
-        var partes = r.split("\n");
-        for (var i = 0; i < partes.length; i++) {
-            if (partes[i] === "") continue;
-            var c = partes[i].split("|");
-            if (c.length < 5) continue;
-            itens.push({ id: c[0], rotulo: c[1], estado: c[2], detalhe: c[3], comando: c[4] });
-            if (c[2] === "critico") pior = "critico";
-            else if (c[2] === "aviso") pior = pior === "critico" ? "critico" : "aviso";
+        for (var i = 0; i < itens.length; i++) {
+            if (itens[i].estado === "critico") pior = "critico";
+            else if (itens[i].estado === "aviso") pior = pior === "critico" ? "critico" : "aviso";
             else if (pior === "") pior = "ok";
         }
         linhas = itens;
         resumo = pior;
+        // Projetos abertos (M24.2): tabela por raiz; sem sessão, vazia.
+        var rp = ponte.telemetria_projetos();
+        if (rp.indexOf("erro: ") === 0 || rp === "") projetos = [];
+        else projetos = linhasDe(rp);
     }
 
     // "Continuar mesmo assim": fecha; com crítico, avisa na faixa que o
@@ -175,6 +189,54 @@ Dialogo {
         color: estilo.estadoCritico
         wrapMode: Text.Wrap
         width: parent.width
+    }
+
+    Text {
+        visible: projetos.length > 0
+        text: "Projetos abertos"
+        font.bold: true
+        color: estilo.texto
+        wrapMode: Text.Wrap
+        width: parent.width
+    }
+
+    Column {
+        id: listaProjetos
+        visible: projetos.length > 0
+        width: parent.width
+        spacing: 10
+
+        Repeater {
+            model: projetos
+            delegate: Row {
+                width: listaProjetos.width
+                spacing: 10
+
+                Text {
+                    width: 18
+                    text: simbolo(modelData.estado)
+                    color: cor(modelData.estado)
+                    font.pixelSize: estilo.tamanhoGrande
+                }
+                Column {
+                    width: listaProjetos.width - 28
+                    spacing: 3
+                    Text {
+                        text: modelData.rotulo
+                        font.bold: true
+                        color: estilo.texto
+                        wrapMode: Text.Wrap
+                        width: parent.width
+                    }
+                    Text {
+                        text: modelData.detalhe
+                        color: estilo.textoSecundario
+                        wrapMode: Text.Wrap
+                        width: parent.width
+                    }
+                }
+            }
+        }
     }
 
     acoes: [

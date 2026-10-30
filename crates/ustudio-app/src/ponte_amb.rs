@@ -26,6 +26,11 @@ pub mod ponte_amb {
         /// Roda o doctor (`"id|rotulo|estado|detalhe|comando"`, um por linha).
         #[qinvokable]
         fn verificar(self: Pin<&mut Self>) -> QString;
+
+        /// Telemetria por projeto (`"id|rotulo|estado|detalhe|comando"`, uma
+        /// linha por raiz; a T0 consome por polling).
+        #[qinvokable]
+        fn telemetria_projetos(self: Pin<&mut Self>) -> QString;
     }
 }
 
@@ -43,5 +48,11 @@ impl crate::ponte_amb::ponte_amb::PonteAmbiente {
         QString::from(&crate::ambiente::para_linhas(&crate::ambiente::verificar(
             &fatos,
         )))
+    }
+
+    /// Telemetria por projeto (`"id|rotulo|estado|detalhe|comando"`, uma
+    /// linha por raiz; só leitura, sem mutar as instâncias).
+    pub fn telemetria_projetos(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::telemetria_projetos())
     }
 }

@@ -55,6 +55,12 @@ impl Historico {
         self.posteriores.clear();
     }
 
+    /// Profundidade das pilhas `(desfazer, refazer)` (M24.2: telemetria).
+    #[must_use]
+    pub fn passos(&self) -> (usize, usize) {
+        (self.anteriores.len(), self.posteriores.len())
+    }
+
     /// Volta um passo; `None` quando não há o que desfazer.
     pub fn desfazer(&mut self) -> Option<String> {
         let anterior = self.anteriores.pop()?;

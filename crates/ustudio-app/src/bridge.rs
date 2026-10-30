@@ -1205,6 +1205,32 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
         }
     }
 
+    /// Telemetria do GuardaCadeia (`"fonte|estado|detalhe"`, uma por linha).
+    pub fn telemetria(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::dispositivos::ultima_amostra())
+    }
+
+    /// Liga a sonda periódica (`"ok"` ou `"erro: …"`).
+    pub fn telemetria_iniciar(self: Pin<&mut Self>, ms: QString) -> QString {
+        let ms = String::from(&ms);
+        match ms.trim().parse::<u64>() {
+            Ok(n) => match crate::dispositivos::sonda_iniciar(n) {
+                Ok(()) => QString::from("ok"),
+                Err(e) => QString::from(&format!("erro: {e}")),
+            },
+            Err(_) => QString::from(&format!("erro: intervalo inválido: {ms}")),
+        }
+    }
+
+    /// Para a sonda (`"ok"` ou `"erro: sem sonda"`).
+    pub fn telemetria_parar(self: Pin<&mut Self>) -> QString {
+        if crate::dispositivos::sonda_parar() {
+            QString::from("ok")
+        } else {
+            QString::from("erro: sem sonda")
+        }
+    }
+
     /// Restaura de fábrica (`"ok|Criado"` ou `"erro: …"`).
     pub fn restaurar(self: Pin<&mut Self>, nome: QString) -> QString {
         let base = match Self::base() {

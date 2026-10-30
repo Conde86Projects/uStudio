@@ -61,6 +61,83 @@ pub struct EstadoCanvas {
 /// Partilha staging → ponte.
 pub static PRONTO: OnceLock<Mutex<EstadoCanvas>> = OnceLock::new();
 
+/// Medida só-leitura de uma instância (M24.2): nós da árvore e profundidade
+/// das pilhas de Undo/Redo. Só contagem — nada aqui muta a instância.
+pub struct Medida {
+    /// Itens instrumentados no canvas.
+    pub nos: usize,
+    /// Textos guardados para desfazer (todos os arquivos).
+    pub desfazer: usize,
+    /// Textos guardados para refazer (todos os arquivos).
+    pub refazer: usize,
+}
+
+/// Mede a instância sem tocá-la: sem reestagiar, sem empilhar passo.
+#[must_use]
+pub fn medir_em(estado: &EstadoCanvas) -> Medida {
+    let (desfazer, refazer) = estado.sessao.passos();
+    Medida {
+        nos: estado.todos.len(),
+        desfazer,
+        refazer,
+    }
+}
+
+/// Teto orçamentário de passos por instância (M24.2): alinha com os
+/// "últimos 200" que `processos.rs` retém.
+pub const TETO_PASSOS: usize = 200;
+
+/// Linhas da T0 por raiz (`id|rotulo|estado|detalhe|comando`, o mesmo
+/// protocolo do `verificar`): `aviso` em português quando os passos
+/// estouram o teto.
+#[must_use]
+pub fn linhas_projetos(medidas: &[(String, Medida)]) -> String {
+    medidas
+        .iter()
+        .enumerate()
+        .map(|(i, (nome, m))| {
+            let passos = m.desfazer + m.refazer;
+            if passos > TETO_PASSOS {
+                format!(
+                    "projeto-{i}|{nome}|aviso|Teto de histórico: {passos} passos (teto {TETO_PASSOS})|"
+                )
+            } else {
+                format!("projeto-{i}|{nome}|ok|{} nós · {passos} passos|", m.nos)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Nome de exibição da raiz (`.../projeto/qml` → `projeto`).
+fn nome_raiz(origem: &std::path::Path) -> String {
+    origem
+        .parent()
+        .and_then(|r| r.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| origem.display().to_string())
+}
+
+/// Telemetria por raiz para a T0 (M24.2): focada primeiro, retidas em
+/// ordem — só leitura, sem reestagiar nem empilhar passo.
+#[must_use]
+pub fn telemetria_projetos() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    let mut medidas = vec![(nome_raiz(&guarda.origem), medir_em(&guarda))];
+    if let Ok(banco) = arquivo().lock() {
+        medidas.extend(
+            banco
+                .medir_todas()
+                .into_iter()
+                .map(|(origem, m)| (nome_raiz(&origem), m)),
+        );
+    }
+    linhas_projetos(&medidas)
+}
+
 /// Banco de instâncias de projeto (M23.1): retém um [`EstadoCanvas`] por
 /// raiz de projeto para alternar o foco sem descartar histórico. O focado
 /// mora no `PRONTO`; aqui ficam só os desfocados.
@@ -84,6 +161,17 @@ impl Projetos {
     /// Tira do banco a instância da raiz (o foco assume) ou `None`.
     pub fn tomar(&mut self, origem: &std::path::Path) -> Option<EstadoCanvas> {
         self.instancias.remove(origem)
+    }
+
+    /// Mede todas as retidas, ordenadas por raiz (leitura da T0).
+    pub fn medir_todas(&self) -> Vec<(PathBuf, Medida)> {
+        let mut saidas: Vec<(PathBuf, Medida)> = self
+            .instancias
+            .iter()
+            .map(|(origem, estado)| (origem.clone(), medir_em(estado)))
+            .collect();
+        saidas.sort_by(|a, b| a.0.cmp(&b.0));
+        saidas
     }
 
     /// A raiz tem instância retida.
@@ -3568,6 +3656,151 @@ pub(crate) mod tests {
             std::fs::read_to_string(&arq_b).expect("lê B4"),
             edit_b,
             "B refeito idêntico após viagem"
+        );
+    }
+
+    /// M24.2: linhas por raiz com alarme de teto em português.
+    #[test]
+    fn linhas_projetos_com_teto() {
+        let linhas = super::linhas_projetos(&[
+            (
+                "alpha".to_string(),
+                super::Medida { nos: 12, desfazer: 3, refazer: 1 },
+            ),
+            (
+                "beta".to_string(),
+                super::Medida { nos: 5, desfazer: 150, refazer: 60 },
+            ),
+        ]);
+        assert_eq!(
+            linhas,
+            "projeto-0|alpha|ok|12 nós · 4 passos|\nprojeto-1|beta|aviso|Teto de histórico: 210 passos (teto 200)|"
+        );
+    }
+
+    /// M24.2: `telemetria_projetos` separa as raízes sem mutar nada.
+    #[test]
+    fn telemetria_projetos_separa_raizes_sem_mutar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let base_a = copia_amostra("m24-tele-a");
+        let base_b = copia_amostra("m24-tele-b");
+        if PRONTO.get().is_none() {
+            preparar(&base_a, "qml/pages/LoginPage.qml").expect("prepara A");
+        } else {
+            trocar_origem(&base_a, "qml/pages/LoginPage.qml").expect("foca A");
+        }
+        let chave_a = PRONTO
+            .get()
+            .expect("foco")
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão A")
+            .chave
+            .clone();
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            definir_em(&mut estado, &chave_a, "text", "\"EntrarA\"").expect("edita A");
+        }
+        trocar_origem(&base_b, "qml/pages/LoginPage.qml").expect("foca B");
+        let versao_antes = PRONTO
+            .get()
+            .expect("foco")
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .versao;
+        let payload = super::telemetria_projetos();
+        let linhas: Vec<&str> = payload.split('\n').collect();
+        // Outros testes PRONTO podem ter retido instâncias no arquivo
+        // global: prova por conteúdo (focada primeiro, A presente),
+        // não por contagem exata.
+        assert!(linhas.len() >= 2, "focada + retidas: {payload}");
+        assert!(
+            linhas[0].starts_with("projeto-0|ustudio-t29-m24-tele-b-"),
+            "focada primeiro: {payload}"
+        );
+        assert!(linhas[0].contains("|ok|"), "B sem aviso: {payload}");
+        let linha_a = linhas
+            .iter()
+            .find(|l| l.contains("m24-tele-a-"))
+            .expect("A retida");
+        assert!(
+            linha_a.contains("1 passos"),
+            "passo de A visível: {payload}"
+        );
+        assert!(!payload.contains("aviso"), "sem teto estourado: {payload}");
+        // Só leitura: versão e histórico intactos.
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            assert_eq!(estado.versao, versao_antes, "sem reestagiar");
+            desfazer_em(&mut estado).expect_err("B nada a desfazer");
+        }
+        trocar_origem(&base_a, "qml/pages/LoginPage.qml").expect("volta A");
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            desfazer_em(&mut estado).expect("A desfaz");
+        }
+    }
+
+    /// M24.2: medir conta nós e passos sem mutar a instância.
+    #[test]
+    fn medir_conta_nos_e_passos_sem_mutar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m24-medir");
+        let mut estado = estado_local(origem);
+        let fundo = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
+        let base = super::medir_em(&estado);
+        assert!(base.nos > 0, "árvore tem nós");
+        assert_eq!((base.desfazer, base.refazer), (0, 0), "pilhas vazias");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        super::inserir_em(&mut estado, &chave_form, 99, "Button").expect("botão");
+        super::inserir_em(&mut estado, &chave_form, 99, "Button").expect("botão 2");
+        let cheio = super::medir_em(&estado);
+        assert_eq!(cheio.nos, base.nos + 2, "dois nós a mais");
+        assert_eq!((cheio.desfazer, cheio.refazer), (2, 0), "dois passos");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        let meio = super::medir_em(&estado);
+        assert_eq!((meio.desfazer, meio.refazer), (1, 1), "vai e volta");
+        assert_eq!(meio.nos, base.nos + 1, "um nó saiu");
+        // Medir é só-leitura: versão, arquivo e pilhas intactos.
+        let versao = estado.versao;
+        let relido = super::medir_em(&estado);
+        assert_eq!(estado.versao, versao, "sem reestagiar");
+        assert_eq!(
+            (relido.nos, relido.desfazer, relido.refazer),
+            (meio.nos, meio.desfazer, meio.refazer),
+            "leitura idempotente"
+        );
+        assert_eq!(
+            (super::medir_em(&estado).desfazer, super::medir_em(&estado).refazer),
+            (1, 1),
+            "pilhas intactas"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz tudo");
+        assert_eq!(
+            std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê2"),
+            fundo,
+            "byte a byte"
         );
     }
 
