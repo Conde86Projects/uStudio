@@ -1994,6 +1994,76 @@ fn formatar_valor(categoria: &str, texto: &str) -> Result<String, String> {
     }
 }
 
+/// Interpreta o esquema de lista (M21.2) `chave:tipo[, chave:tipo]`:
+/// só o vocabulário do catálogo (`texto`, `numero`, `bool`); chave é
+/// identificador QML válido, único e diferente de `id` (vira papel do
+/// `ListElement`, sem colidir com a identidade do objeto).
+fn parse_esquema(texto: &str) -> Result<Vec<(String, String)>, String> {
+    let invalido = || format!("esquema inválido (chave:tipo, tipos texto|numero|bool): {texto}");
+    let partes: Vec<&str> = texto.split([',', '\n']).map(str::trim).collect();
+    if partes.iter().any(|p| p.is_empty()) {
+        return Err(invalido());
+    }
+    let mut campos = Vec::with_capacity(partes.len());
+    for parte in partes {
+        let (nome, tipo) = parte.split_once(':').ok_or_else(invalido)?;
+        let (nome, tipo) = (nome.trim(), tipo.trim());
+        // Papel vira propriedade QML: ASCII como o `id` (`normalizar_pagina`).
+        let nome_ok = !nome.is_empty()
+            && nome != "id"
+            && nome.chars().next().is_some_and(|c| {
+                c.is_ascii_alphabetic() || c == '_'
+            })
+            && nome
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !nome_ok || !matches!(tipo, "texto" | "numero" | "bool") {
+            return Err(invalido());
+        }
+        if campos.iter().any(|(n, _): &(String, String)| n == nome) {
+            return Err(invalido());
+        }
+        campos.push((nome.to_string(), tipo.to_string()));
+    }
+    if campos.is_empty() {
+        return Err(invalido());
+    }
+    Ok(campos)
+}
+
+/// Placeholder genérico do papel (M21.2): texto espelha o M18
+/// (`"Exemplo i"`), número e bool variam por linha com o tipo certo.
+fn placeholder(tipo: &str, i: usize) -> String {
+    match tipo {
+        "numero" => i.to_string(),
+        "bool" => (i % 2 == 1).to_string(),
+        _ => format!("\"Exemplo {i}\""),
+    }
+}
+
+/// Serializa o `ListModel` do esquema (M21.2): 3 `ListElement` com
+/// placeholders genéricos por tipo, no mesmo desenho do mock M18
+/// (sem vírgulas, recuo do objeto).
+fn serializar_modelo(campos: &[(String, String)], recuo: &str, passo: &str) -> String {
+    let recuo_elem = format!("{recuo}{passo}{passo}");
+    let recuo_papel = format!("{recuo_elem}{passo}");
+    let mut elementos = Vec::with_capacity(3);
+    for i in 1..=3 {
+        let mut linhas = Vec::with_capacity(campos.len());
+        for (nome, tipo) in campos {
+            linhas.push(format!("{recuo_papel}{nome}: {}", placeholder(tipo, i)));
+        }
+        elementos.push(format!(
+            "{recuo_elem}ListElement {{\n{}\n{recuo_elem}}}",
+            linhas.join("\n")
+        ));
+    }
+    format!(
+        "ListModel {{\n{}\n{recuo}{passo}}}",
+        elementos.join("\n")
+    )
+}
+
 /// Serializa a lista de ações do cabeçalho (M20.2) no formato do fonte:
 /// uma ação por linha `icone|texto|destino`, onde o destino é a página
 /// (`pageStack.push`, mesmo protocolo de [`codigo_navegar`]) ou `voltar`
@@ -2050,10 +2120,19 @@ pub fn definir_em(
         .propriedade(&tipo_objeto, nome)
         .map(|p| p.tipo)
         .unwrap_or_default();
+    // M21.2: `model` da ListView com `:` (ou vazio) vira esquema
+    // `chave:tipo`; sem dois-pontos, vale o caminho genérico de antes.
+    // O vazio recusa em vez de gravar `""` sem sentido.
+    let eh_esquema = tipo_objeto == "ListView"
+        && nome == "model"
+        && (texto.contains(':') || texto.trim().is_empty());
+    let recuo = doc.objeto(obj).indent.clone();
+    let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
     let mut valor = if eh_barra_acoes {
-        let recuo = doc.objeto(obj).indent.clone();
-        let passo = if recuo.contains('\t') { "\t" } else { "    " };
         serializar_acoes(texto, &format!("{recuo}{passo}"), passo)?
+    } else if eh_esquema {
+        let campos = parse_esquema(texto)?;
+        serializar_modelo(&campos, &recuo, passo)
     } else {
         formatar_valor(&categoria, texto)?
     };
@@ -2067,11 +2146,12 @@ pub fn definir_em(
     // com `i18n.tr`; o genérico só preserva quando já traduzido).
     let titulo_cabecalho =
         tipo_objeto == "PageHeader" && (nome == "title" || nome == "subtitle");
-    if categoria == "texto" && (era_traduzido || titulo_cabecalho) {
+    if categoria == "texto" && (era_traduzido || titulo_cabecalho) && !eh_esquema {
         valor = format!("i18n.tr({valor})");
     }
     // Idempotente como `funcao_em`/`navegar_em`: valor igual não grava
-    // (nem empilha passo vazio no desfazer).
+    // (nem empilha passo vazio no desfazer). Vale para escalar e para
+    // binding-objeto (`model: ListModel { … }`, M21.2).
     let rotulo_atual = || {
         estado
             .mapa
@@ -2079,11 +2159,15 @@ pub fn definir_em(
             .cloned()
             .ok_or("definido sumiu do mapa")
     };
+    let esperado = format!("{nome}: {valor}");
     let igual = doc
         .objeto(obj)
         .props
         .iter()
-        .any(|p| p.name == nome && p.text.trim() == valor.trim());
+        .any(|p| p.name == nome && p.text.trim() == valor.trim())
+        || doc.objeto(obj).children.iter().any(|c| {
+            doc.text[doc.objeto(*c).member_span.clone()].trim() == esperado.trim()
+        });
     if igual {
         let rotulo = rotulo_atual()?;
         return Ok((chave.to_string(), rotulo));
@@ -3501,6 +3585,118 @@ pub(crate) mod tests {
         assert_eq!(
             std::fs::read_to_string(&arq).expect("lê5"),
             com_acoes,
+            "idêntico"
+        );
+    }
+
+    /// M21.2: esquema `chave:tipo` gera `ListModel` com placeholders
+    /// tipados no lugar do mock fixo — reversível byte a byte, com
+    /// recusas que não gravam.
+    #[test]
+    fn lista_esquema_customizado_tipado() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("lista-esquema");
+        let mut estado = estado_local(origem);
+        let arq = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_lista, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ListView").expect("lista");
+        let com_mock = std::fs::read_to_string(&arq).expect("lê");
+        assert!(com_mock.contains("nome: \"Exemplo 1\""), "mock fixo: {com_mock}");
+        // Esquema com os três tipos: substitui o mock pelo customizado.
+        super::definir_em(
+            &mut estado,
+            &chave_lista,
+            "model",
+            "titulo:texto, quantidade:numero, feito:bool",
+        )
+        .expect("esquema");
+        let com_modelo = std::fs::read_to_string(&arq).expect("lê2");
+        assert_eq!(
+            com_modelo.matches("model:").count(),
+            1,
+            "sem duplicar: {com_modelo}"
+        );
+        assert!(
+            com_modelo.contains("model: ListModel {"),
+            "bloco: {com_modelo}"
+        );
+        assert_eq!(
+            com_modelo.matches("ListElement {").count(),
+            3,
+            "registros: {com_modelo}"
+        );
+        for (i, feito) in [(1, "true"), (2, "false"), (3, "true")] {
+            assert!(
+                com_modelo.contains(&format!("titulo: \"Exemplo {i}\"")),
+                "texto {i}: {com_modelo}"
+            );
+            assert!(
+                com_modelo.contains(&format!("quantidade: {i}")),
+                "número {i}: {com_modelo}"
+            );
+            assert!(
+                com_modelo.contains(&format!("feito: {feito}")),
+                "bool {i}: {com_modelo}"
+            );
+        }
+        assert!(
+            !com_modelo.contains("Exemplo 1\"\n        detalhe"),
+            "mock saiu: {com_modelo}"
+        );
+        let doc = ustudio_core::qml_source::parse(&arq, &com_modelo).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas"
+        );
+        assert!(
+            estado.todos.iter().any(|i| i.chave == chave_lista),
+            "canvas"
+        );
+        // Reaplicar igual não reescreve.
+        super::definir_em(
+            &mut estado,
+            &chave_lista,
+            "model",
+            "titulo:texto, quantidade:numero, feito:bool",
+        )
+        .expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê3"),
+            com_modelo,
+            "idêntico"
+        );
+        // Chave ruim, tipo fora do vocabulário e duplicata recusam.
+        for ruim in ["123ruim:texto", "titulo:cor", "titulo:texto, titulo:numero", "titulo:texto,", ""] {
+            let e = super::definir_em(&mut estado, &chave_lista, "model", ruim)
+                .expect_err("esquema ruim");
+            assert!(
+                e.contains("esquema inválido"),
+                "erro claro em {ruim:?}: {e}"
+            );
+        }
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê4"),
+            com_modelo,
+            "nada gravou"
+        );
+        // Desfazer volta ao mock fixo byte a byte; refazer restaura.
+        super::desfazer_em(&mut estado).expect("desfaz esquema");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê5"),
+            com_mock,
+            "mock de volta"
+        );
+        super::refazer_em(&mut estado).expect("refaz esquema");
+        assert_eq!(
+            std::fs::read_to_string(&arq).expect("lê6"),
+            com_modelo,
             "idêntico"
         );
     }

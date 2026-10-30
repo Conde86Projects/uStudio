@@ -301,6 +301,22 @@ pub mod set_property {
                 valor.to_string(),
             ));
         }
+        // Valor-objeto (`model: ListModel { … }`, M21.2): troca o binding
+        // inteiro em vez de empilhar uma segunda linha `nome:`.
+        let prefixo = format!("{nome}:");
+        if let Some(filho) = objeto.children.iter().find(|c| {
+            texto[doc.objeto(**c).member_span.clone()]
+                .trim_start()
+                .starts_with(&prefixo)
+        }) {
+            let trecho = doc.objeto(*filho).member_span.clone();
+            let antigo = texto[trecho.clone()].to_string();
+            return Ok(TextPatch::substituir(
+                trecho,
+                antigo,
+                format!("{nome}: {valor}"),
+            ));
+        }
         // Propriedade nova: linha depois da última propriedade (ou do `id:`,
         // que continua primeiro), com o recuo dos irmãos.
         let ancora = objeto
@@ -373,6 +389,28 @@ pub mod set_property {
         #[test]
         fn alvo_inexistente() {
             alvo_inexistente_erro();
+        }
+
+        /// M21.2: trocar valor-objeto (`model: ListModel { … }`) substitui
+        /// o binding inteiro em vez de empilhar uma segunda linha `model:`.
+        #[test]
+        fn troca_binding_objeto() {
+            use super::super::{apply, EditOp, ObjectRef};
+            use crate::qml_source::parse;
+            use std::path::Path;
+            let texto = "import Lomiri.Components 1.3\n\nListView {\n    id: lista1\n    model: ListModel {\n    }\n}\n";
+            let doc = parse(Path::new("a.qml"), texto).expect("parseia");
+            let op = EditOp::SetProperty {
+                obj: ObjectRef::parse("lista1"),
+                name: "model".to_string(),
+                value: "ListModel {\n        ListElement {\n        }\n    }".to_string(),
+            };
+            let patch = apply(&doc, &op).expect("aplica");
+            let novo = patch.aplicar(texto).expect("patch");
+            assert_eq!(novo.matches("model:").count(), 1, "sem duplicar: {novo}");
+            assert!(novo.contains("ListElement {"), "valor novo: {novo}");
+            let relido = parse(Path::new("a.qml"), &novo).expect("relê");
+            assert!(relido.por_id("lista1").is_some(), "id intacto");
         }
 
         /// `root`, `root/0/1` e ids parseiam para a referência certa.
