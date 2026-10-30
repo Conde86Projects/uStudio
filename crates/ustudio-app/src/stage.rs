@@ -87,6 +87,26 @@ pub fn medir_em(estado: &EstadoCanvas) -> Medida {
 /// "últimos 200" que `processos.rs` retém.
 pub const TETO_PASSOS: usize = 200;
 
+/// Texto do alarme de teto (mesmo na linha `aviso` e no centro).
+fn texto_teto(passos: usize) -> String {
+    format!("Teto de histórico: {passos} passos (teto {TETO_PASSOS})")
+}
+
+/// Unifica no centro (M25.1): teto estourado publica uma vez — o dedup
+/// do centro segura o reenvio a cada polling da T0.
+fn publicar_tetos(medidas: &[(String, Medida)]) {
+    for (nome, m) in medidas {
+        let passos = m.desfazer + m.refazer;
+        if passos > TETO_PASSOS {
+            crate::notificacoes::publicar(
+                crate::notificacoes::Nivel::Aviso,
+                nome,
+                &texto_teto(passos),
+            );
+        }
+    }
+}
+
 /// Linhas da T0 por raiz (`id|rotulo|estado|detalhe|comando`, o mesmo
 /// protocolo do `verificar`): `aviso` em português quando os passos
 /// estouram o teto.
@@ -98,9 +118,7 @@ pub fn linhas_projetos(medidas: &[(String, Medida)]) -> String {
         .map(|(i, (nome, m))| {
             let passos = m.desfazer + m.refazer;
             if passos > TETO_PASSOS {
-                format!(
-                    "projeto-{i}|{nome}|aviso|Teto de histórico: {passos} passos (teto {TETO_PASSOS})|"
-                )
+                format!("projeto-{i}|{nome}|aviso|{}|", texto_teto(passos))
             } else {
                 format!("projeto-{i}|{nome}|ok|{} nós · {passos} passos|", m.nos)
             }
@@ -135,6 +153,7 @@ pub fn telemetria_projetos() -> String {
                 .map(|(origem, m)| (nome_raiz(&origem), m)),
         );
     }
+    publicar_tetos(&medidas);
     linhas_projetos(&medidas)
 }
 
@@ -3754,6 +3773,28 @@ pub(crate) mod tests {
                 .unwrap_or_else(|e| e.into_inner());
             desfazer_em(&mut estado).expect("A desfaz");
         }
+    }
+
+    /// M25.1: teto estourado publica uma vez no centro (sem spam no polling).
+    #[test]
+    fn teto_estourado_publica_uma_vez() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let medidas = vec![(
+            "pesado".to_string(),
+            super::Medida { nos: 9, desfazer: 150, refazer: 60 },
+        )];
+        super::publicar_tetos(&medidas);
+        let uma = crate::notificacoes::ultimos();
+        assert!(
+            uma.contains("aviso|pesado|Teto de histórico: 210 passos (teto 200)"),
+            "alarme no centro: {uma}"
+        );
+        super::publicar_tetos(&medidas);
+        assert_eq!(
+            crate::notificacoes::ultimos(),
+            uma,
+            "reenvio não duplica"
+        );
     }
 
     /// M24.2: medir conta nós e passos sem mutar a instância.

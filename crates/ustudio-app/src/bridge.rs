@@ -27,6 +27,27 @@ pub mod ponte {
         #[qproperty(QString, pagina_atual)]
         type Ponte = super::PonteRust;
 
+        /// Chegou aviso (`"id|nivel|origem|texto"`): a UI mostra o banner.
+        #[qsignal]
+        fn aviso_chegou(self: Pin<&mut Self>, linha: QString);
+
+        /// Publica aviso (`"ok|id"` ou `"erro: …"`); novo dispara o signal.
+        #[qinvokable]
+        fn notificar(
+            self: Pin<&mut Self>,
+            nivel: QString,
+            origem: QString,
+            texto: QString,
+        ) -> QString;
+
+        /// Histórico (`"id|nivel|origem|texto"`, um por linha).
+        #[qinvokable]
+        fn avisos(self: Pin<&mut Self>) -> QString;
+
+        /// Dispensa aviso (`"ok"` ou `"erro: sem aviso"`).
+        #[qinvokable]
+        fn dispensar_aviso(self: Pin<&mut Self>, id: QString) -> QString;
+
         /// Abre a página no canvas (`"ok"` ou `"erro: …"`).
         #[qinvokable]
         fn abrir_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
@@ -349,6 +370,47 @@ use core::pin::Pin;
 
 impl ponte::Ponte {
     /// Abre a página no canvas (`"ok"` ou `"erro: …"`).
+    /// Publica aviso e dispara o `signal` quando é novidade.
+    pub fn notificar(
+        mut self: Pin<&mut Self>,
+        nivel: QString,
+        origem: QString,
+        texto: QString,
+    ) -> QString {
+        let nivel = match crate::notificacoes::Nivel::de(&String::from(&nivel)) {
+            Ok(nivel) => nivel,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let (id, novo) = crate::notificacoes::publicar(
+            nivel,
+            &String::from(&origem),
+            &String::from(&texto),
+        );
+        if novo {
+            let linha = format!(
+                "{id}|{}|{}|{}",
+                crate::notificacoes::Nivel::nome(nivel),
+                String::from(&origem),
+                String::from(&texto)
+            );
+            self.as_mut().aviso_chegou(QString::from(&linha));
+        }
+        QString::from(&format!("ok|{id}"))
+    }
+
+    /// Histórico do centro (`"id|nivel|origem|texto"`, um por linha).
+    pub fn avisos(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::notificacoes::ultimos())
+    }
+
+    /// Dispensa aviso (`"ok"` ou `"erro: sem aviso"`).
+    pub fn dispensar_aviso(self: Pin<&mut Self>, id: QString) -> QString {
+        match String::from(&id).trim().parse::<u64>() {
+            Ok(id) if crate::notificacoes::dispensar_aviso(id) => QString::from("ok"),
+            _ => QString::from("erro: sem aviso"),
+        }
+    }
+
     pub fn abrir_pagina(mut self: Pin<&mut Self>, nome: QString) -> QString {
         let nome = String::from(&nome);
         let raiz = match crate::stage::PRONTO

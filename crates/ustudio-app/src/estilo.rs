@@ -50,6 +50,7 @@ pub const MIGRADOS: &[&str] = &[
     "SelectionLayer.qml",
     "Tema.qml",
     "ItemMenu.qml",
+    "Avisos.qml",
 ];
 
 /// Tokens que o `Estilo.qml` precisa expor (`nome` → valor aprovado).

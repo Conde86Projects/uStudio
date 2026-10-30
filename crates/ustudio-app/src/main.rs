@@ -5,6 +5,7 @@
 
 pub mod ambiente;
 pub mod bridge;
+pub mod notificacoes;
 pub mod configuracao;
 pub mod console;
 pub mod dispositivos;

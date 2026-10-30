@@ -49,6 +49,19 @@ Window {
         }
     }
 
+    // Central de Alertas (M25.2): banners e gaveta sobre o canvas.
+    Avisos {
+        id: avisos
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: parent.top
+            bottom: parent.bottom
+        }
+        z: 400
+        ponte: ponte
+    }
+
     function iniciarArrasto(tipo, x, y) {
         if (modo !== "canvas") {
             camada.mensagem = "Modo Teste: só usa.";
@@ -344,6 +357,10 @@ Window {
             fonte = "";
             Qt.callLater(function() { fonte = ponte.pagina; });
         }
+        // Push da Central de Alertas (M25.2): sem polling.
+        function onAvisoChegou(linha) {
+            avisos.mostrar(linha);
+        }
     }
 
     // Observador (T34): cada 1 s confere edição fora do Designer.
@@ -566,6 +583,12 @@ Window {
                     text: "</> Código"
                     corTexto: codigo.aberto ? estilo.acento : estilo.texto
                     onClicked: codigo.aberto = !codigo.aberto
+                }
+                BotaoPlano {
+                    text: "⚠ Avisos" + (avisos.historico.length > 0 ? " (" + avisos.historico.length + ")" : "")
+                    corTexto: avisos.historico.length > 0 ? estilo.acento : estilo.texto
+                    dica: "Central de alertas"
+                    onClicked: avisos.gaveta = !avisos.gaveta
                 }
                 BotaoPlano {
                     text: janela.rodando ? "● Rodando" : "▶ Rodar"
