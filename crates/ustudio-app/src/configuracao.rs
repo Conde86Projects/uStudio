@@ -202,8 +202,8 @@ pub fn definir(cfg: &mut Configuracao, chave: &str, valor: &str) -> Result<(), S
             cfg.pasta_projetos = valor.trim().to_string();
         }
         "idioma" => {
-            if valor != "pt-BR" && valor != "en" {
-                return Err(format!("idioma desconhecido (pt-BR|en): {valor}"));
+            if !crate::localidade::disponiveis().contains(&valor) {
+                return Err(crate::localidade::erro_desconhecido(valor));
             }
             cfg.idioma = valor.to_string();
         }

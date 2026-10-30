@@ -11,6 +11,7 @@ pub mod console;
 pub mod dispositivos;
 mod observar;
 pub mod estilo;
+pub mod localidade;
 pub mod recentes;
 mod ponte_amb;
 mod ponte_inicio;

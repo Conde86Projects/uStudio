@@ -69,15 +69,22 @@ impl crate::ponte_conf::ponte_conf::PonteConfig {
         }
     }
 
-    /// Troca e grava (`"ok"` ou `"erro: …"`).
+    /// Troca e grava (`"ok"` ou `"erro: …"`). `idioma` ainda reestagia
+    /// a sessão (M26.2): inválido não grava nem reestagia; já ativo
+    /// grava sem reestagiar.
     pub fn definir(self: Pin<&mut Self>, chave: QString, valor: QString) -> QString {
+        let chave = String::from(&chave);
+        let valor = String::from(&valor);
+        if chave == "idioma" {
+            if let Err(e) = crate::stage::trocar_idioma(&valor) {
+                return QString::from(&format!("erro: {e}"));
+            }
+        }
         let mut cfg = match crate::configuracao::carregar() {
             Ok(cfg) => cfg,
             Err(e) => return QString::from(&format!("erro: {e}")),
         };
-        if let Err(e) =
-            crate::configuracao::definir(&mut cfg, &String::from(&chave), &String::from(&valor))
-        {
+        if let Err(e) = crate::configuracao::definir(&mut cfg, &chave, &valor) {
             return QString::from(&format!("erro: {e}"));
         }
         match crate::configuracao::salvar(&cfg) {

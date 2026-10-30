@@ -116,7 +116,9 @@ Dialogo {
         width: parent.width
         valor: idioma
         opcoes: [{ valor: "pt-BR", nome: "Português" }, { valor: "en", nome: "English" }]
-        onEscolhido: { definir("idioma", valor); idioma = valor; }
+        // M26.2: só assume a seleção se a troca reestagiou (`erro === ""`);
+        // em falha o `definir` já recarregou o idioma do disco.
+        onEscolhido: { definir("idioma", valor); if (erro === "") idioma = valor; }
     }
     Text { text: "Tema do uStudio"; color: estilo.textoSecundario }
     Escolha {

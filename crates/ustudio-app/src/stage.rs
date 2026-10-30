@@ -351,6 +351,25 @@ pub fn trocar_origem(origem: &std::path::Path, pagina: &str) -> Result<(), Strin
     Ok(())
 }
 
+/// Troca o idioma da sessão com reestágio síncrono (M26.2): valida antes
+/// de mexer em qualquer estado; já ativo volta `false` sem reestagiar;
+/// sem sessão aberta (tela inicial) só ativa, sem reestágio; erro de
+/// reestágio não troca o idioma. `true` = trocou.
+pub fn trocar_idioma(idioma: &str) -> Result<bool, String> {
+    if !crate::localidade::disponiveis().contains(&idioma) {
+        return Err(crate::localidade::erro_desconhecido(idioma));
+    }
+    if crate::localidade::idioma_ativo() == idioma {
+        return Ok(false);
+    }
+    if let Some(guarda) = PRONTO.get() {
+        let mut estado = guarda.lock().map_err(|_| "ponte ocupada")?;
+        reestagiar(&mut estado)?;
+    }
+    crate::localidade::ativar_idioma(idioma)?;
+    Ok(true)
+}
+
 /// Versão atual (a casca reage e recarrega).
 pub fn versao_atual() -> i32 {
     PRONTO
@@ -3795,6 +3814,111 @@ pub(crate) mod tests {
             uma,
             "reenvio não duplica"
         );
+    }
+
+    /// M26.2: trocar o idioma reestagia uma vez e repetir é inócuo.
+    #[test]
+    fn trocar_idioma_reestagia_uma_vez_e_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let base_a = copia_amostra("m26-idioma-a");
+        let arq_a = base_a.join("pages/LoginPage.qml");
+        if PRONTO.get().is_none() {
+            preparar(&base_a, "qml/pages/LoginPage.qml").expect("prepara A");
+        } else {
+            trocar_origem(&base_a, "qml/pages/LoginPage.qml").expect("foca A");
+        }
+        super::trocar_idioma("pt-BR").expect("volta ao padrão");
+        let fundo = std::fs::read_to_string(&arq_a).expect("lê A");
+        let versao_antes = PRONTO
+            .get()
+            .expect("foco")
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .versao;
+        assert!(super::trocar_idioma("en").expect("troca"), "mudou");
+        {
+            let estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            assert_eq!(estado.versao, versao_antes + 1, "um reestágio");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&arq_a).expect("lê A2"),
+            fundo,
+            "fonte intacta"
+        );
+        assert_eq!(crate::localidade::idioma_ativo(), "en");
+        assert!(!super::trocar_idioma("en").expect("repete"), "idempotente");
+        assert_eq!(
+            PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .versao,
+            versao_antes + 1,
+            "sem reestágio repetido"
+        );
+        let e = super::trocar_idioma("fr").expect_err("fr não vale");
+        assert!(e.contains("idioma desconhecido"), "erro claro: {e}");
+        assert_eq!(crate::localidade::idioma_ativo(), "en", "troca recusada não muda");
+        assert!(super::trocar_idioma("pt-BR").expect("volta"), "A→B→A troca");
+        assert_eq!(
+            std::fs::read_to_string(&arq_a).expect("lê A3"),
+            fundo,
+            "A→B→A byte a byte"
+        );
+    }
+
+    /// M26.2: reestágio do idioma preserva o histórico da sessão.
+    #[test]
+    fn trocar_idioma_preserva_historico() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let base_a = copia_amostra("m26-idioma-b");
+        let arq_a = base_a.join("pages/LoginPage.qml");
+        if PRONTO.get().is_none() {
+            preparar(&base_a, "qml/pages/LoginPage.qml").expect("prepara A");
+        } else {
+            trocar_origem(&base_a, "qml/pages/LoginPage.qml").expect("foca A");
+        }
+        super::trocar_idioma("pt-BR").expect("padrão");
+        let fundo = std::fs::read_to_string(&arq_a).expect("lê A");
+        let chave = PRONTO
+            .get()
+            .expect("foco")
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            definir_em(&mut estado, &chave, "text", "\"Continuar\"").expect("edita");
+        }
+        assert!(super::trocar_idioma("en").expect("troca"), "mudou");
+        {
+            let mut estado = PRONTO
+                .get()
+                .expect("foco")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            desfazer_em(&mut estado).expect("desfaz após reestágio");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&arq_a).expect("lê A2"),
+            fundo,
+            "byte a byte"
+        );
+        super::trocar_idioma("pt-BR").expect("restaura o padrão");
     }
 
     /// M24.2: medir conta nós e passos sem mutar a instância.
