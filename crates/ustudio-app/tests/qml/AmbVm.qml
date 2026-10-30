@@ -14,6 +14,8 @@ Item {
         property int chamadas: 0
         property bool falhar: false
         property bool vazio: false
+        // Projetos abertos (M24.2): sem sessão na cena, vazio.
+        function telemetria_projetos() { return ""; }
         function verificar() {
             chamadas = chamadas + 1;
             if (vazio) return "";

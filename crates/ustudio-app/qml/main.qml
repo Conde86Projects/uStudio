@@ -26,7 +26,9 @@ Window {
     Estilo {
         id: estilo
     }
-    property bool dobrado: width <= estilo.larguraDobra
+    // Também dobra antes de as colunas passarem da janela (trilho + mínimos
+    // das três colunas + divisórias).
+    property bool dobrado: width <= Math.max(estilo.larguraDobra, 52 + 200 + 320 + 240 + 12)
 
     Ponte {
         id: ponte
@@ -59,6 +61,7 @@ Window {
             bottom: parent.bottom
         }
         z: 400
+        margemTopo: 40
         ponte: ponte
     }
 
@@ -357,9 +360,14 @@ Window {
             fonte = "";
             Qt.callLater(function() { fonte = ponte.pagina; });
         }
-        // Push da Central de Alertas (M25.2): sem polling.
-        function onAvisoChegou(linha) {
+        // Push da Central de Alertas (M25.2): sem polling. O cxx-qt mantém o
+        // nome do signal como na ponte (`aviso_chegou`).
+        function onAviso_chegou(linha) {
             avisos.mostrar(linha);
+        }
+        // O que o Rust publica sem signal chega a cada gravação.
+        function onVersaoChanged() {
+            avisos.atualizar();
         }
     }
 
@@ -501,7 +509,11 @@ Window {
                 top: parent.top
             }
             height: 40
+            // Acima das colunas: a dica dos botões desce sobre elas.
+            z: 10
             color: estilo.fundoBarra
+            // Sem largura para os nomes: só o ícone, com o nome na dica.
+            readonly property bool compacta: width < 940
 
             Rectangle {
                 anchors {
@@ -557,16 +569,22 @@ Window {
                     }
                 }
                 BotaoPlano {
-                    text: "🔍 Buscar (Ctrl+K)"
+                    text: topo.compacta ? "🔍" : "🔍 Buscar (Ctrl+K)"
+                    dica: topo.compacta ? "Buscar (Ctrl+K)" : ""
+                    dicaAbaixo: true
                     onClicked: busca.abrir()
                 }
                 BotaoPlano {
-                    text: "↶ Desfazer"
+                    text: topo.compacta ? "↶" : "↶ Desfazer"
+                    dica: topo.compacta ? "Desfazer" : ""
+                    dicaAbaixo: true
                     onClicked: funcoes.desfazer()
                 }
                 // Botão Refazer: refaz a última edição desfeita.
                 BotaoPlano {
-                    text: "↷ Refazer"
+                    text: topo.compacta ? "↷" : "↷ Refazer"
+                    dica: topo.compacta ? "Refazer" : ""
+                    dicaAbaixo: true
                     onClicked: funcoes.refazer()
                 }
             }
@@ -580,34 +598,44 @@ Window {
                 spacing: 4
 
                 BotaoPlano {
-                    text: "</> Código"
+                    text: topo.compacta ? "</>" : "</> Código"
                     corTexto: codigo.aberto ? estilo.acento : estilo.texto
+                    dica: topo.compacta ? "Código" : ""
+                    dicaAbaixo: true
                     onClicked: codigo.aberto = !codigo.aberto
                 }
                 BotaoPlano {
-                    text: "⚠ Avisos" + (avisos.historico.length > 0 ? " (" + avisos.historico.length + ")" : "")
+                    text: (topo.compacta ? "⚠" : "⚠ Avisos")
+                          + (avisos.historico.length > 0 ? " " + avisos.historico.length : "")
                     corTexto: avisos.historico.length > 0 ? estilo.acento : estilo.texto
                     dica: "Central de alertas"
+                    dicaAbaixo: true
                     onClicked: avisos.gaveta = !avisos.gaveta
                 }
                 BotaoPlano {
-                    text: janela.rodando ? "● Rodando" : "▶ Rodar"
+                    text: topo.compacta ? (janela.rodando ? "●" : "▶")
+                                        : (janela.rodando ? "● Rodando" : "▶ Rodar")
                     corTexto: janela.rodando ? estilo.estadoOk : estilo.texto
                     font.bold: true
-                    dica: janela.rodando ? "O app está aberto no desktop" : ""
+                    dica: janela.rodando ? "O app está aberto no desktop" : (topo.compacta ? "Rodar" : "")
+                    dicaAbaixo: true
                     onClicked: { if (!janela.rodando) rodarAgora(); }
                 }
                 BotaoPlano {
-                    text: "■ Parar"
+                    text: topo.compacta ? "■" : "■ Parar"
                     font.bold: true
+                    dica: topo.compacta ? "Parar" : ""
+                    dicaAbaixo: true
                     onClicked: pararRodar()
                 }
                 // Botão Empacotar: build destacado com progresso no Console.
                 BotaoPlano {
-                    text: janela.empacotando ? "● Empacotando" : "▣ Empacotar"
+                    text: topo.compacta ? (janela.empacotando ? "●" : "▣")
+                                        : (janela.empacotando ? "● Empacotando" : "▣ Empacotar")
                     corTexto: janela.empacotando ? estilo.estadoOk : estilo.texto
                     font.bold: true
-                    dica: janela.empacotando ? "O build está rodando no fundo" : ""
+                    dica: janela.empacotando ? "O build está rodando no fundo" : (topo.compacta ? "Empacotar" : "")
+                    dicaAbaixo: true
                     onClicked: { if (!janela.empacotando) empacotarAgora(); }
                 }
             }
@@ -825,9 +853,13 @@ Window {
                             rightMargin: 4
                             verticalCenter: parent.verticalCenter
                         }
-                        text: (janela.temaBase === "Ambiance" ? "☀ Ambiance" : "☾ SuruDark") + "  ▾"
+                        // Em pouco espaço, só o ícone (o nome fica na dica).
+                        readonly property bool curto: parent.width < 480
+                        text: (janela.temaBase === "Ambiance" ? (curto ? "☀" : "☀ Ambiance")
+                                                              : (curto ? "☾" : "☾ SuruDark")) + "  ▾"
                         corTexto: estilo.textoSecundario
                         dica: "Tema do app"
+                        dicaAbaixo: true
                         onClicked: menuTema.open()
                         QQC.Menu {
                             id: menuTema
@@ -1165,6 +1197,8 @@ Window {
         anchors.fill: parent
         ponte: amb
         camada: camada
+        // A T0 mede os projetos e pode publicar avisos sem signal.
+        onVisibleChanged: if (!visible) avisos.atualizar()
     }
 
     PonteInicio {

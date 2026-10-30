@@ -11,7 +11,7 @@
 | T0 | [Verificação do ambiente](#t0-verificação-do-ambiente) | tela cheia (primeira execução) |
 | T1 | [Início](#t1-início) | tela principal |
 | T2 | [Novo projeto](#t2-novo-projeto) | diálogo |
-| T3 | [Designer](#t3-designer) | tela principal, com painéis T3.1–T3.10 |
+| T3 | [Designer](#t3-designer) | tela principal, com painéis T3.1–T3.11 |
 | T4 | [Dispositivos](#t4-dispositivos) | tela principal |
 | T4.1 | [Criar dispositivo](#t41-criar-dispositivo) | assistente em 3 passos |
 | T5 | [Emulador](#t5-emulador) | painel no Designer ou janela separada |
@@ -380,6 +380,18 @@ Seção da coluna direita (dobrada ao abrir) com duas verificações. O selo ao 
 | `loja-icone` | o ícone apontado pelo `Icon` existe no disco |
 
 Cada aviso da loja mostra o `arquivo:linha` exato e "Por quê?". Não há "Corrigir": o conserto é no manifesto, no apparmor, no `.desktop` ou no ícone. Projeto criado pelo Novo projeto (T2) já nasce passando nas 7.
+
+### T3.11 Avisos (Central de Alertas)
+
+O botão `⚠ Avisos` da barra superior abre a gaveta à direita; o número ao lado conta os avisos guardados.
+
+| Elemento | O que faz |
+|---|---|
+| Aviso temporário | Cartão no canto direito, abaixo da barra, com a faixa da cor do nível (verde, amarelo, vermelho), a origem e o texto. Some sozinho em 4 s (informação) ou 6 s (aviso); crítico fica até fechar no × |
+| Gaveta | O histórico, com rolagem: cada aviso tem origem, texto e ×; "Limpar tudo" dispensa todos. Sem avisos, mostra "✓ Nenhum aviso" |
+| Chegada | Pelo sinal da ponte, sem polling; o que o programa publica sem sinal aparece na próxima gravação, ao fechar Verificar ambiente (T0) ou ao abrir a gaveta |
+
+**Barra superior em pouco espaço.** Abaixo de 940 px de largura, os botões mostram só o ícone, com o nome na dica ao passar o mouse; o menu de tema vira só `☾ ▾` quando o centro fica estreito. Janela até 824 px mostra uma coluna só (as laterais somem e o canvas toma a área).
 
 **Chega-se ao Designer por:** T1 (cartão, Abrir, Exemplos) · T2 Criar · barra lateral ✏.
 

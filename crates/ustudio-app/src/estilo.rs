@@ -439,6 +439,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// Todo `.qml` da ferramenta está no `build.rs`: fora dele o arquivo não
+    /// entra no módulo e o `main.qml` nem carrega ("X is not a type").
+    #[test]
+    fn todo_qml_esta_no_build() {
+        let qml = pasta_qml();
+        let build = std::fs::read_to_string(qml.parent().expect("crate").join("build.rs"))
+            .expect("build.rs legível");
+        let mut faltam = Vec::new();
+        for entrada in std::fs::read_dir(&qml).expect("pasta qml") {
+            let nome = entrada.expect("entrada").file_name().to_string_lossy().to_string();
+            if nome.ends_with(".qml") && !build.contains(&format!("\"qml/{nome}\"")) {
+                faltam.push(nome);
+            }
+        }
+        assert!(faltam.is_empty(), "fora do build.rs: {faltam:?}");
+    }
+
     /// Contrato da ferramenta: migrados sem cru + tokens completos +
     /// movimento só por tokens.
     #[test]

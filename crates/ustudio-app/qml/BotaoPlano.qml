@@ -23,6 +23,7 @@ Item {
     signal pressAndHold()
     // Dica ao passar o mouse (botões só com ícone).
     property string dica: ""
+    property bool dicaAbaixo: false
 
     implicitWidth: rotulo.implicitWidth + 16
     implicitHeight: 26
@@ -72,8 +73,10 @@ Item {
     Rectangle {
         visible: botao.dica !== "" && toque.containsMouse
         z: 50
-        x: botao.width + 6
-        anchors.verticalCenter: parent.verticalCenter
+        // Na barra de cima a dica desce, alinhada à direita do botão (ao
+        // lado cobriria o vizinho); no trilho, abre ao lado.
+        x: botao.dicaAbaixo ? botao.width - width : botao.width + 6
+        y: botao.dicaAbaixo ? botao.height + 4 : (botao.height - height) / 2
         width: textoDica.implicitWidth + 12
         height: 24
         radius: estilo.raioPequeno
