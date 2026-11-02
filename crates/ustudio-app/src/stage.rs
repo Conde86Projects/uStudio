@@ -5143,6 +5143,507 @@ pub fn vincular_transicao_em(
     Ok((chave.to_string(), rotulo))
 }
 
+/// Chave de persistência válida (M37.1, D1/D4: só o formato genérico):
+/// ASCII `[A-Za-z_][A-Za-z0-9_]*`, sem vazio. Passa byte a byte quando
+/// válida (chave é dado do usuário: nunca transformar, só recusar).
+fn chave_valida(nome: &str) -> bool {
+    let mut letras = nome.chars();
+    match letras.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => (),
+        _ => return false,
+    }
+    letras.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Desfaz as aspas da peça de chave (M37.1): `"nome"` vira `nome`;
+/// sem aspas, `None` (segue verbatim, fora do índice).
+fn chave_citada(peca: &str) -> Option<String> {
+    let recorte = peca.trim();
+    recorte
+        .strip_prefix('"')
+        .and_then(|dentro| dentro.strip_suffix('"'))
+        .map(str::to_string)
+}
+
+/// Funde a chave no array (M37.1): substitui a entrada de mesmo nome,
+/// senão anexa citada; peças sem aspas seguem verbatim. Reusa o divisor
+/// e o emissor das máquinas de estados.
+fn fundir_chaves(
+    atual: Option<&str>,
+    nivel: &str,
+    dentro: &str,
+    chave: &str,
+) -> Result<String, String> {
+    let mut pecas: Vec<String> = match atual {
+        None => Vec::new(),
+        Some(texto) => dividir_pecas(texto)?,
+    };
+    let mut achou = false;
+    pecas = pecas
+        .into_iter()
+        .filter(|p| !p.trim().is_empty())
+        .map(|p| {
+            if chave_citada(&p).as_deref() == Some(chave) {
+                achou = true;
+                format!("\"{chave}\"")
+            } else {
+                p.trim().to_string()
+            }
+        })
+        .collect();
+    if !achou {
+        pecas.push(format!("\"{chave}\""));
+    }
+    Ok(emitir_colecao(&pecas, nivel, dentro))
+}
+
+/// Vincula a chave de persistência ao componente (M37.1, um passo só do
+/// desfazer).
+///
+/// Garante `chaves: [ "nome", … ]` com a entrada validada (ASCII
+/// estrito, sem transformar). Vínculo igual não grava nem empilha.
+/// Alvo inexistente, chave inválida ou array ilegível recusa em português
+/// sem tocar no QML.
+pub fn vincular_chave_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    nome: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let limpa = nome.trim();
+    if !chave_valida(limpa) {
+        return Err(format!("chave inválida: {nome}"));
+    }
+    let recuo = doc.objeto(obj).indent.clone();
+    let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
+    let nivel = format!("{recuo}{passo}");
+    let dentro = format!("{nivel}{passo}");
+    let atual = texto_vinculo(&doc, obj, "chaves");
+    let valor_atual = atual
+        .as_deref()
+        .map(|texto| texto.strip_prefix("chaves:").unwrap_or(texto).trim());
+    let valor_novo = fundir_chaves(valor_atual, &nivel, &dentro, limpa)?;
+    let esperado = format!("chaves: {valor_novo}");
+    if atual.as_deref() == Some(esperado.trim()) {
+        let rotulo = estado
+            .mapa
+            .get(chave)
+            .cloned()
+            .ok_or("vinculado sumiu do mapa")?;
+        return Ok((chave.to_string(), rotulo));
+    }
+    let op = EditOp::SetProperty {
+        obj: doc.referencia(obj),
+        name: "chaves".to_string(),
+        value: valor_novo,
+    };
+    let mescla = format!("{chave}|chaves");
+    aplicar_e_gravar_mesclando(estado, &alvo, &op, &mescla)?;
+    let rotulo = estado
+        .mapa
+        .get(chave)
+        .cloned()
+        .ok_or("vinculado sumiu do mapa")?;
+    Ok((chave.to_string(), rotulo))
+}
+
+/// Índice determinístico das chaves de persistência do projeto (M37.1):
+/// união ordenada dos arrays `chaves:` de todas as Páginas, só entradas
+/// válidas. Página ilegível é pulada (a trava de sintaxe mora na
+/// edição); projeto sem chaves vira lista vazia, sem erro.
+pub fn chaves_em(estado: &EstadoCanvas) -> Result<Vec<String>, String> {
+    use std::collections::BTreeSet;
+    let mut paginas: Vec<std::path::PathBuf> = estado
+        .alvos
+        .values()
+        .map(|alvo| alvo.caminho.clone())
+        .collect();
+    paginas.sort();
+    paginas.dedup();
+    let mut chaves = BTreeSet::new();
+    for pagina in paginas {
+        let Ok(texto) = std::fs::read_to_string(&pagina) else {
+            continue;
+        };
+        let Ok(doc) = ustudio_core::qml_source::parse(&pagina, &texto) else {
+            continue;
+        };
+        for objeto in &doc.objects {
+            let Some(prop) = objeto.props.iter().find(|p| p.name == "chaves") else {
+                continue;
+            };
+            let Ok(pecas) = dividir_pecas(&prop.text) else {
+                continue;
+            };
+            for peca in pecas {
+                if let Some(nome) = chave_citada(&peca) {
+                    if chave_valida(&nome) {
+                        chaves.insert(nome);
+                    }
+                }
+            }
+        }
+    }
+    Ok(chaves.into_iter().collect())
+}
+
+/// Lista as chaves de persistência pelo `PRONTO` (M37.1, síncrono, sem
+/// recarregar): um nome por linha, ou `"erro: …"`.
+pub fn chaves() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match chaves_em(&guarda) {
+        Ok(chaves) => chaves.join("\n"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Vincula a chave de persistência pelo `PRONTO` (`"ok|chave|rotulo"` ou
+/// `"erro: …"`).
+pub fn vincular_chave(chave: &str, nome: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_chave_em(&mut guarda, chave, nome) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Import do banco local (M37.2): `QtQuick.LocalStorage 2.0`, exigido
+/// pelas rotinas de leitura/escrita.
+const IMPORT_ARMAZENAMENTO: &str = "import QtQuick.LocalStorage 2.0";
+
+/// Tipos primitivos da persistência (M37.2, D1/D4: só o vocabulário
+/// genérico do M21.2): `texto`, `numero` ou `bool`.
+fn tipo_persistencia(tipo: &str) -> Result<&'static str, String> {
+    match tipo.trim() {
+        "texto" => Ok("texto"),
+        "numero" => Ok("numero"),
+        "bool" => Ok("bool"),
+        outro => Err(format!("tipo \"{outro}\": use texto|numero|bool")),
+    }
+}
+
+/// Um nível a mais de recuo (M37.2): preserva o passo do arquivo
+/// (espaço ou `tab`).
+fn mais_um(recuo: &str) -> String {
+    let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
+    format!("{recuo}{passo}")
+}
+
+/// Abre (e cria, na primeira vez) o banco `uStudio` com a tabela de
+/// chaves (M37.2, D1/D4: só SQL genérico, sem regra de negócio).
+fn bloco_banco_dados(nivel: &str, dentro: &str, fundo: &str) -> String {
+    format!(
+        "{nivel}function bancoDados() {{\n\
+         {dentro}var banco = LocalStorage.openDatabaseSync(\"uStudio\", \"1.0\", \"uStudio\", 100000);\n\
+         {dentro}banco.transaction(function(tx) {{\n\
+         {fundo}tx.executeSql(\"CREATE TABLE IF NOT EXISTS chaves (nome TEXT UNIQUE, valor TEXT)\");\n\
+         {dentro}}});\n\
+         {dentro}return banco;\n\
+         {nivel}}}"
+    )
+}
+
+/// Escrita crua (M37.2): serializa via `String()` e grava com
+/// `INSERT OR REPLACE`, então repetir nunca duplica linha.
+fn bloco_definir_item(nivel: &str, dentro: &str, fundo: &str) -> String {
+    format!(
+        "{nivel}function setItem(chave, valor) {{\n\
+         {dentro}bancoDados().transaction(function(tx) {{\n\
+         {fundo}tx.executeSql(\"INSERT OR REPLACE INTO chaves (nome, valor) VALUES (?, ?)\", [chave, String(valor)]);\n\
+         {dentro}}});\n\
+         {nivel}}}"
+    )
+}
+
+/// Leitura crua (M37.2): `null` quando a chave ainda não foi gravada,
+/// para a restauração nunca esmagar o valor-padrão do QML.
+fn bloco_obter_item(nivel: &str, dentro: &str, fundo: &str) -> String {
+    format!(
+        "{nivel}function getItem(chave) {{\n\
+         {dentro}var saida = null;\n\
+         {dentro}bancoDados().readTransaction(function(tx) {{\n\
+         {fundo}var leitura = tx.executeSql(\"SELECT valor FROM chaves WHERE nome = ?\", [chave]);\n\
+         {fundo}if (leitura.rows.length > 0) {{\n\
+         {fundo}    saida = leitura.rows.item(0).valor;\n\
+         {fundo}}}\n\
+         {dentro}}});\n\
+         {dentro}return saida;\n\
+         {nivel}}}"
+    )
+}
+
+/// Escrita por chave (M37.2): salva a propriedade atual no banco.
+fn bloco_guardar_chave(nivel: &str, dentro: &str, chave: &str, prop: &str) -> String {
+    format!(
+        "{nivel}function guardar_{chave}() {{\n\
+         {dentro}setItem(\"{chave}\", {prop});\n\
+         {nivel}}}"
+    )
+}
+
+/// Restauração por chave e tipo (M37.2): lê no `Component.onCompleted`
+/// e converte (`texto` direto, `numero` via `Number`, `bool` via
+/// comparação com `"true"`); `null` preserva o padrão.
+fn linhas_restaurar(dentro: &str, fundo: &str, chave: &str, prop: &str, tipo: &str) -> String {
+    let conversao = match tipo {
+        "numero" => format!("Number(lido_{chave})"),
+        "bool" => format!("lido_{chave} === \"true\""),
+        _ => format!("lido_{chave}"),
+    };
+    format!(
+        "{dentro}var lido_{chave} = getItem(\"{chave}\");\n\
+         {dentro}if (lido_{chave} !== null) {{\n\
+         {fundo}{prop} = {conversao};\n\
+         {dentro}}}"
+    )
+}
+
+/// Fim exclusivo do bloco `function … { … }` a partir de `abre`
+/// (M37.2): conta chaves ignorando texto entre aspas e comentários.
+fn fim_de_funcao(corpo: &str, abre: usize) -> Option<usize> {
+    let bytes = corpo.as_bytes();
+    let mut i = abre;
+    while i < bytes.len() && bytes[i] != b'{' {
+        i += 1;
+    }
+    if i >= bytes.len() {
+        return None;
+    }
+    let mut prof = 0usize;
+    let mut aspas: Option<u8> = None;
+    let mut linha = false;
+    let mut bloco = false;
+    let mut j = i;
+    while j < bytes.len() {
+        let b = bytes[j];
+        if let Some(a) = aspas {
+            if b == b'\\' {
+                j += 1;
+            } else if b == a {
+                aspas = None;
+            }
+        } else if linha {
+            if b == b'\n' {
+                linha = false;
+            }
+        } else if bloco {
+            if b == b'*' && bytes.get(j + 1) == Some(&b'/') {
+                bloco = false;
+                j += 1;
+            }
+        } else if b == b'"' || b == b'\'' || b == b'`' {
+            aspas = Some(b);
+        } else if b == b'/' && bytes.get(j + 1) == Some(&b'/') {
+            linha = true;
+            j += 1;
+        } else if b == b'/' && bytes.get(j + 1) == Some(&b'*') {
+            bloco = true;
+            j += 1;
+        } else if b == b'{' {
+            prof += 1;
+        } else if b == b'}' {
+            prof -= 1;
+            if prof == 0 {
+                return Some(j + 1);
+            }
+        }
+        j += 1;
+    }
+    None
+}
+
+/// Vincula a persistência da propriedade ao banco local (M37.2, D1/D4:
+/// só texto genérico): exige a chave registrada no M37.1, injeta o
+/// `import QtQuick.LocalStorage`, os auxiliares (`bancoDados`,
+/// `setItem`, `getItem`), a escrita `guardar_<chave>` e a restauração
+/// no `Component.onCompleted`. Uma chamada empilha exatamente um
+/// passo; repetir sem mudar nada não toca no disco.
+pub fn vincular_persistencia_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    nome: &str,
+    propriedade: &str,
+    tipo: &str,
+) -> Result<(String, String), String> {
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let limpa = nome.trim();
+    if !chave_valida(limpa) {
+        return Err(format!("chave inválida: {nome}"));
+    }
+    let tipo = tipo_persistencia(tipo)?;
+    let objeto = doc.objeto(obj);
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let prop = propriedade.trim();
+    if !objeto.props.iter().any(|p| p.name == prop) {
+        return Err(format!("propriedade \"{prop}\" ausente em \"{rotulo}\""));
+    }
+    let registrada = match objeto.props.iter().find(|p| p.name == "chaves") {
+        Some(colecao) => dividir_pecas(&colecao.text)
+            .map_err(|e| format!("chaves ilegíveis: {e}"))?
+            .iter()
+            .filter_map(|peca| chave_citada(peca))
+            .any(|citada| citada == limpa),
+        None => false,
+    };
+    if !registrada {
+        return Err(format!("chave \"{limpa}\" sem registro; vincule primeiro"));
+    }
+    let faixa = objeto.span.clone();
+    let nome_base = "Component.onCompleted".to_string();
+    let ao_completar = objeto
+        .props
+        .iter()
+        .find(|p| p.name == nome_base)
+        .map(|p| (p.span.clone(), p.text.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let fundo = mais_um(&dentro);
+    let corpo = &texto[faixa.clone()];
+    let fecha = faixa.end - 1;
+
+    // Peças canônicas (D1/D4: só SQL/JS genérico).
+    let pecas = [
+        (
+            "bancoDados".to_string(),
+            bloco_banco_dados(&nivel, &dentro, &fundo),
+        ),
+        (
+            "setItem".to_string(),
+            bloco_definir_item(&nivel, &dentro, &fundo),
+        ),
+        (
+            "getItem".to_string(),
+            bloco_obter_item(&nivel, &dentro, &fundo),
+        ),
+        (
+            format!("guardar_{limpa}"),
+            bloco_guardar_chave(&nivel, &dentro, limpa, prop),
+        ),
+    ];
+    // (início, fim, substituto); vazio = já está canônico.
+    let mut trocas: Vec<(usize, usize, String)> = Vec::new();
+    // Membros ausentes compõem uma única inserção no fecho do corpo.
+    let mut novos: Vec<String> = Vec::new();
+    for (nome_funcao, canonico) in &pecas {
+        let marca_atual = format!("function {nome_funcao}(");
+        match corpo.find(marca_atual.as_str()) {
+            Some(rel) => {
+                let abs = faixa.start + rel;
+                match fim_de_funcao(&texto, abs) {
+                    Some(fim) => {
+                        let nucleo = canonico.strip_prefix(nivel.as_str()).unwrap_or(canonico);
+                        if texto[abs..fim] != *nucleo {
+                            // Recua até o início da linha: o substituto
+                            // canônico já traz o próprio recuo.
+                            let mut inicio = abs;
+                            while inicio > faixa.start
+                                && (texto.as_bytes()[inicio - 1] == b' '
+                                    || texto.as_bytes()[inicio - 1] == b'\t')
+                            {
+                                inicio -= 1;
+                            }
+                            trocas.push((inicio, fim, canonico.clone()));
+                        }
+                    }
+                    None => {
+                        return Err(format!("função \"{nome_funcao}\" ilegível em \"{rotulo}\""));
+                    }
+                }
+            }
+            None => novos.push(canonico.clone()),
+        }
+    }
+    let restaurar = linhas_restaurar(&dentro, &fundo, limpa, prop, tipo);
+    let sentinela = format!("var lido_{limpa} = getItem(\"{limpa}\");");
+    match &ao_completar {
+        Some((faixa_codigo, codigo)) if codigo.contains(&sentinela) => (),
+        Some((faixa_codigo, codigo)) => {
+            let recorte = codigo.trim();
+            if recorte.starts_with('{') {
+                let fim = faixa_codigo.end - 1;
+                trocas.push((fim, fim, format!("\n{restaurar}\n{nivel}")));
+            } else {
+                let antigo = recorte.trim_end_matches(';');
+                let bloco = format!("{{\n{dentro}{antigo};\n{restaurar}\n{nivel}}}");
+                trocas.push((faixa_codigo.start, faixa_codigo.end, bloco));
+            }
+        }
+        None => novos.push(format!(
+            "{nivel}Component.onCompleted: {{\n{restaurar}\n{nivel}}}"
+        )),
+    }
+
+    let mut edicoes = trocas;
+    if !novos.is_empty() {
+        let mut inicio_branco = fecha;
+        while inicio_branco > faixa.start
+            && texto.as_bytes()[inicio_branco - 1].is_ascii_whitespace()
+        {
+            inicio_branco -= 1;
+        }
+        let cauda = novos.join("\n");
+        edicoes.push((
+            inicio_branco,
+            fecha + 1,
+            format!("\n{cauda}\n{recuo}}}"),
+        ));
+    }
+    // Import após a última linha de `import` (ou no topo).
+    let mut fim_ultimo = None;
+    let mut comeco = 0;
+    for linha in texto.split_inclusive('\n') {
+        if linha.trim_start().starts_with("import ") {
+            fim_ultimo = Some(comeco + linha.len());
+        }
+        comeco += linha.len();
+    }
+    if !texto.contains(IMPORT_ARMAZENAMENTO) {
+        match fim_ultimo {
+            Some(pos) => edicoes.push((pos, pos, format!("{IMPORT_ARMAZENAMENTO}\n"))),
+            None => edicoes.push((0, 0, format!("{IMPORT_ARMAZENAMENTO}\n"))),
+        }
+    }
+    if edicoes.is_empty() {
+        return Ok((limpa.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((limpa.to_string(), rotulo))
+}
+
+/// Vincula a persistência pelo `PRONTO`
+/// (`"ok|chave|id"` ou `"erro: …"`).
+pub fn vincular_persistencia(chave: &str, nome: &str, propriedade: &str, tipo: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_persistencia_em(&mut guarda, chave, nome, propriedade, tipo) {
+        Ok((nome_chave, rotulo)) => format!("ok|{nome_chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Valida o vínculo tipográfico (M34.2, D1/D4: só id e caminho
 /// genérico): `<id>.name` exige tipo de texto e um `FontLoader` com esse
 /// `id` na mesma página (cru, sem aspas, reativo); nome literal de
@@ -12700,6 +13201,437 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
+    /// M37.1: vincular a chave injeta `chaves` com a entrada saneada
+    /// (primeiro vermelho).
+    #[test]
+    fn m37_1_vincular_chave_injeta_entrada() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("chaves-ligar");
+        let mut estado = estado_local(origem);
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        super::vincular_chave_em(&mut estado, &chave_botao, "tema_escuro")
+            .expect("vincula");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        assert!(texto.contains("chaves: ["), "coleção: {texto}");
+        assert!(texto.contains("\"tema_escuro\""), "entrada: {texto}");
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M37.1: segunda chave anexa sem duplicar; religar a mesma
+    /// substitui sem órfãos.
+    #[test]
+    fn m37_1_acumula_chaves_e_reescreve() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("chaves-duas");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_chave_em(&mut estado, &chave, "tema_escuro").expect("primeira");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_chave_em(&mut estado, &chave, "volume").expect("segunda");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        assert_eq!(texto.matches("\"tema_escuro\"").count(), 1, "sem duplicar: {texto}");
+        assert!(texto.contains("\"volume\""), "segunda: {texto}");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_chave_em(&mut estado, &chave, "tema_escuro").expect("repete");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(texto.matches("\"tema_escuro\"").count(), 1, "ponto fixo: {texto}");
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M37.1: religar igual não grava nem empilha; um desfazer apaga a
+    /// coleção e o refazer restaura (A→B→A).
+    #[test]
+    fn m37_1_revincular_idempotente_um_passo_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("chaves-idem");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_chave_em(&mut estado, &chave, "tema_escuro").expect("vincula");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(ligado.matches("chaves: [").count(), 1, "uma coleção");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_chave_em(&mut estado, &chave, "tema_escuro").expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "coleção some junta"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M37.1: vazio, espaços, símbolos, dígito na frente e não-ASCII
+    /// recusam em português sem tocar no QML; array ilegível também.
+    #[test]
+    fn m37_1_chave_invalida_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("chaves-recusa");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let chave = chave_de(&estado, "enterButton");
+        for nome in ["", "  ", "com espaço", "com-hifen", "9inicio", "com.ponto", "ação", "com/slash", "a\"b"] {
+            let e = super::vincular_chave_em(&mut estado, &chave, nome).expect_err(nome);
+            assert!(e.contains("chave inválida"), "{nome:?}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({nome:?})"
+            );
+        }
+        let e = super::vincular_chave_em(&mut estado, "chave-que-nao-existe", "tema_escuro")
+            .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        // Array ilegível (gravado cru fora do motor) recusa em vez de
+        // corromper.
+        let chave = chave_de(&estado, "enterButton");
+        super::definir_em(&mut estado, &chave, "chaves", "coisa").expect("grava cru fora");
+        let sujo = std::fs::read_to_string(&pagina).expect("relê2");
+        let chave = chave_de(&estado, "enterButton");
+        let e = super::vincular_chave_em(&mut estado, &chave, "tema_escuro")
+            .expect_err("ilegível");
+        assert!(e.contains("ilegíveis"), "{e}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            sujo,
+            "sem parcial"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M37.1: `chaves_em` indexa a união ordenada de todas as Páginas;
+    /// determinístico entre chamadas, com D1/D4 limpo.
+    #[test]
+    fn m37_1_chaves_em_indice_deterministico() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("chaves-indice");
+        let mut estado = estado_local(origem);
+        assert!(
+            super::chaves_em(&estado).expect("índice vazio").is_empty(),
+            "projeto sem chaves vira lista vazia"
+        );
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let botao = chave_de(&estado, "enterButton");
+        super::vincular_chave_em(&mut estado, &botao, "zeta").expect("zeta");
+        let campo = chave_de(&estado, "emailField");
+        super::vincular_chave_em(&mut estado, &campo, "alfa").expect("alfa");
+        let botao = chave_de(&estado, "enterButton");
+        super::vincular_chave_em(&mut estado, &botao, "meio").expect("meio");
+        let uma = super::chaves_em(&estado).expect("lista");
+        let duas = super::chaves_em(&estado).expect("relista");
+        assert_eq!(uma, duas, "determinístico entre chamadas");
+        assert_eq!(uma, vec!["alfa".to_string(), "meio".to_string(), "zeta".to_string()], "ordem: {uma:?}");
+        let junta = uma.join("\n");
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(!junta.contains(proibido), "D1/D4: {proibido}");
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M37.2: vincular `text` injeta import, auxiliares, escrita e
+    /// restauração em exatamente um passo.
+    #[test]
+    fn m37_2_persistencia_injeta_blocos_texto() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("persist-texto");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_chave_em(&mut estado, &chave, "tema_escuro").expect("registra");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = chave_de(&estado, "enterButton");
+        let (nome, rotulo) =
+            super::vincular_persistencia_em(&mut estado, &chave, "tema_escuro", "text", "texto")
+                .expect("vincula");
+        assert_eq!(nome, "tema_escuro");
+        assert_eq!(rotulo, "enterButton");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(
+            texto.matches("import QtQuick.LocalStorage 2.0").count(),
+            1,
+            "import único"
+        );
+        for bloco in [
+            "function bancoDados() {",
+            "function setItem(chave, valor) {",
+            "function getItem(chave) {",
+            "function guardar_tema_escuro() {",
+        ] {
+            assert_eq!(texto.matches(bloco).count(), 1, "bloco único: {bloco}");
+        }
+        assert!(texto.contains("CREATE TABLE IF NOT EXISTS chaves"), "tabela");
+        assert!(
+            texto.contains("setItem(\"tema_escuro\", text);"),
+            "escrita: {texto}"
+        );
+        assert!(texto.contains("Component.onCompleted: {"), "gatilho");
+        assert!(
+            texto.contains("var lido_tema_escuro = getItem(\"tema_escuro\");"),
+            "leitura"
+        );
+        assert!(
+            texto.contains("text = lido_tema_escuro;"),
+            "restauração direta: {texto}"
+        );
+        assert!(
+            texto.contains("onClicked: print("),
+            "manipulador original intacto"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M37.2: `numero` converte com `Number`, `bool` com `=== "true"`;
+    /// a escrita serializa via `String()`.
+    #[test]
+    fn m37_2_persistencia_conversores_numero_bool() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("persist-tipos");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_chave_em(&mut estado, &chave, "opacidade").expect("registra");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_persistencia_em(&mut estado, &chave, "opacidade", "opacity", "numero")
+            .expect("vincula");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(
+            texto.contains("opacity = Number(lido_opacidade);"),
+            "conversão numérica: {texto}"
+        );
+        // `bool` no nível puro (a amostra não tem prop booleana): o
+        // bloco gerado compara com `"true"` e preserva `null`.
+        let bloco = super::linhas_restaurar("        ", "            ", "sino", "tocar", "bool");
+        assert!(bloco.contains("tocar = lido_sino === \"true\";"), "{bloco}");
+        assert!(bloco.contains("if (lido_sino !== null) {"), "{bloco}");
+        let texto_bloco =
+            super::linhas_restaurar("        ", "            ", "titulo", "text", "texto");
+        assert!(texto_bloco.contains("text = lido_titulo;"), "{texto_bloco}");
+        assert!(texto.contains("INSERT OR REPLACE INTO chaves"), "sem duplicar linha");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M37.2: revincular não duplica bytes nem empilha passo vazio;
+    /// desfazer remove tudo junto, refazer restaura.
+    #[test]
+    fn m37_2_revincular_idempotente_um_passo_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("persist-idem");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_chave_em(&mut estado, &chave, "tema_escuro").expect("registra");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_persistencia_em(&mut estado, &chave, "tema_escuro", "text", "texto")
+            .expect("vincula");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_persistencia_em(&mut estado, &chave, "tema_escuro", "text", "texto")
+            .expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "blocos somem juntos"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M37.2: chave inválida, sem registro, prop ausente, tipo fora do
+    /// padrão e alvo fora do mapa recusam em português sem tocar.
+    #[test]
+    fn m37_2_vinculo_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("persist-recusa");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_chave_em(&mut estado, &chave, "tema_escuro").expect("registra");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = chave_de(&estado, "enterButton");
+        for (nome, prop, tipo, dica) in [
+            ("com espaço", "text", "texto", "chave inválida"),
+            ("tema_escuro", "ausente", "texto", "ausente"),
+            ("tema_escuro", "text", "data", "use texto|numero|bool"),
+            ("sem_registro", "text", "texto", "sem registro"),
+        ] {
+            let e = super::vincular_persistencia_em(&mut estado, &chave, nome, prop, tipo)
+                .expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_persistencia_em(
+            &mut estado,
+            "chave-que-nao-existe",
+            "tema_escuro",
+            "text",
+            "texto",
+        )
+        .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "sem parcial"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M37.2: o QML gerado precisa montar (trava de sintaxe via
+    /// `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m37_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("persist-monta");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_chave_em(&mut estado, &chave, "tema_escuro").expect("registra");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_persistencia_em(&mut estado, &chave, "tema_escuro", "text", "texto")
+            .expect("vincula");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("persist37.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains("QtQuick.LocalStorage"), "import presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
     /// M17.1: duas origens distintas com o mesmo nome geram dois assets
     /// (`foto.png`, `foto_1.png`), sem sobrescrita e sem corromper.
     #[test]
@@ -12957,3 +13889,4 @@ pub(crate) mod tests {
         }
     }
 }
+

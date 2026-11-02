@@ -393,6 +393,27 @@ pub mod ponte {
             animacao: QString,
         ) -> QString;
 
+        /// Lista as chaves de persistência indexadas (M37.1, sem
+        /// recarregar): um nome por linha, ou `"erro: …"`.
+        #[qinvokable]
+        fn chaves(self: Pin<&mut Self>) -> QString;
+
+        /// Vincula a chave de persistência ao componente (M37.1):
+        /// `"ok|chave|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_chave(self: Pin<&mut Self>, chave: QString, nome: QString) -> QString;
+
+        /// Vincula a persistência da propriedade ao banco local (M37.2):
+        /// `"ok|chave|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_persistencia(
+            self: Pin<&mut Self>,
+            chave: QString,
+            nome: QString,
+            propriedade: QString,
+            tipo: QString,
+        ) -> QString;
+
         /// Vincula o asset à propriedade com caminho relativo (M17.2):
         /// `"ok|chave|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -914,6 +935,43 @@ impl ponte::Ponte {
             &String::from(&nome),
             &String::from(&alvo),
             &String::from(&mudancas),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Lista as chaves de persistência (M37.1, sem recarregar: nenhum
+    /// `.qml` muda na indexação).
+    pub fn chaves(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::chaves())
+    }
+
+    /// Vincula a chave de persistência ao componente (M37.1): o QML
+    /// mudou, o canvas recarrega para espelhar as chaves.
+    pub fn vincular_chave(mut self: Pin<&mut Self>, chave: QString, nome: QString) -> QString {
+        let r = crate::stage::vincular_chave(&String::from(&chave), &String::from(&nome));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Vincula a persistência da propriedade ao banco local (M37.2): o
+    /// QML mudou, o canvas recarrega para espelhar a restauração.
+    pub fn vincular_persistencia(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        nome: QString,
+        propriedade: QString,
+        tipo: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_persistencia(
+            &String::from(&chave),
+            &String::from(&nome),
+            &String::from(&propriedade),
+            &String::from(&tipo),
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
