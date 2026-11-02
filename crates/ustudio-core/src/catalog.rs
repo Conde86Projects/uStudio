@@ -543,6 +543,24 @@ mod testes {
         }
     }
 
+    /// M30.1: sobreposições nascem ocultas no molde.
+    #[test]
+    fn sobreposicao_molde_nasce_oculta() {
+        use crate::qml_source::parse;
+        use std::path::Path;
+        let cat = catalogo_repo();
+        let doc =
+            parse(Path::new("a.qml"), "import Lomiri.Components 1.3\n\nPage {\n}\n")
+                .expect("molde parseia");
+        for tipo in ["Dialog", "Popover"] {
+            let bloco = cat.molde(&doc, tipo).expect("molde existe");
+            assert!(
+                bloco.contains("visible: false"),
+                "{tipo} nasce oculto: {bloco}"
+            );
+        }
+    }
+
     /// M29.2: campos de entrada oferecem `validator` (regex) no painel.
     #[test]
     fn entradas_tem_validator_regex() {

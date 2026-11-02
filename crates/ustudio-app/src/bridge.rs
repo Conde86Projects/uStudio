@@ -156,6 +156,20 @@ pub mod ponte {
         #[qinvokable]
         fn tema_paleta_definir(self: Pin<&mut Self>, nome: QString, valor: QString) -> QString;
 
+        /// Fia o sinal à abertura/fechamento do diálogo (M30.2, `"ok|chave|rotulo"` ou `"erro: …"`).
+        #[qinvokable]
+        fn dialogo_acao(
+            self: Pin<&mut Self>,
+            chave: QString,
+            sinal: QString,
+            dialogo: QString,
+            metodo: QString,
+        ) -> QString;
+
+        /// Botões de ação do diálogo (M30.2, `"ok|id,id"` ou `"erro: …"`).
+        #[qinvokable]
+        fn dialogo_botoes(self: Pin<&mut Self>, chave: QString, esquema: QString) -> QString;
+
         /// Avisos da página (`"chave|regra|mensagem|fix|mais"`, um por linha).
         #[qinvokable]
         fn padroes(self: Pin<&mut Self>) -> QString;
@@ -1039,6 +1053,39 @@ impl ponte::Ponte {
     /// Troca o valor de um token no `Theme.qml` (M28.2).
     pub fn tema_paleta_definir(mut self: Pin<&mut Self>, nome: QString, valor: QString) -> QString {
         let r = crate::stage::tema_paleta_definir(&String::from(&nome), &String::from(&valor));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Fia o sinal à abertura/fechamento do diálogo (M30.2).
+    pub fn dialogo_acao(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        sinal: QString,
+        dialogo: QString,
+        metodo: QString,
+    ) -> QString {
+        let r = crate::stage::dialogo_acao(
+            &String::from(&chave),
+            &String::from(&sinal),
+            &String::from(&dialogo),
+            &String::from(&metodo),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Botões de ação do diálogo (M30.2).
+    pub fn dialogo_botoes(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        esquema: QString,
+    ) -> QString {
+        let r = crate::stage::dialogo_botoes(&String::from(&chave), &String::from(&esquema));
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }

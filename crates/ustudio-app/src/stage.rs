@@ -1966,6 +1966,12 @@ pub fn inserir_em(
         Some(amarra) => format!("{amarra}: {}", molde.trim_start()),
         None => molde,
     };
+    // M30.1: sobreposição nasce oculta num passo só do desfazer.
+    let snippet = if eh_sobreposicao(componente) {
+        garantir_oculto(&snippet)
+    } else {
+        snippet
+    };
     let relativo: PathBuf = _alvo
         .caminho
         .strip_prefix(&estado.origem)
@@ -1992,6 +1998,44 @@ pub fn inserir_em(
         .cloned()
         .ok_or("inserido sem rótulo")?;
     Ok((chave, rotulo))
+}
+
+/// Sobreposição (M30.1): `Dialog`/`Popover` nascem ocultos.
+fn eh_sobreposicao(componente: &str) -> bool {
+    matches!(componente, "Dialog" | "Popover")
+}
+
+/// Garante `visible: false` no esqueleto (M30.1): usa a linha quando o
+/// molde já traz, senão injeta depois do `id:` (ou após o `{`).
+fn garantir_oculto(snippet: &str) -> String {
+    if snippet
+        .lines()
+        .any(|l| l.trim_start().starts_with("visible:"))
+    {
+        return snippet.to_string();
+    }
+    let mut linhas: Vec<String> = Vec::new();
+    let mut injetado = false;
+    for linha in snippet.lines() {
+        linhas.push(linha.to_string());
+        if !injetado && linha.trim_start().starts_with("id:") {
+            let recuo: String = linha.chars().take_while(|c| c.is_whitespace()).collect();
+            linhas.push(format!("{recuo}visible: false"));
+            injetado = true;
+        }
+    }
+    if !injetado {
+        if let Some((primeira, resto)) = linhas.split_first() {
+            let mut saida = vec![primeira.clone(), "    visible: false".to_string()];
+            saida.extend(resto.iter().cloned());
+            linhas = saida;
+        }
+    }
+    let mut saida = linhas.join("\n");
+    if snippet.ends_with('\n') {
+        saida.push('\n');
+    }
+    saida
 }
 
 /// Id sequencial da cascata: livre no documento e entre os já
@@ -3538,6 +3582,238 @@ pub fn navegar(chave: &str, sinal: &str, destino: &str) -> String {
     };
     match navegar_em(&mut guarda, chave, sinal, destino) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Linha de ciclo de vida do diálogo (M30.2): `<id>.open()`/`<id>.close()`.
+fn codigo_dialogo(id_dialogo: &str, metodo: &str) -> Result<String, String> {
+    match metodo {
+        "open" | "close" => Ok(format!("{id_dialogo}.{metodo}()")),
+        _ => Err(format!("método inválido (open|close): {metodo}")),
+    }
+}
+
+/// Botões com `color:` entre os descendentes (M30.2, como a regra
+/// `dialogo-cores`: o diálogo só tem uma ação principal colorida).
+fn botoes_coloridos(doc: &QmlDocument, raiz: usize) -> usize {
+    let mut total = 0;
+    let mut pilha = doc.objeto(raiz).children.clone();
+    while let Some(i) = pilha.pop() {
+        let objeto = doc.objeto(i);
+        if objeto.type_name == "Button" && objeto.props.iter().any(|p| p.name == "color") {
+            total += 1;
+        }
+        pilha.extend(objeto.children.iter().cloned());
+    }
+    total
+}
+
+/// Fia o sinal à abertura/fechamento do diálogo (M30.2): valida o sinal
+/// no catálogo da origem, o alvo como `Dialog`/`Popover` do mesmo
+/// arquivo e o método; idempotente como `navegar_em`.
+pub fn dialogo_acao_em(
+    estado: &mut EstadoCanvas,
+    chave_origem: &str,
+    sinal: &str,
+    id_dialogo: &str,
+    metodo: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::catalog::Catalogo;
+    use ustudio_core::qml_source::EditOp;
+    if sinal.is_empty() {
+        return Err("sinal vazio".to_string());
+    }
+    let codigo = codigo_dialogo(id_dialogo, metodo)?;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave_origem)?;
+    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let tipo_origem = doc.objeto(obj).type_name.clone();
+    if !cat.sinais_de(&tipo_origem).iter().any(|s| s == sinal) {
+        return Err(format!("sinal desconhecido para {tipo_origem}: {sinal}"));
+    }
+    let id_alvo = doc
+        .por_id(id_dialogo)
+        .ok_or_else(|| format!("diálogo ausente: {id_dialogo}"))?;
+    let tipo_alvo = doc.objeto(id_alvo).type_name.clone();
+    if !matches!(tipo_alvo.as_str(), "Dialog" | "Popover") {
+        return Err(format!("não é diálogo (Dialog|Popover): {tipo_alvo}"));
+    }
+    let handler_nome = Catalogo::nome_handler(sinal);
+    let ja_tem = doc
+        .objeto(obj)
+        .handlers
+        .iter()
+        .find(|h| h.signal == handler_nome)
+        .is_some_and(|h| h.code.contains(&codigo));
+    if !ja_tem {
+        let op = EditOp::SetHandler {
+            obj: doc.referencia(obj),
+            signal: handler_nome,
+            code: codigo,
+        };
+        aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    }
+    let rotulo = estado
+        .mapa
+        .get(chave_origem)
+        .cloned()
+        .ok_or("função sumiu do mapa".to_string())?;
+    Ok((chave_origem.to_string(), rotulo))
+}
+
+/// Fia pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
+pub fn dialogo_acao(
+    chave_origem: &str,
+    sinal: &str,
+    id_dialogo: &str,
+    metodo: &str,
+) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match dialogo_acao_em(&mut guarda, chave_origem, sinal, id_dialogo, metodo) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Ação do diálogo (M30.2): `texto|metodo[|cor]`, cor só papel validado.
+struct AcaoDialogo {
+    texto: String,
+    metodo: String,
+    cor: Option<String>,
+}
+
+/// Interpreta a ação (M30.2): texto não-vazio, método `open`/`close`,
+/// cor opcional só como referência de tema (M28.1, sem hardcode).
+fn parse_acao_dialogo(registro: &str) -> Result<AcaoDialogo, String> {
+    let partes: Vec<&str> = registro.split('|').map(str::trim).collect();
+    if !(2..=3).contains(&partes.len()) || partes.iter().any(|p| p.is_empty()) {
+        return Err(format!("ação inválida (texto|metodo[|cor]): {registro}"));
+    }
+    codigo_dialogo("", partes[1])?;
+    if let Some(cor) = partes.get(2) {
+        ustudio_core::catalog::validar_uso_tema(cor)?;
+    }
+    Ok(AcaoDialogo {
+        texto: partes[0].to_string(),
+        metodo: partes[1].to_string(),
+        cor: partes.get(2).map(|s| s.to_string()),
+    })
+}
+
+/// Texto visível do botão (`i18n.tr("X")` ou `"X"` → `X`).
+fn texto_botao(valor: &str) -> String {
+    traduzido(valor.trim()).unwrap_or_else(|| sem_aspas(valor.trim()))
+}
+
+/// Botões de ação do diálogo (M30.2): serializa `texto|metodo[|cor]` como
+/// filhos `Button` com `onClicked` no ciclo de vida, num passo só do
+/// desfazer. Sem duplicada, sem segunda cor (T40 `dialogo-cores`) e sem
+/// cor crua — tudo antes de tocar no disco.
+pub fn dialogo_botoes_em(
+    estado: &mut EstadoCanvas,
+    chave_dialogo: &str,
+    esquema: &str,
+) -> Result<Vec<String>, String> {
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave_dialogo)?;
+    let tipo = doc.objeto(obj).type_name.clone();
+    if !matches!(tipo.as_str(), "Dialog" | "Popover") {
+        return Err(format!("não é diálogo (Dialog|Popover): {tipo}"));
+    }
+    let id_dialogo = doc
+        .objeto(obj)
+        .id
+        .clone()
+        .ok_or("diálogo sem id".to_string())?;
+    let registros = quebrar_registros(esquema);
+    if registros.is_empty() {
+        return Err("esquema de ações vazio: informe texto|metodo".to_string());
+    }
+    // Fase 1: valida tudo (duplicadas, cor, método) sem gravar nada.
+    let mut acoes = Vec::with_capacity(registros.len());
+    for registro in &registros {
+        acoes.push(parse_acao_dialogo(registro)?);
+    }
+    let existentes: Vec<String> = {
+        let mut textos = Vec::new();
+        let mut pilha = doc.objeto(obj).children.clone();
+        while let Some(i) = pilha.pop() {
+            let objeto = doc.objeto(i);
+            if objeto.type_name == "Button" {
+                if let Some(prop) = objeto.props.iter().find(|p| p.name == "text") {
+                    textos.push(texto_botao(&prop.text));
+                }
+            }
+            pilha.extend(objeto.children.iter().cloned());
+        }
+        textos
+    };
+    for acao in &acoes {
+        if existentes.iter().any(|t| t == &acao.texto) {
+            return Err(format!("ação duplicada: {}", acao.texto));
+        }
+    }
+    let mut vistos: Vec<&str> = Vec::new();
+    for acao in &acoes {
+        if vistos.contains(&acao.texto.as_str()) {
+            return Err(format!("ação duplicada: {}", acao.texto));
+        }
+        vistos.push(&acao.texto);
+    }
+    let com_cor = acoes.iter().filter(|a| a.cor.is_some()).count();
+    if botoes_coloridos(&doc, obj) + com_cor > 1 {
+        return Err("diálogo com duas ações coloridas: deixe só a principal".to_string());
+    }
+    // Fase 2: insere fundido num passo só do desfazer.
+    let mut usados: Vec<String> = Vec::new();
+    let mut planos: Vec<(String, String)> = Vec::new();
+    for acao in &acoes {
+        let id_novo = proximo_id_reservado(&doc, &mut usados, "button");
+        let escapado = acao.texto.replace('\\', "\\\\").replace('"', "\\\"");
+        let codigo = codigo_dialogo(&id_dialogo, &acao.metodo)?;
+        let linha_cor = acao
+            .cor
+            .as_ref()
+            .map(|c| format!("\n    color: {c}"))
+            .unwrap_or_default();
+        let snippet = format!(
+            "Button {{\n    id: {id_novo}\n    text: i18n.tr(\"{escapado}\"){linha_cor}\n    onClicked: {{ {codigo} }}\n}}"
+        );
+        planos.push((id_novo, snippet));
+    }
+    let mescla = format!("dialogo|{id_dialogo}");
+    for (_, snippet) in &planos {
+        let snippet = snippet.clone();
+        let id_dialogo = id_dialogo.clone();
+        estado
+            .sessao
+            .editar_mesclando(&alvo.caminho, &mescla, |doc| {
+                let pai = doc
+                    .por_id(&id_dialogo)
+                    .ok_or_else(|| "diálogo sumiu".to_string())?;
+                Ok(EditOp::InsertObject {
+                    parent: doc.referencia(pai),
+                    index: doc.objeto(pai).children.len(),
+                    snippet,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+    }
+    reestagiar(estado)?;
+    Ok(planos.into_iter().map(|(id, _)| id).collect())
+}
+
+/// Botões pelo `PRONTO` (`"ok|id,id"` ou `"erro: …"`).
+pub fn dialogo_botoes(chave_dialogo: &str, esquema: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match dialogo_botoes_em(&mut guarda, chave_dialogo, esquema) {
+        Ok(ids) => format!("ok|{}", ids.join(",")),
         Err(e) => format!("erro: {e}"),
     }
 }
@@ -8035,6 +8311,233 @@ pub(crate) mod tests {
             assert!(erro.contains(pedaco), "{entrada:?} → {erro}");
         }
         super::parse_regex(&"a".repeat(513)).expect_err("longa demais");
+    }
+
+    /// M30.1: sobreposição nasce oculta com título traduzido; pai-folha
+    /// recusa; desfazer remove o bloco byte a byte.
+    #[test]
+    fn sobreposicao_nasce_oculta_e_desfaz() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m30-dialogo");
+        let mut estado = estado_local(origem);
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("página A");
+        super::inserir_em(&mut estado, &chave_form, 99, "Dialog").expect("insere diálogo");
+        let com_dialogo = std::fs::read_to_string(&pagina).expect("página B");
+        assert!(com_dialogo.contains("Dialog {"), "{com_dialogo}");
+        assert!(com_dialogo.contains("visible: false"), "{com_dialogo}");
+        assert!(com_dialogo.contains("title: i18n.tr("), "{com_dialogo}");
+        super::inserir_em(&mut estado, &chave_form, 99, "Popover").expect("insere balão");
+        let com_balao = std::fs::read_to_string(&pagina).expect("página C");
+        assert!(com_balao.contains("Popover {"), "{com_balao}");
+        assert!(com_balao.contains("visible: false"), "{com_balao}");
+        // Folha não aceita filho: recusa sem gravar.
+        let foto = std::fs::read_to_string(&pagina).expect("foto");
+        let erro = super::inserir_em(&mut estado, &chave_botao, 99, "Dialog")
+            .expect_err("folha recusa");
+        assert!(erro.contains("não aceita filho"), "{erro}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("intacta"),
+            foto,
+            "recusa não grava"
+        );
+        // D1/D4: só estrutura genérica, sem dado do app de consulta.
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !com_balao.to_lowercase().contains(proibido),
+                "D1/D4: {proibido}"
+            );
+        }
+        super::desfazer_em(&mut estado).expect("desfaz balão");
+        super::desfazer_em(&mut estado).expect("desfaz diálogo");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("página A2"),
+            antes,
+            "A→B→A byte a byte"
+        );
+    }
+
+    /// M30.2: fiar o sinal ao `.open()`/`.close()` grava o handler e
+    /// desfaz byte a byte; alvo sem diálogo, sinal e método inválidos
+    /// recusam sem tocar no disco; religar é idempotente.
+    #[test]
+    fn dialogo_acao_fia_e_desfaz() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m30-ciclo");
+        let mut estado = estado_local(origem);
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        super::inserir_em(&mut estado, &chave_form, 99, "Dialog").expect("insere");
+        let id_dialogo = estado
+            .todos
+            .iter()
+            .find(|i| i.tipo == "Dialog")
+            .expect("diálogo")
+            .id
+            .clone()
+            .expect("diálogo tem id");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let com_dialogo = std::fs::read_to_string(&pagina).expect("página A");
+        super::dialogo_acao_em(&mut estado, &chave_botao, "clicked", &id_dialogo, "open")
+            .expect("fia abrir");
+        let depois = std::fs::read_to_string(&pagina).expect("página B");
+        assert!(depois.contains(&format!("{id_dialogo}.open()")), "{depois}");
+        // Religar é idempotente: sem escrita, sem passo novo.
+        let (desfazer, refazer) = estado.sessao.passos();
+        super::dialogo_acao_em(&mut estado, &chave_botao, "clicked", &id_dialogo, "open")
+            .expect("religa");
+        assert_eq!(estado.sessao.passos(), (desfazer, refazer), "sem passo novo");
+        super::desfazer_em(&mut estado).expect("desfaz abrir");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("página A2"),
+            com_dialogo,
+            "fiação desfeita byte a byte"
+        );
+        super::dialogo_acao_em(&mut estado, &chave_botao, "clicked", &id_dialogo, "close")
+            .expect("fia fechar");
+        let depois2 = std::fs::read_to_string(&pagina).expect("página B2");
+        assert!(depois2.contains(&format!("{id_dialogo}.close()")), "{depois2}");
+        // Alvo sem diálogo, sinal e método inválidos recusam sem gravar.
+        for (sinal, alvo, metodo, pedaco) in [
+            ("", id_dialogo.clone(), "open", "sinal vazio"),
+            ("pressed", id_dialogo.clone(), "open", "sinal desconhecido"),
+            ("clicked", "sumido".to_string(), "open", "diálogo ausente"),
+            ("clicked", "enterButton".to_string(), "open", "não é diálogo"),
+            ("clicked", id_dialogo.clone(), "toggle", "método inválido"),
+        ] {
+            let foto = std::fs::read_to_string(&pagina).expect("foto");
+            let erro =
+                super::dialogo_acao_em(&mut estado, &chave_botao, sinal, &alvo, metodo)
+                    .expect_err("recusa");
+            assert!(erro.contains(pedaco), "{sinal}/{alvo}/{metodo} → {erro}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("intacta"),
+                foto,
+                "recusa não grava"
+            );
+        }
+        // D1/D4: só lógica genérica de ciclo de vida.
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !depois2.to_lowercase().contains(proibido),
+                "D1/D4: {proibido}"
+            );
+        }
+        super::desfazer_em(&mut estado).expect("desfaz fechar");
+        super::desfazer_em(&mut estado).expect("desfaz diálogo");
+        let antes = std::fs::read_to_string(&pagina).expect("página A");
+        assert!(!antes.contains(&id_dialogo), "diálogo removido: {antes}");
+    }
+
+    /// M30.2: botões de ação do diálogo serializam com cor opcional de
+    /// papel; duplicada, segunda cor e cor crua recusam; desfazer volta.
+    #[test]
+    fn dialogo_botoes_serie_e_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m30-acoes");
+        let mut estado = estado_local(origem);
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_dialogo, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "Dialog").expect("insere");
+        let id_dialogo = estado
+            .todos
+            .iter()
+            .find(|i| i.tipo == "Dialog")
+            .expect("diálogo")
+            .id
+            .clone()
+            .expect("diálogo tem id");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let com_dialogo = std::fs::read_to_string(&pagina).expect("página B");
+        let (desfazer, refazer) = estado.sessao.passos();
+        let ids = super::dialogo_botoes_em(&mut estado, &chave_dialogo, "Fechar|close")
+            .expect("primeira ação");
+        assert_eq!(ids.len(), 1);
+        super::dialogo_botoes_em(
+            &mut estado,
+            &chave_dialogo,
+            "Confirmar|open|theme.palette.normal.positive",
+        )
+        .expect("ação colorida");
+        let depois = std::fs::read_to_string(&pagina).expect("página C");
+        assert!(depois.contains("text: i18n.tr(\"Fechar\")"), "{depois}");
+        assert!(
+            depois.contains(&format!("onClicked: {{ {id_dialogo}.close() }}")),
+            "{depois}"
+        );
+        assert!(depois.contains("color: theme.palette.normal.positive"), "{depois}");
+        // As duas inserções fundiram num passo só (mesma mescla).
+        assert_eq!(estado.sessao.passos(), (desfazer + 1, refazer), "um passo só");
+        // Duplicada, segunda cor, cor crua e método ruim recusam.
+        for (esquema, pedaco) in [
+            ("Fechar|close", "duplicada"),
+            ("Outro|open|theme.palette.normal.negative", "duas ações coloridas"),
+            ("X|open|#fff", "fora do tema"),
+            ("Y|toggle", "método inválido"),
+            ("", "vazio"),
+        ] {
+            let foto = std::fs::read_to_string(&pagina).expect("foto");
+            let erro = super::dialogo_botoes_em(&mut estado, &chave_dialogo, esquema)
+                .expect_err("recusa");
+            assert!(erro.contains(pedaco), "{esquema:?} → {erro}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("intacta"),
+                foto,
+                "recusa não grava"
+            );
+        }
+        // D1/D4: só lógica genérica de ciclo de vida.
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !depois.to_lowercase().contains(proibido),
+                "D1/D4: {proibido}"
+            );
+        }
+        super::desfazer_em(&mut estado).expect("desfaz ações");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("página B2"),
+            com_dialogo,
+            "volta ao diálogo"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz diálogo");
+        assert!(
+            !std::fs::read_to_string(&pagina)
+                .expect("página A")
+                .contains(&id_dialogo),
+            "diálogo removido"
+        );
     }
 
     /// M29.2: definir validador grava o binding `RegExpValidator` e desfaz

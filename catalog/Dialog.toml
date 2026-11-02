@@ -7,6 +7,7 @@ frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
 insert = '''
 Dialog {
     id: ${id}
+    visible: false
     title: i18n.tr("Título")
 }
 '''
