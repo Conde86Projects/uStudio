@@ -238,6 +238,11 @@ pub mod ponte {
         #[qinvokable]
         fn adicionar_funcao(self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString;
 
+        /// Fia o gesto capturando os parâmetros do catálogo (M32.2,
+        /// `"ok|chave|rotulo"` ou `"erro: …"`).
+        #[qinvokable]
+        fn adicionar_gesto(self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString;
+
         /// Navegar/Voltar no handler: `"ok|chave|rotulo"` (`destino` é
         /// `Nome.qml` ou `voltar`).
         #[qinvokable]
@@ -847,6 +852,15 @@ impl ponte::Ponte {
     /// Cria o handler vazio do sinal: `"ok|chave|rotulo"`.
     pub fn adicionar_funcao(mut self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString {
         let r = crate::stage::funcao(&String::from(&chave), &String::from(&sinal));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Fia o gesto capturando os parâmetros do catálogo (M32.2).
+    pub fn adicionar_gesto(mut self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString {
+        let r = crate::stage::gesto(&String::from(&chave), &String::from(&sinal));
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }

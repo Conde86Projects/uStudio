@@ -1,0 +1,11 @@
+type = "TouchPoint"
+label = "Ponto de toque"
+group = "Entrada"
+aceita_filhos = false
+sinais = []
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+TouchPoint {
+    id: ${id}
+}
+'''

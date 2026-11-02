@@ -43,6 +43,8 @@ pub struct Tipo {
     pub propriedades: Vec<Propriedade>,
     /// Sinais (`clicked`, …).
     pub sinais: Vec<String>,
+    /// Parâmetros por sinal (`updated` → `"point:x,y"`, M32.2).
+    pub parametros: Vec<(String, String)>,
     /// Se o tipo aceita filhos (contêiner).
     pub aceita_filhos: bool,
     /// Frameworks clickable suportados; vazio = todos.
@@ -123,6 +125,24 @@ impl Catalogo {
         self.por_nome(tipo)
             .map(|t| t.sinais.clone())
             .unwrap_or_default()
+    }
+
+    /// Parâmetro do sinal (`updated` → `("point", ["x", "y"])`, M32.2;
+    /// `None` quando o sinal não tem parâmetro ou é desconhecido).
+    #[must_use]
+    pub fn parametro_de(&self, tipo: &str, sinal: &str) -> Option<(String, Vec<String>)> {
+        let bruto = self
+            .por_nome(tipo)?
+            .parametros
+            .iter()
+            .find(|(s, _)| s == sinal)?
+            .1
+            .clone();
+        let (nome, campos) = bruto.split_once(':')?;
+        Some((
+            nome.to_string(),
+            campos.split(',').map(str::to_string).collect(),
+        ))
     }
 
     /// Nome do handler QML do sinal (`clicked` → `onClicked`, T33).
@@ -267,6 +287,17 @@ fn ler_tipo(caminho: &Path) -> Result<Tipo, Error> {
             sinais.push(item.as_str().map(str::to_string).ok_or_else(falha)?);
         }
     }
+    let mut parametros = Vec::new();
+    if let Some(tabela) = valor.get("parametros").and_then(|v| v.as_table()) {
+        for (sinal, spec) in tabela {
+            let texto = spec.as_str().ok_or_else(falha)?;
+            let (nome, campos) = texto.split_once(':').ok_or_else(falha)?;
+            if nome.trim().is_empty() || campos.split(',').any(|c| c.trim().is_empty()) {
+                return Err(falha());
+            }
+            parametros.push((sinal.clone(), texto.to_string()));
+        }
+    }
     let aceita_filhos = match valor.get("aceita_filhos") {
         None => true,
         Some(v) => v.as_bool().ok_or_else(falha)?,
@@ -283,6 +314,7 @@ fn ler_tipo(caminho: &Path) -> Result<Tipo, Error> {
         grupo: texto_req("group")?,
         propriedades,
         sinais,
+        parametros,
         aceita_filhos,
         frameworks,
         molde: texto_req("insert")?,
@@ -380,7 +412,7 @@ mod testes {
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 29, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 32, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -541,6 +573,28 @@ mod testes {
             let erro = super::validar_uso_tema(valor).expect_err("recusa");
             assert!(erro.contains("fora do tema"), "{valor} → {erro}");
         }
+    }
+
+    /// M32.1: áreas de toque existem no catálogo com sinais e molde.
+    #[test]
+    fn toque_no_catalogo() {
+        use crate::qml_source::parse;
+        use std::path::Path;
+        let cat = catalogo_repo();
+        let doc =
+            parse(Path::new("a.qml"), "import Lomiri.Components 1.3\n\nPage {\n}\n")
+                .expect("molde parseia");
+        for tipo in ["TouchArea", "MultiPointTouchArea", "TouchPoint"] {
+            if tipo != "TouchPoint" {
+                assert!(!cat.sinais_de(tipo).is_empty(), "{tipo} tem sinais");
+            }
+            let bloco = cat.molde(&doc, tipo).expect("molde existe");
+            assert!(bloco.contains(tipo), "{tipo} no molde: {bloco}");
+        }
+        assert!(
+            cat.sinais_de("MultiPointTouchArea").contains(&"updated".to_string()),
+            "updated existe"
+        );
     }
 
     /// M30.1: sobreposições nascem ocultas no molde.

@@ -1935,6 +1935,12 @@ pub fn inserir_em(
     if vinculo.is_none() && !cat.aceita_filhos(&tipo_pai) {
         return Err(format!("{tipo_pai} não aceita filho ({componente})"));
     }
+    // M32.1: multi-ponto só leva ponto de toque.
+    if tipo_pai == "MultiPointTouchArea" && componente != "TouchPoint" {
+        return Err(format!(
+            "filho inválido para MultiPointTouchArea: use TouchPoint (não {componente})"
+        ));
+    }
     // M14.2: tipo fora do framework do projeto recusa; sem manifesto
     // na raiz, o portão fica aberto.
     if let Some(raiz) = estado.origem.parent() {
@@ -3521,6 +3527,71 @@ pub fn funcao(chave: &str, sinal: &str) -> String {
         None => return "erro: sessão de edição ausente".to_string(),
     };
     match funcao_em(&mut guarda, chave, sinal) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Fia o sinal de gesto capturando os parâmetros do catálogo (M32.2):
+/// valida o sinal na lista do tipo e monta `console.log(ponto.x, …)`
+/// com os campos catalogados; sem parâmetro, handler vazio como em
+/// `funcao_em`. Idempotente; erro em português sem gravar.
+pub fn gesto_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    sinal: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::catalog::Catalogo;
+    use ustudio_core::qml_source::EditOp;
+    if sinal.is_empty() {
+        return Err("sinal vazio".to_string());
+    }
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let tipo = doc.objeto(obj).type_name.clone();
+    if !cat.sinais_de(&tipo).iter().any(|s| s == sinal) {
+        return Err(format!("sinal desconhecido para {tipo}: {sinal}"));
+    }
+    let handler_nome = Catalogo::nome_handler(sinal);
+    let corpo = cat.parametro_de(&tipo, sinal).map(|(nome, campos)| {
+        let usos: Vec<String> = campos.iter().map(|c| format!("{nome}.{c}")).collect();
+        format!("console.log({})", usos.join(", "))
+    });
+    let existente = doc
+        .objeto(obj)
+        .handlers
+        .iter()
+        .find(|h| h.signal == handler_nome);
+    // Idempotente: corpo igual não grava; vazio recebe o corpo.
+    let codigo = match (existente, corpo) {
+        (Some(h), Some(c)) if h.code.contains(&c) => None,
+        (Some(h), Some(c)) if bloco_vazio(&h.code) => Some(c),
+        (Some(_), _) => None,
+        (None, c) => Some(c.unwrap_or_default()),
+    };
+    if let Some(code) = codigo {
+        let op = EditOp::SetHandler {
+            obj: doc.referencia(obj),
+            signal: handler_nome,
+            code,
+        };
+        aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    }
+    let rotulo = estado
+        .mapa
+        .get(chave)
+        .cloned()
+        .ok_or("função sumiu do mapa")?;
+    Ok((chave.to_string(), rotulo))
+}
+
+/// Fia o gesto pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
+pub fn gesto(chave: &str, sinal: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match gesto_em(&mut guarda, chave, sinal) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
         Err(e) => format!("erro: {e}"),
     }
@@ -8367,6 +8438,120 @@ pub(crate) mod tests {
         assert_eq!(
             std::fs::read_to_string(&pagina).expect("página A2"),
             antes,
+            "A→B→A byte a byte"
+        );
+    }
+
+    /// M32.1: área de toque nasce do molde e só aceita o filho certo;
+    /// multi-ponto só leva `TouchPoint`; desfazer remove byte a byte.
+    #[test]
+    fn toque_nasce_e_filtra_filho() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m32-toque");
+        let mut estado = estado_local(origem);
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("página A");
+        let (chave_toque, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "TouchArea").expect("insere toque");
+        let depois = std::fs::read_to_string(&pagina).expect("página B");
+        assert!(depois.contains("TouchArea {"), "{depois}");
+        assert!(depois.contains("enabled: true"), "{depois}");
+        let (chave_multi, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "MultiPointTouchArea")
+                .expect("insere multi");
+        super::inserir_em(&mut estado, &chave_multi, 99, "TouchPoint").expect("ponto entra");
+        let com_ponto = std::fs::read_to_string(&pagina).expect("página C");
+        assert!(com_ponto.contains("TouchPoint"), "{com_ponto}");
+        // Botão não entra no multi-ponto; folha não aceita filho.
+        let foto = std::fs::read_to_string(&pagina).expect("foto");
+        let erro = super::inserir_em(&mut estado, &chave_multi, 99, "Button")
+            .expect_err("filho proibido");
+        assert!(erro.contains("TouchPoint"), "{erro}");
+        let erro2 = super::inserir_em(&mut estado, &chave_toque, 99, "Dialog")
+            .expect_err("toque é folha");
+        assert!(erro2.contains("não aceita filho"), "{erro2}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("intacta"),
+            foto,
+            "recusa não grava"
+        );
+        // D1/D4: só estrutura genérica de gesto.
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !com_ponto.to_lowercase().contains(proibido),
+                "D1/D4: {proibido}"
+            );
+        }
+        super::desfazer_em(&mut estado).expect("desfaz ponto");
+        super::desfazer_em(&mut estado).expect("desfaz multi");
+        super::desfazer_em(&mut estado).expect("desfaz toque");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("página A2"),
+            antes,
+            "A→B→A byte a byte"
+        );
+    }
+
+    /// M32.2: fiar gesto captura `point.*` do catálogo; sinal fora do
+    /// catálogo recusa; religar é idempotente; desfazer volta byte a byte.
+    #[test]
+    fn gesto_fia_e_desfaz() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m32-gesto");
+        let mut estado = estado_local(origem);
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_toque, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "TouchArea").expect("insere toque");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let com_toque = std::fs::read_to_string(&pagina).expect("página A");
+        super::gesto_em(&mut estado, &chave_toque, "updated").expect("fia gesto");
+        let depois = std::fs::read_to_string(&pagina).expect("página B");
+        assert!(depois.contains("onUpdated"), "{depois}");
+        assert!(depois.contains("console.log(point.x, point.y)"), "{depois}");
+        // Sem parâmetro no catálogo, handler vazio como em `funcao_em`.
+        super::gesto_em(&mut estado, &chave_toque, "canceled").expect("fia saída");
+        let depois2 = std::fs::read_to_string(&pagina).expect("página C");
+        assert!(depois2.contains("onCanceled"), "{depois2}");
+        // Religar é idempotente: sem escrita, sem passo novo.
+        let (desfazer, refazer) = estado.sessao.passos();
+        super::gesto_em(&mut estado, &chave_toque, "updated").expect("religa");
+        assert_eq!(estado.sessao.passos(), (desfazer, refazer), "sem passo novo");
+        // Fora do catálogo recusa sem tocar no disco.
+        for (sinal, pedaco) in [("", "sinal vazio"), ("clicked", "sinal desconhecido")] {
+            let foto = std::fs::read_to_string(&pagina).expect("foto");
+            let erro = super::gesto_em(&mut estado, &chave_toque, sinal).expect_err("recusa");
+            assert!(erro.contains(pedaco), "{sinal:?} → {erro}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("intacta"),
+                foto,
+                "recusa não grava"
+            );
+        }
+        // D1/D4: só lógica genérica de sinais.
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !depois2.to_lowercase().contains(proibido),
+                "D1/D4: {proibido}"
+            );
+        }
+        super::desfazer_em(&mut estado).expect("desfaz saída");
+        super::desfazer_em(&mut estado).expect("desfaz gesto");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("página A2"),
+            com_toque,
             "A→B→A byte a byte"
         );
     }
