@@ -349,6 +349,12 @@ pub mod ponte {
         #[qinvokable]
         fn importar_asset(self: Pin<&mut Self>, fonte: QString) -> QString;
 
+        /// Lista as fontes indexadas (M34.1, sem recarregar: nenhum
+        /// `.qml` muda na indexação): `"nome|assets/nome"`, uma por
+        /// linha, ou `"erro: …"`.
+        #[qinvokable]
+        fn fontes(self: Pin<&mut Self>) -> QString;
+
         /// Vincula o asset à propriedade com caminho relativo (M17.2):
         /// `"ok|chave|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -358,6 +364,11 @@ pub mod ponte {
             nome: QString,
             fonte: QString,
         ) -> QString;
+
+        /// Injeta as fontes indexadas no topo da Página (M34.2):
+        /// `"ok|id,…"` ou `"erro: …"`.
+        #[qinvokable]
+        fn injetar_fontes(self: Pin<&mut Self>, chave: QString) -> QString;
     }
 }
 
@@ -839,6 +850,12 @@ impl ponte::Ponte {
         QString::from(&r)
     }
 
+    /// Lista as fontes indexadas (M34.1, sem recarregar: nenhum `.qml`
+    /// muda na indexação).
+    pub fn fontes(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::fontes())
+    }
+
     /// Vincula o asset à propriedade (M17.2): o QML mudou, o canvas
     /// recarrega para espelhar a imagem.
     pub fn vincular_asset(
@@ -852,6 +869,16 @@ impl ponte::Ponte {
             &String::from(&nome),
             &String::from(&fonte),
         );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Injeta as fontes indexadas no topo da Página (M34.2): o QML mudou,
+    /// o canvas recarrega para espelhar os `FontLoader`.
+    pub fn injetar_fontes(mut self: Pin<&mut Self>, chave: QString) -> QString {
+        let r = crate::stage::injetar_fontes(&String::from(&chave));
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }

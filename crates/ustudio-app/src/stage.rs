@@ -1450,12 +1450,88 @@ fn copiar_dir(origem: &Path, destino: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Extensões de mídia aceitas na importação (M17.1).
+/// Extensões de mídia aceitas na importação (M17.1 + M34.1: imagens e
+/// tipografias; resto recusado).
 fn midia_aceita(extensao: &str) -> bool {
     matches!(
         extensao.to_ascii_lowercase().as_str(),
-        "png" | "svg" | "jpg" | "jpeg"
+        "png" | "svg" | "jpg" | "jpeg" | "ttf" | "otf"
     )
+}
+
+/// Extensão tipográfica (M34.1): só `ttf` e `otf`, sem caixa.
+fn eh_fonte(extensao: &str) -> bool {
+    matches!(extensao.to_ascii_lowercase().as_str(), "ttf" | "otf")
+}
+
+/// Cabeçalho binário mínimo da fonte (M34.1, D1/D4: só mágica, sem parse
+/// de tabelas): `ttf` aceita `00 01 00 00`, `true` ou `typ1`; `otf`
+/// aceita `OTTO`. Exige ao menos 4 bytes.
+fn cabecalho_fonte_ok(extensao: &str, bytes: &[u8]) -> bool {
+    if bytes.len() < 4 {
+        return false;
+    }
+    let magia = &bytes[..4];
+    match extensao.to_ascii_lowercase().as_str() {
+        "ttf" => {
+            magia == [0x00, 0x01, 0x00, 0x00]
+                || magia == [0x74, 0x72, 0x75, 0x65]
+                || magia == [0x74, 0x79, 0x70, 0x31]
+        }
+        "otf" => magia == [0x4F, 0x54, 0x54, 0x4F],
+        _ => false,
+    }
+}
+
+/// Fonte indexada do projeto (M34.1, D1/D4: só nome e caminho genérico).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FonteIndexada {
+    /// Arquivo em `assets/` (`fonte_1.ttf`).
+    pub nome: String,
+    /// Relativo portátil à raiz do projeto (`assets/fonte_1.ttf`).
+    pub relativo: String,
+}
+
+/// Índice determinístico das fontes do projeto (M34.1): varre
+/// `<raiz>/assets/`, filtra `.ttf` / `.otf` (sem caixa) e devolve por
+/// ordem de nome, com o relativo portátil sincronamente. Pasta ausente
+/// vira lista vazia, sem erro.
+pub fn fontes_em(estado: &EstadoCanvas) -> Result<Vec<FonteIndexada>, String> {
+    let raiz = estado
+        .origem
+        .parent()
+        .ok_or_else(|| "origem sem raiz para fontes".to_string())?
+        .to_path_buf();
+    let dir = raiz.join("assets");
+    let entradas = match std::fs::read_dir(&dir) {
+        Ok(entradas) => entradas,
+        Err(_) => return Ok(Vec::new()),
+    };
+    let mut fontes = Vec::new();
+    for entrada in entradas {
+        let caminho = entrada.map_err(|e| format!("listar fontes: {e}"))?.path();
+        if !caminho.is_file() {
+            continue;
+        }
+        let nome = caminho
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_string();
+        let extensao = caminho
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default();
+        if !eh_fonte(extensao) {
+            continue;
+        }
+        fontes.push(FonteIndexada {
+            relativo: format!("assets/{nome}"),
+            nome,
+        });
+    }
+    fontes.sort_by(|a, b| a.nome.cmp(&b.nome));
+    Ok(fontes)
 }
 
 /// Pasta de assets do projeto (`<raiz>/assets/`, M17.1). A origem é a
@@ -1489,12 +1565,16 @@ fn nome_livre(dir: &Path, nome: &str) -> String {
     }
 }
 
-/// Importa a mídia externa para `<raiz>/assets/` (M17.1, cópia hermética).
+/// Importa a mídia externa para `<raiz>/assets/` (M17.1, cópia hermética;
+/// M34.1: atômica para fontes e imagens).
 ///
-/// Só bytes, extensão e caminho: nenhuma regra do app de consulta
-/// (D1/D4). Colisão de nome resolve com sufixo sequencial (`foto_1.png`);
-/// arquivo que já mora em `assets/` volta como está, sem duplicar nem
-/// truncar. Devolve o caminho do asset gravado.
+/// Só bytes, extensão, cabeçalho mínimo e caminho: nenhuma regra do app
+/// de consulta (D1/D4). Colisão de nome resolve com sufixo sequencial
+/// (`foto_1.png`, `fonte_1.ttf`); arquivo que já mora em `assets/` volta
+/// como está, sem duplicar nem truncar. A gravação usa temporário +
+/// `rename` no mesmo diretório e confere a leitura de volta; falha
+/// remove o resíduo e não deixa parcial. Devolve o caminho do asset
+/// gravado.
 pub fn importar_asset_em(estado: &EstadoCanvas, fonte: &Path) -> Result<PathBuf, String> {
     if !fonte.is_file() {
         return Err(format!("mídia inexistente: {}", fonte.display()));
@@ -1508,7 +1588,13 @@ pub fn importar_asset_em(estado: &EstadoCanvas, fonte: &Path) -> Result<PathBuf,
         .and_then(|e| e.to_str())
         .unwrap_or_default();
     if !midia_aceita(extensao) {
-        return Err(format!("extensão recusada: {extensao} (png, svg, jpg)"));
+        return Err(format!(
+            "extensão recusada: {extensao} (png, svg, jpg, ttf, otf)"
+        ));
+    }
+    let bytes = std::fs::read(fonte).map_err(|e| format!("ler mídia: {e}"))?;
+    if eh_fonte(extensao) && !cabecalho_fonte_ok(extensao, &bytes) {
+        return Err(format!("cabeçalho de fonte inválido: {nome}"));
     }
     let dir = dir_assets(&estado.origem)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("criar assets: {e}"))?;
@@ -1518,14 +1604,27 @@ pub fn importar_asset_em(estado: &EstadoCanvas, fonte: &Path) -> Result<PathBuf,
         return Ok(fonte_canon);
     }
     let destino = dir.join(nome_livre(&dir, nome));
-    let bytes = std::fs::read(fonte).map_err(|e| format!("ler mídia: {e}"))?;
-    std::fs::write(&destino, &bytes).map_err(|e| format!("copiar mídia: {e}"))?;
-    let volta = std::fs::read(&destino).map_err(|e| format!("conferir mídia: {e}"))?;
-    if volta != bytes {
-        return Err(format!("cópia divergiu: {}", destino.display()));
-    }
+    let selo = CONTADOR_TMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let temporario = dir.join(format!(".{nome}.tmp-{}-{selo}", std::process::id()));
+    let copiar = || -> Result<(), String> {
+        std::fs::write(&temporario, &bytes).map_err(|e| format!("copiar mídia: {e}"))?;
+        std::fs::rename(&temporario, &destino).map_err(|e| format!("copiar mídia: {e}"))?;
+        let volta = std::fs::read(&destino).map_err(|e| format!("conferir mídia: {e}"))?;
+        if volta != bytes {
+            let _ = std::fs::remove_file(&destino);
+            return Err(format!("cópia divergiu: {}", destino.display()));
+        }
+        Ok(())
+    };
+    let resultado = copiar();
+    let _ = std::fs::remove_file(&temporario);
+    resultado?;
     Ok(destino)
 }
+
+/// Selo único do temporário da cópia atômica (M34.1): evita colisão entre
+/// importações do mesmo processo.
+static CONTADOR_TMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Caminho relativo de `de_dir` até `para` (M17.2, portátil entre
 /// checkouts): de `qml/pages/` até `assets/` vira
@@ -1612,6 +1711,199 @@ pub fn vincular_asset(chave: &str, nome: &str, fonte: &str) -> String {
     };
     match vincular_asset_em(&mut guarda, chave, nome, Path::new(fonte)) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Tipos que aceitam `font.family` (M34.2): rótulos, botões e caixas
+/// de texto.
+const TIPOS_COM_FONTE: &[&str] = &["Label", "Button", "TextField", "TextArea", "Text"];
+
+/// Id QML válido (M34.2): minúscula ou `_` abrindo, resto alfanumérico
+/// ou `_`.
+fn eh_id_qml(id: &str) -> bool {
+    let mut letras = id.chars();
+    match letras.next() {
+        Some(c) if c.is_ascii_lowercase() || c == '_' => (),
+        _ => return false,
+    }
+    letras.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Id determinístico da fonte a partir do asset (M34.2, D1/D4: só nome):
+/// minúsculas, resto vira `_`, prefixo `fonte_` (sempre id válido).
+fn id_fonte_do_asset(nome: &str) -> String {
+    let base: String = nome
+        .rsplit_once('.')
+        .map(|(b, _)| b)
+        .unwrap_or(nome)
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect::<String>()
+        .split('_')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("_");
+    if base.is_empty() {
+        return "fonte".to_string();
+    }
+    let base = if base
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic())
+    {
+        base
+    } else {
+        format!("f_{base}")
+    };
+    format!("fonte_{base}")
+}
+
+/// `source:` de um `FontLoader` do arquivo, sem as aspas.
+fn source_do_loader(objeto: &ustudio_core::qml_source::QmlObject) -> Option<String> {
+    objeto
+        .props
+        .iter()
+        .find(|p| p.name == "source")
+        .map(|p| p.text.trim().trim_matches('"').to_string())
+}
+
+/// `FontLoader` injetados na página (M34.2): `(id, source)` na ordem do
+/// arquivo.
+fn fontloaders_na_pagina(doc: &QmlDocument) -> Vec<(String, String)> {
+    doc.objects
+        .iter()
+        .filter(|o| o.type_name == "FontLoader")
+        .filter_map(|o| {
+            Some((
+                o.id.clone()?,
+                source_do_loader(o).unwrap_or_default(),
+            ))
+        })
+        .collect()
+}
+
+/// Id livre para a fonte na página (M34.2): reaproveita o `FontLoader`
+/// com o mesmo `source`; senão o base ou `base_2`, `base_3`, … (sem
+/// duplicar `id:`, que quebraria o QML).
+fn id_fonte_livre(doc: &QmlDocument, base: &str, source: &str) -> String {
+    let mut n = 0;
+    loop {
+        let candidato = if n == 0 {
+            base.to_string()
+        } else {
+            format!("{base}_{}", n + 1)
+        };
+        match doc.por_id(&candidato) {
+            None => return candidato,
+            Some(indice) => {
+                let objeto = doc.objeto(indice);
+                if objeto.type_name == "FontLoader"
+                    && source_do_loader(objeto).as_deref() == Some(source)
+                {
+                    return candidato;
+                }
+            }
+        }
+        n += 1;
+    }
+}
+
+/// Injeta as fontes indexadas (M34.1) no topo da Página (M34.2, um passo
+/// só do desfazer).
+///
+/// Para cada asset `.ttf` / `.otf`, garante exatamente um
+/// `FontLoader { id: <id>; source: "<relativo>" }` como primeiro filho
+/// da raiz `Page`, com `source` portátil (só barras, nunca absoluto) e
+/// `id` determinístico. Reinjeção não duplica nem empilha passo; página
+/// quebrada, chave fora do mapa ou `source` que não resolve recusam em
+/// português sem tocar no QML. Devolve os ids presentes, em ordem.
+pub fn injetar_fontes_em(estado: &mut EstadoCanvas, chave: &str) -> Result<Vec<String>, String> {
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, _) = alvo_por_chave(estado, chave)?;
+    let raiz_tipo = doc.objeto(doc.root).type_name.clone();
+    if raiz_tipo != "Page" {
+        return Err(format!("fontes só injetam em Página (não {raiz_tipo})"));
+    }
+    let fontes = fontes_em(estado)?;
+    let existentes = fontloaders_na_pagina(&doc);
+    let base = alvo
+        .caminho
+        .parent()
+        .ok_or_else(|| "página sem pasta".to_string())?
+        .to_path_buf();
+    let raiz = estado
+        .origem
+        .parent()
+        .ok_or_else(|| "origem sem raiz para fontes".to_string())?
+        .to_path_buf();
+    // Valida tudo antes de tocar na sessão: nenhum `source` parcial.
+    let mut blocos: Vec<(String, String)> = Vec::new();
+    for fonte in &fontes {
+        let asset = raiz.join("assets").join(&fonte.nome);
+        let relativo = caminho_relativo(&base, &asset)?;
+        let id_base = id_fonte_do_asset(&fonte.nome);
+        let id = id_fonte_livre(&doc, &id_base, &relativo);
+        let presente = existentes
+            .iter()
+            .any(|(atual, origem)| atual == &id && origem == &relativo);
+        if !presente {
+            blocos.push((id, relativo));
+        }
+    }
+    if blocos.is_empty() {
+        let mut ids: Vec<String> = existentes.into_iter().map(|(id, _)| id).collect();
+        ids.sort();
+        return Ok(ids);
+    }
+    let snippet = blocos
+        .iter()
+        .map(|(id, relativo)| {
+            format!("FontLoader {{\n    id: {id}\n    source: \"{relativo}\"\n}}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let op = EditOp::InsertObject {
+        parent: doc.referencia(doc.root),
+        index: 0,
+        snippet,
+    };
+    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    let mut ids: Vec<String> = existentes
+        .into_iter()
+        .map(|(id, _)| id)
+        .chain(blocos.into_iter().map(|(id, _)| id))
+        .collect();
+    ids.sort();
+    Ok(ids)
+}
+
+/// Injeta as fontes pelo `PRONTO` (`"ok|id,…"` ou `"erro: …"`).
+pub fn injetar_fontes(chave: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match injetar_fontes_em(&mut guarda, chave) {
+        Ok(ids) => format!("ok|{}", ids.join(",")),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Lista as fontes indexadas pelo `PRONTO` (M34.1, síncrono, sem
+/// recarregar): `"nome|assets/nome"`, uma por linha, ou `"erro: …"`.
+pub fn fontes() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match fontes_em(&guarda) {
+        Ok(fontes) => fontes
+            .iter()
+            .map(|f| format!("{}|{}", f.nome, f.relativo))
+            .collect::<Vec<_>>()
+            .join("\n"),
         Err(e) => format!("erro: {e}"),
     }
 }
@@ -3205,6 +3497,36 @@ fn serializar_acoes(texto: &str, recuo_lista: &str, passo: &str) -> Result<Strin
     Ok(format!("[\n{recuo_lista}{passo}{dentro}\n{recuo_lista}]"))
 }
 
+/// Valida o vínculo tipográfico (M34.2, D1/D4: só id e caminho
+/// genérico): `<id>.name` exige tipo de texto e um `FontLoader` com esse
+/// `id` na mesma página (cru, sem aspas, reativo); nome literal de
+/// família segue o caminho do catálogo.
+fn vincular_fonte(
+    doc: &QmlDocument,
+    tipo_objeto: &str,
+    categoria: &str,
+    texto: &str,
+) -> Result<String, String> {
+    let limpo = texto.trim();
+    if let Some(id) = limpo.strip_suffix(".name") {
+        if !TIPOS_COM_FONTE.contains(&tipo_objeto) {
+            return Err(format!("font.family só em texto (não {tipo_objeto})"));
+        }
+        if !eh_id_qml(id) {
+            return Err(format!("id de fonte inválido: {limpo}"));
+        }
+        let carregado = doc
+            .objects
+            .iter()
+            .any(|o| o.type_name == "FontLoader" && o.id.as_deref() == Some(id));
+        if !carregado {
+            return Err(format!("fonte não carregada na página: {limpo}"));
+        }
+        return Ok(limpo.to_string());
+    }
+    formatar_valor(categoria, texto)
+}
+
 /// Troca a propriedade, grava e reestagia (T32).
 ///
 /// Devolve a chave (a mesma) e o rótulo novo. O `texto` é o valor cru do
@@ -3249,6 +3571,9 @@ pub fn definir_em(
     let eh_restricao = eh_restricao_entrada(&tipo_objeto, nome, &categoria);
     // M29.2: `validator` do campo vira binding-objeto validado.
     let eh_validador = eh_validador(&tipo_objeto, nome);
+    // M34.2: `font.family` com `<id>.name` exige o `FontLoader`
+    // carregado na página; nome literal segue o catálogo.
+    let eh_fonte_vinculada = nome == "font.family";
     let recuo = doc.objeto(obj).indent.clone();
     let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
     // M27.1: amarração valida o alvo (parent ou id existente + linha do
@@ -3272,6 +3597,8 @@ pub fn definir_em(
             return Err("validador vazio: informe o padrão".to_string());
         }
         serializar_validador(&parse_regex(texto)?)
+    } else if eh_fonte_vinculada {
+        vincular_fonte(&doc, &tipo_objeto, &categoria, texto)?
     } else {
         formatar_valor(&categoria, texto)?
     };
@@ -8988,6 +9315,504 @@ pub(crate) mod tests {
         );
         assert!(fonte.is_file(), "original intacto");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M34.1: importar TTF copia os bytes para `<raiz>/assets/`, com o
+    /// original intacto e cabeçalho mínimo válido.
+    #[test]
+    fn m34_1_importar_ttf_copia_bytes_para_assets() {
+        let (estado, externa) = projeto_asset_temp("fonte-ok");
+        let fonte = externa.join("fonte.ttf");
+        let bytes = [0x00, 0x01, 0x00, 0x00, 0x00, 0x0A, 0x53, 0x75, 0x72, 0x75];
+        std::fs::write(&fonte, bytes).expect("fonte");
+        let destino = super::importar_asset_em(&estado, &fonte).expect("importa ttf");
+        assert_eq!(
+            destino.file_name().and_then(|n| n.to_str()),
+            Some("fonte.ttf"),
+            "mantém o nome: {}",
+            destino.display()
+        );
+        assert_eq!(
+            std::fs::read(&destino).expect("lê a cópia"),
+            bytes,
+            "cópia hermética"
+        );
+        assert!(fonte.is_file(), "original intacto");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M34.1: duas origens distintas com o mesmo `fonte.ttf` geram
+    /// `fonte.ttf`, `fonte_1.ttf`, `fonte_2.ttf`; `.OTF` em caixa alta
+    /// passa com a mágica `OTTO`.
+    #[test]
+    fn m34_1_importar_mesmo_nome_fonte_gera_sufixo() {
+        let (estado, externa) = projeto_asset_temp("fonte-colisao");
+        let dir_a = externa.join("a");
+        let dir_b = externa.join("b");
+        std::fs::create_dir_all(&dir_a).expect("a");
+        std::fs::create_dir_all(&dir_b).expect("b");
+        let fonte_a = dir_a.join("fonte.ttf");
+        let fonte_b = dir_b.join("fonte.ttf");
+        std::fs::write(&fonte_a, [0x00, 0x01, 0x00, 0x00, b'A']).expect("fonte a");
+        std::fs::write(&fonte_b, [0x00, 0x01, 0x00, 0x00, b'B']).expect("fonte b");
+        let um = super::importar_asset_em(&estado, &fonte_a).expect("primeira");
+        let dois = super::importar_asset_em(&estado, &fonte_b).expect("segunda");
+        assert_ne!(um, dois, "destinos distintos");
+        assert_eq!(
+            dois.file_name().and_then(|n| n.to_str()),
+            Some("fonte_1.ttf"),
+            "sufixo sequencial: {}",
+            dois.display()
+        );
+        assert_eq!(
+            std::fs::read(&um).expect("lê um"),
+            [0x00, 0x01, 0x00, 0x00, b'A'],
+            "primeira intacta"
+        );
+        assert_eq!(
+            std::fs::read(&dois).expect("lê dois"),
+            [0x00, 0x01, 0x00, 0x00, b'B'],
+            "segunda íntegra"
+        );
+        let tres = super::importar_asset_em(&estado, &fonte_b).expect("terceira");
+        assert_eq!(
+            tres.file_name().and_then(|n| n.to_str()),
+            Some("fonte_2.ttf"),
+            "sequência avança: {}",
+            tres.display()
+        );
+        let titulo = externa.join("TITULO.OTF");
+        std::fs::write(&titulo, [0x4F, 0x54, 0x54, 0x4F, b'C']).expect("otf alta");
+        let destino = super::importar_asset_em(&estado, &titulo).expect("aceita OTF alta");
+        assert_eq!(
+            destino.file_name().and_then(|n| n.to_str()),
+            Some("TITULO.OTF"),
+            "mantém caixa: {}",
+            destino.display()
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M34.1: extensão estranha, origem inexistente e cabeçalho de fonte
+    /// inválido falham em português sem criar `assets/` nem resíduos.
+    #[test]
+    fn m34_1_fontes_recusadas_cabecalho_e_extensao() {
+        let (estado, externa) = projeto_asset_temp("fonte-recusas");
+        for (nome, bytes) in [
+            ("texto.txt", b"xxxx".as_slice()),
+            ("sem-extensao", b"xxxx".as_slice()),
+            ("quebrada.ttf", b"XXXX-quebrada".as_slice()),
+            ("curta.ttf", [0x00, 0x01].as_slice()),
+            ("falsa.otf", b"XXXX-falsa".as_slice()),
+        ] {
+            let fonte = externa.join(nome);
+            std::fs::write(&fonte, bytes).expect("fonte");
+            let e = super::importar_asset_em(&estado, &fonte).expect_err(nome);
+            assert!(
+                e.contains("recusada") || e.contains("cabeçalho"),
+                "{nome}: {e}"
+            );
+        }
+        let fantasma = externa.join("fantasma.ttf");
+        let e = super::importar_asset_em(&estado, &fantasma).expect_err("inexistente");
+        assert!(e.contains("inexistente"), "{e}");
+        let assets = estado.origem.parent().expect("raiz").join("assets");
+        let vazia = std::fs::read_dir(&assets)
+            .map(|r| r.count())
+            .unwrap_or(0);
+        assert_eq!(vazia, 0, "recusa não toca o disco");
+        if let Ok(entradas) = std::fs::read_dir(&assets) {
+            for entrada in entradas.flatten() {
+                let nome = entrada.file_name().to_string_lossy().into_owned();
+                assert!(
+                    !nome.starts_with('.') && !nome.contains(".tmp"),
+                    "sem resíduo: {nome}"
+                );
+            }
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M34.1: a cópia atômica (temporário + `rename`) não deixa dotfiles
+    /// nem fragmentos em `assets/`; o destino é regular e byte a byte.
+    #[test]
+    fn m34_1_copia_atomica_sem_residuos() {
+        let (estado, externa) = projeto_asset_temp("fonte-atomica");
+        let fonte = externa.join("atomica.otf");
+        let bytes = [0x4F, 0x54, 0x54, 0x4F, 0x00, 0x0B, b'S', b'u', b'r', b'u'];
+        std::fs::write(&fonte, bytes).expect("fonte");
+        let destino = super::importar_asset_em(&estado, &fonte).expect("importa otf");
+        assert!(destino.is_file(), "destino regular");
+        assert_eq!(std::fs::read(&destino).expect("lê"), bytes, "byte a byte");
+        let assets = estado.origem.parent().expect("raiz").join("assets");
+        let mut nomes: Vec<String> = std::fs::read_dir(&assets)
+            .expect("lista assets")
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        nomes.sort();
+        assert_eq!(nomes, vec!["atomica.otf".to_string()], "só o asset: {nomes:?}");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M34.1: `fontes_em` indexa só `.ttf` / `.otf` em ordem de nome, com
+    /// o relativo portátil sincronamente; reimportação cresce o índice
+    /// sem duplicar o já residente (D1/D4: só nome e caminho genérico).
+    #[test]
+    fn m34_1_fontes_em_indice_deterministico() {
+        let (estado, externa) = projeto_asset_temp("fonte-indice");
+        assert!(
+            super::fontes_em(&estado).expect("índice vazio").is_empty(),
+            "pasta ausente vira lista vazia"
+        );
+        let zeta = externa.join("zeta.ttf");
+        let alfa = externa.join("alfa.otf");
+        let foto = externa.join("foto.png");
+        std::fs::write(&zeta, [0x00, 0x01, 0x00, 0x00, b'Z']).expect("zeta");
+        std::fs::write(&alfa, [0x4F, 0x54, 0x54, 0x4F, b'A']).expect("alfa");
+        std::fs::write(&foto, [0x89, b'P', b'N', b'G']).expect("png");
+        super::importar_asset_em(&estado, &zeta).expect("importa zeta");
+        super::importar_asset_em(&estado, &foto).expect("importa png");
+        super::importar_asset_em(&estado, &alfa).expect("importa alfa");
+        let uma = super::fontes_em(&estado).expect("lista");
+        let duas = super::fontes_em(&estado).expect("relista");
+        assert_eq!(uma, duas, "determinístico entre chamadas");
+        let nomes: Vec<&str> = uma.iter().map(|f| f.nome.as_str()).collect();
+        assert_eq!(nomes, vec!["alfa.otf", "zeta.ttf"], "ordem de nome: {nomes:?}");
+        for fonte in &uma {
+            assert_eq!(
+                fonte.relativo,
+                format!("assets/{}", fonte.nome),
+                "relativo portátil"
+            );
+            assert!(
+                !fonte.relativo.contains('\\') && !fonte.relativo.starts_with('/'),
+                "só barras, nunca absoluto: {}",
+                fonte.relativo
+            );
+        }
+        let junta = uma
+            .iter()
+            .map(|f| format!("{}|{}", f.nome, f.relativo))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(!junta.contains(proibido), "D1/D4: {proibido}");
+        }
+        super::importar_asset_em(&estado, &zeta).expect("reimporta zeta");
+        let cresceu = super::fontes_em(&estado).expect("recresce");
+        let nomes: Vec<&str> = cresceu.iter().map(|f| f.nome.as_str()).collect();
+        assert_eq!(
+            nomes,
+            vec!["alfa.otf", "zeta.ttf", "zeta_1.ttf"],
+            "reimportação indexa o sufixo: {nomes:?}"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M34.2: injetar a fonte indexada cria um `FontLoader` no topo da
+    /// Página, com `source` relativo portátil e parse limpo.
+    #[test]
+    fn m34_2_injetar_fonte_cria_fontloader_no_topo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("fontes-topo");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let externa = raiz.join("externa");
+        std::fs::create_dir_all(&externa).expect("externa");
+        let fonte = externa.join("Suru.ttf");
+        std::fs::write(&fonte, [0x00, 0x01, 0x00, 0x00, b'S']).expect("fonte");
+        super::importar_asset_em(&estado, &fonte).expect("importa");
+        let chave_campo = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("emailField"))
+            .expect("campo")
+            .chave
+            .clone();
+        let ids = super::injetar_fontes_em(&mut estado, &chave_campo).expect("injeta");
+        assert_eq!(ids, vec!["fonte_suru".to_string()], "um id: {ids:?}");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        assert!(texto.contains("FontLoader {"), "bloco: {texto}");
+        assert!(texto.contains("id: fonte_suru"), "id: {texto}");
+        assert!(
+            texto.contains("source: \"../../assets/Suru.ttf\""),
+            "relativo: {texto}"
+        );
+        assert!(
+            texto.find("FontLoader").expect("loader") < texto.find("Column {").expect("coluna"),
+            "topo: {texto}"
+        );
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M34.2: reinjetar não duplica nem empilha passo; um desfazer remove
+    /// o bloco e restaura byte a byte.
+    #[test]
+    fn m34_2_reinjetar_nao_duplica_e_um_desfazer_remove() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("fontes-idem");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let externa = raiz.join("externa");
+        std::fs::create_dir_all(&externa).expect("externa");
+        std::fs::write(
+            externa.join("Suru.ttf"),
+            [0x00, 0x01, 0x00, 0x00, b'S'],
+        )
+        .expect("fonte");
+        super::importar_asset_em(&estado, &externa.join("Suru.ttf")).expect("importa");
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        // A injeção no topo desloca os índices: a árvore reconsulta as
+        // chaves após cada reestágio (como o painel faz).
+        let chave = chave_de(&estado, "emailField");
+        super::injetar_fontes_em(&mut estado, &chave).expect("injeta");
+        let chave = chave_de(&estado, "emailField");
+        let ids1 = super::injetar_fontes_em(&mut estado, &chave).expect("reinjeta-base");
+        let depois1 = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(depois1.matches("FontLoader {").count(), 1, "um bloco");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let chave = chave_de(&estado, "emailField");
+        let ids2 = super::injetar_fontes_em(&mut estado, &chave).expect("reinjeta");
+        assert_eq!(ids1, ids2, "ids estáveis");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            depois1,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M34.2: `font.family: <id>.name` vincula cru e reativo no campo e
+    /// no botão; desfazer/refazer restauram sem órfãos (D1/D4: só id).
+    #[test]
+    fn m34_2_font_family_vincula_reativo_com_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("fontes-ligar");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let externa = raiz.join("externa");
+        std::fs::create_dir_all(&externa).expect("externa");
+        std::fs::write(
+            externa.join("Suru.ttf"),
+            [0x00, 0x01, 0x00, 0x00, b'S'],
+        )
+        .expect("fonte");
+        super::importar_asset_em(&estado, &externa.join("Suru.ttf")).expect("importa");
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let chave = chave_de(&estado, "emailField");
+        super::injetar_fontes_em(&mut estado, &chave).expect("injeta");
+        // Chaves frescas após o reestágio (índices deslocados).
+        let campo = chave_de(&estado, "emailField");
+        let botao = chave_de(&estado, "enterButton");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        super::definir_em(&mut estado, &campo, "font.family", "fonte_suru.name")
+            .expect("liga campo");
+        super::definir_em(&mut estado, &botao, "font.family", "fonte_suru.name")
+            .expect("liga botão");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(
+            ligado.matches("font.family: fonte_suru.name").count(),
+            2,
+            "cru, sem aspas: {ligado}"
+        );
+        assert!(!ligado.contains("\"fonte_suru.name\""), "{ligado}");
+        let doc = ustudio_core::qml_source::parse(&pagina, &ligado).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(!ligado.contains(proibido), "D1/D4: {proibido}");
+        }
+        super::desfazer_em(&mut estado).expect("desfaz botão");
+        let meio = std::fs::read_to_string(&pagina).expect("relê2");
+        assert_eq!(
+            meio.matches("font.family: fonte_suru.name").count(),
+            1,
+            "só o campo: {meio}"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz campo");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "A→B→A"
+        );
+        super::refazer_em(&mut estado).expect("refaz campo");
+        super::refazer_em(&mut estado).expect("refaz botão");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M34.2: id desconhecido, tipo sem texto e id inválido recusam em
+    /// português sem tocar no QML; chave fora do mapa também.
+    #[test]
+    fn m34_2_vinculo_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("fontes-recusa");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let externa = raiz.join("externa");
+        std::fs::create_dir_all(&externa).expect("externa");
+        std::fs::write(
+            externa.join("Suru.ttf"),
+            [0x00, 0x01, 0x00, 0x00, b'S'],
+        )
+        .expect("fonte");
+        super::importar_asset_em(&estado, &externa.join("Suru.ttf")).expect("importa");
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let chave = chave_de(&estado, "emailField");
+        super::injetar_fontes_em(&mut estado, &chave).expect("injeta");
+        // Chaves frescas após o reestágio (índices deslocados).
+        let campo = chave_de(&estado, "emailField");
+        let coluna = chave_de(&estado, "form");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        for (chave, valor, pista) in [
+            (campo.clone(), "outra.name", "não carregada"),
+            (coluna, "fonte_suru.name", "só em texto"),
+            (campo.clone(), "1abc.name", "inválido"),
+            (campo, ".name", "inválido"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave, "font.family", valor)
+                .expect_err(pista);
+            assert!(e.contains(pista), "{valor}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({valor})"
+            );
+        }
+        let e = super::injetar_fontes_em(&mut estado, "chave-que-nao-existe")
+            .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "sem tocar"
+        );
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M34.2: página quebrada trava a injeção sem gravar parcial; ao
+    /// corrigir fora, a injeção volta a funcionar.
+    #[test]
+    fn m34_2_pagina_quebrada_trava_injecao() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("fontes-trava");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let externa = raiz.join("externa");
+        std::fs::create_dir_all(&externa).expect("externa");
+        std::fs::write(
+            externa.join("Suru.ttf"),
+            [0x00, 0x01, 0x00, 0x00, b'S'],
+        )
+        .expect("fonte");
+        super::importar_asset_em(&estado, &externa.join("Suru.ttf")).expect("importa");
+        let chave_campo = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("emailField"))
+            .expect("campo")
+            .chave
+            .clone();
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        std::fs::write(&pagina, "import QtQuick 2.15\n\nPage {\n").expect("quebra fora");
+        assert_eq!(super::conferir_em(&mut estado), "quebrou LoginPage.qml:3");
+        let e = super::injetar_fontes_em(&mut estado, &chave_campo).expect_err("travado");
+        assert!(e.contains("sintaxe"), "erro: {e}");
+        let quebrado = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(!quebrado.contains("FontLoader"), "sem parcial: {quebrado}");
+        std::fs::write(&pagina, &antes).expect("corrige fora");
+        assert_eq!(super::conferir_em(&mut estado), "igual");
+        let ids = super::injetar_fontes_em(&mut estado, &chave_campo).expect("destrava");
+        assert_eq!(ids, vec!["fonte_suru".to_string()], "{ids:?}");
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M34.2: nome literal de família segue o catálogo (citado no Rótulo,
+    /// como manda `doc/propriedades.md`).
+    #[test]
+    fn m34_2_fonte_literal_continua_texto() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("fontes-literal");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_rotulo, _) = super::inserir_em(&mut estado, &chave_form, 99, "Label")
+            .expect("insere rótulo");
+        super::definir_em(&mut estado, &chave_rotulo, "font.family", "Noto Sans")
+            .expect("liga literal");
+        let pagina = estado
+            .alvos
+            .get(&chave_rotulo)
+            .expect("alvo")
+            .caminho
+            .clone();
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        assert!(
+            texto.contains("font.family: \"Noto Sans\""),
+            "citado: {texto}"
+        );
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        let _ = std::fs::remove_dir_all(raiz);
     }
 
     /// M17.1: duas origens distintas com o mesmo nome geram dois assets
