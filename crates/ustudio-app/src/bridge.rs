@@ -355,6 +355,22 @@ pub mod ponte {
         #[qinvokable]
         fn fontes(self: Pin<&mut Self>) -> QString;
 
+        /// Lista os dados indexados (M35.1, sem recarregar: nenhum
+        /// `.qml` muda na indexação): `"nome|assets/nome|formato|…"` ,
+        /// uma por linha, ou `"erro: …"`.
+        #[qinvokable]
+        fn dados(self: Pin<&mut Self>) -> QString;
+
+        /// Vincula o dado ao `model` da ListView com leitura na
+        /// inicialização e delegate pelo esquema (M35.2):
+        /// `"ok|chave|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_modelo(
+            self: Pin<&mut Self>,
+            chave: QString,
+            fonte: QString,
+        ) -> QString;
+
         /// Vincula o asset à propriedade com caminho relativo (M17.2):
         /// `"ok|chave|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -854,6 +870,22 @@ impl ponte::Ponte {
     /// muda na indexação).
     pub fn fontes(self: Pin<&mut Self>) -> QString {
         QString::from(&crate::stage::fontes())
+    }
+
+    /// Lista os dados indexados (M35.1, sem recarregar: nenhum `.qml`
+    /// muda na indexação).
+    pub fn dados(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::dados())
+    }
+
+    /// Vincula o dado ao `model` da ListView (M35.2): o QML mudou, o
+    /// canvas recarrega para espelhar modelo e delegate.
+    pub fn vincular_modelo(mut self: Pin<&mut Self>, chave: QString, fonte: QString) -> QString {
+        let r = crate::stage::vincular_modelo(&String::from(&chave), &String::from(&fonte));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
     }
 
     /// Vincula o asset à propriedade (M17.2): o QML mudou, o canvas

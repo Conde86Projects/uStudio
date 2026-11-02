@@ -5,7 +5,7 @@
 //! isso chega nas próximas tarefas).
 
 use std::collections::hash_map::DefaultHasher;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -1450,13 +1450,18 @@ fn copiar_dir(origem: &Path, destino: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Extensões de mídia aceitas na importação (M17.1 + M34.1: imagens e
-/// tipografias; resto recusado).
+/// Extensões de mídia aceitas na importação (M17.1 + M34.1 + M35.1:
+/// imagens, tipografias e dados; resto recusado).
 fn midia_aceita(extensao: &str) -> bool {
     matches!(
         extensao.to_ascii_lowercase().as_str(),
-        "png" | "svg" | "jpg" | "jpeg" | "ttf" | "otf"
+        "png" | "svg" | "jpg" | "jpeg" | "ttf" | "otf" | "json" | "xml"
     )
+}
+
+/// Extensão de dados (M35.1): só `json` e `xml`, sem caixa.
+fn eh_dados(extensao: &str) -> bool {
+    matches!(extensao.to_ascii_lowercase().as_str(), "json" | "xml")
 }
 
 /// Extensão tipográfica (M34.1): só `ttf` e `otf`, sem caixa.
@@ -1566,15 +1571,16 @@ fn nome_livre(dir: &Path, nome: &str) -> String {
 }
 
 /// Importa a mídia externa para `<raiz>/assets/` (M17.1, cópia hermética;
-/// M34.1: atômica para fontes e imagens).
+/// M34.1: atômica para fontes e imagens; M35.1: idem para dados).
 ///
-/// Só bytes, extensão, cabeçalho mínimo e caminho: nenhuma regra do app
-/// de consulta (D1/D4). Colisão de nome resolve com sufixo sequencial
-/// (`foto_1.png`, `fonte_1.ttf`); arquivo que já mora em `assets/` volta
-/// como está, sem duplicar nem truncar. A gravação usa temporário +
-/// `rename` no mesmo diretório e confere a leitura de volta; falha
-/// remove o resíduo e não deixa parcial. Devolve o caminho do asset
-/// gravado.
+/// Só bytes, extensão, cabeçalho mínimo, estrutura e caminho: nenhuma
+/// regra do app de consulta (D1/D4). Colisão de nome resolve com sufixo
+/// sequencial (`foto_1.png`, `fonte_1.ttf`, `itens_1.json`); arquivo que
+/// já mora em `assets/` volta como está, sem duplicar nem truncar. A
+/// gravação usa temporário + `rename` no mesmo diretório e confere a
+/// leitura de volta; falha remove o resíduo e não deixa parcial.
+/// Arquivo de dados malformado ou sem esquema recusa antes de tocar no
+/// disco. Devolve o caminho do asset gravado.
 pub fn importar_asset_em(estado: &EstadoCanvas, fonte: &Path) -> Result<PathBuf, String> {
     if !fonte.is_file() {
         return Err(format!("mídia inexistente: {}", fonte.display()));
@@ -1589,12 +1595,15 @@ pub fn importar_asset_em(estado: &EstadoCanvas, fonte: &Path) -> Result<PathBuf,
         .unwrap_or_default();
     if !midia_aceita(extensao) {
         return Err(format!(
-            "extensão recusada: {extensao} (png, svg, jpg, ttf, otf)"
+            "extensão recusada: {extensao} (png, svg, jpg, ttf, otf, json, xml)"
         ));
     }
     let bytes = std::fs::read(fonte).map_err(|e| format!("ler mídia: {e}"))?;
     if eh_fonte(extensao) && !cabecalho_fonte_ok(extensao, &bytes) {
         return Err(format!("cabeçalho de fonte inválido: {nome}"));
+    }
+    if eh_dados(extensao) {
+        esquema_dados_bytes(nome, extensao, &bytes)?;
     }
     let dir = dir_assets(&estado.origem)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("criar assets: {e}"))?;
@@ -1902,6 +1911,534 @@ pub fn fontes() -> String {
         Ok(fontes) => fontes
             .iter()
             .map(|f| format!("{}|{}", f.nome, f.relativo))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Tipo escalar no vocabulário do M21.2 (M35.1): `texto | numero |
+/// bool`. Aninhados e nulos não viram campo (só escalares de primeiro
+/// nível entram no esquema).
+fn tipo_json(valor: &serde_json::Value) -> Option<&'static str> {
+    match valor {
+        serde_json::Value::String(_) => Some("texto"),
+        serde_json::Value::Number(_) => Some("numero"),
+        serde_json::Value::Bool(_) => Some("bool"),
+        _ => None,
+    }
+}
+
+/// Absorve os escalares do objeto no esquema (M35.1): primeiro tipo
+/// visto vence por chave (determinístico para o mesmo arquivo).
+fn absorver_json(
+    objeto: &serde_json::Map<String, serde_json::Value>,
+    esquema: &mut BTreeMap<String, String>,
+) {
+    for (chave, valor) in objeto {
+        if let Some(tipo) = tipo_json(valor) {
+            esquema
+                .entry(chave.clone())
+                .or_insert_with(|| tipo.to_string());
+        }
+    }
+}
+
+/// Extrai o esquema de bytes JSON (M35.1, D1/D4: só chaves e tipos
+/// genéricos): objeto vira seus escalares; lista vira a união dos
+/// escalares dos objetos (ordem por nome no `BTreeMap`).
+fn esquema_json_bytes(nome: &str, bytes: &[u8]) -> Result<Vec<(String, String)>, String> {
+    let valor: serde_json::Value = serde_json::from_slice(bytes)
+        .map_err(|e| format!("esquema inválido: {nome} (json: {e})"))?;
+    let mut esquema = BTreeMap::new();
+    let mut objetos = 0;
+    match &valor {
+        serde_json::Value::Array(itens) => {
+            for item in itens {
+                if let serde_json::Value::Object(objeto) = item {
+                    objetos += 1;
+                    absorver_json(objeto, &mut esquema);
+                }
+            }
+        }
+        serde_json::Value::Object(objeto) => {
+            objetos = 1;
+            absorver_json(objeto, &mut esquema);
+        }
+        _ => return Err(format!("esquema inválido: {nome} (json sem objeto)")),
+    }
+    if objetos == 0 || esquema.is_empty() {
+        return Err(format!("esquema vazio: {nome}"));
+    }
+    Ok(esquema.into_iter().collect())
+}
+
+/// Nó elementar do XML mínimo (M35.1): nome, texto direto e filhos.
+#[derive(Debug, PartialEq)]
+struct NoXml {
+    nome: String,
+    texto: String,
+    filhos: Vec<NoXml>,
+}
+
+/// Raiz do documento de dados (M35.1).
+#[derive(Debug, PartialEq)]
+struct DocXml {
+    raiz: NoXml,
+}
+
+/// Molde em construção na pilha do scanner (M35.1).
+struct MoldeXml {
+    nome: String,
+    texto: String,
+    filhos: Vec<NoXml>,
+}
+
+/// Nome de elemento válido (M35.1, ASCII): abre com letra, `_` ou `:`;
+/// resto com alfanumérico, `_`, `.`, `-` ou `:`.
+fn nome_xml_valido(nome: &str) -> bool {
+    let mut letras = nome.chars();
+    match letras.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' || c == ':' => (),
+        _ => return false,
+    }
+    letras.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | ':'))
+}
+
+/// Marca literal a partir da posição (M35.1).
+fn casa_em(texto: &[char], pos: usize, marca: &str) -> bool {
+    texto[pos..]
+        .iter()
+        .zip(marca.chars())
+        .all(|(a, b)| *a == b)
+}
+
+/// Primeira ocorrência da marca a partir de `de` (M35.1).
+fn fim_marca(texto: &[char], de: usize, marca: &str) -> Result<usize, String> {
+    let fim = marca.chars().count();
+    for i in de..texto.len().saturating_sub(fim.saturating_sub(1)) {
+        if casa_em(texto, i, marca) {
+            return Ok(i);
+        }
+    }
+    Err(format!("posição {de}: marca `{marca}` sem fechar"))
+}
+
+/// Pula espaços a partir de `pos` (M35.1).
+fn pular_espacos_xml(texto: &[char], mut pos: usize) -> usize {
+    while pos < texto.len() && matches!(texto[pos], ' ' | '\t' | '\n' | '\r') {
+        pos += 1;
+    }
+    pos
+}
+
+/// Lê o nome do elemento a partir de `pos` (M35.1).
+fn ler_nome_xml(texto: &[char], pos: usize) -> Result<(String, usize), String> {
+    let mut fim = pos;
+    while fim < texto.len()
+        && (texto[fim].is_ascii_alphanumeric() || matches!(texto[fim], '_' | '.' | '-' | ':'))
+    {
+        fim += 1;
+    }
+    let nome: String = texto[pos..fim].iter().collect();
+    if nome_xml_valido(&nome) {
+        return Ok((nome, fim));
+    }
+    Err(format!("posição {pos}: nome de elemento inválido"))
+}
+
+/// Pula os atributos até `>` ou `/>` (M35.1, atributos ignorados):
+/// devolve `(depois, vazio)`.
+fn pular_atributos_xml(texto: &[char], pos: usize) -> Result<(usize, bool), String> {
+    let mut i = pular_espacos_xml(texto, pos);
+    loop {
+        if i >= texto.len() {
+            return Err(format!("posição {i}: elemento sem fechar"));
+        }
+        if texto[i] == '>' {
+            return Ok((i + 1, false));
+        }
+        if texto[i] == '/' {
+            if texto.get(i + 1) == Some(&'>') {
+                return Ok((i + 2, true));
+            }
+            return Err(format!("posição {i}: `/` fora de `/>`"));
+        }
+        let (_, depois_nome) = ler_nome_xml(texto, i)?;
+        i = pular_espacos_xml(texto, depois_nome);
+        if texto.get(i) != Some(&'=') {
+            return Err(format!("posição {i}: atributo sem `=`"));
+        }
+        i = pular_espacos_xml(texto, i + 1);
+        let aspas = texto.get(i).copied().unwrap_or(' ');
+        if aspas != '"' && aspas != '\'' {
+            return Err(format!("posição {i}: valor de atributo sem aspas"));
+        }
+        i += 1;
+        while i < texto.len() && texto[i] != aspas {
+            i += 1;
+        }
+        if i >= texto.len() {
+            return Err(format!("posição {i}: atributo sem fechar"));
+        }
+        i = pular_espacos_xml(texto, i + 1);
+    }
+}
+
+/// Decodifica o corpo da entidade (M35.1): as 5 predefinidas e as
+/// numéricas (`&#65;`, `&#x41;`); resto recusa.
+fn decodificar_entidade(corpo: &str, pos: usize) -> Result<String, String> {
+    match corpo {
+        "amp" => Ok("&".to_string()),
+        "lt" => Ok("<".to_string()),
+        "gt" => Ok(">".to_string()),
+        "quot" => Ok("\"".to_string()),
+        "apos" => Ok("'".to_string()),
+        _ => {
+            let numero = corpo
+                .strip_prefix("#x")
+                .or_else(|| corpo.strip_prefix("#X"))
+                .map(|n| (n, 16))
+                .or_else(|| corpo.strip_prefix('#').map(|n| (n, 10)));
+            match numero {
+                Some((digitos, base)) => {
+                    let ponto = u32::from_str_radix(digitos, base).map_err(|_| {
+                        format!("posição {pos}: entidade inválida `&{corpo};`")
+                    })?;
+                    char::from_u32(ponto).map(|c| c.to_string()).ok_or_else(|| {
+                        format!("posição {pos}: entidade inválida `&{corpo};`")
+                    })
+                }
+                None => Err(format!("posição {pos}: entidade inválida `&{corpo};`")),
+            }
+        }
+    }
+}
+
+/// Lê `&…;` a partir do `&` (M35.1).
+fn ler_entidade_xml(texto: &[char], pos: usize) -> Result<(String, usize), String> {
+    let mut fim = pos + 1;
+    while fim < texto.len() && texto[fim] != ';' && (texto[fim].is_ascii_alphanumeric() || texto[fim] == '#')
+    {
+        fim += 1;
+    }
+    if fim >= texto.len() || texto[fim] != ';' {
+        return Err(format!("posição {pos}: `&` sem `;`"));
+    }
+    let corpo: String = texto[pos + 1..fim].iter().collect();
+    Ok((decodificar_entidade(&corpo, pos)?, fim + 1))
+}
+
+/// Verifica a boa formação e extrai a árvore mínima (M35.1, D1/D4: só
+/// nomes e texto genérico).
+///
+/// Subconjunto: prólogo/instruções `<?…?>`, comentários, CDATA,
+/// `<!DOCTYPE…>` sem subconjunto interno e elementos com atributos
+/// (ignorados). `&` cru, `<` cru e aninhamento trocado recusam.
+fn parse_xml_minimo(bytes: &[u8]) -> Result<DocXml, String> {
+    let texto =
+        std::str::from_utf8(bytes).map_err(|_| "codificação inválida (não é UTF-8)".to_string())?;
+    let chars: Vec<char> = texto.chars().collect();
+    let mut pos = 0;
+    let mut pilha: Vec<MoldeXml> = Vec::new();
+    let mut raiz: Option<NoXml> = None;
+    let falha = |pos: usize, motivo: &str| format!("posição {pos}: {motivo}");
+    while pos < chars.len() {
+        if chars[pos] == '<' {
+            if casa_em(&chars, pos, "<?") {
+                pos = fim_marca(&chars, pos + 2, "?>").map_err(|e| falha(pos, &e))? + 2;
+            } else if casa_em(&chars, pos, "<!--") {
+                pos = fim_marca(&chars, pos + 4, "-->").map_err(|e| falha(pos, &e))? + 3;
+            } else if casa_em(&chars, pos, "<![CDATA[") {
+                let inicio = pos + 9;
+                let fim = fim_marca(&chars, inicio, "]]>").map_err(|e| falha(pos, &e))?;
+                let conteudo: String = chars[inicio..fim].iter().collect();
+                if let Some(topo) = pilha.last_mut() {
+                    topo.texto.push_str(&conteudo);
+                } else if !conteudo.trim().is_empty() {
+                    return Err(falha(pos, "conteúdo fora da raiz"));
+                }
+                pos = fim + 3;
+            } else if casa_em(&chars, pos, "<!") {
+                let mut fim = pos + 2;
+                let mut aspas: Option<char> = None;
+                while fim < chars.len() {
+                    if let Some(a) = aspas {
+                        if chars[fim] == a {
+                            aspas = None;
+                        }
+                    } else if chars[fim] == '"' || chars[fim] == '\'' {
+                        aspas = Some(chars[fim]);
+                    } else if chars[fim] == '[' {
+                        return Err(falha(pos, "subconjunto interno não suportado"));
+                    } else if chars[fim] == '>' {
+                        break;
+                    }
+                    fim += 1;
+                }
+                if fim >= chars.len() {
+                    return Err(falha(pos, "marca `<!` sem fechar"));
+                }
+                pos = fim + 1;
+            } else if casa_em(&chars, pos, "</") {
+                let (nome, depois) = ler_nome_xml(&chars, pos + 2).map_err(|e| falha(pos, &e))?;
+                let depois = pular_espacos_xml(&chars, depois);
+                if chars.get(depois) != Some(&'>') {
+                    return Err(falha(pos, "fecha sem `>`"));
+                }
+                pos = depois + 1;
+                let molde = pilha.pop().ok_or_else(|| falha(pos, "fecha sem abrir"))?;
+                if molde.nome != nome {
+                    return Err(falha(pos, "aninhamento trocado"));
+                }
+                let no = NoXml {
+                    nome: molde.nome,
+                    texto: molde.texto,
+                    filhos: molde.filhos,
+                };
+                if let Some(topo) = pilha.last_mut() {
+                    topo.filhos.push(no);
+                } else if raiz.is_none() {
+                    raiz = Some(no);
+                } else {
+                    return Err(falha(pos, "conteúdo após a raiz"));
+                }
+            } else {
+                let (nome, depois) = ler_nome_xml(&chars, pos + 1).map_err(|e| falha(pos, &e))?;
+                let (depois, vazio) =
+                    pular_atributos_xml(&chars, depois).map_err(|e| falha(pos, &e))?;
+                pos = depois;
+                let molde = MoldeXml {
+                    nome,
+                    texto: String::new(),
+                    filhos: Vec::new(),
+                };
+                if vazio {
+                    let no = NoXml {
+                        nome: molde.nome,
+                        texto: String::new(),
+                        filhos: Vec::new(),
+                    };
+                    if let Some(topo) = pilha.last_mut() {
+                        topo.filhos.push(no);
+                    } else if raiz.is_none() {
+                        raiz = Some(no);
+                    } else {
+                        return Err(falha(pos, "conteúdo após a raiz"));
+                    }
+                } else {
+                    pilha.push(molde);
+                }
+            }
+        } else if chars[pos] == '&' {
+            let (decodificado, depois) =
+                ler_entidade_xml(&chars, pos).map_err(|e| falha(pos, &e))?;
+            if let Some(topo) = pilha.last_mut() {
+                topo.texto.push_str(&decodificado);
+            } else if !decodificado.trim().is_empty() {
+                return Err(falha(pos, "conteúdo fora da raiz"));
+            }
+            pos = depois;
+        } else {
+            let inicio = pos;
+            while pos < chars.len() && chars[pos] != '<' && chars[pos] != '&' {
+                pos += 1;
+            }
+            let trecho: String = chars[inicio..pos].iter().collect();
+            if let Some(topo) = pilha.last_mut() {
+                topo.texto.push_str(&trecho);
+            } else if !trecho.trim().is_empty() {
+                return Err(falha(pos, "conteúdo fora da raiz"));
+            }
+        }
+    }
+    if !pilha.is_empty() {
+        return Err(falha(pos, "elemento sem fechar"));
+    }
+    raiz.map(|no| DocXml { raiz: no })
+        .ok_or_else(|| falha(pos, "sem raiz"))
+}
+
+/// Deduz o escalar do texto (M35.1): `true`/`false` vira bool, número
+/// vira numero, resto (vazio incluso) vira texto.
+fn tipo_texto_xml(texto: &str) -> &'static str {
+    let recorte = texto.trim();
+    if recorte.eq_ignore_ascii_case("true") || recorte.eq_ignore_ascii_case("false") {
+        return "bool";
+    }
+    if !recorte.is_empty() && recorte.parse::<f64>().is_ok() {
+        return "numero";
+    }
+    "texto"
+}
+
+/// Diz se os filhos formam lista de registros (M35.1): dois ou mais
+/// com o mesmo nome, ou um único com filhos (um item solitário ainda é
+/// lista); filho único escalar faz da raiz o registro.
+fn eh_lista_registros(filhos: &[NoXml]) -> bool {
+    if filhos.is_empty() {
+        return false;
+    }
+    let mesmo_nome = filhos.iter().all(|f| f.nome == filhos[0].nome);
+    mesmo_nome && (filhos.len() > 1 || !filhos[0].filhos.is_empty())
+}
+
+/// Extrai o esquema do XML (M35.1): filhos com o mesmo nome viram
+/// registros e o esquema é a união dos escalares; senão a raiz é o
+/// registro único. Só folhas entram (aninhados ignorados); ordem por
+/// nome, primeiro tipo vence.
+fn esquema_xml_doc(nome: &str, doc: &DocXml) -> Result<Vec<(String, String)>, String> {
+    let filhos = &doc.raiz.filhos;
+    let registros: Vec<&NoXml> = if eh_lista_registros(filhos) {
+        filhos.iter().collect()
+    } else {
+        vec![&doc.raiz]
+    };
+    let mut esquema = BTreeMap::new();
+    for registro in registros {
+        for campo in &registro.filhos {
+            if !campo.filhos.is_empty() {
+                continue;
+            }
+            esquema
+                .entry(campo.nome.clone())
+                .or_insert_with(|| tipo_texto_xml(&campo.texto).to_string());
+        }
+    }
+    if esquema.is_empty() {
+        return Err(format!("esquema vazio: {nome}"));
+    }
+    Ok(esquema.into_iter().collect())
+}
+
+/// Extrai o esquema de bytes de dados (M35.1, D1/D4: só chaves e tipos
+/// genéricos): `json` ou `xml`, sem caixa.
+fn esquema_dados_bytes(
+    nome: &str,
+    extensao: &str,
+    bytes: &[u8],
+) -> Result<Vec<(String, String)>, String> {
+    match extensao.to_ascii_lowercase().as_str() {
+        "json" => esquema_json_bytes(nome, bytes),
+        "xml" => {
+            let doc = parse_xml_minimo(bytes)
+                .map_err(|e| format!("esquema inválido: {nome} ({e})"))?;
+            esquema_xml_doc(nome, &doc)
+                .map_err(|e| format!("esquema inválido: {nome} ({e})"))
+        }
+        _ => Err(format!("extensão recusada: {extensao} (json, xml)")),
+    }
+}
+
+/// Extrai o esquema do asset de dados do projeto (M35.1): `campo:tipo`
+/// ordenado por nome, do arquivo em `<raiz>/assets/<nome>`.
+pub fn esquema_dados_em(
+    estado: &EstadoCanvas,
+    nome: &str,
+) -> Result<Vec<(String, String)>, String> {
+    if nome.contains('/') || nome.contains('\\') || nome.contains("..") || nome.is_empty() {
+        return Err(format!("nome de dados inválido: {nome}"));
+    }
+    let raiz = estado
+        .origem
+        .parent()
+        .ok_or_else(|| "origem sem raiz para dados".to_string())?
+        .to_path_buf();
+    let caminho = raiz.join("assets").join(nome);
+    if !caminho.is_file() {
+        return Err(format!("dado inexistente: {nome}"));
+    }
+    let extensao = caminho
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_string();
+    if !eh_dados(&extensao) {
+        return Err(format!("extensão recusada: {extensao} (json, xml)"));
+    }
+    let bytes = std::fs::read(&caminho).map_err(|e| format!("ler dado: {e}"))?;
+    esquema_dados_bytes(nome, &extensao, &bytes)
+}
+
+/// Dado indexado do projeto (M35.1, D1/D4: só nome, caminho, formato e
+/// esquema genérico).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DadoIndexado {
+    /// Arquivo em `assets/` (`itens.json`).
+    pub nome: String,
+    /// Relativo portátil à raiz do projeto (`assets/itens.json`).
+    pub relativo: String,
+    /// Formato minúsculo (`json` ou `xml`).
+    pub formato: String,
+    /// Esquema `campo:tipo` ordenado por nome.
+    pub esquema: Vec<(String, String)>,
+}
+
+/// Índice determinístico dos dados do projeto (M35.1): varre
+/// `<raiz>/assets/`, filtra `.json` / `.xml` (sem caixa) e devolve por
+/// ordem de nome, com o esquema extraído sincronamente. Pasta ausente
+/// vira lista vazia, sem erro; asset ilegível barra em português.
+pub fn dados_em(estado: &EstadoCanvas) -> Result<Vec<DadoIndexado>, String> {
+    let raiz = estado
+        .origem
+        .parent()
+        .ok_or_else(|| "origem sem raiz para dados".to_string())?
+        .to_path_buf();
+    let dir = raiz.join("assets");
+    let entradas = match std::fs::read_dir(&dir) {
+        Ok(entradas) => entradas,
+        Err(_) => return Ok(Vec::new()),
+    };
+    let mut dados = Vec::new();
+    for entrada in entradas {
+        let caminho = entrada.map_err(|e| format!("listar dados: {e}"))?.path();
+        if !caminho.is_file() {
+            continue;
+        }
+        let nome = caminho
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_string();
+        let extensao = caminho
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default();
+        if !eh_dados(extensao) {
+            continue;
+        }
+        let esquema = esquema_dados_em(estado, &nome)?;
+        dados.push(DadoIndexado {
+            relativo: format!("assets/{nome}"),
+            formato: extensao.to_ascii_lowercase(),
+            esquema,
+            nome,
+        });
+    }
+    dados.sort_by(|a, b| a.nome.cmp(&b.nome));
+    Ok(dados)
+}
+
+/// Lista os dados indexados pelo `PRONTO` (M35.1, síncrono, sem
+/// recarregar): `"nome|assets/nome|formato|campo:tipo,…"`, uma por linha,
+/// ou `"erro: …"`.
+pub fn dados() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match dados_em(&guarda) {
+        Ok(dados) => dados
+            .iter()
+            .map(|d| {
+                let esquema = d
+                    .esquema
+                    .iter()
+                    .map(|(campo, tipo)| format!("{campo}:{tipo}"))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                format!("{}|{}|{}|{esquema}", d.nome, d.relativo, d.formato)
+            })
             .collect::<Vec<_>>()
             .join("\n"),
         Err(e) => format!("erro: {e}"),
@@ -3497,6 +4034,248 @@ fn serializar_acoes(texto: &str, recuo_lista: &str, passo: &str) -> Result<Strin
     Ok(format!("[\n{recuo_lista}{passo}{dentro}\n{recuo_lista}]"))
 }
 
+/// Base do id a partir do asset de dados (M35.2, D1/D4: só nome):
+/// minúsculas, resto vira `_` (sempre id válido após o prefixo).
+fn base_dados_do_asset(nome: &str) -> String {
+    let base: String = nome
+        .rsplit_once('.')
+        .map(|(b, _)| b)
+        .unwrap_or(nome)
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect::<String>()
+        .split('_')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("_");
+    if base.is_empty() {
+        return "dados".to_string();
+    }
+    if base
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic())
+    {
+        base
+    } else {
+        format!("f_{base}")
+    }
+}
+
+/// Id livre para a fiação (M35.2): reaproveita o já referenciado no
+/// vínculo atual; senão o base ou `base_2`, `base_3`, … (sem duplicar
+/// `id:`, que quebraria o QML).
+fn id_livre_para(doc: &QmlDocument, base: &str, em_uso: &str) -> String {
+    let mut n = 0;
+    loop {
+        let candidato = if n == 0 {
+            base.to_string()
+        } else {
+            format!("{base}_{}", n + 1)
+        };
+        let tomado = doc.por_id(&candidato).is_some() && !em_uso.contains(&candidato);
+        if !tomado {
+            return candidato;
+        }
+        n += 1;
+    }
+}
+
+/// Valor do vínculo atual (`model:`/`delegate:`) como escrito no
+/// arquivo, com o prefixo (M35.2): prop direta ou filho binding-objeto.
+fn texto_vinculo(doc: &QmlDocument, obj: usize, nome: &str) -> Option<String> {
+    let objeto = doc.objeto(obj);
+    if let Some(prop) = objeto.props.iter().find(|p| p.name == nome) {
+        return Some(format!("{nome}: {}", prop.text.trim()));
+    }
+    let prefixo = format!("{nome}:");
+    objeto.children.iter().find_map(|filho| {
+        let trecho = doc.text[doc.objeto(*filho).member_span.clone()]
+            .trim()
+            .to_string();
+        trecho
+            .strip_prefix(&prefixo)
+            .map(|_| format!("{nome}: {}", trecho[prefixo.len()..].trim()))
+            .map(|valor| valor.trim().to_string())
+            .map(|_| trecho)
+    })
+}
+
+/// Bloco `model:` com leitura JSON na inicialização (M35.2, D1/D4: só
+/// id e caminho genérico).
+fn bloco_modelo_json(id: &str, relativo: &str) -> String {
+    format!(
+        "ListModel {{\n    id: {id}\n    Component.onCompleted: {{\n        var xhr = new XMLHttpRequest();\n        xhr.open(\"GET\", \"{relativo}\");\n        xhr.onreadystatechange = function() {{\n            if (xhr.readyState === XMLHttpRequest.DONE) {{\n                var raiz = JSON.parse(xhr.responseText);\n                var lista = Array.isArray(raiz) ? raiz : [raiz];\n                for (var i = 0; i < lista.length; i = i + 1) {{\n                    append(lista[i]);\n                }}\n            }}\n        }};\n        xhr.send();\n    }}\n}}"
+    )
+}
+
+/// Conversão do campo XML para o `append` (M35.2): texto cru, número via
+/// `Number`, bool via comparação.
+fn expressao_campo_xml(tipo: &str, campo: &str) -> String {
+    match tipo {
+        "numero" => format!("Number(textoDe(no, \"{campo}\"))"),
+        "bool" => format!("textoDe(no, \"{campo}\") === \"true\""),
+        _ => format!("textoDe(no, \"{campo}\")"),
+    }
+}
+
+/// Bloco `model:` com leitura XML na inicialização (M35.2): lista de
+/// registros (`Some(tag)`) ou registro único (`None`).
+fn bloco_modelo_xml(
+    id: &str,
+    relativo: &str,
+    registro: Option<&str>,
+    esquema: &[(String, String)],
+) -> String {
+    let campos = esquema
+        .iter()
+        .map(|(campo, tipo)| format!("                            {}: {},", campo, expressao_campo_xml(tipo, campo)))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let carga = match registro {
+        Some(tag) => format!(
+            "var filhos = xhr.responseXML.documentElement.childNodes;\n                for (var i = 0; i < filhos.length; i = i + 1) {{\n                    var no = filhos[i];\n                    if (no.nodeName === \"{tag}\") {{\n                        append({{\n{campos}\n                        }});\n                    }}\n                }}"
+        ),
+        None => format!(
+            "var no = xhr.responseXML.documentElement;\n                append({{\n{campos}\n                }});"
+        ),
+    };
+    format!(
+        "ListModel {{\n    id: {id}\n    Component.onCompleted: {{\n        var xhr = new XMLHttpRequest();\n        xhr.open(\"GET\", \"{relativo}\");\n        xhr.onreadystatechange = function() {{\n            if (xhr.readyState === XMLHttpRequest.DONE) {{\n                {carga}\n            }}\n        }};\n        xhr.send();\n    }}\n    function textoDe(no, campo) {{\n        var filhos = no.childNodes;\n        for (var j = 0; j < filhos.length; j = j + 1) {{\n            if (filhos[j].nodeName === campo) {{\n                return filhos[j].textContent;\n            }}\n        }}\n        return \"\";\n    }}\n}}"
+    )
+}
+
+/// Bloco `delegate:` espelhando o esquema (M35.2, D1/D4: só nomes de
+/// campo genéricos): um rótulo reativo por campo (`text: model.campo`).
+fn bloco_delegate(id: &str, esquema: &[(String, String)]) -> String {
+    let rotulos = esquema
+        .iter()
+        .map(|(campo, _)| {
+            format!("        Label {{\n            text: model.{campo}\n        }}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!("Component {{\n    id: {id}\n    Column {{\n{rotulos}\n    }}\n}}")
+}
+
+/// Modo do XML para a carga (M35.2): `Some(tag)` quando os filhos da raiz
+/// formam lista de registros (mesma regra do esquema); `None` quando a
+/// raiz é o registro único.
+fn registro_xml(doc: &DocXml) -> Option<String> {
+    let filhos = &doc.raiz.filhos;
+    if eh_lista_registros(filhos) {
+        Some(filhos[0].nome.clone())
+    } else {
+        None
+    }
+}
+
+/// Vincula o dado indexado ao `model` da ListView e refaz o delegate
+/// pelo esquema (M35.2, um passo só do desfazer via mescla).
+///
+/// Para cada asset `.json` / `.xml`, garante o carregador
+/// (`model: ListModel { … }`, leitura na inicialização) e o delegate
+/// (`delegate: Component { … }`, um rótulo reativo por campo). Troca de
+/// fonte reescreve sem órfãos; vínculo igual não grava nem empilha.
+/// Dado ausente, fora do projeto ou com leitura que não resolve recusa
+/// em português sem tocar no QML. Devolve chave e rótulo novos.
+pub fn vincular_modelo_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    nome: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let tipo_objeto = doc.objeto(obj).type_name.clone();
+    if tipo_objeto != "ListView" {
+        return Err(format!("modelo de dados só em ListView (não {tipo_objeto})"));
+    }
+    let dado = dados_em(estado)?
+        .into_iter()
+        .find(|d| d.nome == nome)
+        .ok_or_else(|| format!("dado não indexado: {nome}"))?;
+    let raiz = estado
+        .origem
+        .parent()
+        .ok_or_else(|| "origem sem raiz para dados".to_string())?
+        .to_path_buf();
+    let base = alvo
+        .caminho
+        .parent()
+        .ok_or_else(|| "página sem pasta".to_string())?
+        .to_path_buf();
+    // Valida tudo antes de tocar na sessão: nenhum vínculo parcial.
+    let relativo = caminho_relativo(&base, &raiz.join("assets").join(&dado.nome))?;
+    let registro = if dado.formato == "xml" {
+        let bytes =
+            std::fs::read(raiz.join("assets").join(&dado.nome)).map_err(|e| format!("ler dado: {e}"))?;
+        let doc_xml = parse_xml_minimo(&bytes)
+            .map_err(|e| format!("esquema inválido: {nome} ({e})"))?;
+        registro_xml(&doc_xml)
+    } else {
+        None
+    };
+    let em_uso = format!(
+        "{}\n{}",
+        texto_vinculo(&doc, obj, "model").unwrap_or_default(),
+        texto_vinculo(&doc, obj, "delegate").unwrap_or_default()
+    );
+    let base_id = base_dados_do_asset(&dado.nome);
+    let id_modelo = id_livre_para(&doc, &format!("model_{base_id}"), &em_uso);
+    let id_delegate = id_livre_para(&doc, &format!("delegate_{base_id}"), &em_uso);
+    let valor_modelo = if dado.formato == "xml" {
+        bloco_modelo_xml(&id_modelo, &relativo, registro.as_deref(), &dado.esquema)
+    } else {
+        bloco_modelo_json(&id_modelo, &relativo)
+    };
+    let valor_delegate = bloco_delegate(&id_delegate, &dado.esquema);
+    let esperado_modelo = format!("model: {valor_modelo}");
+    let esperado_delegate = format!("delegate: {valor_delegate}");
+    if texto_vinculo(&doc, obj, "model").as_deref() == Some(esperado_modelo.trim())
+        && texto_vinculo(&doc, obj, "delegate").as_deref() == Some(esperado_delegate.trim())
+    {
+        let rotulo = estado
+            .mapa
+            .get(chave)
+            .cloned()
+            .ok_or("vinculado sumiu do mapa")?;
+        return Ok((chave.to_string(), rotulo));
+    }
+    // Amarra as duas pontas sob a mesma mescla: um passo só.
+    let mescla = format!("{chave}|modelo-dados");
+    let referencia = doc.referencia(obj);
+    let op_modelo = EditOp::SetProperty {
+        obj: referencia.clone(),
+        name: "model".to_string(),
+        value: valor_modelo,
+    };
+    aplicar_e_gravar_mesclando(estado, &alvo, &op_modelo, &mescla)?;
+    let op_delegate = EditOp::SetProperty {
+        obj: referencia,
+        name: "delegate".to_string(),
+        value: valor_delegate,
+    };
+    aplicar_e_gravar_mesclando(estado, &alvo, &op_delegate, &mescla)?;
+    let rotulo = estado
+        .mapa
+        .get(chave)
+        .cloned()
+        .ok_or("vinculado sumiu do mapa")?;
+    Ok((chave.to_string(), rotulo))
+}
+
+/// Cara de dado indexado (M35.2): nome simples terminando em `.json`
+/// ou `.xml`, sem caixa.
+fn parece_dado(texto: &str) -> bool {
+    let limpo = texto.trim();
+    if limpo.len() < 6 || limpo.contains('/') || limpo.contains('\\') {
+        return false;
+    }
+    let baixo = limpo.to_ascii_lowercase();
+    baixo.ends_with(".json") || baixo.ends_with(".xml")
+}
+
 /// Valida o vínculo tipográfico (M34.2, D1/D4: só id e caminho
 /// genérico): `<id>.name` exige tipo de texto e um `FontLoader` com esse
 /// `id` na mesma página (cru, sem aspas, reativo); nome literal de
@@ -3542,6 +4321,12 @@ pub fn definir_em(
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
     let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
     let tipo_objeto = doc.objeto(obj).type_name.clone();
+    // M35.2: `model` com cara de dado indexado vira fiação de coleção
+    // (nunca grava cru sem validar; fora da ListView recusa em
+    // português).
+    if nome == "model" && parece_dado(texto) {
+        return vincular_modelo_em(estado, chave, texto.trim());
+    }
     // M20.2: barras de ações do cabeçalho serializam no formato do fonte.
     let eh_barra_acoes = tipo_objeto == "PageHeader"
         && (nome == "leadingActionBar.actions" || nome == "trailingActionBar.actions");
@@ -3662,6 +4447,19 @@ pub fn definir(chave: &str, nome: &str, texto: &str) -> String {
         None => return "erro: sessão de edição ausente".to_string(),
     };
     match definir_em(&mut guarda, chave, nome, texto) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Vincula o dado ao `model` pelo `PRONTO` (`"ok|chave|rotulo"` ou
+/// `"erro: …"`).
+pub fn vincular_modelo(chave: &str, fonte: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_modelo_em(&mut guarda, chave, fonte) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
         Err(e) => format!("erro: {e}"),
     }
@@ -9812,6 +10610,553 @@ pub(crate) mod tests {
             ustudio_core::qml_source::verificar(&doc).is_empty(),
             "travas sintáticas"
         );
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M35.1: importar JSON copia os bytes para `<raiz>/assets/` e expõe
+    /// o esquema `campo:tipo` ordenado (primeiro vermelho).
+    #[test]
+    fn m35_1_importar_json_copia_e_extrae_esquema() {
+        let (estado, externa) = projeto_asset_temp("dados-ok");
+        let fonte = externa.join("itens.json");
+        let bytes = br#"[{"nome":"Suru","pontos":8,"ativo":true}]"#;
+        std::fs::write(&fonte, bytes).expect("fonte");
+        let destino = super::importar_asset_em(&estado, &fonte).expect("importa json");
+        assert_eq!(
+            destino.file_name().and_then(|n| n.to_str()),
+            Some("itens.json"),
+            "mantém o nome: {}",
+            destino.display()
+        );
+        assert_eq!(
+            std::fs::read(&destino).expect("lê a cópia"),
+            bytes,
+            "cópia hermética"
+        );
+        let esquema = super::esquema_dados_em(&estado, "itens.json").expect("esquema");
+        assert_eq!(
+            esquema,
+            vec![
+                ("ativo".to_string(), "bool".to_string()),
+                ("nome".to_string(), "texto".to_string()),
+                ("pontos".to_string(), "numero".to_string()),
+            ],
+            "ordenado por nome: {esquema:?}"
+        );
+        assert!(fonte.is_file(), "original intacto");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M35.1: importar XML extrai a união dos escalares dos registros,
+    /// ignorando atributos, comentários e CDATA; `.XML` em caixa alta
+    /// passa e aninhados não viram campo.
+    #[test]
+    fn m35_1_importar_xml_extrae_registros() {
+        let (estado, externa) = projeto_asset_temp("dados-xml");
+        let fonte = externa.join("itens.xml");
+        let bytes = br#"<?xml version="1.0"?>
+<!-- catalogo -->
+<itens>
+  <item id="1"><nome>Suru</nome><pontos>8</pontos><ativo>true</ativo></item>
+  <item><nome><![CDATA[A&B]]></nome><pontos>2.5</pontos><ativo>false</ativo><extra><ninho/></extra></item>
+</itens>"#;
+        std::fs::write(&fonte, bytes).expect("fonte");
+        let destino = super::importar_asset_em(&estado, &fonte).expect("importa xml");
+        assert_eq!(
+            destino.file_name().and_then(|n| n.to_str()),
+            Some("itens.xml"),
+            "mantém o nome: {}",
+            destino.display()
+        );
+        assert_eq!(
+            super::esquema_dados_em(&estado, "itens.xml").expect("esquema"),
+            vec![
+                ("ativo".to_string(), "bool".to_string()),
+                ("nome".to_string(), "texto".to_string()),
+                ("pontos".to_string(), "numero".to_string()),
+            ],
+            "união ordenada, sem extra"
+        );
+        let titulo = externa.join("TITULO.XML");
+        std::fs::write(&titulo, b"<lista><item><a>1</a></item></lista>").expect("xml alto");
+        let destino = super::importar_asset_em(&estado, &titulo).expect("aceita XML alto");
+        assert_eq!(
+            destino.file_name().and_then(|n| n.to_str()),
+            Some("TITULO.XML"),
+            "mantém caixa: {}",
+            destino.display()
+        );
+        assert_eq!(
+            super::esquema_dados_em(&estado, "TITULO.XML").expect("esquema alto"),
+            vec![("a".to_string(), "numero".to_string())],
+            "registro único"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M35.1: extensão estranha, origem inexistente, JSON/XML malformado
+    /// e esquema vazio falham em português sem criar `assets/` nem
+    /// resíduos.
+    #[test]
+    fn m35_1_dados_recusados_sem_tocar_disco() {
+        let (estado, externa) = projeto_asset_temp("dados-recusas");
+        for (nome, bytes, pista) in [
+            ("texto.txt", b"xxxx".as_slice(), "recusada"),
+            ("quebrado.json", b"[{\"a\":}".as_slice(), "esquema"),
+            ("escalar.json", b"42".as_slice(), "esquema"),
+            ("vazio.json", b"{}".as_slice(), "esquema"),
+            ("lista-vazia.json", b"[]".as_slice(), "esquema"),
+            ("corte.xml", b"<itens><item><a>1</a>".as_slice(), "esquema"),
+            ("troca.xml", b"<a><b></a></b>".as_slice(), "esquema"),
+            ("texto-fora.xml", b"<a/><b/>".as_slice(), "esquema"),
+            ("sem-raiz.xml", b"   ".as_slice(), "esquema"),
+        ] {
+            let fonte = externa.join(nome);
+            std::fs::write(&fonte, bytes).expect("fonte");
+            let e = super::importar_asset_em(&estado, &fonte).expect_err(nome);
+            assert!(e.contains(pista), "{nome}: {e}");
+        }
+        let fantasma = externa.join("fantasma.json");
+        let e = super::importar_asset_em(&estado, &fantasma).expect_err("inexistente");
+        assert!(e.contains("inexistente"), "{e}");
+        let assets = estado.origem.parent().expect("raiz").join("assets");
+        let vazia = std::fs::read_dir(&assets)
+            .map(|r| r.count())
+            .unwrap_or(0);
+        assert_eq!(vazia, 0, "recusa não toca o disco");
+        if let Ok(entradas) = std::fs::read_dir(&assets) {
+            for entrada in entradas.flatten() {
+                let nome = entrada.file_name().to_string_lossy().into_owned();
+                assert!(
+                    !nome.starts_with('.') && !nome.contains(".tmp"),
+                    "sem resíduo: {nome}"
+                );
+            }
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M35.1: duas origens com o mesmo `itens.json` geram `itens.json`,
+    /// `itens_1.json`, `itens_2.json`; residente em `assets/` volta como
+    /// está.
+    #[test]
+    fn m35_1_colisao_e_idempotencia_dados() {
+        let (estado, externa) = projeto_asset_temp("dados-colisao");
+        let dir_a = externa.join("a");
+        let dir_b = externa.join("b");
+        std::fs::create_dir_all(&dir_a).expect("a");
+        std::fs::create_dir_all(&dir_b).expect("b");
+        std::fs::write(dir_a.join("itens.json"), r#"[{"a":1}]"#).expect("fonte a");
+        std::fs::write(dir_b.join("itens.json"), r#"[{"a":2}]"#).expect("fonte b");
+        let um = super::importar_asset_em(&estado, &dir_a.join("itens.json")).expect("primeira");
+        let dois = super::importar_asset_em(&estado, &dir_b.join("itens.json")).expect("segunda");
+        assert_ne!(um, dois, "destinos distintos");
+        assert_eq!(
+            dois.file_name().and_then(|n| n.to_str()),
+            Some("itens_1.json"),
+            "sufixo: {}",
+            dois.display()
+        );
+        let tres = super::importar_asset_em(&estado, &dir_b.join("itens.json")).expect("terceira");
+        assert_eq!(
+            tres.file_name().and_then(|n| n.to_str()),
+            Some("itens_2.json"),
+            "sequência: {}",
+            tres.display()
+        );
+        let residente = super::importar_asset_em(&estado, &um).expect("residente");
+        assert_eq!(residente, um, "volta como está");
+        assert_eq!(
+            super::esquema_dados_em(&estado, "itens_1.json").expect("esquema"),
+            vec![("a".to_string(), "numero".to_string())],
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M35.1: `dados_em` indexa só `.json` / `.xml` em ordem de nome, com
+    /// formato, relativo portátil e esquema sincronamente; reimportação
+    /// cresce o índice (D1/D4: só estrutura genérica).
+    #[test]
+    fn m35_1_dados_em_indice_deterministico() {
+        let (estado, externa) = projeto_asset_temp("dados-indice");
+        assert!(
+            super::dados_em(&estado).expect("índice vazio").is_empty(),
+            "pasta ausente vira lista vazia"
+        );
+        let zeta = externa.join("zeta.xml");
+        let alfa = externa.join("alfa.json");
+        let foto = externa.join("foto.png");
+        std::fs::write(&zeta, b"<r><i><b>1</b></i></r>").expect("zeta");
+        std::fs::write(&alfa, r#"{"z":"x","n":2}"#).expect("alfa");
+        std::fs::write(&foto, [0x89, b'P', b'N', b'G']).expect("png");
+        super::importar_asset_em(&estado, &zeta).expect("importa zeta");
+        super::importar_asset_em(&estado, &foto).expect("importa png");
+        super::importar_asset_em(&estado, &alfa).expect("importa alfa");
+        let uma = super::dados_em(&estado).expect("lista");
+        let duas = super::dados_em(&estado).expect("relista");
+        assert_eq!(uma, duas, "determinístico entre chamadas");
+        assert_eq!(
+            uma.iter().map(|d| d.nome.as_str()).collect::<Vec<_>>(),
+            vec!["alfa.json", "zeta.xml"],
+            "ordem de nome: {uma:?}"
+        );
+        assert_eq!(uma[0].formato, "json");
+        assert_eq!(uma[1].formato, "xml");
+        assert_eq!(
+            uma[1].esquema,
+            vec![("b".to_string(), "numero".to_string())],
+            "esquema do xml"
+        );
+        for dado in &uma {
+            assert_eq!(
+                dado.relativo,
+                format!("assets/{}", dado.nome),
+                "relativo portátil"
+            );
+            assert!(
+                !dado.relativo.contains('\\') && !dado.relativo.starts_with('/'),
+                "só barras: {}",
+                dado.relativo
+            );
+        }
+        let junta = uma
+            .iter()
+            .map(|d| format!("{}|{}|{}", d.nome, d.relativo, d.formato))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(!junta.contains(proibido), "D1/D4: {proibido}");
+        }
+        super::importar_asset_em(&estado, &zeta).expect("reimporta zeta");
+        let cresceu = super::dados_em(&estado).expect("recresce");
+        assert_eq!(
+            cresceu.iter().map(|d| d.nome.as_str()).collect::<Vec<_>>(),
+            vec!["alfa.json", "zeta.xml", "zeta_1.xml"],
+            "reimportação indexa o sufixo"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M35.1: `esquema_dados_em` recusa nome com pasta, dado ausente e
+    /// asset fora dos dados; `dados()` vazio não erra.
+    #[test]
+    fn m35_1_esquema_dados_em_recusas() {
+        let (estado, externa) = projeto_asset_temp("dados-nomes");
+        for nome in ["../fuga.json", "sub/f.json", "", "itens.json"] {
+            let e = super::esquema_dados_em(&estado, nome).expect_err(nome);
+            assert!(
+                e.contains("inválido") || e.contains("inexistente"),
+                "{nome}: {e}"
+            );
+        }
+        let foto = externa.join("foto.png");
+        std::fs::write(&foto, [0x89, b'P', b'N', b'G']).expect("png");
+        let destino = super::importar_asset_em(&estado, &foto).expect("importa png");
+        let nome_png = destino.file_name().and_then(|n| n.to_str()).expect("nome");
+        let e = super::esquema_dados_em(&estado, nome_png).expect_err("não-dado");
+        assert!(e.contains("recusada"), "{e}");
+        assert!(super::dados_em(&estado).expect("índice").is_empty(), "png não indexa");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M35.2: vincular o JSON indexado ao `model` injeta o carregador na
+    /// inicialização e o delegate reativo (primeiro vermelho).
+    #[test]
+    fn m35_2_vincular_json_gera_modelo_e_delegate() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("dados-ligar");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let externa = raiz.join("externa");
+        std::fs::create_dir_all(&externa).expect("externa");
+        std::fs::write(
+            externa.join("itens.json"),
+            r#"[{"nome":"Suru","pontos":8,"ativo":true}]"#,
+        )
+        .expect("fonte");
+        super::importar_asset_em(&estado, &externa.join("itens.json")).expect("importa");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_lista, _) = super::inserir_em(&mut estado, &chave_form, 99, "ListView")
+            .expect("insere lista");
+        super::vincular_modelo_em(&mut estado, &chave_lista, "itens.json").expect("vincula");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        assert!(texto.contains("model: ListModel {"), "modelo: {texto}");
+        assert!(texto.contains("id: model_itens"), "id: {texto}");
+        assert!(
+            texto.contains("source: \"../../assets/itens.json\"")
+                || texto.contains("\"../../assets/itens.json\""),
+            "relativo: {texto}"
+        );
+        assert!(texto.contains("JSON.parse"), "leitura json: {texto}");
+        assert!(texto.contains("Component.onCompleted"), "inicialização: {texto}");
+        assert!(texto.contains("delegate: Component {"), "delegate: {texto}");
+        assert!(texto.contains("text: model.nome"), "repasse: {texto}");
+        assert!(texto.contains("model.pontos"), "repasse número: {texto}");
+        assert!(texto.contains("model.ativo"), "repasse bool: {texto}");
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M35.2: vincular o XML indexado gera leitura via `responseXML` com
+    /// conversões por tipo; registro único vira um `append` direto.
+    #[test]
+    fn m35_2_vincular_xml_gera_leitura_com_conversoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("dados-ligar-xml");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let externa = raiz.join("externa");
+        std::fs::create_dir_all(&externa).expect("externa");
+        std::fs::write(
+            externa.join("itens.xml"),
+            "<itens><item><nome>Suru</nome><pontos>8</pontos><ativo>true</ativo></item></itens>",
+        )
+        .expect("fonte");
+        std::fs::write(
+            externa.join("ficha.xml"),
+            "<ficha><nome>Suru</nome></ficha>",
+        )
+        .expect("ficha");
+        super::importar_asset_em(&estado, &externa.join("itens.xml")).expect("importa");
+        super::importar_asset_em(&estado, &externa.join("ficha.xml")).expect("importa ficha");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_a, _) = super::inserir_em(&mut estado, &chave_form, 99, "ListView")
+            .expect("insere lista a");
+        super::inserir_em(&mut estado, &chave_form, 99, "ListView").expect("insere lista b");
+        super::vincular_modelo_em(&mut estado, &chave_a, "itens.xml").expect("vincula xml");
+        let chave_b = estado
+            .todos
+            .iter()
+            .filter(|i| i.id.as_deref().unwrap_or("").starts_with("listview"))
+            .map(|i| i.chave.clone())
+            .find(|c| *c != chave_a)
+            .expect("segunda lista");
+        super::vincular_modelo_em(&mut estado, &chave_b, "ficha.xml").expect("vincula ficha");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        assert!(texto.contains("id: model_itens"), "id xml: {texto}");
+        assert!(texto.contains("id: model_ficha"), "ids independentes: {texto}");
+        assert!(
+            texto.contains("\"../../assets/itens.xml\""),
+            "relativo xml: {texto}"
+        );
+        assert!(texto.contains("responseXML"), "leitura xml: {texto}");
+        assert!(
+            texto.contains("if (no.nodeName === \"item\")"),
+            "filtro de registro: {texto}"
+        );
+        assert!(
+            texto.contains("Number(textoDe(no, \"pontos\"))"),
+            "conversão número: {texto}"
+        );
+        assert!(
+            texto.contains("textoDe(no, \"ativo\") === \"true\""),
+            "conversão bool: {texto}"
+        );
+        assert!(
+            texto.contains("var no = xhr.responseXML.documentElement;"),
+            "registro único: {texto}"
+        );
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M35.2: revincular não duplica nem empilha passo; um desfazer apaga
+    /// modelo e delegate juntos e o refazer restaura (A→B→A).
+    #[test]
+    fn m35_2_revincular_idempotente_um_passo_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("dados-idem");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let externa = raiz.join("externa");
+        std::fs::create_dir_all(&externa).expect("externa");
+        std::fs::write(externa.join("itens.json"), r#"[{"nome":"Suru"}]"#).expect("fonte");
+        super::importar_asset_em(&estado, &externa.join("itens.json")).expect("importa");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_lista, _) = super::inserir_em(&mut estado, &chave_form, 99, "ListView")
+            .expect("insere lista");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        super::vincular_modelo_em(&mut estado, &chave_lista, "itens.json").expect("vincula");
+        let chave_lista = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("listview1"))
+            .expect("lista")
+            .chave
+            .clone();
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(ligado.matches("model: ListModel {").count(), 1, "um modelo");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        super::vincular_modelo_em(&mut estado, &chave_lista, "itens.json").expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "modelo e delegate juntos"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M35.2: dado ausente, tipo sem coleção e chave fora do mapa recusam
+    /// em português sem tocar no QML; `definir_em` roteia o vínculo.
+    #[test]
+    fn m35_2_vinculo_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("dados-recusa-ligar");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let externa = raiz.join("externa");
+        std::fs::create_dir_all(&externa).expect("externa");
+        std::fs::write(externa.join("itens.json"), r#"[{"nome":"Suru"}]"#).expect("fonte");
+        super::importar_asset_em(&estado, &externa.join("itens.json")).expect("importa");
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let chave_form = chave_de(&estado, "form");
+        let (chave_lista, _) = super::inserir_em(&mut estado, &chave_form, 99, "ListView")
+            .expect("insere lista");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let e = super::vincular_modelo_em(&mut estado, &chave_lista, "fantasma.json")
+            .expect_err("ausente");
+        assert!(e.contains("não indexado"), "{e}");
+        let campo = chave_de(&estado, "emailField");
+        let e = super::vincular_modelo_em(&mut estado, &campo, "itens.json")
+            .expect_err("sem coleção");
+        assert!(e.contains("só em ListView"), "{e}");
+        let e = super::vincular_modelo_em(&mut estado, "chave-que-nao-existe", "itens.json")
+            .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê"),
+            antes,
+            "sem tocar"
+        );
+        // `definir_em` com o asset roteia para a fiação.
+        let chave_lista = chave_de(&estado, "listview1");
+        super::definir_em(&mut estado, &chave_lista, "model", "itens.json").expect("roteia definir");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê2");
+        assert!(ligado.contains("model: ListModel {"), "fiação: {ligado}");
+        assert!(ligado.contains("delegate: Component {"), "delegate: {ligado}");
+        let doc = ustudio_core::qml_source::parse(&pagina, &ligado).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(!ligado.contains(proibido), "D1/D4: {proibido}");
+        }
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M35.2: trocar a fonte reescreve modelo e delegate sem órfãos; a
+    /// página quebrada trava sem parcial.
+    #[test]
+    fn m35_2_troca_fonte_reescreve_sem_orfaos() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("dados-troca");
+        let mut estado = estado_local(origem);
+        let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+        let externa = raiz.join("externa");
+        std::fs::create_dir_all(&externa).expect("externa");
+        std::fs::write(externa.join("a.json"), r#"[{"nome":"A"}]"#).expect("fonte a");
+        std::fs::write(externa.join("b.json"), r#"[{"titulo":"B","n":1}]"#).expect("fonte b");
+        super::importar_asset_em(&estado, &externa.join("a.json")).expect("importa a");
+        super::importar_asset_em(&estado, &externa.join("b.json")).expect("importa b");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_lista, _) = super::inserir_em(&mut estado, &chave_form, 99, "ListView")
+            .expect("insere lista");
+        super::vincular_modelo_em(&mut estado, &chave_lista, "a.json").expect("vincula a");
+        let chave_lista = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("listview1"))
+            .expect("lista")
+            .chave
+            .clone();
+        super::vincular_modelo_em(&mut estado, &chave_lista, "b.json").expect("vincula b");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        assert!(!texto.contains("../../assets/a.json"), "sem resto da fonte: {texto}");
+        assert!(!texto.contains("model_a"), "sem id órfão: {texto}");
+        assert!(!texto.contains("model.nome"), "sem campo órfão: {texto}");
+        assert!(texto.contains("../../assets/b.json"), "nova fonte: {texto}");
+        assert!(texto.contains("id: model_b"), "novo id: {texto}");
+        assert!(texto.contains("text: model.titulo"), "novo repasse: {texto}");
+        assert!(texto.contains("model.n"), "novo número: {texto}");
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        std::fs::write(&pagina, "import QtQuick 2.15\n\nPage {\n").expect("quebra fora");
+        assert_eq!(super::conferir_em(&mut estado), "quebrou LoginPage.qml:3");
+        let chave_lista = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("listview1"))
+            .expect("lista travada")
+            .chave
+            .clone();
+        let e = super::vincular_modelo_em(&mut estado, &chave_lista, "a.json")
+            .expect_err("travado");
+        assert!(e.contains("sintaxe"), "erro: {e}");
+        let quebrado = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(!quebrado.contains("model_a"), "sem parcial: {quebrado}");
         let _ = std::fs::remove_dir_all(raiz);
     }
 
