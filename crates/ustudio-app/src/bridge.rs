@@ -371,6 +371,28 @@ pub mod ponte {
             fonte: QString,
         ) -> QString;
 
+        /// Vincula o estado ao componente com `PropertyChanges` no alvo
+        /// (M36.1): `"ok|chave|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_estado(
+            self: Pin<&mut Self>,
+            chave: QString,
+            nome: QString,
+            alvo: QString,
+            mudancas: QString,
+        ) -> QString;
+
+        /// Vincula a transição ao componente com animação de tokens
+        /// (M36.2): `"ok|chave|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_transicao(
+            self: Pin<&mut Self>,
+            chave: QString,
+            de: QString,
+            para: QString,
+            animacao: QString,
+        ) -> QString;
+
         /// Vincula o asset à propriedade com caminho relativo (M17.2):
         /// `"ok|chave|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -876,6 +898,48 @@ impl ponte::Ponte {
     /// muda na indexação).
     pub fn dados(self: Pin<&mut Self>) -> QString {
         QString::from(&crate::stage::dados())
+    }
+
+    /// Vincula o estado ao componente (M36.1): o QML mudou, o canvas
+    /// recarrega para espelhar os estados.
+    pub fn vincular_estado(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        nome: QString,
+        alvo: QString,
+        mudancas: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_estado(
+            &String::from(&chave),
+            &String::from(&nome),
+            &String::from(&alvo),
+            &String::from(&mudancas),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Vincula a transição ao componente (M36.2): o QML mudou, o canvas
+    /// recarrega para espelhar as transições.
+    pub fn vincular_transicao(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        de: QString,
+        para: QString,
+        animacao: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_transicao(
+            &String::from(&chave),
+            &String::from(&de),
+            &String::from(&para),
+            &String::from(&animacao),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
     }
 
     /// Vincula o dado ao `model` da ListView (M35.2): o QML mudou, o

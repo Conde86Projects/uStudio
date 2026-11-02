@@ -4276,6 +4276,873 @@ fn parece_dado(texto: &str) -> bool {
     baixo.ends_with(".json") || baixo.ends_with(".xml")
 }
 
+/// Propriedades visuais genéricas aceitas em qualquer alvo de estado
+/// (M36.1, espelho do `anchors.margins` global do M27.1): nome → categoria.
+const ESTADOS_GENERICAS: &[(&str, &str)] = &[
+    ("opacity", "numero"),
+    ("visible", "bool"),
+    ("enabled", "bool"),
+    ("scale", "numero"),
+    ("rotation", "numero"),
+    ("x", "medida"),
+    ("y", "medida"),
+    ("width", "medida"),
+    ("height", "medida"),
+];
+
+/// Categoria da propriedade no alvo (M36.1): catálogo por tipo, senão
+/// genéricas visuais; ausente nos dois recusa em português.
+fn categoria_estado(
+    cat: &ustudio_core::catalog::Catalogo,
+    tipo_alvo: &str,
+    prop: &str,
+) -> Result<String, String> {
+    if let Some(p) = cat.propriedade(tipo_alvo, prop) {
+        return Ok(p.tipo);
+    }
+    if let Some((_, categoria)) = ESTADOS_GENERICAS.iter().find(|(n, _)| *n == prop) {
+        return Ok(categoria.to_string());
+    }
+    Err(format!(
+        "propriedade incompatível: {prop} (não {tipo_alvo})"
+    ))
+}
+
+/// Interpreta o payload de mudanças (M36.1): registros `propriedade=valor`
+/// separados por U+001E (ou quebra de linha, legado do M22.1).
+fn parse_mudancas(texto: &str) -> Result<Vec<(String, String)>, String> {
+    let mut saidas = Vec::new();
+    for registro in quebrar_registros(texto) {
+        let (nome, valor) = registro
+            .split_once('=')
+            .ok_or_else(|| format!("mudança sem `=`: {registro}"))?;
+        let (nome, valor) = (nome.trim(), valor.trim());
+        if nome.is_empty() {
+            return Err(format!("mudança sem propriedade: {registro}"));
+        }
+        if valor.is_empty() {
+            return Err(format!("valor vazio: {nome} (a remoção usa o ↺)"));
+        }
+        saidas.push((nome.to_string(), valor.to_string()));
+    }
+    if saidas.is_empty() {
+        return Err("estado sem mudanças: informe propriedade=valor".to_string());
+    }
+    Ok(saidas)
+}
+
+/// Bloco `State` canônico (M36.1, D1/D4: só nomes genéricos): primeira
+/// linha sem recuo, resto absoluto a partir de `dentro`.
+fn bloco_estado(
+    dentro: &str,
+    passo: &str,
+    nome: &str,
+    id_alvo: &str,
+    mudancas: &[(String, String)],
+) -> String {
+    let linhas = mudancas
+        .iter()
+        .map(|(prop, valor)| format!("{dentro}{passo}{prop}: {valor}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!(
+        "State {{\n{dentro}name: \"{nome}\"\n{dentro}PropertyChanges {{\n{dentro}{passo}target: {id_alvo}\n{linhas}\n{dentro}}}\n{dentro}}}"
+    )
+}
+
+/// Divide o valor do array em peças de topo (M36.1): respeita
+/// `{}`/`[]`/`()`, textos com escape e comentários; vírgula de topo
+/// separa, resto (inclusive comentários soltos) vira peça verbatim.
+fn dividir_pecas(array: &str) -> Result<Vec<String>, String> {
+    let dentro = array.trim();
+    let corpo = dentro
+        .strip_prefix('[')
+        .ok_or_else(|| "estados ilegíveis: sem `[`".to_string())?;
+    let corpo = corpo
+        .strip_suffix(']')
+        .ok_or_else(|| "estados ilegíveis: sem `]`".to_string())?;
+    let cs: Vec<char> = corpo.chars().collect();
+    let mut pecas = Vec::new();
+    let mut inicio = 0;
+    let mut prof = 0;
+    let mut i = 0;
+    while i < cs.len() {
+        match cs[i] {
+            '"' | '\'' => {
+                let aspas = cs[i];
+                i += 1;
+                while i < cs.len() && cs[i] != aspas {
+                    if cs[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+            }
+            '/' if cs.get(i + 1) == Some(&'/') => {
+                while i < cs.len() && cs[i] != '\n' {
+                    i += 1;
+                }
+            }
+            '/' if cs.get(i + 1) == Some(&'*') => {
+                i += 2;
+                while i + 1 < cs.len() && !(cs[i] == '*' && cs[i + 1] == '/') {
+                    i += 1;
+                }
+                i += 2;
+            }
+            '{' | '[' | '(' => {
+                prof += 1;
+                i += 1;
+            }
+            '}' | ']' | ')' => {
+                prof -= 1;
+                i += 1;
+            }
+            ',' if prof == 0 => {
+                pecas.push(cs[inicio..i].iter().collect::<String>());
+                i += 1;
+                inicio = i;
+            }
+            _ => {
+                i += 1;
+            }
+        }
+    }
+    pecas.push(cs[inicio..].iter().collect::<String>());
+    Ok(pecas)
+}
+
+/// Nome do `State` na peça (M36.1): `name: "…"` no primeiro nível;
+/// resto (comentários, sem nome) volta `None` e segue verbatim.
+fn nome_do_estado(peca: &str) -> Option<String> {
+    let cs: Vec<char> = peca.chars().collect();
+    let mut prof: i32 = 0;
+    let mut i = 0;
+    while i < cs.len() {
+        match cs[i] {
+            '"' => {
+                i += 1;
+                while i < cs.len() && cs[i] != '"' {
+                    if cs[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+            }
+            '\'' => {
+                i += 1;
+                while i < cs.len() && cs[i] != '\'' {
+                    if cs[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+            }
+            '/' if cs.get(i + 1) == Some(&'/') => {
+                while i < cs.len() && cs[i] != '\n' {
+                    i += 1;
+                }
+            }
+            '/' if cs.get(i + 1) == Some(&'*') => {
+                i += 2;
+                while i + 1 < cs.len() && !(cs[i] == '*' && cs[i + 1] == '/') {
+                    i += 1;
+                }
+                i += 2;
+            }
+            '{' => {
+                prof += 1;
+                i += 1;
+            }
+            '}' => {
+                prof -= 1;
+                i += 1;
+            }
+            _ => {
+                if prof == 1 && peca[i..].starts_with("name") {
+                    let antes = if i == 0 { ' ' } else { cs[i - 1] };
+                    if antes.is_ascii_alphanumeric() || antes == '_' {
+                        i += 1;
+                        continue;
+                    }
+                    let mut j = i + 4;
+                    while j < cs.len() && matches!(cs[j], ' ' | '\t' | '\n' | '\r') {
+                        j += 1;
+                    }
+                    if cs.get(j) != Some(&':') {
+                        i += 1;
+                        continue;
+                    }
+                    j += 1;
+                    while j < cs.len() && matches!(cs[j], ' ' | '\t' | '\n' | '\r') {
+                        j += 1;
+                    }
+                    if cs.get(j) != Some(&'"') {
+                        return None;
+                    }
+                    j += 1;
+                    let mut nome = String::new();
+                    while j < cs.len() && cs[j] != '"' {
+                        if cs[j] == '\\' && j + 1 < cs.len() {
+                            nome.push(cs[j + 1]);
+                            j += 2;
+                            continue;
+                        }
+                        nome.push(cs[j]);
+                        j += 1;
+                    }
+                    return Some(nome);
+                }
+                i += 1;
+            }
+        }
+    }
+    None
+}
+
+/// Funde o bloco no array (M36.1): substitui o `State` de mesmo nome,
+/// senão anexa; peças alheias seguem verbatim, tudo reindentado sob
+/// `dentro`, fecho sob `nivel`.
+fn fundir_estados(
+    atual: Option<&str>,
+    nivel: &str,
+    dentro: &str,
+    nome: &str,
+    bloco: &str,
+) -> Result<String, String> {
+    let mut pecas: Vec<String> = match atual {
+        None => Vec::new(),
+        Some(texto) => dividir_pecas(texto)?,
+    };
+    let mut achou = false;
+    pecas = pecas
+        .into_iter()
+        .filter(|p| !p.trim().is_empty())
+        .map(|p| {
+            if nome_do_estado(&p).as_deref() == Some(nome) {
+                achou = true;
+                bloco.to_string()
+            } else {
+                p.trim().to_string()
+            }
+        })
+        .collect();
+    if !achou {
+        pecas.push(bloco.to_string());
+    }
+    // Normaliza o recuo pelo menor prefixo comum: o canônico sai com
+    // indentação simples, o artesanal converge nela e o ponto fixo
+    // garante a idempotência.
+    let corpo = pecas
+        .iter()
+        .map(|p| {
+            let linhas: Vec<&str> = p.lines().collect();
+            let minimo = linhas
+                .iter()
+                .filter(|l| !l.trim().is_empty())
+                .map(|l| l.len() - l.trim_start_matches(' ').len())
+                .min()
+                .unwrap_or(0);
+            linhas
+                .iter()
+                .map(|l| {
+                    if l.trim().is_empty() {
+                        String::new()
+                    } else {
+                        format!("{dentro}{}", &l[minimo.min(l.len())..])
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .collect::<Vec<_>>()
+        .join(",\n");
+    Ok(format!("[\n{corpo}\n{nivel}]"))
+}
+
+/// Vincula o estado ao componente (M36.1, um passo só do desfazer):
+/// garante `states: [ … ]` com o `State` + `PropertyChanges` do alvo.
+/// Troca de estado reescreve sem órfãos; vínculo igual não grava nem
+/// empilha. Alvo inexistente, propriedade incompatível ou array
+/// ilegível recusa em português sem tocar no QML.
+pub fn vincular_estado_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    nome_estado: &str,
+    id_alvo: &str,
+    mudancas: &[(String, String)],
+) -> Result<(String, String), String> {
+    use ustudio_core::catalog::Catalogo;
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let nome_limpo = nome_estado.trim();
+    if nome_limpo.is_empty() || nome_limpo.contains(['"', '\n', '\r']) {
+        return Err(format!("nome de estado inválido: {nome_estado}"));
+    }
+    if mudancas.is_empty() {
+        return Err("estado sem mudanças: informe propriedade=valor".to_string());
+    }
+    let alvo_id = doc
+        .por_id(id_alvo)
+        .ok_or_else(|| format!("alvo inexistente: {id_alvo}"))?;
+    let tipo_alvo = doc.objeto(alvo_id).type_name.clone();
+    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let mut formatadas = Vec::with_capacity(mudancas.len());
+    for (prop, valor) in mudancas {
+        let categoria = categoria_estado(&cat, &tipo_alvo, prop)?;
+        let valor_fmt = formatar_valor(&categoria, valor).map_err(|e| format!("{e} ({prop})"))?;
+        formatadas.push((prop.clone(), valor_fmt));
+    }
+    let recuo = doc.objeto(obj).indent.clone();
+    let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
+    let nivel = format!("{recuo}{passo}");
+    let dentro = format!("{nivel}{passo}");
+    let bloco = bloco_estado(&dentro, passo, nome_limpo, id_alvo, &formatadas);
+    let atual = texto_vinculo(&doc, obj, "states");
+    let valor_atual = atual
+        .as_deref()
+        .map(|texto| texto.strip_prefix("states:").unwrap_or(texto).trim());
+    let valor_novo = fundir_estados(valor_atual, &nivel, &dentro, nome_limpo, &bloco)?;
+    let esperado = format!("states: {valor_novo}");
+    if atual.as_deref() == Some(esperado.trim()) {
+        let rotulo = estado
+            .mapa
+            .get(chave)
+            .cloned()
+            .ok_or("vinculado sumiu do mapa")?;
+        return Ok((chave.to_string(), rotulo));
+    }
+    let op = EditOp::SetProperty {
+        obj: doc.referencia(obj),
+        name: "states".to_string(),
+        value: valor_novo,
+    };
+    let mescla = format!("{chave}|estados");
+    aplicar_e_gravar_mesclando(estado, &alvo, &op, &mescla)?;
+    let rotulo = estado
+        .mapa
+        .get(chave)
+        .cloned()
+        .ok_or("vinculado sumiu do mapa")?;
+    Ok((chave.to_string(), rotulo))
+}
+
+/// Durações homologadas (M36.2, mesma lei do `verificar_movimento` em
+/// `estilo.rs`): `estilo.duracao*` do catálogo e
+/// `LomiriAnimation.*Duration`. Milissegundo cru recusa.
+const DURACOES_ANIMACAO: &[&str] = &[
+    "estilo.duracaoBreve",
+    "estilo.duracaoRapida",
+    "estilo.duracaoMedia",
+    "estilo.duracaoLenta",
+    "estilo.duracaoLonga",
+    "LomiriAnimation.SnapDuration",
+    "LomiriAnimation.FastDuration",
+    "LomiriAnimation.BriskDuration",
+    "LomiriAnimation.SlowDuration",
+    "LomiriAnimation.SleepyDuration",
+];
+
+/// Curvas homologadas (M36.2, `doc/padroes-ut.md` §6): o objeto
+/// `StandardEasing` (nunca `easing.type:`, que o lint proíbe e só aceita
+/// enum int). `Bouncy` e `estilo.duracaoCurta` não constam do padrão e
+/// recusam.
+const CURVAS_ANIMACAO: &[(&str, &str)] = &[
+    ("StandardEasing", "LomiriAnimation.StandardEasing"),
+    (
+        "LomiriAnimation.StandardEasing",
+        "LomiriAnimation.StandardEasing",
+    ),
+    (
+        "StandardEasingReverse",
+        "LomiriAnimation.StandardEasingReverse",
+    ),
+    (
+        "LomiriAnimation.StandardEasingReverse",
+        "LomiriAnimation.StandardEasingReverse",
+    ),
+];
+
+/// Tipos de animação aceitos (M36.2).
+const TIPOS_ANIMACAO: &[&str] = &["NumberAnimation", "ColorAnimation"];
+
+/// Animação validada pronta para serializar (M36.2).
+struct Animacao {
+    tipo: String,
+    propriedades: Vec<String>,
+    duracao: String,
+    curva: String,
+}
+
+/// Nome de propriedade simples, com pontos de repasse (`anchors.margins`
+/// vale; vazio e símbolos recusam).
+fn nome_propriedade_valido(nome: &str) -> bool {
+    let mut partes = nome.split('.');
+    let primeira = match partes.next() {
+        Some(p) if !p.is_empty() => p,
+        _ => return false,
+    };
+    if !primeira
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+    {
+        return false;
+    }
+    std::iter::once(primeira)
+        .chain(partes)
+        .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+}
+
+/// Interpreta a animação (M36.2, D1/D4: só nomes e tokens genéricos):
+/// chaves `tipo`, `propriedades`, `duracao` e `curva`. Token fora do
+/// padrão ou tipo incompatível com as propriedades recusa em português.
+fn parse_animacao(mudancas: &[(String, String)]) -> Result<Animacao, String> {
+    let mut tipo: Option<&str> = None;
+    let mut propriedades: Option<&str> = None;
+    let mut duracao: Option<&str> = None;
+    let mut curva: Option<&str> = None;
+    for (chave, valor) in mudancas {
+        match chave.as_str() {
+            "tipo" => tipo = Some(valor),
+            "propriedades" => propriedades = Some(valor),
+            "duracao" => duracao = Some(valor),
+            "curva" => curva = Some(valor),
+            _ => return Err(format!("chave desconhecida: {chave}")),
+        }
+    }
+    let tipo = tipo.ok_or_else(|| "animação sem tipo (NumberAnimation|ColorAnimation)".to_string())?;
+    if !TIPOS_ANIMACAO.contains(&tipo) {
+        return Err(format!("animação incompatível: {tipo}"));
+    }
+    let propriedades = propriedades
+        .ok_or_else(|| "animação sem propriedades".to_string())?
+        .split(',')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+    if propriedades.is_empty() {
+        return Err("animação sem propriedades".to_string());
+    }
+    for prop in &propriedades {
+        if !nome_propriedade_valido(prop) {
+            return Err(format!("propriedade incompatível: {prop}"));
+        }
+    }
+    let duracao = duracao.ok_or_else(|| "animação sem duração".to_string())?;
+    if !DURACOES_ANIMACAO.contains(&duracao) {
+        return Err(format!(
+            "duração fora do padrão: {duracao} (use estilo.duracao* ou LomiriAnimation.*Duration)"
+        ));
+    }
+    let curva = curva.ok_or_else(|| "animação sem curva".to_string())?;
+    let (_, curva) = CURVAS_ANIMACAO
+        .iter()
+        .find(|(aceita, _)| *aceita == curva)
+        .ok_or_else(|| {
+            format!("curva fora do padrão: {curva} (use LomiriAnimation.StandardEasing)")
+        })?;
+    let cor = propriedades.iter().any(|p| p.contains("color"));
+    if tipo == "ColorAnimation" && !cor {
+        return Err("animação incompatível: ColorAnimation pede propriedade de cor".to_string());
+    }
+    if tipo == "NumberAnimation" && cor {
+        return Err("animação incompatível: NumberAnimation não anima cor (use ColorAnimation)".to_string());
+    }
+    Ok(Animacao {
+        tipo: tipo.to_string(),
+        propriedades,
+        duracao: duracao.to_string(),
+        curva: curva.to_string(),
+    })
+}
+
+/// Propriedade citada no primeiro nível da peça (M36.2, D1/D4: só nomes
+/// genéricos): `nome: "…"`. Generaliza o `nome_do_estado`.
+fn propriedade_citada(peca: &str, nome: &str) -> Option<String> {
+    let cs: Vec<char> = peca.chars().collect();
+    let mut prof: i32 = 0;
+    let mut i = 0;
+    while i < cs.len() {
+        match cs[i] {
+            '"' => {
+                i += 1;
+                while i < cs.len() && cs[i] != '"' {
+                    if cs[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+            }
+            '\'' => {
+                i += 1;
+                while i < cs.len() && cs[i] != '\'' {
+                    if cs[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+            }
+            '/' if cs.get(i + 1) == Some(&'/') => {
+                while i < cs.len() && cs[i] != '\n' {
+                    i += 1;
+                }
+            }
+            '/' if cs.get(i + 1) == Some(&'*') => {
+                i += 2;
+                while i + 1 < cs.len() && !(cs[i] == '*' && cs[i + 1] == '/') {
+                    i += 1;
+                }
+                i += 2;
+            }
+            '{' => {
+                prof += 1;
+                i += 1;
+            }
+            '}' => {
+                prof -= 1;
+                i += 1;
+            }
+            _ => {
+                if prof == 1 && peca[i..].starts_with(nome) {
+                    let antes = if i == 0 { ' ' } else { cs[i - 1] };
+                    if antes.is_ascii_alphanumeric() || antes == '_' {
+                        i += 1;
+                        continue;
+                    }
+                    let mut j = i + nome.len();
+                    while j < cs.len() && matches!(cs[j], ' ' | '\t' | '\n' | '\r') {
+                        j += 1;
+                    }
+                    if cs.get(j) != Some(&':') {
+                        i += 1;
+                        continue;
+                    }
+                    j += 1;
+                    while j < cs.len() && matches!(cs[j], ' ' | '\t' | '\n' | '\r') {
+                        j += 1;
+                    }
+                    if cs.get(j) != Some(&'"') {
+                        return None;
+                    }
+                    j += 1;
+                    let mut valor = String::new();
+                    while j < cs.len() && cs[j] != '"' {
+                        if cs[j] == '\\' && j + 1 < cs.len() {
+                            valor.push(cs[j + 1]);
+                            j += 2;
+                            continue;
+                        }
+                        valor.push(cs[j]);
+                        j += 1;
+                    }
+                    return Some(valor);
+                }
+                i += 1;
+            }
+        }
+    }
+    None
+}
+
+/// Par `(from, to)` da peça de transição (M36.2): sem o par, verbatim.
+fn par_transicao(peca: &str) -> Option<(String, String)> {
+    Some((propriedade_citada(peca, "from")?, propriedade_citada(peca, "to")?))
+}
+
+/// Blocos de animação da peça (`<Tipo>Animation { … }` no primeiro nível,
+/// verbatim para preservar o artesanal).
+fn animacoes_da_peca(peca: &str) -> Vec<(String, String)> {
+    let cs: Vec<char> = peca.chars().collect();
+    let mut saidas = Vec::new();
+    let mut i = 0;
+    let mut prof: i32 = 0;
+    while i < cs.len() {
+        match cs[i] {
+            '"' => {
+                i += 1;
+                while i < cs.len() && cs[i] != '"' {
+                    if cs[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+            }
+            '\'' => {
+                i += 1;
+                while i < cs.len() && cs[i] != '\'' {
+                    if cs[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+            }
+            '/' if cs.get(i + 1) == Some(&'/') => {
+                while i < cs.len() && cs[i] != '\n' {
+                    i += 1;
+                }
+            }
+            '/' if cs.get(i + 1) == Some(&'*') => {
+                i += 2;
+                while i + 1 < cs.len() && !(cs[i] == '*' && cs[i + 1] == '/') {
+                    i += 1;
+                }
+                i += 2;
+            }
+            '{' => {
+                prof += 1;
+                i += 1;
+            }
+            '}' => {
+                prof -= 1;
+                i += 1;
+            }
+            _ => {
+                if prof == 1 && peca[i..].chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
+                    let mut j = i;
+                    while j < cs.len() && (cs[j].is_ascii_alphanumeric() || cs[j] == '_') {
+                        j += 1;
+                    }
+                    let ident: String = cs[i..j].iter().collect();
+                    if ident.ends_with("Animation") {
+                        let mut k = j;
+                        while k < cs.len() && matches!(cs[k], ' ' | '\t' | '\n' | '\r') {
+                            k += 1;
+                        }
+                        if cs.get(k) == Some(&'{') {
+                            let mut p = 1;
+                            let mut f = k + 1;
+                            let mut dentro = false;
+                            while f < cs.len() {
+                                if cs[f] == '"' {
+                                    dentro = !dentro;
+                                }
+                                if !dentro {
+                                    if cs[f] == '{' {
+                                        p += 1;
+                                    } else if cs[f] == '}' {
+                                        p -= 1;
+                                        if p == 0 {
+                                            break;
+                                        }
+                                    }
+                                }
+                                f += 1;
+                            }
+                            if p == 0 {
+                                let bloco: String = cs[i..=f].iter().collect();
+                                saidas.push((ident, bloco));
+                                i = f + 1;
+                                continue;
+                            }
+                        }
+                    }
+                }
+                i += 1;
+            }
+        }
+    }
+    saidas
+}
+
+/// Bloco de animação canônico (M36.2): primeira linha sem recuo, resto
+/// absoluto a partir de `dentro`. Gera `easing:` (objeto), nunca
+/// `easing.type:` (o lint proíbe).
+fn bloco_animacao(anim: &Animacao, dentro: &str) -> String {
+    let props = anim.propriedades.join(",");
+    format!(
+        "{} {{\n{dentro}properties: \"{props}\"\n{dentro}duration: {}\n{dentro}easing: {}\n{dentro}}}",
+        anim.tipo, anim.duracao, anim.curva
+    )
+}
+
+/// Bloco `Transition` canônico (M36.2): primeira linha sem recuo, resto
+/// absoluto a partir de `dentro`.
+fn bloco_transicao(dentro: &str, passo: &str, de: &str, para: &str, animacoes: &[String]) -> String {
+    let corpo = animacoes
+        .iter()
+        .map(|a| {
+            a.lines()
+                .map(|l| {
+                    if l.trim().is_empty() {
+                        String::new()
+                    } else {
+                        format!("{dentro}{passo}{l}")
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!(
+        "Transition {{\n{dentro}from: \"{de}\"\n{dentro}to: \"{para}\"\n{corpo}\n{dentro}}}"
+    )
+}
+
+/// Emite a coleção com indentação normalizada (M36.1+M36.2): menor prefixo
+/// comum vira `dentro`, fecho sob `nivel`; ponto fixo idempotente.
+fn emitir_colecao(pecas: &[String], nivel: &str, dentro: &str) -> String {
+    let corpo = pecas
+        .iter()
+        .map(|p| {
+            let linhas: Vec<&str> = p.lines().collect();
+            let minimo = linhas
+                .iter()
+                .filter(|l| !l.trim().is_empty())
+                .map(|l| l.len() - l.trim_start_matches(' ').len())
+                .min()
+                .unwrap_or(0);
+            linhas
+                .iter()
+                .map(|l| {
+                    if l.trim().is_empty() {
+                        String::new()
+                    } else {
+                        format!("{dentro}{}", &l[minimo.min(l.len())..])
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .collect::<Vec<_>>()
+        .join(",\n");
+    format!("[\n{corpo}\n{nivel}]")
+}
+
+/// Funde a transição no array (M36.2): substitui a animação do mesmo tipo
+/// no par `(from, to)`, senão anexa a animação; sem o par, anexa o bloco.
+/// Peças sem par seguem verbatim.
+fn fundir_transicoes(
+    atual: Option<&str>,
+    nivel: &str,
+    dentro: &str,
+    passo: &str,
+    de: &str,
+    para: &str,
+    anim: &Animacao,
+) -> Result<String, String> {
+    let mut pecas: Vec<String> = match atual {
+        None => Vec::new(),
+        Some(texto) => dividir_pecas(texto)?,
+    };
+    let mut achou = false;
+    pecas = pecas
+        .into_iter()
+        .filter(|p| !p.trim().is_empty())
+        .map(|p| {
+            if par_transicao(&p) == Some((de.to_string(), para.to_string())) {
+                achou = true;
+                let mut anims = animacoes_da_peca(&p);
+                let novo = bloco_animacao(anim, "    ");
+                let mut trocou = false;
+                for (tipo, bloco) in anims.iter_mut() {
+                    if *tipo == anim.tipo {
+                        *bloco = novo.clone();
+                        trocou = true;
+                    }
+                }
+                if !trocou {
+                    anims.push((anim.tipo.clone(), novo));
+                }
+                let corpo = anims
+                    .into_iter()
+                    .map(|(_, b)| b)
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                bloco_transicao("    ", passo, de, para, &[corpo])
+            } else {
+                p.trim().to_string()
+            }
+        })
+        .collect();
+    if !achou {
+        pecas.push(bloco_transicao("    ", passo, de, para, &[bloco_animacao(anim, "    ")]));
+    }
+    Ok(emitir_colecao(&pecas, nivel, dentro))
+}
+
+/// Vincula a transição ao componente (M36.2, um passo só do desfazer).
+///
+/// Garante `transitions: [ Transition { … } ]` com a animação validada
+/// contra os tokens (`duracao` e `curva` homologados, tipo compatível com
+/// as propriedades). `from`/`to` precisam existir nos `states` (ou ser
+/// `"*"`). Troca reescreve sem órfãos; vínculo igual não grava nem
+/// empilha. Recusa em português sem tocar no QML.
+pub fn vincular_transicao_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    de: &str,
+    para: &str,
+    mudancas: &[(String, String)],
+) -> Result<(String, String), String> {
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    for (rotulo, valor) in [("origem", de), ("destino", para)] {
+        let limpo = valor.trim();
+        if limpo.is_empty() || limpo.contains(['"', '\n', '\r']) {
+            return Err(format!("estado {rotulo} inválido: {valor}"));
+        }
+    }
+    let de = de.trim();
+    let para = para.trim();
+    let anim = parse_animacao(mudancas)?;
+    let nomes: Vec<String> = texto_vinculo(&doc, obj, "states")
+        .as_deref()
+        .and_then(|t| t.strip_prefix("states:"))
+        .map(str::trim)
+        .map(dividir_pecas)
+        .transpose()?
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|p| nome_do_estado(p))
+        .collect();
+    for (rotulo, valor) in [("origem", de), ("destino", para)] {
+        if valor != "*" && !nomes.iter().any(|n| n.as_str() == valor) {
+            return Err(format!("estado {rotulo} inexistente: {valor}"));
+        }
+    }
+    let recuo = doc.objeto(obj).indent.clone();
+    let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
+    let nivel = format!("{recuo}{passo}");
+    let dentro = format!("{nivel}{passo}");
+    let atual = texto_vinculo(&doc, obj, "transitions");
+    let valor_atual = atual
+        .as_deref()
+        .map(|texto| texto.strip_prefix("transitions:").unwrap_or(texto).trim());
+    let valor_novo = fundir_transicoes(valor_atual, &nivel, &dentro, passo, de, para, &anim)?;
+    let esperado = format!("transitions: {valor_novo}");
+    if atual.as_deref() == Some(esperado.trim()) {
+        let rotulo = estado
+            .mapa
+            .get(chave)
+            .cloned()
+            .ok_or("vinculado sumiu do mapa")?;
+        return Ok((chave.to_string(), rotulo));
+    }
+    let op = EditOp::SetProperty {
+        obj: doc.referencia(obj),
+        name: "transitions".to_string(),
+        value: valor_novo,
+    };
+    let mescla = format!("{chave}|transicoes");
+    aplicar_e_gravar_mesclando(estado, &alvo, &op, &mescla)?;
+    let rotulo = estado
+        .mapa
+        .get(chave)
+        .cloned()
+        .ok_or("vinculado sumiu do mapa")?;
+    Ok((chave.to_string(), rotulo))
+}
+
 /// Valida o vínculo tipográfico (M34.2, D1/D4: só id e caminho
 /// genérico): `<id>.name` exige tipo de texto e um `FontLoader` com esse
 /// `id` na mesma página (cru, sem aspas, reativo); nome literal de
@@ -4447,6 +5314,42 @@ pub fn definir(chave: &str, nome: &str, texto: &str) -> String {
         None => return "erro: sessão de edição ausente".to_string(),
     };
     match definir_em(&mut guarda, chave, nome, texto) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Vincula o estado ao componente pelo `PRONTO` (`"ok|chave|rotulo"`
+/// ou `"erro: …"`): mudanças em `propriedade=valor` separadas por U+001E
+/// (ou quebra de linha).
+pub fn vincular_estado(chave: &str, nome: &str, alvo: &str, texto: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    let mudancas = match parse_mudancas(texto) {
+        Ok(mudancas) => mudancas,
+        Err(e) => return format!("erro: {e}"),
+    };
+    match vincular_estado_em(&mut guarda, chave, nome, alvo, &mudancas) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Vincula a transição ao componente pelo `PRONTO` (`"ok|chave|rotulo"`
+/// ou `"erro: …"`): animação em `chave=valor` separadas por U+001E (ou
+/// quebra de linha): `tipo`, `propriedades`, `duracao` e `curva`.
+pub fn vincular_transicao(chave: &str, de: &str, para: &str, texto: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    let mudancas = match parse_mudancas(texto) {
+        Ok(mudancas) => mudancas,
+        Err(e) => return format!("erro: {e}"),
+    };
+    match vincular_transicao_em(&mut guarda, chave, de, para, &mudancas) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
         Err(e) => format!("erro: {e}"),
     }
@@ -11158,6 +12061,643 @@ pub(crate) mod tests {
         let quebrado = std::fs::read_to_string(&pagina).expect("relê");
         assert!(!quebrado.contains("model_a"), "sem parcial: {quebrado}");
         let _ = std::fs::remove_dir_all(raiz);
+    }
+
+    /// M36.1: vincular o estado injeta `states` com `PropertyChanges`
+    /// ligado ao alvo (primeiro vermelho).
+    #[test]
+    fn m36_1_vincular_estado_injeta_states_e_changes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("estados-ligar");
+        let mut estado = estado_local(origem);
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão entrar")
+            .chave
+            .clone();
+        super::vincular_estado_em(
+            &mut estado,
+            &chave_botao,
+            "pressionado",
+            "enterButton",
+            &[("color".to_string(), "\"#123456\"".to_string())],
+        )
+        .expect("vincula");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        assert!(texto.contains("states: ["), "coleção: {texto}");
+        assert!(texto.contains("State {"), "bloco: {texto}");
+        assert!(texto.contains("name: \"pressionado\""), "nome: {texto}");
+        assert!(texto.contains("PropertyChanges {"), "changes: {texto}");
+        assert!(texto.contains("target: enterButton"), "alvo: {texto}");
+        assert!(texto.contains("color: \"#123456\""), "repasse: {texto}");
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M36.1: segundo estado anexa sem duplicar o primeiro; religar o
+    /// mesmo nome reescreve sem órfãos.
+    #[test]
+    fn m36_1_acumula_dois_estados_e_reescreve() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("estados-dois");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(
+            &mut estado,
+            &chave,
+            "pressionado",
+            "enterButton",
+            &[("color".to_string(), "\"#123456\"".to_string())],
+        )
+        .expect("primeiro");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(
+            &mut estado,
+            &chave,
+            "desabilitado",
+            "enterButton",
+            &[
+                ("opacity".to_string(), "0.5".to_string()),
+                ("enabled".to_string(), "false".to_string()),
+                ("text".to_string(), "Já".to_string()),
+            ],
+        )
+        .expect("segundo");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        assert_eq!(texto.matches("State {").count(), 2, "dois blocos: {texto}");
+        assert!(texto.contains("name: \"desabilitado\""), "segundo: {texto}");
+        assert!(texto.contains("opacity: 0.5"), "número cru: {texto}");
+        assert!(texto.contains("enabled: false"), "bool cru: {texto}");
+        assert!(texto.contains("text: \"Já\""), "texto citado: {texto}");
+        // Religar o primeiro com outra cor substitui, sem duplicar.
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(
+            &mut estado,
+            &chave,
+            "pressionado",
+            "enterButton",
+            &[("color".to_string(), "\"#654321\"".to_string())],
+        )
+        .expect("reescreve");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(texto.matches("State {").count(), 2, "sem duplicar: {texto}");
+        assert_eq!(
+            texto.matches("name: \"pressionado\"").count(),
+            1,
+            "um pressionado: {texto}"
+        );
+        assert!(!texto.contains("#123456"), "sem cor órfã: {texto}");
+        assert!(texto.contains("color: \"#654321\""), "nova cor: {texto}");
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse limpo");
+        // Dentro de `states: [ … ]` o modelo só enxerga o array opaco: a
+        // trava de tipos vive no `vincular_estado_em`, e o `qmllint`
+        // cobre o texto gerado.
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M36.1: religar igual não grava nem empilha; um desfazer apaga a
+    /// coleção inteira e o refazer restaura (A→B→A).
+    #[test]
+    fn m36_1_revincular_idempotente_um_passo_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("estados-idem");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(
+            &mut estado,
+            &chave,
+            "pressionado",
+            "enterButton",
+            &[("color".to_string(), "\"#123456\"".to_string())],
+        )
+        .expect("vincula");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(ligado.matches("states: [").count(), 1, "uma coleção");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(
+            &mut estado,
+            &chave,
+            "pressionado",
+            "enterButton",
+            &[("color".to_string(), "\"#123456\"".to_string())],
+        )
+        .expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "coleção some junta"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M36.1: alvo inexistente, propriedade incompatível, valor inválido
+    /// e array ilegível recusam em português sem tocar no QML.
+    #[test]
+    fn m36_1_vinculo_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("estados-recusa");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let chave = chave_de(&estado, "enterButton");
+        for (nome, alvo, mudancas, pista) in [
+            ("x", "fantasma", vec![("color".to_string(), "\"#123456\"".to_string())], "alvo inexistente"),
+            ("x", "enterButton", vec![("coracao".to_string(), "1".to_string())], "incompatível"),
+            ("x", "enterButton", vec![("opacity".to_string(), "muito".to_string())], "numero inválido"),
+            ("", "enterButton", vec![("color".to_string(), "\"#123456\"".to_string())], "inválido"),
+        ] {
+            let e = super::vincular_estado_em(&mut estado, &chave, nome, alvo, &mudancas)
+                .expect_err(pista);
+            assert!(e.contains(pista), "{pista}: {e}");
+        }
+        let e = super::vincular_estado_em(&mut estado, "chave-que-nao-existe", "x", "enterButton", &[("color".to_string(), "\"#123456\"".to_string())])
+            .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê"),
+            antes,
+            "sem tocar"
+        );
+        // Array ilegível (gravado cru fora do motor) recusa em vez de
+        // corromper.
+        let chave = chave_de(&estado, "enterButton");
+        super::definir_em(&mut estado, &chave, "states", "coisa").expect("grava cru fora");
+        let sujo = std::fs::read_to_string(&pagina).expect("relê2");
+        let chave = chave_de(&estado, "enterButton");
+        let e = super::vincular_estado_em(&mut estado, &chave, "x", "enterButton", &[("color".to_string(), "\"#123456\"".to_string())])
+            .expect_err("ilegível");
+        assert!(e.contains("ilegíveis"), "{e}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            sujo,
+            "sem parcial"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M36.1: o payload `propriedade=valor` separa por U+001E (legado
+    /// `\n` vale); alvo cruzado liga o `PropertyChanges` no outro id.
+    #[test]
+    fn m36_1_payload_e_alvo_cruzado() {
+        assert_eq!(
+            super::parse_mudancas("color=\"#123456\"\u{1e}opacity=0.5"),
+            Ok(vec![
+                ("color".to_string(), "\"#123456\"".to_string()),
+                ("opacity".to_string(), "0.5".to_string()),
+            ]),
+            "separa U+001E"
+        );
+        assert_eq!(
+            super::parse_mudancas("color=\"#123456\"\nopacity=0.5"),
+            Ok(vec![
+                ("color".to_string(), "\"#123456\"".to_string()),
+                ("opacity".to_string(), "0.5".to_string()),
+            ]),
+            "legado quebra de linha"
+        );
+        assert!(super::parse_mudancas("sem-igual").is_err(), "sem `=` recusa");
+        assert!(super::parse_mudancas("color=").is_err(), "vazio recusa");
+        assert!(super::parse_mudancas("").is_err(), "vazio total recusa");
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("estados-cruz");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(
+            &mut estado,
+            &chave,
+            "destacado",
+            "emailField",
+            &[("opacity".to_string(), "0.25".to_string())],
+        )
+        .expect("liga cruzado");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        assert!(texto.contains("target: emailField"), "alvo: {texto}");
+        assert!(texto.contains("opacity: 0.25"), "repasse: {texto}");
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(!texto.contains(proibido), "D1/D4: {proibido}");
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M36.2: vincular a transição injeta `transitions` com animação de
+    /// tokens (primeiro vermelho).
+    #[test]
+    fn m36_2_vincular_transicao_injeta_animacao() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("transicoes-ligar");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let chave = chave_de(&estado, "enterButton");
+        let estado_repouso = vec![("opacity".to_string(), "1".to_string())];
+        let estado_pressionado = vec![("opacity".to_string(), "0.5".to_string())];
+        super::vincular_estado_em(&mut estado, &chave, "repouso", "enterButton", &estado_repouso)
+            .expect("repouso");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(&mut estado, &chave, "pressionado", "enterButton", &estado_pressionado)
+            .expect("pressionado");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_transicao_em(
+            &mut estado,
+            &chave,
+            "repouso",
+            "pressionado",
+            &[
+                ("tipo".to_string(), "NumberAnimation".to_string()),
+                ("propriedades".to_string(), "opacity".to_string()),
+                ("duracao".to_string(), "estilo.duracaoMedia".to_string()),
+                ("curva".to_string(), "LomiriAnimation.StandardEasing".to_string()),
+            ],
+        )
+        .expect("vincula");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        assert!(texto.contains("transitions: ["), "coleção: {texto}");
+        assert!(texto.contains("Transition {"), "bloco: {texto}");
+        assert!(texto.contains("from: \"repouso\""), "origem: {texto}");
+        assert!(texto.contains("to: \"pressionado\""), "destino: {texto}");
+        assert!(texto.contains("NumberAnimation {"), "animação: {texto}");
+        assert!(texto.contains("properties: \"opacity\""), "props: {texto}");
+        assert!(
+            texto.contains("duration: estilo.duracaoMedia"),
+            "duração token: {texto}"
+        );
+        assert!(
+            texto.contains("easing: LomiriAnimation.StandardEasing"),
+            "curva token: {texto}"
+        );
+        assert!(
+            !texto.contains("easing.type"),
+            "nunca easing.type (o lint proíbe): {texto}"
+        );
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M36.2: segunda transição de volta anexa sem duplicar; segunda
+    /// animação no mesmo par entra no mesmo bloco.
+    #[test]
+    fn m36_2_acumula_transicao_e_anexa_animacao() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("transicoes-duas");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let anima = |tipo: &str, props: &str, duracao: &str, curva: &str| {
+            vec![
+                ("tipo".to_string(), tipo.to_string()),
+                ("propriedades".to_string(), props.to_string()),
+                ("duracao".to_string(), duracao.to_string()),
+                ("curva".to_string(), curva.to_string()),
+            ]
+        };
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(
+            &mut estado,
+            &chave,
+            "repouso",
+            "enterButton",
+            &[("opacity".to_string(), "1".to_string())],
+        )
+        .expect("repouso");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(
+            &mut estado,
+            &chave,
+            "pressionado",
+            "enterButton",
+            &[("opacity".to_string(), "0.5".to_string()), ("color".to_string(), "\"#123456\"".to_string())],
+        )
+        .expect("pressionado");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_transicao_em(
+            &mut estado,
+            &chave,
+            "repouso",
+            "pressionado",
+            &anima("NumberAnimation", "opacity", "estilo.duracaoMedia", "StandardEasing"),
+        )
+        .expect("ida");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_transicao_em(
+            &mut estado,
+            &chave,
+            "pressionado",
+            "repouso",
+            &anima("NumberAnimation", "opacity", "LomiriAnimation.FastDuration", "StandardEasingReverse"),
+        )
+        .expect("volta");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        assert_eq!(texto.matches("Transition {").count(), 2, "ida e volta: {texto}");
+        assert!(texto.contains("duration: LomiriAnimation.FastDuration"), "token Lomiri: {texto}");
+        assert!(texto.contains("easing: LomiriAnimation.StandardEasingReverse"), "reversa: {texto}");
+        // Segunda animação no mesmo par entra no mesmo bloco.
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_transicao_em(
+            &mut estado,
+            &chave,
+            "repouso",
+            "pressionado",
+            &anima("ColorAnimation", "color", "estilo.duracaoLenta", "LomiriAnimation.StandardEasing"),
+        )
+        .expect("cor na ida");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(texto.matches("Transition {").count(), 2, "sem duplicar: {texto}");
+        assert_eq!(texto.matches("ColorAnimation {").count(), 1, "anexou: {texto}");
+        assert!(texto.contains("duration: estilo.duracaoLenta"), "lenta: {texto}");
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M36.2: religar igual não grava nem empilha; um desfazer apaga a
+    /// transição e o refazer restaura (A→B→A).
+    #[test]
+    fn m36_2_revincular_idempotente_um_passo_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("transicoes-idem");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let anima = vec![
+            ("tipo".to_string(), "NumberAnimation".to_string()),
+            ("propriedades".to_string(), "opacity".to_string()),
+            ("duracao".to_string(), "estilo.duracaoMedia".to_string()),
+            ("curva".to_string(), "LomiriAnimation.StandardEasing".to_string()),
+        ];
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(
+            &mut estado,
+            &chave,
+            "repouso",
+            "enterButton",
+            &[("opacity".to_string(), "1".to_string())],
+        )
+        .expect("repouso");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(
+            &mut estado,
+            &chave,
+            "pressionado",
+            "enterButton",
+            &[("opacity".to_string(), "0.5".to_string())],
+        )
+        .expect("pressionado");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_transicao_em(&mut estado, &chave, "repouso", "pressionado", &anima)
+            .expect("vincula");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(ligado.matches("transitions: [").count(), 1, "uma coleção");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_transicao_em(&mut estado, &chave, "repouso", "pressionado", &anima)
+            .expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "coleção some junta"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M36.2: duração crua, curva mágica, estado inexistente e animação
+    /// incompatível recusam em português sem tocar no QML.
+    #[test]
+    fn m36_2_vinculo_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("transicoes-recusa");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let anima = |tipo: &str, props: &str, duracao: &str, curva: &str| {
+            vec![
+                ("tipo".to_string(), tipo.to_string()),
+                ("propriedades".to_string(), props.to_string()),
+                ("duracao".to_string(), duracao.to_string()),
+                ("curva".to_string(), curva.to_string()),
+            ]
+        };
+        let boa = anima("NumberAnimation", "opacity", "estilo.duracaoMedia", "LomiriAnimation.StandardEasing");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(
+            &mut estado,
+            &chave,
+            "repouso",
+            "enterButton",
+            &[("opacity".to_string(), "1".to_string())],
+        )
+        .expect("repouso");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(
+            &mut estado,
+            &chave,
+            "pressionado",
+            "enterButton",
+            &[("opacity".to_string(), "0.5".to_string())],
+        )
+        .expect("pressionado");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let chave = chave_de(&estado, "enterButton");
+        for (de, para, anim, pista) in [
+            ("repouso", "pressionado", anima("NumberAnimation", "opacity", "200", "LomiriAnimation.StandardEasing"), "duração fora do padrão"),
+            ("repouso", "pressionado", anima("NumberAnimation", "opacity", "estilo.duracaoCurta", "LomiriAnimation.StandardEasing"), "duração fora do padrão"),
+            ("repouso", "pressionado", anima("NumberAnimation", "opacity", "estilo.duracaoMedia", "Easing.InOutQuad"), "curva fora do padrão"),
+            ("repouso", "pressionado", anima("NumberAnimation", "opacity", "estilo.duracaoMedia", "LomiriAnimation.Bouncy"), "curva fora do padrão"),
+            ("repouso", "pressionado", anima("RotationAnimation", "opacity", "estilo.duracaoMedia", "LomiriAnimation.StandardEasing"), "incompatível"),
+            ("repouso", "pressionado", anima("ColorAnimation", "opacity", "estilo.duracaoMedia", "LomiriAnimation.StandardEasing"), "ColorAnimation pede"),
+            ("repouso", "pressionado", anima("NumberAnimation", "color", "estilo.duracaoMedia", "LomiriAnimation.StandardEasing"), "não anima cor"),
+            ("repouso", "pressionado", anima("NumberAnimation", "opacity width", "estilo.duracaoMedia", "LomiriAnimation.StandardEasing"), "incompatível"),
+            ("repouso", "fantasma", boa.clone(), "inexistente"),
+            ("fantasma", "repouso", boa.clone(), "inexistente"),
+        ] {
+            let e = super::vincular_transicao_em(&mut estado, &chave, de, para, &anim)
+                .expect_err(pista);
+            assert!(e.contains(pista), "{pista}: {e}");
+        }
+        let e = super::vincular_transicao_em(&mut estado, "chave-que-nao-existe", "repouso", "repouso", &boa)
+            .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê"),
+            antes,
+            "sem tocar"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M36.2: `"*"` casa qualquer ponta sem exigir o estado; coringas dos
+    /// dois lados valem (D1/D4: só nomes genéricos).
+    #[test]
+    fn m36_2_coringa_casa_qualquer_ponta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("transicoes-curinga");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_estado_em(
+            &mut estado,
+            &chave,
+            "repouso",
+            "enterButton",
+            &[("opacity".to_string(), "1".to_string())],
+        )
+        .expect("repouso");
+        let chave = chave_de(&estado, "enterButton");
+        let anima = vec![
+            ("tipo".to_string(), "ColorAnimation".to_string()),
+            ("propriedades".to_string(), "color".to_string()),
+            ("duracao".to_string(), "LomiriAnimation.BriskDuration".to_string()),
+            ("curva".to_string(), "StandardEasing".to_string()),
+        ];
+        super::vincular_transicao_em(&mut estado, &chave, "*", "repouso", &anima)
+            .expect("coringa");
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        assert!(texto.contains("from: \"*\""), "coringa: {texto}");
+        assert!(texto.contains("ColorAnimation {"), "cor: {texto}");
+        assert!(texto.contains("duration: LomiriAnimation.BriskDuration"), "token: {texto}");
+        assert!(texto.contains("easing: LomiriAnimation.StandardEasing"), "normalizou: {texto}");
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse limpo");
+        assert!(
+            ustudio_core::qml_source::verificar(&doc).is_empty(),
+            "travas sintáticas"
+        );
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(!texto.contains(proibido), "D1/D4: {proibido}");
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
     /// M17.1: duas origens distintas com o mesmo nome geram dois assets
