@@ -152,6 +152,14 @@ controle = "campo"
 padrao = "\"\""
 
 [[propriedades]]
+nome = "validator"
+rotulo = "Validador (RegExp)"
+tipo = "regex"
+secao = "Entrada"
+controle = "campo"
+padrao = "(sem validador)"
+
+[[propriedades]]
 nome = "font.pixelSize"
 rotulo = "Tamanho da fonte"
 tipo = "numero"

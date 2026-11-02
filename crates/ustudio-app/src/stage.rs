@@ -2324,6 +2324,21 @@ fn painel_do_objeto(
                 linha.atual = lido;
             }
         }
+        if matches!(tipo, "TextField" | "TextArea") && linha.nome == "validator" {
+            // `validator: RegExpValidator { … }` é um filho (objeto como
+            // valor), não uma propriedade: lê o literal do filho ligado.
+            let do_filho = objeto.children.iter().map(|f| doc.objeto(*f)).find(|f| {
+                f.type_name == "RegExpValidator"
+                    && doc.text[f.member_span.clone()]
+                        .trim_start()
+                        .starts_with("validator:")
+            });
+            let trecho = do_filho.map(|f| doc.text[f.span.clone()].to_string());
+            if let Some(lido) = trecho.as_deref().and_then(regex_de) {
+                linha.forma = "regex".to_string();
+                linha.atual = lido;
+            }
+        }
         if tipo == "ListView" && linha.nome == "model" {
             linha.controle = "esquema".to_string();
             // `model: ListModel { … }` é um filho (objeto como valor), não
@@ -2838,6 +2853,244 @@ fn parse_esquema(texto: &str) -> Result<Vec<(String, String)>, String> {
     Ok(campos)
 }
 
+/// Restrição semântica de entrada (M29.1): só `TextField`/`TextArea`.
+fn eh_restricao_entrada(tipo_objeto: &str, nome: &str, categoria: &str) -> bool {
+    matches!(tipo_objeto, "TextField" | "TextArea")
+        && (categoria == "nome" || nome == "inputMask" || nome == "maximumLength")
+}
+
+/// Valida restrição de entrada (M29.1) e devolve o valor canônico QML:
+/// máscara ASCII imprimível sem aspas (1–64), lista contra `opcoes` do
+/// catálogo (`inputMethodHints` aceita `|`), inteiro não-negativo para
+/// tamanho. Erro em português antes de tocar no disco.
+pub fn validar_restricao_entrada(
+    nome: &str,
+    texto: &str,
+    opcoes: &[String],
+    categoria: &str,
+) -> Result<String, String> {
+    if categoria == "nome" {
+        let partes: Vec<String> = texto
+            .split('|')
+            .map(|p| p.trim().to_string())
+            .collect();
+        if partes.iter().any(String::is_empty) {
+            return Err(format!("{nome} vazio: escolha um valor da lista"));
+        }
+        for parte in &partes {
+            if !opcoes.iter().any(|o| o == parte) {
+                return Err(format!(
+                    "{nome} inválido (opções: {}): {parte}",
+                    opcoes.join("|")
+                ));
+            }
+        }
+        return Ok(partes.join(" | "));
+    }
+    if nome == "inputMask" {
+        let mascara = texto.trim();
+        if mascara.is_empty() || mascara.len() > 64 {
+            return Err(format!("máscara inválida (1–64 caracteres): {texto}"));
+        }
+        if !mascara.bytes().all(|b| (0x20..0x7F).contains(&b)) || mascara.contains(['"', '\\']) {
+            return Err(format!("máscara usa só ASCII imprimível sem aspas: {texto}"));
+        }
+        let escapada = mascara.replace('\\', "\\\\").replace('"', "\\\"");
+        return Ok(format!("\"{escapada}\""));
+    }
+    if nome == "maximumLength" {
+        return texto
+            .trim()
+            .parse::<u32>()
+            .map(|n| n.to_string())
+            .map_err(|_| format!("tamanho máximo usa inteiro 0 ou mais: {texto}"));
+    }
+    Err(format!("restrição sem validador: {nome}"))
+}
+
+/// Validador de campo (M29.2): `validator` de `TextField`/`TextArea`.
+fn eh_validador(tipo_objeto: &str, nome: &str) -> bool {
+    matches!(tipo_objeto, "TextField" | "TextArea") && nome == "validator"
+}
+
+/// Fim do literal `/padrão/…`: índice da barra de fechamento (fora de
+/// classe e sem escape). `None` quando o literal não fecha.
+fn fim_literal(corpo: &str) -> Option<usize> {
+    let b = corpo.as_bytes();
+    let mut i = 0;
+    let mut classe = false;
+    while i < b.len() {
+        match b[i] {
+            b'\\' => i += 2,
+            b'[' if !classe => {
+                classe = true;
+                i += 1;
+            }
+            b']' if classe => {
+                classe = false;
+                i += 1;
+            }
+            b'/' if !classe => return Some(i),
+            _ => i += 1,
+        }
+    }
+    None
+}
+
+/// Flags do literal: só `dgimsuvy`, sem repetição, em português.
+fn validar_flags(flags: &str, texto: &str) -> Result<(), String> {
+    for f in flags.chars() {
+        if !"dgimsuvy".contains(f) {
+            return Err(format!("flag inválida (dgimsuvy): {texto}"));
+        }
+    }
+    let mut vistos = String::new();
+    for f in flags.chars() {
+        if vistos.contains(f) {
+            return Err(format!("flag repetida: {texto}"));
+        }
+        vistos.push(f);
+    }
+    Ok(())
+}
+
+/// Corpo do padrão (M29.2): delimitadores balanceados, escapes fechados,
+/// classes fechadas, quantificadores com forma e barra só com escape.
+/// Erro em português antes de tocar no disco.
+fn validar_corpo(padrao: &str, texto: &str) -> Result<(), String> {
+    if padrao.is_empty() {
+        return Err(format!("padrão vazio em: {texto}"));
+    }
+    let b = padrao.as_bytes();
+    let mut i = 0;
+    let mut profundos = 0usize;
+    while i < b.len() {
+        match b[i] {
+            b'\\' => {
+                if i + 1 >= b.len() {
+                    return Err(format!("escape no fim da expressão: {texto}"));
+                }
+                i += 2;
+            }
+            b'[' => {
+                i += 1;
+                if i < b.len() && b[i] == b'^' {
+                    i += 1;
+                }
+                if i < b.len() && b[i] == b']' {
+                    i += 1;
+                }
+                let mut fechou = false;
+                while i < b.len() {
+                    if b[i] == b'\\' {
+                        i += 2;
+                        continue;
+                    }
+                    if b[i] == b']' {
+                        fechou = true;
+                        i += 1;
+                        break;
+                    }
+                    if b[i] == b'\n' || b[i] == b'\r' {
+                        break;
+                    }
+                    i += 1;
+                }
+                if !fechou {
+                    return Err(format!("classe desbalanceada: {texto}"));
+                }
+            }
+            b'(' => {
+                profundos += 1;
+                i += 1;
+            }
+            b')' => {
+                if profundos == 0 {
+                    return Err(format!("expressão desbalanceada: {texto}"));
+                }
+                profundos -= 1;
+                i += 1;
+            }
+            b'/' => return Err(format!("barra sem escape (use \\/): {texto}")),
+            b'{' => {
+                let mut j = i + 1;
+                while j < b.len() && b[j].is_ascii_digit() {
+                    j += 1;
+                }
+                if j == i + 1 {
+                    i += 1;
+                    continue;
+                }
+                let mut k = j;
+                if k < b.len() && b[k] == b',' {
+                    k += 1;
+                    while k < b.len() && b[k].is_ascii_digit() {
+                        k += 1;
+                    }
+                }
+                if k < b.len() && b[k] == b'}' {
+                    i = k + 1;
+                } else {
+                    return Err(format!("quantificador inválido: {texto}"));
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    if profundos > 0 {
+        return Err(format!("expressão desbalanceada: {texto}"));
+    }
+    Ok(())
+}
+
+/// Interpreta a expressão do painel (M29.2): literal `/padrão/flags` ou
+/// padrão nu; valida a estrutura e devolve a notação canônica do QML
+/// (`/padrão/flags`). Erro em português antes de tocar no disco.
+pub fn parse_regex(texto: &str) -> Result<String, String> {
+    let texto = texto.trim();
+    if texto.is_empty() {
+        return Err("expressão vazia: informe o padrão".to_string());
+    }
+    if texto.len() > 512 {
+        return Err("expressão longa demais (512 caracteres)".to_string());
+    }
+    if texto.bytes().any(|b| b < 0x20) {
+        return Err(format!("expressão com controle ou quebra de linha: {texto}"));
+    }
+    let (padrao, flags) = if let Some(corpo) = texto.strip_prefix('/') {
+        let fim =
+            fim_literal(corpo).ok_or_else(|| format!("literal incompleto: {texto}"))?;
+        let (padrao, resto) = corpo.split_at(fim);
+        let flags = resto[1..].trim();
+        validar_flags(flags, texto)?;
+        (padrao, flags.to_string())
+    } else {
+        (texto, String::new())
+    };
+    validar_corpo(padrao, texto)?;
+    Ok(format!("/{padrao}/{flags}"))
+}
+
+/// Serializa o validador no formato do fonte (M29.2): binding-objeto de
+/// uma linha, como o `ListModel` do M21.2.
+fn serializar_validador(canonico: &str) -> String {
+    format!("RegExpValidator {{ regExp: {canonico} }}")
+}
+
+/// Lê o literal de volta do binding (`validator: RegExpValidator {
+/// regExp: /…/ }`) para o painel mostrar o padrão; `None` quando foge.
+fn regex_de(trecho: &str) -> Option<String> {
+    let resto = trecho.split_once("regExp:")?.1.trim_start();
+    let corpo = resto.strip_prefix('/')?;
+    let fim = fim_literal(corpo)?;
+    let flags = corpo[fim + 1..]
+        .trim_start()
+        .split([' ', '}', ';'])
+        .next()
+        .unwrap_or_default();
+    parse_regex(&format!("/{}/{flags}", &corpo[..fim])).ok()
+}
+
 /// Placeholder genérico do papel (M21.2): texto espelha o M18
 /// (`"Exemplo i"`), número e bool variam por linha com o tipo certo.
 fn placeholder(tipo: &str, i: usize) -> String {
@@ -2942,6 +3195,10 @@ pub fn definir_em(
     let eh_esquema = tipo_objeto == "ListView"
         && nome == "model"
         && (texto.contains(':') || texto.trim().is_empty());
+    // M29.1: restrição de entrada valida contra o catálogo antes de gravar.
+    let eh_restricao = eh_restricao_entrada(&tipo_objeto, nome, &categoria);
+    // M29.2: `validator` do campo vira binding-objeto validado.
+    let eh_validador = eh_validador(&tipo_objeto, nome);
     let recuo = doc.objeto(obj).indent.clone();
     let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
     // M27.1: amarração valida o alvo (parent ou id existente + linha do
@@ -2953,6 +3210,18 @@ pub fn definir_em(
     } else if eh_esquema {
         let campos = parse_esquema(texto)?;
         serializar_modelo(&campos, &recuo, passo)
+    } else if eh_restricao {
+        let opcoes = cat
+            .propriedade(&tipo_objeto, nome)
+            .map(|p| p.opcoes)
+            .unwrap_or_default();
+        validar_restricao_entrada(nome, texto, &opcoes, &categoria)?
+    } else if eh_validador {
+        // Vazio recusa (a remoção usa o ↺, que apaga o binding).
+        if texto.trim().is_empty() {
+            return Err("validador vazio: informe o padrão".to_string());
+        }
+        serializar_validador(&parse_regex(texto)?)
     } else {
         formatar_valor(&categoria, texto)?
     };
@@ -2966,7 +3235,8 @@ pub fn definir_em(
     // com `i18n.tr`; o genérico só preserva quando já traduzido).
     let titulo_cabecalho =
         tipo_objeto == "PageHeader" && (nome == "title" || nome == "subtitle");
-    if categoria == "texto" && (era_traduzido || titulo_cabecalho) && !eh_esquema {
+    if categoria == "texto" && (era_traduzido || titulo_cabecalho) && !eh_esquema && !eh_restricao
+    {
         valor = format!("i18n.tr({valor})");
     }
     // Idempotente como `funcao_em`/`navegar_em`: valor igual não grava
@@ -7619,6 +7889,227 @@ pub(crate) mod tests {
         super::desfazer_em(&mut estado).expect("desfaz cor");
         assert_eq!(
             std::fs::read_to_string(&tema).expect("tema A2"),
+            antes,
+            "A→B→A byte a byte"
+        );
+    }
+
+    /// M29.1: restrição de entrada valida máscara, lista do catálogo e
+    /// inteiro; erro em português para máscara ruim, opção fora da lista
+    /// e tamanho não-inteiro.
+    #[test]
+    fn restricao_entrada_ok_e_recusa() {
+        let modos = ["TextInput.Normal".to_string(), "TextInput.Password".to_string()];
+        let dicas = ["Qt.ImhNone".to_string(), "Qt.ImhDigitsOnly".to_string()];
+        assert_eq!(
+            super::validar_restricao_entrada("echoMode", "TextInput.Password", &modos, "nome")
+                .expect("modo válido"),
+            "TextInput.Password"
+        );
+        assert_eq!(
+            super::validar_restricao_entrada(
+                "inputMethodHints",
+                "Qt.ImhDigitsOnly | Qt.ImhNone",
+                &dicas,
+                "nome"
+            )
+            .expect("combinação válida"),
+            "Qt.ImhDigitsOnly | Qt.ImhNone"
+        );
+        assert_eq!(
+            super::validar_restricao_entrada("inputMask", "(00) 00000-0000", &[], "texto")
+                .expect("máscara válida"),
+            "\"(00) 00000-0000\""
+        );
+        assert_eq!(
+            super::validar_restricao_entrada("maximumLength", "140", &[], "numero")
+                .expect("tamanho válido"),
+            "140"
+        );
+        for (nome, texto, opcoes, categoria, pedaco) in [
+            ("echoMode", "X", &modos[..], "nome", "inválido"),
+            ("echoMode", "", &modos[..], "nome", "vazio"),
+            ("inputMask", "", &[][..], "texto", "máscara"),
+            ("inputMask", "AB\nCD", &[][..], "texto", "máscara"),
+            ("inputMask", "máscara", &[][..], "texto", "máscara"),
+            ("inputMask", "a\"b", &[][..], "texto", "máscara"),
+            ("maximumLength", "3.5", &[][..], "numero", "inteiro"),
+            ("maximumLength", "-1", &[][..], "numero", "inteiro"),
+            ("maximumLength", "abc", &[][..], "numero", "inteiro"),
+        ] {
+            let erro =
+                super::validar_restricao_entrada(nome, texto, opcoes, categoria)
+                    .expect_err("recusa");
+            assert!(erro.contains(pedaco), "{nome}={texto} → {erro}");
+        }
+    }
+
+    /// M29.1: definir restrição no campo grava e desfaz byte a byte;
+    /// valor fora do manual recusa sem tocar no disco.
+    #[test]
+    fn definir_restricao_grava_e_desfaz() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m29-mascara");
+        let mut estado = estado_local(origem);
+        let chave_campo = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("emailField"))
+            .expect("campo")
+            .chave
+            .clone();
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("página A");
+        super::definir_em(&mut estado, &chave_campo, "inputMask", "(00) 0000-0000")
+            .expect("grava máscara");
+        super::definir_em(&mut estado, &chave_campo, "echoMode", "TextInput.Password")
+            .expect("grava modo");
+        super::definir_em(&mut estado, &chave_campo, "maximumLength", "140")
+            .expect("grava tamanho");
+        let depois = std::fs::read_to_string(&pagina).expect("página B");
+        assert!(depois.contains("inputMask: \"(00) 0000-0000\""), "{depois}");
+        assert!(depois.contains("echoMode: TextInput.Password"), "{depois}");
+        assert!(depois.contains("maximumLength: 140"), "{depois}");
+        for (nome, texto, pedaco) in [
+            ("echoMode", "X", "inválido"),
+            ("inputMask", "", "máscara"),
+            ("maximumLength", "3.5", "inteiro"),
+        ] {
+            let foto = std::fs::read_to_string(&pagina).expect("foto");
+            let erro = super::definir_em(&mut estado, &chave_campo, nome, texto)
+                .expect_err("recusa");
+            assert!(erro.contains(pedaco), "{nome}={texto} → {erro}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("intacta"),
+                foto,
+                "recusa não grava"
+            );
+        }
+        // D1/D4: só entrada genérica, sem dado do app de consulta.
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !depois.to_lowercase().contains(proibido),
+                "D1/D4: {proibido}"
+            );
+        }
+        super::desfazer_em(&mut estado).expect("desfaz tamanho");
+        super::desfazer_em(&mut estado).expect("desfaz modo");
+        super::desfazer_em(&mut estado).expect("desfaz máscara");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("página A2"),
+            antes,
+            "A→B→A byte a byte"
+        );
+    }
+
+    /// M29.2: expressão regular parseia padrão nu e literal com flags;
+    /// erro em português para literal malformado, barra sem escape,
+    /// quantificador quebrado, flag desconhecida e padrão vazio.
+    #[test]
+    fn regex_ok_e_recusa() {
+        assert_eq!(super::parse_regex("^[A-Z]+$").expect("nua"), "/^[A-Z]+$/");
+        assert_eq!(
+            super::parse_regex("/^[A-Z]+$/i").expect("com flag"),
+            "/^[A-Z]+$/i"
+        );
+        assert_eq!(
+            super::parse_regex("tel:\\d{2,4}").expect("classe e quantificador"),
+            "/tel:\\d{2,4}/"
+        );
+        assert_eq!(
+            super::parse_regex("a\\/b").expect("barra com escape"),
+            "/a\\/b/"
+        );
+        for (entrada, pedaco) in [
+            ("", "vazia"),
+            ("([A-Z]", "desbalanceada"),
+            ("abc\\", "escape"),
+            ("a/b", "barra"),
+            ("a{2x}", "quantificador"),
+            ("/^[A-Z]+$/z", "flag"),
+            ("/^[A-Z]+$/ii", "repetida"),
+            ("/incompleto", "literal"),
+            ("com\nquebra", "quebra"),
+        ] {
+            let erro = super::parse_regex(entrada).expect_err("recusa");
+            assert!(erro.contains(pedaco), "{entrada:?} → {erro}");
+        }
+        super::parse_regex(&"a".repeat(513)).expect_err("longa demais");
+    }
+
+    /// M29.2: definir validador grava o binding `RegExpValidator` e desfaz
+    /// byte a byte; padrão ruim recusa sem tocar no disco; apagar remove.
+    #[test]
+    fn validator_grava_e_desfaz() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m29-validador");
+        let mut estado = estado_local(origem);
+        let chave_campo = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("emailField"))
+            .expect("campo")
+            .chave
+            .clone();
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("página A");
+        super::definir_em(&mut estado, &chave_campo, "validator", "^[A-Z]+$")
+            .expect("grava validador");
+        let depois = std::fs::read_to_string(&pagina).expect("página B");
+        assert!(
+            depois.contains("validator: RegExpValidator { regExp: /^[A-Z]+$/ }"),
+            "{depois}"
+        );
+        // Literal com flag também vale, na forma canônica.
+        super::definir_em(&mut estado, &chave_campo, "validator", "/^[a-z]+$/i")
+            .expect("troca validador");
+        let depois2 = std::fs::read_to_string(&pagina).expect("página B2");
+        assert!(
+            depois2.contains("validator: RegExpValidator { regExp: /^[a-z]+$/i }"),
+            "{depois2}"
+        );
+        // Padrão ruim recusa sem tocar no disco.
+        for (texto, pedaco) in [
+            ("([A-Z]", "desbalanceada"),
+            ("a/b", "barra"),
+            ("", "vazio"),
+        ] {
+            let foto = std::fs::read_to_string(&pagina).expect("foto");
+            let erro = super::definir_em(&mut estado, &chave_campo, "validator", texto)
+                .expect_err("recusa");
+            assert!(erro.contains(pedaco), "{texto:?} → {erro}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("intacta"),
+                foto,
+                "recusa não grava"
+            );
+        }
+        // D1/D4: só validação genérica, sem dado do app de consulta.
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !depois2.to_lowercase().contains(proibido),
+                "D1/D4: {proibido}"
+            );
+        }
+        // Apagar remove o binding; desfazer volta byte a byte.
+        super::remover_em(&mut estado, &chave_campo, "validator").expect("apaga");
+        assert!(
+            !std::fs::read_to_string(&pagina)
+                .expect("página C")
+                .contains("RegExpValidator"),
+            "binding removido"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz apagar");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("página B3"),
+            depois2,
+            "volta ao validador trocado"
+        );
+        // As duas gravações fundiram num passo só (mesma mescla, como a
+        // digitação em pausas no painel): um desfazer volta ao A.
+        super::desfazer_em(&mut estado).expect("desfaz validador");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("página A2"),
             antes,
             "A→B→A byte a byte"
         );

@@ -542,4 +542,18 @@ mod testes {
             assert!(erro.contains("fora do tema"), "{valor} → {erro}");
         }
     }
+
+    /// M29.2: campos de entrada oferecem `validator` (regex) no painel.
+    #[test]
+    fn entradas_tem_validator_regex() {
+        let cat = catalogo_repo();
+        for tipo in ["TextField", "TextArea"] {
+            let v = cat
+                .propriedade(tipo, "validator")
+                .expect("validator existe");
+            assert_eq!(v.secao, "Entrada", "{tipo}");
+            assert_eq!(v.tipo, "regex", "{tipo}");
+            assert_eq!(v.controle, "campo", "{tipo}");
+        }
+    }
 }
