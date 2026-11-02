@@ -38,6 +38,13 @@ pub struct Configuracao {
     pub largura_esquerda: u32,
     /// Largura da coluna direita (painel do objeto), em px.
     pub largura_direita: u32,
+    /// Tamanho da fonte do ambiente, em px.
+    pub tamanho_fonte: u32,
+    /// Mestre do salvamento automático (`salvar_auto` legado continua
+    /// salvando a cada edição).
+    pub salvamento_automatico: bool,
+    /// Teto de eventos de telemetria guardados (`0` = nada guarda).
+    pub limite_telemetria: u32,
 }
 
 impl Default for Configuracao {
@@ -58,6 +65,9 @@ impl Default for Configuracao {
             arch: "all".to_string(),
             largura_esquerda: 260,
             largura_direita: 340,
+            tamanho_fonte: 14,
+            salvamento_automatico: true,
+            limite_telemetria: 1000,
         }
     }
 }
@@ -79,10 +89,19 @@ pub const CHAVES: &[&str] = &[
     "arch",
     "largura_esquerda",
     "largura_direita",
+    "tamanho_fonte",
+    "salvamento_automatico",
+    "limite_telemetria",
 ];
 
 /// Faixa das larguras das colunas do Designer (px).
 pub const FAIXA_COLUNA: std::ops::RangeInclusive<u32> = 200..=900;
+
+/// Faixa do tamanho da fonte do ambiente, em px (M31.1).
+pub const FAIXA_FONTE_PX: std::ops::RangeInclusive<u32> = 8..=48;
+
+/// Faixa do teto de eventos de telemetria guardados (M31.1).
+pub const FAIXA_TELEMETRIA: std::ops::RangeInclusive<u32> = 0..=10000;
 
 /// Caminho do arquivo (`~/.config/ustudio/config.toml`).
 pub fn caminho() -> Result<PathBuf, String> {
@@ -175,6 +194,9 @@ pub fn valor_da(cfg: &Configuracao, chave: &str) -> Option<String> {
         "arch" => Some(cfg.arch.clone()),
         "largura_esquerda" => Some(cfg.largura_esquerda.to_string()),
         "largura_direita" => Some(cfg.largura_direita.to_string()),
+        "tamanho_fonte" => Some(cfg.tamanho_fonte.to_string()),
+        "salvamento_automatico" => Some(verdade(cfg.salvamento_automatico)),
+        "limite_telemetria" => Some(cfg.limite_telemetria.to_string()),
         _ => None,
     }
 }
@@ -243,6 +265,9 @@ pub fn definir(cfg: &mut Configuracao, chave: &str, valor: &str) -> Result<(), S
         }
         "largura_esquerda" => cfg.largura_esquerda = faixa(chave, valor, &FAIXA_COLUNA)?,
         "largura_direita" => cfg.largura_direita = faixa(chave, valor, &FAIXA_COLUNA)?,
+        "tamanho_fonte" => cfg.tamanho_fonte = faixa(chave, valor, &FAIXA_FONTE_PX)?,
+        "salvamento_automatico" => cfg.salvamento_automatico = logico(chave, valor)?,
+        "limite_telemetria" => cfg.limite_telemetria = faixa(chave, valor, &FAIXA_TELEMETRIA)?,
         _ => return Err(format!("configuração desconhecida: {chave}")),
     }
     Ok(())
@@ -330,6 +355,14 @@ pub fn carregar_em(caminho: &Path) -> Result<Configuracao, String> {
             definir(&mut cfg, chave, &v.to_string())?;
         }
     }
+    for chave in ["tamanho_fonte", "limite_telemetria"] {
+        if let Some(v) = numero_de(chave) {
+            definir(&mut cfg, chave, &v.to_string())?;
+        }
+    }
+    if let Some(v) = logico_de("salvamento_automatico") {
+        cfg.salvamento_automatico = v;
+    }
     Ok(cfg)
 }
 
@@ -347,7 +380,8 @@ pub fn salvar_em(caminho: &Path, cfg: &Configuracao) -> Result<(), String> {
         let valor = valor_da(cfg, chave).unwrap_or_default();
         match *chave {
             "etiquetas" | "salvar_auto" | "desligar_vms" | "ram_padrao" | "cpus_padrao"
-            | "largura_esquerda" | "largura_direita" => {
+            | "largura_esquerda" | "largura_direita" | "tamanho_fonte"
+            | "salvamento_automatico" | "limite_telemetria" => {
                 texto.push_str(&format!("{chave} = {valor}\n"));
             }
             _ => texto.push_str(&format!("{chave} = \"{valor}\"\n")),
@@ -382,9 +416,100 @@ mod testes {
         assert_eq!((cfg.ram_padrao, cfg.cpus_padrao), (3072, 4));
         assert_eq!(cfg.gpu, "virgl");
         assert_eq!((cfg.clickable.as_str(), cfg.arch.as_str()), ("clickable", "all"));
-        assert_eq!(CHAVES.len(), 15);
+        assert_eq!(CHAVES.len(), 18);
         assert!(CHAVES.iter().all(|c| valor_da(&cfg, c).is_some()));
         assert_eq!(valor_da(&cfg, "inexiste"), None);
+    }
+
+    /// M31.1: novas chaves de preferência com faixas próprias, volta
+    /// redonda e recusa sem tocar o resto.
+    #[test]
+    fn novas_chaves_preferencia() {
+        let mut cfg = Configuracao::default();
+        assert_eq!(cfg.tamanho_fonte, 14);
+        assert!(cfg.salvamento_automatico);
+        assert_eq!(cfg.limite_telemetria, 1000);
+        definir(&mut cfg, "tamanho_fonte", "18").expect("fonte");
+        definir(&mut cfg, "salvamento_automatico", "false").expect("auto");
+        definir(&mut cfg, "limite_telemetria", "0").expect("limite zero");
+        assert_eq!((cfg.tamanho_fonte, cfg.limite_telemetria), (18, 0));
+        assert!(!cfg.salvamento_automatico);
+        for (chave, ruim) in [
+            ("tamanho_fonte", "7"),
+            ("tamanho_fonte", "49"),
+            ("tamanho_fonte", "-1"),
+            ("tamanho_fonte", "grande"),
+            ("salvamento_automatico", "sim"),
+            ("limite_telemetria", "-1"),
+            ("limite_telemetria", "10001"),
+            ("limite_telemetria", "muita"),
+        ] {
+            let antes = cfg.clone();
+            definir(&mut cfg, chave, ruim).expect_err(format!("{chave}={ruim}").as_str());
+            assert_eq!(cfg, antes, "{chave} intacta");
+        }
+        let base = std::env::temp_dir().join("ustudio-m31-chaves");
+        let _ = std::fs::remove_dir_all(&base);
+        let caminho = base.join("config.toml");
+        salvar_em(&caminho, &cfg).expect("salva");
+        assert_eq!(carregar_em(&caminho).expect("relê"), cfg);
+        assert_eq!(valor_em(&caminho, "tamanho_fonte").expect("fonte"), "18");
+        assert_eq!(
+            valor_em(&caminho, "salvamento_automatico").expect("auto"),
+            "false"
+        );
+        std::fs::write(&caminho, "tamanho_fonte = 7\n").expect("fora da faixa");
+        carregar_em(&caminho).expect_err("faixa recusa");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M31.2: ordem fixa do arquivo preservada — as novas chaves fecham
+    /// a lista, sem deslocar os índices posicionais que a T7 já usa.
+    #[test]
+    fn chaves_novas_no_fim() {
+        assert_eq!(
+            CHAVES,
+            &[
+                "pasta_projetos",
+                "idioma",
+                "tema",
+                "unidade",
+                "etiquetas",
+                "salvar_auto",
+                "pasta_imagens",
+                "ram_padrao",
+                "cpus_padrao",
+                "gpu",
+                "desligar_vms",
+                "clickable",
+                "arch",
+                "largura_esquerda",
+                "largura_direita",
+                "tamanho_fonte",
+                "salvamento_automatico",
+                "limite_telemetria",
+            ]
+        );
+    }
+
+    /// M31.2: a T7 busca e grava as 3 chaves pela ponte (nomes literais).
+    #[test]
+    fn t7_busca_as_novas_chaves() {
+        let texto = std::fs::read_to_string("qml/Configuracoes.qml").expect("T7 existe");
+        for chave in [
+            "tamanho_fonte",
+            "salvamento_automatico",
+            "limite_telemetria",
+        ] {
+            assert!(
+                texto.contains(&format!("ponte.valor(\"{chave}\")")),
+                "{chave} lida"
+            );
+            assert!(
+                texto.contains(&format!("definir(\"{chave}\",")),
+                "{chave} gravada"
+            );
+        }
     }
 
     /// Colunas do Designer: largura fixa padrão (não estica com o monitor),
