@@ -775,6 +775,317 @@ pub fn tema_renomear(antigo: &str, novo: &str) -> String {
     }
 }
 
+/// Paleta customizada (M28.1): esquema validado pronto para injetar no
+/// `Theme.qml` como sub-objeto portátil (`<paleta>_<token>`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Paleta {
+    /// Nome da paleta (`outono`, prefixo de cada propriedade injetada).
+    pub nome: String,
+    /// Cores na ordem do esquema (`token`, `#RRGGBB[AA]` com `#`).
+    pub cores: Vec<(String, String)>,
+    /// Raios na ordem do esquema (`token`, `0-128`).
+    pub raios: Vec<(String, u32)>,
+    /// Variante semântica (`Ambiance`|`SuruDark`, ausente = mantém a base).
+    pub variante: Option<String>,
+}
+
+/// Nome da paleta: mesma regra do nome de cor (T39).
+fn validar_nome_paleta(nome: &str) -> Result<(), String> {
+    validar_cor(nome).map_err(|_| format!("nome de paleta inválido: {nome}"))
+}
+
+/// Interpreta o esquema da paleta (M28.1): registros `nome=valor` separados
+/// por `;`, U+001E ou `\n` — cor `#RRGGBB[AA]`, raio `0-128`,
+/// `variante=Ambiance|SuruDark`. Recusa hex curto, nome inválido, `px`,
+/// hex sem `#` e variante desconhecida com erro em português, sem tocar
+/// no disco.
+pub fn parse_paleta(nome: &str, esquema: &str) -> Result<Paleta, String> {
+    validar_nome_paleta(nome)?;
+    let mut cores: Vec<(String, String)> = Vec::new();
+    let mut raios: Vec<(String, u32)> = Vec::new();
+    let mut variante: Option<String> = None;
+    for registro in esquema.split([';', '\u{1e}', '\n']) {
+        let registro = registro.trim();
+        if registro.is_empty() {
+            continue;
+        }
+        let (chave, valor) = registro
+            .split_once('=')
+            .map(|(c, v)| (c.trim(), v.trim()))
+            .ok_or_else(|| format!("esquema de paleta inválido (nome=valor): {registro}"))?;
+        if chave == "variante" {
+            if valor != "Ambiance" && valor != "SuruDark" {
+                return Err(format!("variante inválida (Ambiance|SuruDark): {valor}"));
+            }
+            if variante.is_some() {
+                return Err("nome repetido na paleta: variante".to_string());
+            }
+            variante = Some(valor.to_string());
+            continue;
+        }
+        validar_cor(chave).map_err(|_| format!("nome de paleta inválido: {chave}"))?;
+        if cores.iter().any(|(n, _)| n == chave) || raios.iter().any(|(n, _)| n == chave) {
+            return Err(format!("nome repetido na paleta: {chave}"));
+        }
+        if valor.starts_with('#') {
+            validar_hex(valor)?;
+            cores.push((chave.to_string(), valor.to_string()));
+        } else if valor.ends_with("px") {
+            return Err(format!("raio usa número puro 0-128 (sem px): {registro}"));
+        } else if let Ok(raio) = valor.parse::<u32>() {
+            if raio > 128 {
+                return Err(format!("raio inválido (0-128): {valor}"));
+            }
+            raios.push((chave.to_string(), raio));
+        } else {
+            return Err(format!(
+                "valor de paleta inválido (cor #RRGGBB, raio 0-128 ou variante): {registro}"
+            ));
+        }
+    }
+    if cores.is_empty() && raios.is_empty() && variante.is_none() {
+        return Err("esquema de paleta vazio".to_string());
+    }
+    Ok(Paleta {
+        nome: nome.to_string(),
+        cores,
+        raios,
+        variante,
+    })
+}
+
+/// Aplica a paleta no `Theme.qml` (M28.1): valida o esquema inteiro antes
+/// de tocar no disco (duas fases, como `tema_renomear_em`) e injeta cada
+/// token como propriedade prefixada (`<paleta>_<token>`: `property color`,
+/// `property int`, `property string`) num passo só do desfazer — um
+/// desfazer remove o bloco inteiro byte a byte. Devolve os tokens criados.
+pub fn tema_paleta_aplicar_em(
+    estado: &mut EstadoCanvas,
+    nome: &str,
+    esquema: &str,
+) -> Result<Vec<String>, String> {
+    use ustudio_core::qml_source::EditOp;
+    let paleta = parse_paleta(nome, esquema)?;
+    let caminho = caminho_tema(estado);
+    if !caminho.is_file() {
+        let esqueleto = "import QtQuick 2.15\n\nQtObject {\n}\n";
+        parse(&caminho, esqueleto).map_err(|e| format!("molde: {e}"))?;
+        std::fs::write(&caminho, esqueleto).map_err(|e| format!("gravar: {e}"))?;
+    }
+    let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
+    let doc = parse(&caminho, &texto).map_err(|e| format!("tema: {e}"))?;
+    // Fase 1: nomes finais e colisões, sem gravar nada.
+    let mut novos: Vec<(String, String)> = Vec::new();
+    for (token, hex) in &paleta.cores {
+        let final_nome = format!("{}_{token}", paleta.nome);
+        novos.push((
+            format!("property color {final_nome}"),
+            format!("\"{hex}\""),
+        ));
+    }
+    for (token, raio) in &paleta.raios {
+        let final_nome = format!("{}_{token}", paleta.nome);
+        novos.push((format!("property int {final_nome}"), format!("{raio}")));
+    }
+    if let Some(variante) = &paleta.variante {
+        let final_nome = format!("{}_variante", paleta.nome);
+        novos.push((
+            format!("property string {final_nome}"),
+            format!("\"{variante}\""),
+        ));
+    }
+    let props = &doc.objeto(doc.root).props;
+    let tokens: Vec<String> = novos
+        .iter()
+        .map(|(declaracao, _)| {
+            declaracao
+                .split_whitespace()
+                .next_back()
+                .unwrap_or_default()
+                .to_string()
+        })
+        .collect();
+    // M28.2: esquema idêntico é no-op — sem escrita, sem passo no desfazer
+    // e sem reestágio. Colisão com valor diferente continua recusando; o
+    // que já está igual nem entra na fase de injeção.
+    let mut faltam: Vec<(String, String)> = Vec::new();
+    for ((declaracao, valor), final_nome) in novos.iter().zip(tokens.iter()) {
+        match props.iter().find(|p| &p.name == final_nome) {
+            Some(p) if p.text.trim() == valor.trim() => {}
+            Some(_) => return Err(format!("cor já existe: {final_nome}")),
+            None => faltam.push((declaracao.clone(), valor.clone())),
+        }
+    }
+    if faltam.is_empty() {
+        return Ok(tokens);
+    }
+    // Fase 2: injeta tudo com a mesma mescla — um desfazer volta ao texto
+    // de antes da paleta.
+    let mescla = format!("paleta|{}", paleta.nome);
+    for (declaracao, valor) in &faltam {
+        let declaracao = declaracao.clone();
+        let valor = valor.clone();
+        estado
+            .sessao
+            .editar_mesclando(&caminho, &mescla, |doc| {
+                Ok(EditOp::SetProperty {
+                    obj: doc.referencia(doc.root),
+                    name: declaracao,
+                    value: valor,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+    }
+    reestagiar(estado)?;
+    Ok(tokens)
+}
+
+/// Aplica pelo `PRONTO` (`"ok|token,token"` ou `"erro: …"`).
+pub fn tema_paleta_aplicar(nome: &str, esquema: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match tema_paleta_aplicar_em(&mut guarda, nome, esquema) {
+        Ok(tokens) => format!("ok|{}", tokens.join(",")),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Usa um token da paleta numa propriedade da página (M28.1): só
+/// `Theme.<token>` existente no `Theme.qml` ou papel `theme.palette.…`;
+/// hex solto, `px` e texto fora do tema recusam em português sem tocar no
+/// disco. O hex mora no arquivo de estilo, nunca no uso.
+pub fn tema_paleta_usar_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    propriedade: &str,
+    referencia: &str,
+) -> Result<(String, String), String> {
+    ustudio_core::catalog::validar_uso_tema(referencia)?;
+    if let Some(token) = referencia.strip_prefix("Theme.") {
+        let cores = tema_cores_em(estado)?;
+        if !cores.iter().any(|c| c.nome == token) {
+            return Err(format!("cor ausente: {token}"));
+        }
+    }
+    definir_em(estado, chave, propriedade, referencia)
+}
+
+/// Usa pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
+pub fn tema_paleta_usar(chave: &str, propriedade: &str, referencia: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match tema_paleta_usar_em(&mut guarda, chave, propriedade, referencia) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Tipo declarado do token (`color`, `int`, `string`): lê a declaração
+/// `property <tipo> <nome>` do trecho de referência (T39+). `None` quando
+/// a linha não é declaração do motor.
+fn tipo_token(doc: &QmlDocument, nome: &str) -> Option<String> {
+    let prop = doc
+        .objeto(doc.root)
+        .props
+        .iter()
+        .find(|p| p.name == nome)?;
+    // A referência é a declaração inteira (`property <tipo> <nome>: …`).
+    let mut partes = doc.text[prop.name_span.clone()].split_whitespace();
+    let (tipo, alvo) = match partes.next()? {
+        "readonly" | "property" => (partes.next()?, partes.next()?),
+        _ => return None,
+    };
+    if alvo.trim_end_matches(':') == nome {
+        Some(tipo.to_string())
+    } else {
+        None
+    }
+}
+
+/// Troca o valor de um token no `Theme.qml` (M28.2): valida pelo tipo
+/// declarado — cor exige `#RRGGBB[AA]`, raio exige número puro `0-128`,
+/// texto de variante exige `Ambiance|SuruDark` — e recusa token ausente ou
+/// valor fora do manual em português sem tocar no disco. Valor igual é
+/// no-op (sem passo no desfazer e sem reestágio); valor novo grava num
+/// passo só do desfazer com reestágio síncrono.
+pub fn tema_paleta_definir_em(
+    estado: &mut EstadoCanvas,
+    nome: &str,
+    valor: &str,
+) -> Result<String, String> {
+    use ustudio_core::qml_source::EditOp;
+    let valor = valor.trim();
+    let caminho = caminho_tema(estado);
+    let texto = std::fs::read_to_string(&caminho)
+        .map_err(|_| "sem Theme.qml: crie uma cor primeiro".to_string())?;
+    let doc = parse(&caminho, &texto).map_err(|e| format!("tema: {e}"))?;
+    if !doc.objeto(doc.root).props.iter().any(|p| p.name == nome) {
+        return Err(format!("cor ausente: {nome}"));
+    }
+    let tipo = tipo_token(&doc, nome).ok_or_else(|| format!("token fora da paleta: {nome}"))?;
+    let canônico = match tipo.as_str() {
+        "color" => {
+            validar_hex(valor)?;
+            format!("\"{valor}\"")
+        }
+        "int" => {
+            if valor.ends_with("px") {
+                return Err(format!("raio usa número puro 0-128 (sem px): {valor}"));
+            }
+            let raio = valor
+                .parse::<u32>()
+                .map_err(|_| format!("raio inválido (0-128): {valor}"))?;
+            if raio > 128 {
+                return Err(format!("raio inválido (0-128): {valor}"));
+            }
+            format!("{raio}")
+        }
+        "string" => {
+            if valor != "Ambiance" && valor != "SuruDark" {
+                return Err(format!("variante inválida (Ambiance|SuruDark): {valor}"));
+            }
+            format!("\"{valor}\"")
+        }
+        _ => return Err(format!("tipo de token sem edição no painel: {tipo}")),
+    };
+    let atual = doc
+        .objeto(doc.root)
+        .props
+        .iter()
+        .find(|p| p.name == nome)
+        .map(|p| p.text.trim().to_string())
+        .unwrap_or_default();
+    if atual == canônico {
+        return Ok(nome.to_string());
+    }
+    let alvo = alvo_arquivo(&caminho, &doc);
+    // O nome vai nu: a declaração (`property <tipo> …`) já existe e o
+    // `SetProperty` troca só os bytes do valor, sem duplicar a linha.
+    let op = EditOp::SetProperty {
+        obj: doc.referencia(doc.root),
+        name: nome.to_string(),
+        value: canônico,
+    };
+    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    Ok(nome.to_string())
+}
+
+/// Define pelo `PRONTO` (`"ok|token"` ou `"erro: …"`).
+pub fn tema_paleta_definir(nome: &str, valor: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match tema_paleta_definir_em(&mut guarda, nome, valor) {
+        Ok(token) => format!("ok|{token}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Extrai `Ambiance`/`SuruDark` do valor (`""` quando outro/ausente).
 fn base_nome(valor: &str) -> String {
     let dentro = valor.trim().trim_matches('"');
@@ -7020,6 +7331,297 @@ pub(crate) mod tests {
             "{main}"
         );
         super::base_definir_em(&mut estado, "Verde").expect_err("inválido");
+    }
+
+    /// M28.1: esquema da paleta parseia cores, raios e variante; erro em
+    /// português para hex curto, nome inválido, `px`, variante
+    /// desconhecida, repetido e vazio.
+    #[test]
+    fn paleta_parse_ok_e_recusa() {
+        let paleta = super::parse_paleta(
+            "outono",
+            "primaria=#E95420; secundaria=#0E8420; raioPequeno=4; variante=SuruDark",
+        )
+        .expect("esquema válido");
+        assert_eq!(paleta.nome, "outono");
+        assert_eq!(
+            paleta.cores,
+            vec![
+                ("primaria".to_string(), "#E95420".to_string()),
+                ("secundaria".to_string(), "#0E8420".to_string()),
+            ]
+        );
+        assert_eq!(paleta.raios, vec![("raioPequeno".to_string(), 4)]);
+        assert_eq!(paleta.variante.as_deref(), Some("SuruDark"));
+        // Separadores U+001E e `\n` valem como o `;`.
+        let mesma = super::parse_paleta(
+            "outono",
+            "primaria=#E95420\u{1e}secundaria=#0E8420\nraioPequeno=4",
+        )
+        .expect("separadores alternativos");
+        assert_eq!(mesma.cores.len(), 2);
+        assert!(mesma.variante.is_none());
+        for (esquema, pedaco) in [
+            ("1x=#111111", "nome de paleta inválido"),
+            ("boa=#12345", "cor usa #RRGGBB"),
+            ("boa=E95420", "valor de paleta inválido"),
+            ("boa=vermelho", "valor de paleta inválido"),
+            ("boa=12px", "sem px"),
+            ("raio=200", "raio inválido"),
+            ("boa=#111111; boa=#222222", "repetido"),
+            ("variante=Verde", "variante inválida"),
+            ("variante=SuruDark; variante=Ambiance", "repetido"),
+            ("", "vazio"),
+            ("sem-igual", "nome=valor"),
+        ] {
+            let erro = super::parse_paleta("outono", esquema).expect_err("recusa");
+            assert!(erro.contains(pedaco), "{esquema} → {erro}");
+        }
+        super::parse_paleta("1x", "boa=#111111").expect_err("paleta com nome ruim");
+    }
+
+    /// M28.1: aplicar a paleta persiste o sub-objeto portátil no
+    /// `Theme.qml`; um desfazer remove o bloco inteiro byte a byte.
+    #[test]
+    fn paleta_aplica_e_desfaz_byte_a_byte() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m28-paleta");
+        let mut estado = estado_local(origem);
+        super::tema_criar_em(&mut estado, "base", "#2C2C2C").expect("cor base");
+        let antes = std::fs::read_to_string(estado.origem.join("Theme.qml")).expect("tema A");
+        let tokens = super::tema_paleta_aplicar_em(
+            &mut estado,
+            "outono",
+            "primaria=#E95420; raioPequeno=4; variante=SuruDark",
+        )
+        .expect("aplica a paleta");
+        assert_eq!(
+            tokens,
+            vec![
+                "outono_primaria".to_string(),
+                "outono_raioPequeno".to_string(),
+                "outono_variante".to_string(),
+            ]
+        );
+        let depois = std::fs::read_to_string(estado.origem.join("Theme.qml")).expect("tema B");
+        assert!(
+            depois.contains("property color outono_primaria: \"#E95420\""),
+            "{depois}"
+        );
+        assert!(
+            depois.contains("property int outono_raioPequeno: 4"),
+            "{depois}"
+        );
+        assert!(
+            depois.contains("property string outono_variante: \"SuruDark\""),
+            "{depois}"
+        );
+        // Duplicada e esquema ruim recusam sem gravar nada.
+        super::tema_paleta_aplicar_em(&mut estado, "outono", "primaria=#111111")
+            .expect_err("duplicada");
+        super::tema_paleta_aplicar_em(&mut estado, "outra", "boa=#12345").expect_err("hex curto");
+        assert_eq!(
+            std::fs::read_to_string(estado.origem.join("Theme.qml")).expect("tema intacto"),
+            depois,
+            "recusa não grava"
+        );
+        // D1/D4: só estética genérica no arquivo de estilo.
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !depois.to_lowercase().contains(proibido),
+                "D1/D4: {proibido}"
+            );
+        }
+        super::desfazer_em(&mut estado).expect("desfaz a paleta");
+        assert_eq!(
+            std::fs::read_to_string(estado.origem.join("Theme.qml")).expect("tema A2"),
+            antes,
+            "um desfazer remove o bloco inteiro"
+        );
+        super::refazer_em(&mut estado).expect("refaz a paleta");
+        assert_eq!(
+            std::fs::read_to_string(estado.origem.join("Theme.qml")).expect("tema B2"),
+            depois,
+            "refazer restaura o bloco"
+        );
+    }
+
+    /// M28.1: usar token da paleta grava `Theme.*` na página; hex solto e
+    /// token ausente recusam sem tocar no disco; desfazer volta byte a byte.
+    #[test]
+    fn paleta_usar_valida_e_desfaz() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m28-uso");
+        let mut estado = estado_local(origem);
+        super::tema_paleta_aplicar_em(&mut estado, "outono", "primaria=#E95420")
+            .expect("aplica a paleta");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("página A");
+        super::tema_paleta_usar_em(&mut estado, &chave_botao, "color", "Theme.outono_primaria")
+            .expect("usa o token");
+        super::tema_paleta_usar_em(
+            &mut estado,
+            &chave_botao,
+            "strokeColor",
+            "theme.palette.normal.positive",
+        )
+        .expect("usa o papel");
+        let depois = std::fs::read_to_string(&pagina).expect("página B");
+        assert!(depois.contains("Theme.outono_primaria"), "{depois}");
+        assert!(depois.contains("theme.palette.normal.positive"), "{depois}");
+        // Hardcoded e ausente recusam sem tocar no disco.
+        for (referencia, pedaco) in [
+            ("#E95420", "fora do tema"),
+            ("\"#E95420\"", "fora do tema"),
+            ("12px", "fora do tema"),
+            ("vermelho", "fora do tema"),
+            ("Theme.sumida", "cor ausente"),
+        ] {
+            let foto = std::fs::read_to_string(&pagina).expect("foto");
+            let erro =
+                super::tema_paleta_usar_em(&mut estado, &chave_botao, "color", referencia)
+                    .expect_err("recusa");
+            assert!(erro.contains(pedaco), "{referencia} → {erro}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("intacta"),
+                foto,
+                "recusa não grava"
+            );
+        }
+        // D1/D4: o uso nunca carrega dado do app de consulta.
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !depois.to_lowercase().contains(proibido),
+                "D1/D4: {proibido}"
+            );
+        }
+        super::desfazer_em(&mut estado).expect("desfaz o papel");
+        let meio = std::fs::read_to_string(&pagina).expect("página meio");
+        assert!(
+            meio.contains("Theme.outono_primaria") && !meio.contains("theme.palette"),
+            "{meio}"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz o token");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("página A2"),
+            antes,
+            "desfazer volta byte a byte"
+        );
+    }
+
+    /// M28.2: reaplicar o esquema idêntico é no-op — sem escrita no disco,
+    /// sem passo novo no desfazer e sem reestágio; esquema diferente no
+    /// mesmo nome continua recusando.
+    #[test]
+    fn paleta_aplicar_idempotente_sem_reescrita() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m28-idem");
+        let mut estado = estado_local(origem);
+        let esquema = "primaria=#E95420; raioPequeno=4; variante=SuruDark";
+        let tokens =
+            super::tema_paleta_aplicar_em(&mut estado, "outono", esquema).expect("aplica");
+        let depois = std::fs::read_to_string(estado.origem.join("Theme.qml")).expect("tema B");
+        let (desfazer, refazer) = estado.sessao.passos();
+        let versao = estado.versao;
+        let de_novo =
+            super::tema_paleta_aplicar_em(&mut estado, "outono", esquema).expect("idem é ok");
+        assert_eq!(de_novo, tokens);
+        assert_eq!(
+            std::fs::read_to_string(estado.origem.join("Theme.qml")).expect("tema"),
+            depois,
+            "idem não reescreve"
+        );
+        assert_eq!(estado.sessao.passos(), (desfazer, refazer), "sem passo novo");
+        assert_eq!(estado.versao, versao, "sem reestágio redundante");
+        super::tema_paleta_aplicar_em(&mut estado, "outono", "primaria=#111111")
+            .expect_err("esquema diferente colide");
+    }
+
+    /// M28.2: trocar o valor do token reescreve o arquivo de estilo com
+    /// reestágio síncrono; valor fora do manual recusa sem gravar; valor
+    /// igual é no-op; desfazer volta byte a byte (A→B→A).
+    #[test]
+    fn paleta_definir_troca_valida_e_desfaz() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("m28-def");
+        let mut estado = estado_local(origem);
+        super::tema_paleta_aplicar_em(
+            &mut estado,
+            "outono",
+            "primaria=#E95420; raioPequeno=4; variante=SuruDark",
+        )
+        .expect("aplica");
+        let tema = estado.origem.join("Theme.qml");
+        let antes = std::fs::read_to_string(&tema).expect("tema A");
+        let versao_a = estado.versao;
+        super::tema_paleta_definir_em(&mut estado, "outono_primaria", "#0E8420")
+            .expect("troca cor");
+        super::tema_paleta_definir_em(&mut estado, "outono_raioPequeno", "8")
+            .expect("troca raio");
+        let depois = std::fs::read_to_string(&tema).expect("tema B");
+        assert!(
+            depois.contains("property color outono_primaria: \"#0E8420\""),
+            "{depois}"
+        );
+        assert!(
+            depois.contains("property int outono_raioPequeno: 8"),
+            "{depois}"
+        );
+        assert!(estado.versao > versao_a, "reestagiou na troca");
+        // Valor igual é no-op.
+        let (desfazer, refazer) = estado.sessao.passos();
+        let versao = estado.versao;
+        super::tema_paleta_definir_em(&mut estado, "outono_primaria", "#0E8420")
+            .expect("idem é ok");
+        assert_eq!(estado.sessao.passos(), (desfazer, refazer), "sem passo novo");
+        assert_eq!(estado.versao, versao, "sem reestágio redundante");
+        // Fora do manual recusa sem tocar no disco.
+        for (nome, valor, pedaco) in [
+            ("outono_sumida", "#111111", "cor ausente"),
+            ("outono_primaria", "#12345", "cor usa #RRGGBB"),
+            ("outono_primaria", "vermelho", "cor usa #RRGGBB"),
+            ("outono_primaria", "", "cor usa #RRGGBB"),
+            ("outono_raioPequeno", "largo", "raio inválido"),
+            ("outono_raioPequeno", "12px", "sem px"),
+            ("outono_raioPequeno", "200", "raio inválido"),
+            ("outono_variante", "Verde", "variante inválida"),
+        ] {
+            let foto = std::fs::read_to_string(&tema).expect("foto");
+            let erro = super::tema_paleta_definir_em(&mut estado, nome, valor)
+                .expect_err("recusa");
+            assert!(erro.contains(pedaco), "{nome}={valor} → {erro}");
+            assert_eq!(
+                std::fs::read_to_string(&tema).expect("intacto"),
+                foto,
+                "recusa não grava"
+            );
+        }
+        // Sem Theme.qml, sem edição.
+        let origem2 = copia_amostra("m28-def-sem");
+        let mut estado2 = estado_local(origem2);
+        super::tema_paleta_definir_em(&mut estado2, "outono_primaria", "#0E8420")
+            .expect_err("sem arquivo");
+        // D1/D4: só estética genérica no arquivo de estilo.
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(
+                !depois.to_lowercase().contains(proibido),
+                "D1/D4: {proibido}"
+            );
+        }
+        super::desfazer_em(&mut estado).expect("desfaz raio");
+        super::desfazer_em(&mut estado).expect("desfaz cor");
+        assert_eq!(
+            std::fs::read_to_string(&tema).expect("tema A2"),
+            antes,
+            "A→B→A byte a byte"
+        );
     }
 
     /// T40: a página ruim lista 5 avisos; corrigir grava, ignorar filtra.

@@ -300,6 +300,40 @@ pub fn snippet_catalogo(dir: &Path, doc: &QmlDocument, componente: &str) -> Resu
     Catalogo::carregar(dir)?.molde(doc, componente)
 }
 
+/// Diz se o valor é referência portátil de estilo (M28.1): `Theme.<token>`
+/// (cor ou raio da paleta do projeto, no `Theme.qml`) ou papel semântico
+/// `theme.palette.…` (SuruDark). Hex solto, `px` e texto fora do tema
+/// devolvem `false`: o hex mora no arquivo de estilo, nunca no uso.
+#[must_use]
+pub fn eh_referencia_tema(valor: &str) -> bool {
+    let valor = valor.trim();
+    if let Some(resto) = valor.strip_prefix("Theme.") {
+        return !resto.is_empty()
+            && resto
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_');
+    }
+    if let Some(resto) = valor.strip_prefix("theme.palette.") {
+        return !resto.is_empty()
+            && resto
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.');
+    }
+    false
+}
+
+/// Valida o uso de token no QML gerado (M28.1): só `Theme.<token>` ou papel
+/// `theme.palette.…`; hex solto, `px` e texto fora do tema recusam em
+/// português antes de tocar no disco.
+pub fn validar_uso_tema(valor: &str) -> Result<(), String> {
+    if eh_referencia_tema(valor) {
+        return Ok(());
+    }
+    Err(format!(
+        "cor fora do tema: use Theme.<paleta>_<token> ou papel theme.palette: {valor}"
+    ))
+}
+
 /// Diz se o objeto ganha `objectName` (e entra no mapa): tipo com
 /// maiúscula (não é propriedade agrupada como `anchors`), não é
 /// `Component` (o QML só aceita `id` nele) e ainda não tem `objectName`.
@@ -484,5 +518,28 @@ mod testes {
             cat.molde(&doc, "Inexistente"),
             Err(Error::Catalogo("Inexistente".to_string()))
         );
+    }
+
+    /// M28.1: só referência portátil vale como uso (`Theme.*` ou papel
+    /// `theme.palette.…`); hex solto, `px` e texto fora do tema recusam.
+    #[test]
+    fn uso_tema_so_referencia_portatil() {
+        assert!(super::eh_referencia_tema("Theme.outono_primaria"));
+        assert!(super::eh_referencia_tema("theme.palette.normal.positive"));
+        assert!(super::validar_uso_tema("Theme.outono_primaria").is_ok());
+        assert!(super::validar_uso_tema("theme.palette.normal.positive").is_ok());
+        for valor in [
+            "#E95420",
+            "\"#E95420\"",
+            "12px",
+            "vermelho",
+            "",
+            "Theme.",
+            "parent.color",
+        ] {
+            assert!(!super::eh_referencia_tema(valor), "{valor} não é referência");
+            let erro = super::validar_uso_tema(valor).expect_err("recusa");
+            assert!(erro.contains("fora do tema"), "{valor} → {erro}");
+        }
     }
 }

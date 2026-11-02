@@ -1697,8 +1697,10 @@ Column {
             if (p.length < 2) continue;
             var valor = p.slice(1).join("|");
             var dentro = (valor.length >= 2 && valor[0] === "\"") ? valor.slice(1, -1) : "";
-            doProjeto.push({ valor: "Theme." + p[0], nome: p[0],
-                             amostra: dentro.indexOf("#") === 0 ? dentro : "" });
+            // A lista de cor só oferece tokens de cor (hex): raios e a
+            // variante da paleta ficam no painel do Tema, nunca no fonte.
+            if (dentro.indexOf("#") !== 0) continue;
+            doProjeto.push({ valor: "Theme." + p[0], nome: p[0], amostra: dentro });
         }
         if (doProjeto.length > 0) saida = saida.concat([{ grupo: "Projeto" }], doProjeto);
         return saida;

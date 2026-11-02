@@ -135,6 +135,27 @@ pub mod ponte {
         #[qinvokable]
         fn definir_base(self: Pin<&mut Self>, nome: QString) -> QString;
 
+        /// Aplica a paleta customizada (M28.1, `"ok|token,token"` ou `"erro: …"`).
+        #[qinvokable]
+        fn tema_paleta_aplicar(
+            self: Pin<&mut Self>,
+            nome: QString,
+            esquema: QString,
+        ) -> QString;
+
+        /// Usa um token da paleta na página (M28.1, `"ok|chave|rotulo"` ou `"erro: …"`).
+        #[qinvokable]
+        fn tema_paleta_usar(
+            self: Pin<&mut Self>,
+            chave: QString,
+            propriedade: QString,
+            referencia: QString,
+        ) -> QString;
+
+        /// Troca o valor de um token no `Theme.qml` (M28.2, `"ok|token"` ou `"erro: …"`).
+        #[qinvokable]
+        fn tema_paleta_definir(self: Pin<&mut Self>, nome: QString, valor: QString) -> QString;
+
         /// Avisos da página (`"chave|regra|mensagem|fix|mais"`, um por linha).
         #[qinvokable]
         fn padroes(self: Pin<&mut Self>) -> QString;
@@ -979,6 +1000,46 @@ impl ponte::Ponte {
     pub fn definir_base(mut self: Pin<&mut Self>, nome: QString) -> QString {
         let r = crate::stage::definir_base(&String::from(&nome));
         if r.starts_with("ok") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Aplica a paleta customizada (M28.1).
+    pub fn tema_paleta_aplicar(
+        mut self: Pin<&mut Self>,
+        nome: QString,
+        esquema: QString,
+    ) -> QString {
+        let r = crate::stage::tema_paleta_aplicar(&String::from(&nome), &String::from(&esquema));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Usa um token da paleta na página (M28.1).
+    pub fn tema_paleta_usar(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        propriedade: QString,
+        referencia: QString,
+    ) -> QString {
+        let r = crate::stage::tema_paleta_usar(
+            &String::from(&chave),
+            &String::from(&propriedade),
+            &String::from(&referencia),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Troca o valor de um token no `Theme.qml` (M28.2).
+    pub fn tema_paleta_definir(mut self: Pin<&mut Self>, nome: QString, valor: QString) -> QString {
+        let r = crate::stage::tema_paleta_definir(&String::from(&nome), &String::from(&valor));
+        if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }
         QString::from(&r)

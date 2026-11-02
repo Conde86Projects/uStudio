@@ -44,9 +44,15 @@ Column {
             }
             CampoTexto {
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 24 - 90 - 16
+                width: parent.width - 24 - 90 - 110 - 24
                 text: modelData.nome
                 onAccepted: tema.renomear(modelData.nome, text)
+            }
+            CampoTexto {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 110
+                text: tema.nucleo(modelData.valor)
+                onAccepted: tema.definirValor(modelData.nome, text)
             }
             BotaoPlano {
                 anchors.verticalCenter: parent.verticalCenter
@@ -92,6 +98,32 @@ Column {
             text: "+ Criar cor"
             primario: true
             onClicked: tema.criar()
+        }
+    }
+
+    Text {
+        text: "Nova paleta"
+        color: estilo.textoSecundario
+    }
+    Row {
+        width: parent.width
+        spacing: 8
+        CampoTexto {
+            id: novaPaleta
+            width: (parent.width - 110 - 16) * 0.35
+            exemplo: "outono"
+        }
+        CampoTexto {
+            id: novoEsquema
+            width: (parent.width - 110 - 16) * 0.65
+            exemplo: "primaria=#rrggbb; raioPequeno=4"
+            onAccepted: tema.criarPaleta()
+        }
+        BotaoPlano {
+            width: 110
+            text: "+ Criar paleta"
+            primario: true
+            onClicked: tema.criarPaleta()
         }
     }
 
@@ -145,5 +177,34 @@ Column {
         var r = ponte.tema_renomear(antigo, novo);
         print("TEMA: renomear " + r);
         erro = (r.indexOf("ok|") === 0) ? "" : r;
+    }
+
+    function nucleo(valor) {
+        if (valor.length >= 2 && valor[0] === '"' && valor[valor.length - 1] === '"')
+            return valor.slice(1, -1);
+        return valor;
+    }
+
+    function definirValor(nome, valor) {
+        if (!ponte || valor === "") return;
+        var r = ponte.tema_paleta_definir(nome, valor);
+        print("TEMA: definir " + r);
+        erro = (r.indexOf("ok|") === 0) ? "" : r;
+    }
+
+    function criarPaleta() {
+        if (!ponte || novaPaleta.text === "" || novoEsquema.text === "") {
+            erro = "Dê um nome e um esquema nome=valor.";
+            return;
+        }
+        var r = ponte.tema_paleta_aplicar(novaPaleta.text, novoEsquema.text);
+        print("TEMA: paleta " + r);
+        if (r.indexOf("ok|") !== 0) {
+            erro = r;
+            return;
+        }
+        erro = "";
+        novaPaleta.text = "";
+        novoEsquema.text = "";
     }
 }
