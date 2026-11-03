@@ -5981,6 +5981,429 @@ pub fn vincular_requisicao(chave: &str, nome: &str, url: &str, metodo: &str) -> 
     }
 }
 
+/// Nome da tabela outbox (M40.1, D1/D4: só formato genérico):
+/// `outbox_<nome>` quando o nome é ASCII estrito; `None` recusa sem
+/// transformar.
+fn tabela_da_caixa(nome: &str) -> Option<String> {
+    if chave_valida(nome) {
+        Some(format!("outbox_{nome}"))
+    } else {
+        None
+    }
+}
+
+/// SQL canônico da tabela outbox (M40.1, D1/D4: só DDL genérico):
+/// id sequencial, timestamp de inserção e payload textual.
+fn bloco_tabela_outbox(nome: &str) -> String {
+    format!(
+        "CREATE TABLE IF NOT EXISTS outbox_{nome} (id INTEGER PRIMARY KEY AUTOINCREMENT, criado_em INTEGER NOT NULL, carga TEXT NOT NULL);"
+    )
+}
+
+/// Peça canônica da caixa (M40.1, D1/D4: só texto genérico).
+fn bloco_outbox(nome: &str, endpoint: &str) -> String {
+    format!("{{ nome: \"{nome}\", endpoint: \"{endpoint}\" }}")
+}
+
+/// Vincula a caixa de saída ao componente (M40.1, um passo só do
+/// desfazer): valida nome e endpoint (registrado no M38.1 no alvo)
+/// antes de encostar no disco, garante `outboxes: [ … ]` com o
+/// registro. Vínculo igual não grava nem empilha; inválido recusa em
+/// português sem tocar.
+pub fn vincular_outbox_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    nome: &str,
+    endpoint: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let limpo = nome.trim();
+    if tabela_da_caixa(limpo).is_none() {
+        return Err(format!("nome inválido: {nome}"));
+    }
+    let destino = endpoint.trim();
+    if !chave_valida(destino) {
+        return Err(format!("nome inválido: {endpoint}"));
+    }
+    let objeto = doc.objeto(obj);
+    let registrado = objeto
+        .props
+        .iter()
+        .find(|p| p.name == "requisicoes")
+        .and_then(|colecao| dividir_pecas(&colecao.text).ok())
+        .map(|pecas| {
+            pecas
+                .iter()
+                .filter_map(|p| nome_da_requisicao(p))
+                .any(|n| n == destino)
+        })
+        .unwrap_or(false);
+    if !registrado {
+        return Err(format!("endpoint \"{destino}\" sem registro; vincule primeiro"));
+    }
+    let recuo = doc.objeto(obj).indent.clone();
+    let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
+    let nivel = format!("{recuo}{passo}");
+    let dentro = format!("{nivel}{passo}");
+    let atual = texto_vinculo(&doc, obj, "outboxes");
+    let valor_atual = atual
+        .as_deref()
+        .map(|texto| texto.strip_prefix("outboxes:").unwrap_or(texto).trim());
+    let bloco = bloco_outbox(limpo, destino);
+    let valor_novo = fundir_requisicoes(valor_atual, &nivel, &dentro, limpo, &bloco)
+        .map_err(|e| e.replace("requisições ilegíveis", "outboxes ilegíveis"))?;
+    let esperado = format!("outboxes: {valor_novo}");
+    if atual.as_deref() == Some(esperado.trim()) {
+        let rotulo = estado
+            .mapa
+            .get(chave)
+            .cloned()
+            .ok_or("vinculado sumiu do mapa")?;
+        return Ok((limpo.to_string(), rotulo));
+    }
+    let op = EditOp::SetProperty {
+        obj: doc.referencia(obj),
+        name: "outboxes".to_string(),
+        value: valor_novo,
+    };
+    let mescla = format!("{chave}|outboxes");
+    aplicar_e_gravar_mesclando(estado, &alvo, &op, &mescla)?;
+    let rotulo = estado
+        .mapa
+        .get(chave)
+        .cloned()
+        .ok_or("vinculado sumiu do mapa")?;
+    Ok((limpo.to_string(), rotulo))
+}
+
+/// Índice determinístico das caixas do projeto (M40.1): união ordenada
+/// dos nomes nos arrays `outboxes:` de todas as Páginas. Página
+/// ilegível é pulada (a trava de sintaxe mora na edição); projeto sem
+/// caixas vira lista vazia, sem erro.
+pub fn outboxes_em(estado: &EstadoCanvas) -> Result<Vec<String>, String> {
+    use std::collections::BTreeSet;
+    let mut paginas: Vec<std::path::PathBuf> = estado
+        .alvos
+        .values()
+        .map(|alvo| alvo.caminho.clone())
+        .collect();
+    paginas.sort();
+    paginas.dedup();
+    let mut nomes = BTreeSet::new();
+    for pagina in paginas {
+        let Ok(texto) = std::fs::read_to_string(&pagina) else {
+            continue;
+        };
+        let Ok(doc) = ustudio_core::qml_source::parse(&pagina, &texto) else {
+            continue;
+        };
+        for objeto in &doc.objects {
+            let Some(prop) = objeto.props.iter().find(|p| p.name == "outboxes") else {
+                continue;
+            };
+            let Ok(pecas) = dividir_pecas(&prop.text) else {
+                continue;
+            };
+            for peca in &pecas {
+                if let Some(nome) = nome_da_requisicao(peca) {
+                    nomes.insert(nome);
+                }
+            }
+        }
+    }
+    Ok(nomes.into_iter().collect())
+}
+
+/// Nomes das caixas pelo `PRONTO` (um por linha ou `"erro: …"`).
+pub fn outboxes() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match outboxes_em(&guarda) {
+        Ok(nomes) => nomes.join("\n"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Vincula a caixa pelo `PRONTO` (`"ok|nome|id"` ou `"erro: …"`).
+pub fn vincular_outbox(chave: &str, nome: &str, endpoint: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_outbox_em(&mut guarda, chave, nome, endpoint) {
+        Ok((nome_limpo, rotulo)) => format!("ok|{nome_limpo}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Banco da sincronia (M40.2): abre o `uStudio` local; a tabela de
+/// cada caixa nasce no `criar_outbox_<nome>`.
+fn bloco_banco_sincronia(nivel: &str, dentro: &str) -> String {
+    format!(
+        "{nivel}function bancoSincronia() {{\n\
+         {dentro}return LocalStorage.openDatabaseSync(\"uStudio\", \"1.0\", \"uStudio\", 100000);\n\
+         {nivel}}}"
+    )
+}
+
+/// Cria a tabela da caixa (M40.2): DDL idempotente do M40.1.
+fn bloco_criar_outbox(nivel: &str, dentro: &str, fundo: &str, nome: &str) -> String {
+    let ddl = bloco_tabela_outbox(nome);
+    format!(
+        "{nivel}function criar_outbox_{nome}() {{\n\
+         {dentro}bancoSincronia().transaction(function(tx) {{\n\
+         {fundo}tx.executeSql(\"{ddl}\");\n\
+         {dentro}}});\n\
+         {nivel}}}"
+    )
+}
+
+/// Enfileira a carga (M40.2): garante a tabela e grava com timestamp.
+fn bloco_enfileirar(nivel: &str, dentro: &str, fundo: &str, nome: &str) -> String {
+    format!(
+        "{nivel}function enfileirar_{nome}(carga) {{\n\
+         {dentro}criar_outbox_{nome}();\n\
+         {dentro}bancoSincronia().transaction(function(tx) {{\n\
+         {fundo}tx.executeSql(\"INSERT INTO outbox_{nome} (criado_em, carga) VALUES (?, ?)\", [Date.now(), String(carga)]);\n\
+         {dentro}}});\n\
+         {nivel}}}"
+    )
+}
+
+/// Redespacha em FIFO (M40.2): lê por id crescente, reenvia cada carga
+/// e apaga só a linha confirmada com HTTP 200.
+fn bloco_sincronizar(
+    nivel: &str,
+    dentro: &str,
+    fundo: &str,
+    nome: &str,
+    url: &str,
+    metodo: &str,
+) -> String {
+    format!(
+        "{nivel}function sincronizar_{nome}() {{\n\
+         {dentro}criar_outbox_{nome}();\n\
+         {dentro}bancoSincronia().readTransaction(function(tx) {{\n\
+         {fundo}var filas = tx.executeSql(\"SELECT id, carga FROM outbox_{nome} ORDER BY id\");\n\
+         {fundo}for (var i = 0; i < filas.rows.length; i = i + 1) {{\n\
+         {fundo}    (function(identificador, carga) {{\n\
+         {fundo}        var xhr = new XMLHttpRequest();\n\
+         {fundo}        xhr.onreadystatechange = function() {{\n\
+         {fundo}            if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {{\n\
+         {fundo}                bancoSincronia().transaction(function(apagar) {{\n\
+         {fundo}                    apagar.executeSql(\"DELETE FROM outbox_{nome} WHERE id = ?\", [identificador]);\n\
+         {fundo}                }});\n\
+         {fundo}            }}\n\
+         {fundo}        }};\n\
+         {fundo}        xhr.open(\"{metodo}\", \"{url}\");\n\
+         {fundo}        xhr.send(carga);\n\
+         {fundo}    }})(filas.rows.item(i).id, filas.rows.item(i).carga);\n\
+         {fundo}}}\n\
+         {dentro}}});\n\
+         {nivel}}}"
+    )
+}
+
+/// Vincula a sincronia à caixa (M40.2, D1/D4: só texto genérico):
+/// exige a caixa registrada no M40.1, injeta as quatro funções e os
+/// dois disparos no `Component.onCompleted`. Uma chamada empilha
+/// exatamente um passo; repetir sem mudar nada não toca no disco.
+pub fn vincular_sincronia_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    nome: &str,
+) -> Result<(String, String), String> {
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let limpo = nome.trim();
+    if tabela_da_caixa(limpo).is_none() {
+        return Err(format!("nome inválido: {nome}"));
+    }
+    let objeto = doc.objeto(obj);
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let destino = match objeto.props.iter().find(|p| p.name == "outboxes") {
+        Some(colecao) => {
+            let peca = dividir_pecas(&colecao.text)
+                .map_err(|e| format!("outboxes ilegíveis: {e}"))?
+                .into_iter()
+                .find(|p| nome_da_requisicao(p).as_deref() == Some(limpo))
+                .ok_or_else(|| format!("caixa \"{limpo}\" sem registro; vincule primeiro"))?;
+            campo_da_requisicao(&peca, "endpoint")
+                .ok_or_else(|| format!("caixa \"{limpo}\" sem registro; vincule primeiro"))?
+        }
+        None => {
+            return Err(format!("caixa \"{limpo}\" sem registro; vincule primeiro"));
+        }
+    };
+    let (url, metodo) = match objeto.props.iter().find(|p| p.name == "requisicoes") {
+        Some(colecao) => {
+            let peca = dividir_pecas(&colecao.text)
+                .map_err(|e| format!("requisições ilegíveis: {e}"))?
+                .into_iter()
+                .find(|p| nome_da_requisicao(p).as_deref() == Some(destino.as_str()))
+                .ok_or_else(|| format!("endpoint \"{destino}\" sem registro; vincule primeiro"))?;
+            let url = campo_da_requisicao(&peca, "url")
+                .ok_or_else(|| format!("endpoint \"{destino}\" sem registro; vincule primeiro"))?;
+            let metodo = campo_da_requisicao(&peca, "metodo")
+                .ok_or_else(|| format!("endpoint \"{destino}\" sem registro; vincule primeiro"))?;
+            (url_valida(&url)?, metodo_rede(&metodo)?.to_string())
+        }
+        None => {
+            return Err(format!("endpoint \"{destino}\" sem registro; vincule primeiro"));
+        }
+    };
+    let faixa = objeto.span.clone();
+    let ao_completar = objeto
+        .props
+        .iter()
+        .find(|p| p.name == "Component.onCompleted")
+        .map(|p| (p.span.clone(), p.text.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let fundo = mais_um(&dentro);
+    let corpo = &texto[faixa.clone()];
+    let fecha = faixa.end - 1;
+
+    let pecas = [
+        (
+            "bancoSincronia".to_string(),
+            bloco_banco_sincronia(&nivel, &dentro),
+        ),
+        (
+            format!("criar_outbox_{limpo}"),
+            bloco_criar_outbox(&nivel, &dentro, &fundo, limpo),
+        ),
+        (
+            format!("enfileirar_{limpo}"),
+            bloco_enfileirar(&nivel, &dentro, &fundo, limpo),
+        ),
+        (
+            format!("sincronizar_{limpo}"),
+            bloco_sincronizar(&nivel, &dentro, &fundo, limpo, &url, &metodo),
+        ),
+    ];
+    let mut trocas: Vec<(usize, usize, String)> = Vec::new();
+    let mut novos: Vec<String> = Vec::new();
+    for (nome_funcao, canonico) in &pecas {
+        let marca_atual = format!("function {nome_funcao}(");
+        match corpo.find(marca_atual.as_str()) {
+            Some(rel) => {
+                let abs = faixa.start + rel;
+                match fim_de_funcao(&texto, abs) {
+                    Some(fim) => {
+                        let nucleo = canonico.strip_prefix(nivel.as_str()).unwrap_or(canonico);
+                        if texto[abs..fim] != *nucleo {
+                            let mut inicio = abs;
+                            while inicio > faixa.start
+                                && (texto.as_bytes()[inicio - 1] == b' '
+                                    || texto.as_bytes()[inicio - 1] == b'\t')
+                            {
+                                inicio -= 1;
+                            }
+                            trocas.push((inicio, fim, canonico.clone()));
+                        }
+                    }
+                    None => {
+                        return Err(format!("função \"{nome_funcao}\" ilegível em \"{rotulo}\""));
+                    }
+                }
+            }
+            None => novos.push(canonico.clone()),
+        }
+    }
+    let disparos = [
+        format!("criar_outbox_{limpo}();"),
+        format!("sincronizar_{limpo}();"),
+    ];
+    match &ao_completar {
+        Some((faixa_codigo, codigo))
+            if disparos.iter().all(|d| codigo.contains(d)) => {}
+        Some((faixa_codigo, codigo)) => {
+            let faltam: Vec<String> = disparos
+                .iter()
+                .filter(|d| !codigo.contains(*d))
+                .map(|d| format!("{dentro}{d}"))
+                .collect();
+            let recorte = codigo.trim();
+            if recorte.starts_with('{') {
+                let fim = faixa_codigo.end - 1;
+                trocas.push((fim, fim, format!("\n{}\n{nivel}", faltam.join("\n"))));
+            } else {
+                let antigo = recorte.trim_end_matches(';');
+                let bloco = format!("{{\n{dentro}{antigo};\n{}\n{nivel}}}", faltam.join("\n"));
+                trocas.push((faixa_codigo.start, faixa_codigo.end, bloco));
+            }
+        }
+        None => novos.push(format!(
+            "{nivel}Component.onCompleted: {{\n{dentro}{}\n{dentro}{}\n{nivel}}}",
+            disparos[0], disparos[1]
+        )),
+    }
+
+    let mut edicoes = trocas;
+    if !novos.is_empty() {
+        let mut inicio_branco = fecha;
+        while inicio_branco > faixa.start
+            && texto.as_bytes()[inicio_branco - 1].is_ascii_whitespace()
+        {
+            inicio_branco -= 1;
+        }
+        let cauda = novos.join("\n");
+        edicoes.push((
+            inicio_branco,
+            fecha + 1,
+            format!("\n{cauda}\n{recuo}}}"),
+        ));
+    }
+    let mut fim_ultimo = None;
+    let mut comeco = 0;
+    for linha in texto.split_inclusive('\n') {
+        if linha.trim_start().starts_with("import ") {
+            fim_ultimo = Some(comeco + linha.len());
+        }
+        comeco += linha.len();
+    }
+    if !texto.contains(IMPORT_ARMAZENAMENTO) {
+        match fim_ultimo {
+            Some(pos) => edicoes.push((pos, pos, format!("{IMPORT_ARMAZENAMENTO}\n"))),
+            None => edicoes.push((0, 0, format!("{IMPORT_ARMAZENAMENTO}\n"))),
+        }
+    }
+    if edicoes.is_empty() {
+        return Ok((limpo.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((limpo.to_string(), rotulo))
+}
+
+/// Vincula a sincronia pelo `PRONTO` (`"ok|nome|id"` ou `"erro: …"`).
+pub fn vincular_sincronia(chave: &str, nome: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_sincronia_em(&mut guarda, chave, nome) {
+        Ok((nome_limpo, rotulo)) => format!("ok|{nome_limpo}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Formato da resposta (M38.2, D1/D4: só o vocabulário genérico):
 /// `json` (via `JSON.parse`) ou `texto` (corpo cru).
 fn formato_resposta(formato: &str) -> Result<&'static str, String> {
@@ -15038,6 +15461,486 @@ pub(crate) mod tests {
         let destino = std::env::temp_dir().join("pb39.qml");
         std::fs::write(&destino, &texto).expect("copia para lint");
         assert!(texto.contains(".play();"), "chamada presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M40.1: o SQL canônico da tabela tem id sequencial, timestamp
+    /// e payload; nome sujo nunca vira tabela.
+    #[test]
+    fn m40_1_tabela_outbox_canonica() {
+        assert_eq!(
+            super::bloco_tabela_outbox("caixa"),
+            "CREATE TABLE IF NOT EXISTS outbox_caixa (id INTEGER PRIMARY KEY AUTOINCREMENT, criado_em INTEGER NOT NULL, carga TEXT NOT NULL);"
+        );
+        assert_eq!(
+            super::tabela_da_caixa("  caixa  ".trim()),
+            Some("outbox_caixa".to_string())
+        );
+        for sujo in ["", "com espaço", "9inicio", "ação", "caixa-1"] {
+            assert_eq!(super::tabela_da_caixa(sujo), None, "{sujo:?}");
+        }
+    }
+
+    /// M40.1: vincular registra a caixa sobre endpoint válido, acumula
+    /// a segunda fundindo o passo; revincular não duplica nem empilha;
+    /// desfazer remove tudo junto, refazer restaura.
+    #[test]
+    fn m40_1_vincular_idempotente_um_passo_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("outbox-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_requisicao_em(&mut estado, &chave, "tempo", "https://x.com/t", "GET")
+            .expect("endpoint");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let (nome, rotulo) = super::vincular_outbox_em(&mut estado, &chave, "caixa", "tempo")
+            .expect("vincula");
+        assert_eq!(nome, "caixa");
+        assert!(rotulo.contains("enterButton"), "rótulo: {rotulo}");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_outbox_em(&mut estado, &chave, "falhas", "tempo")
+            .expect("acumula");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(ligado.matches("outboxes: [").count(), 1, "uma coleção");
+        for peca in ["nome: \"caixa\"", "endpoint: \"tempo\"", "nome: \"falhas\""] {
+            assert!(ligado.contains(peca), "peça: {peca}");
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "mescla funde");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_outbox_em(&mut estado, &chave, "caixa", "tempo")
+            .expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "coleção some junta"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M40.1: nome inválido, endpoint sem registro e alvo fora do mapa
+    /// recusam em português sem tocar no QML nem empilhar passo.
+    #[test]
+    fn m40_1_outbox_invalida_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("outbox-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_requisicao_em(&mut estado, &chave, "tempo", "https://x.com/t", "GET")
+            .expect("endpoint");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        for (nome, endpoint, dica) in [
+            ("com espaço", "tempo", "nome inválido"),
+            ("caixa", "fantasma", "sem registro"),
+        ] {
+            let e = super::vincular_outbox_em(&mut estado, &chave, nome, endpoint)
+                .expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_outbox_em(&mut estado, "chave-que-nao-existe", "caixa", "tempo")
+            .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M40.1: `outboxes_em` indexa a união ordenada dos nomes em todas
+    /// as Páginas; determinístico, D1/D4 limpo.
+    #[test]
+    fn m40_1_outboxes_em_indice_deterministico() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("outbox-indice");
+        let mut estado = estado_local(origem);
+        assert!(
+            super::outboxes_em(&estado).expect("índice vazio").is_empty(),
+            "projeto sem caixas vira lista vazia"
+        );
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let botao = chave_de(&estado, "enterButton");
+        super::vincular_requisicao_em(&mut estado, &botao, "tempo", "https://x.com/t", "GET")
+            .expect("endpoint botão");
+        super::vincular_outbox_em(&mut estado, &botao, "zeta", "tempo").expect("zeta");
+        let campo = chave_de(&estado, "emailField");
+        super::vincular_requisicao_em(&mut estado, &campo, "eco", "https://x.com/e", "POST")
+            .expect("endpoint campo");
+        super::vincular_outbox_em(&mut estado, &campo, "alfa", "eco").expect("alfa");
+        let uma = super::outboxes_em(&estado).expect("lista");
+        let duas = super::outboxes_em(&estado).expect("relista");
+        assert_eq!(uma, duas, "determinístico entre chamadas");
+        assert_eq!(
+            uma,
+            vec!["alfa".to_string(), "zeta".to_string()],
+            "ordem: {uma:?}"
+        );
+        let junta = uma.join("\n");
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(!junta.contains(proibido), "D1/D4: {proibido}");
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M40.1: trocar o endpoint da mesma caixa reescreve sem órfãos,
+    /// num passo só.
+    #[test]
+    fn m40_1_trocar_endpoint_reescreve_sem_orfaos() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("outbox-troca");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_requisicao_em(&mut estado, &chave, "tempo", "https://x.com/t", "GET")
+            .expect("tempo");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_requisicao_em(&mut estado, &chave, "eco", "https://x.com/e", "POST")
+            .expect("eco");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_outbox_em(&mut estado, &chave, "caixa", "tempo").expect("cria");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_outbox_em(&mut estado, &chave, "caixa", "eco").expect("troca");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(texto.matches("nome: \"caixa\"").count(), 1, "sem duplicar");
+        assert!(texto.contains("endpoint: \"eco\""), "novo endpoint: {texto}");
+        assert!(!texto.contains("endpoint: \"tempo\""), "sem órfão: {texto}");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M40.2: vincular injeta as quatro funções e os dois disparos
+    /// no `Component.onCompleted` em exatamente um passo.
+    #[test]
+    fn m40_2_sincronia_injeta_funcoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sincronia-get");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_requisicao_em(&mut estado, &chave, "tempo", "https://x.com/t", "GET")
+            .expect("endpoint");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_outbox_em(&mut estado, &chave, "caixa", "tempo").expect("caixa");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let (nome, rotulo) = super::vincular_sincronia_em(&mut estado, &chave, "caixa")
+            .expect("vincula");
+        assert_eq!(nome, "caixa");
+        assert!(rotulo.contains("enterButton"), "rótulo: {rotulo}");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        for bloco in [
+            "function bancoSincronia() {",
+            "function criar_outbox_caixa() {",
+            "CREATE TABLE IF NOT EXISTS outbox_caixa",
+            "function enfileirar_caixa(carga) {",
+            "INSERT INTO outbox_caixa (criado_em, carga)",
+            "function sincronizar_caixa() {",
+            "SELECT id, carga FROM outbox_caixa ORDER BY id",
+            "xhr.open(\"GET\", \"https://x.com/t\");",
+            "xhr.send(carga);",
+            "DELETE FROM outbox_caixa WHERE id = ?",
+            "sincronizar_caixa();",
+        ] {
+            assert_eq!(texto.matches(bloco).count(), 1, "bloco único: {bloco}");
+        }
+        // `criar` roda 3× por desenho: garante a tabela no enfileirar
+        // e no sincronizar, mais o disparo na inicialização.
+        assert_eq!(texto.matches("criar_outbox_caixa();").count(), 3, "3 ensures");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M40.2: endpoint POST redespacha com POST; o DDL sai idêntico.
+    #[test]
+    fn m40_2_sincronia_metodo_post() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sincronia-post");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_requisicao_em(&mut estado, &chave, "eco", "https://x.com/e", "POST")
+            .expect("endpoint");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_outbox_em(&mut estado, &chave, "falhas", "eco").expect("caixa");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_sincronia_em(&mut estado, &chave, "falhas").expect("vincula");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("xhr.open(\"POST\", \"https://x.com/e\");"), "POST: {texto}");
+        assert!(texto.contains("function sincronizar_falhas() {"), "nome: {texto}");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M40.2: revincular não duplica bytes nem empilha passo vazio;
+    /// desfazer remove tudo junto, refazer restaura.
+    #[test]
+    fn m40_2_revincular_idempotente_um_passo_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sincronia-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_requisicao_em(&mut estado, &chave, "tempo", "https://x.com/t", "GET")
+            .expect("endpoint");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_outbox_em(&mut estado, &chave, "caixa", "tempo").expect("caixa");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_sincronia_em(&mut estado, &chave, "caixa").expect("vincula");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_sincronia_em(&mut estado, &chave, "caixa").expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "blocos somem juntos"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M40.2: nome inválido, caixa sem registro e alvo fora do mapa
+    /// recusam em português sem tocar.
+    #[test]
+    fn m40_2_sincronia_invalida_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sincronia-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_requisicao_em(&mut estado, &chave, "tempo", "https://x.com/t", "GET")
+            .expect("endpoint");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        for (nome, dica) in [
+            ("com espaço", "nome inválido"),
+            ("fantasma", "sem registro"),
+        ] {
+            let e = super::vincular_sincronia_em(&mut estado, &chave, nome).expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_sincronia_em(&mut estado, "chave-que-nao-existe", "caixa")
+            .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M40.2: o QML gerado precisa montar (trava de sintaxe via
+    /// `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m40_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sincronia-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_requisicao_em(&mut estado, &chave, "tempo", "https://x.com/t", "GET")
+            .expect("endpoint");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_outbox_em(&mut estado, &chave, "caixa", "tempo").expect("caixa");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_sincronia_em(&mut estado, &chave, "caixa").expect("vincula");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("sinc40.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains("sincronizar_caixa"), "sincronia presente");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 

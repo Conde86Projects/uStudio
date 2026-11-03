@@ -430,6 +430,26 @@ pub mod ponte {
             metodo: QString,
         ) -> QString;
 
+        /// Lista as caixas de saída indexadas (M40.1, sem recarregar):
+        /// um nome por linha, ou `"erro: …"`.
+        #[qinvokable]
+        fn outboxes(self: Pin<&mut Self>) -> QString;
+
+        /// Vincula a caixa de saída ao componente (M40.1):
+        /// `"ok|nome|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_outbox(
+            self: Pin<&mut Self>,
+            chave: QString,
+            nome: QString,
+            endpoint: QString,
+        ) -> QString;
+
+        /// Vincula a sincronia à caixa (M40.2):
+        /// `"ok|nome|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_sincronia(self: Pin<&mut Self>, chave: QString, nome: QString) -> QString;
+
         /// Vincula a conexão ao componente (M38.2):
         /// `"ok|nome|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -1036,6 +1056,41 @@ impl ponte::Ponte {
             &String::from(&nome),
             &String::from(&url),
             &String::from(&metodo),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Lista as caixas de saída (M40.1, sem recarregar: nenhum `.qml`
+    /// muda na indexação).
+    pub fn outboxes(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::outboxes())
+    }
+
+    /// Vincula a sincronia à caixa (M40.2): o QML mudou, o canvas
+    /// recarrega para espelhar as funções.
+    pub fn vincular_sincronia(mut self: Pin<&mut Self>, chave: QString, nome: QString) -> QString {
+        let r = crate::stage::vincular_sincronia(&String::from(&chave), &String::from(&nome));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Vincula a caixa de saída ao componente (M40.1): o QML mudou, o
+    /// canvas recarrega para espelhar as caixas.
+    pub fn vincular_outbox(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        nome: QString,
+        endpoint: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_outbox(
+            &String::from(&chave),
+            &String::from(&nome),
+            &String::from(&endpoint),
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
