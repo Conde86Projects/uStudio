@@ -1,0 +1,43 @@
+type = "Audio"
+label = "Áudio"
+group = "Básicos"
+aceita_filhos = false
+sinais = ["statusChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Audio {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "source"
+rotulo = "Arquivo ou URL"
+tipo = "texto"
+secao = "Mídia"
+controle = "arquivo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "volume"
+rotulo = "Volume"
+tipo = "numero"
+secao = "Mídia"
+controle = "intervalo"
+padrao = "1"
+
+[[propriedades]]
+nome = "autoPlay"
+rotulo = "Tocar sozinho"
+tipo = "bool"
+secao = "Mídia"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "muted"
+rotulo = "Mudo"
+tipo = "bool"
+secao = "Mídia"
+controle = "interruptor"
+padrao = "false"

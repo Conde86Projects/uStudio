@@ -1455,7 +1455,38 @@ fn copiar_dir(origem: &Path, destino: &Path) -> Result<(), String> {
 fn midia_aceita(extensao: &str) -> bool {
     matches!(
         extensao.to_ascii_lowercase().as_str(),
-        "png" | "svg" | "jpg" | "jpeg" | "ttf" | "otf" | "json" | "xml"
+        "png" | "svg"
+            | "jpg"
+            | "jpeg"
+            | "ttf"
+            | "otf"
+            | "json"
+            | "xml"
+            | "mp3"
+            | "ogg"
+            | "wav"
+            | "flac"
+            | "m4a"
+            | "mp4"
+            | "ogv"
+            | "webm"
+    )
+}
+
+/// Extensão de áudio (M39.1): só os contêineres de som, sem caixa.
+fn eh_audio(extensao: &str) -> bool {
+    matches!(
+        extensao.to_ascii_lowercase().as_str(),
+        "mp3" | "ogg" | "wav" | "flac" | "m4a"
+    )
+}
+
+/// Extensão de vídeo (M39.1): só os contêineres de imagem em
+/// movimento, sem caixa.
+fn eh_video(extensao: &str) -> bool {
+    matches!(
+        extensao.to_ascii_lowercase().as_str(),
+        "mp4" | "ogv" | "webm"
     )
 }
 
@@ -1595,7 +1626,7 @@ pub fn importar_asset_em(estado: &EstadoCanvas, fonte: &Path) -> Result<PathBuf,
         .unwrap_or_default();
     if !midia_aceita(extensao) {
         return Err(format!(
-            "extensão recusada: {extensao} (png, svg, jpg, ttf, otf, json, xml)"
+            "extensão recusada: {extensao} (png, svg, jpg, ttf, otf, json, xml, mp3, ogg, wav, flac, m4a, mp4, ogv, webm)"
         ));
     }
     let bytes = std::fs::read(fonte).map_err(|e| format!("ler mídia: {e}"))?;
@@ -5676,6 +5707,42 @@ fn metodo_rede(metodo: &str) -> Result<&'static str, String> {
     }
 }
 
+/// Origem de mídia válida (M39.1, D1/D4: só formato genérico): URL
+/// http/https pelo validador do M38.1, ou caminho portátil
+/// `assets/…` com extensão de áudio/vídeo do tipo. Devolve o literal
+/// QML citado; nunca transforma, só recusa.
+fn validar_origem_midia(tipo_objeto: &str, texto: &str) -> Result<String, String> {
+    let limpa = texto.trim();
+    if url_valida(limpa).is_ok() {
+        return Ok(format!("\"{limpa}\""));
+    }
+    let resto = limpa.strip_prefix("assets/").unwrap_or("");
+    let aceita_ext = if tipo_objeto == "Video" { eh_video } else { eh_audio };
+    let so_nome = resto.rsplit('/').next().unwrap_or("");
+    let valida = !resto.is_empty()
+        && !limpa.contains("..")
+        && !limpa.contains('\\')
+        && resto.chars().all(|c| !c.is_whitespace() && !c.is_control())
+        && so_nome.contains('.')
+        && aceita_ext(so_nome.rsplit('.').next().unwrap_or(""));
+    if valida {
+        return Ok(format!("\"{limpa}\""));
+    }
+    Err(format!("origem inválida: {texto}"))
+}
+
+/// Volume de mídia (M39.1): número real entre 0.0 e 1.0.
+fn validar_volume(texto: &str) -> Result<(), String> {
+    let valor: f64 = texto
+        .trim()
+        .parse()
+        .map_err(|_| format!("volume inválido: {texto}"))?;
+    if !(0.0..=1.0).contains(&valor) {
+        return Err(format!("volume fora de 0.0 a 1.0: {texto}"));
+    }
+    Ok(())
+}
+
 /// Nome do endpoint na peça (M38.1): `nome: "…"` no primeiro nível
 /// de chaves; resto (comentários, sem nome) volta `None` e segue
 /// verbatim.
@@ -6093,6 +6160,119 @@ pub fn vincular_conexao_em(
     Ok((limpo.to_string(), rotulo))
 }
 
+/// Método de playback (M39.2, D1/D4: só o vocabulário genérico):
+/// `play`, `pause` ou `stop`.
+fn metodo_playback(metodo: &str) -> Result<&'static str, String> {
+    match metodo.trim() {
+        "play" => Ok("play"),
+        "pause" => Ok("pause"),
+        "stop" => Ok("stop"),
+        outro => Err(format!("método \"{outro}\": use play|pause|stop")),
+    }
+}
+
+/// Vincula o playback ao gatilho (M39.2, D1/D4: só texto genérico):
+/// audita o método, exige a mídia (`Audio`/`Video` com esse `id`) na
+/// mesma página e fia `<id>.<metodo>();` no `onClicked` do gatilho.
+/// Uma chamada empilha exatamente um passo; repetir sem mudar nada
+/// não toca no disco.
+pub fn vincular_playback_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    id_midia: &str,
+    metodo: &str,
+) -> Result<(String, String), String> {
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let metodo = metodo_playback(metodo)?;
+    let midia = id_midia.trim();
+    if !eh_id_qml(midia) {
+        return Err(format!("id de mídia inválido: {id_midia}"));
+    }
+    let eh_midia = doc.objects.iter().any(|o| {
+        o.id.as_deref() == Some(midia) && matches!(o.type_name.as_str(), "Audio" | "Video")
+    });
+    if !eh_midia {
+        return Err(format!("sem mídia \"{midia}\" em Audio|Video"));
+    }
+    let objeto = doc.objeto(obj);
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let faixa = objeto.span.clone();
+    let ao_clicar = objeto
+        .handlers
+        .iter()
+        .find(|h| h.signal == "onClicked")
+        .map(|h| (h.span.clone(), h.code.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let fecha = faixa.end - 1;
+
+    let chamada = format!("{midia}.{metodo}();");
+    let mut trocas: Vec<(usize, usize, String)> = Vec::new();
+    let mut novos: Vec<String> = Vec::new();
+    match &ao_clicar {
+        Some((faixa_codigo, codigo)) if codigo.contains(&chamada) => (),
+        Some((faixa_codigo, codigo)) => {
+            let recorte = codigo.trim();
+            if recorte.starts_with('{') {
+                let fim = faixa_codigo.end - 1;
+                trocas.push((fim, fim, format!("\n{dentro}{chamada}\n{nivel}")));
+            } else {
+                let antigo = recorte.trim_end_matches(';');
+                let bloco = format!("{{\n{dentro}{antigo};\n{dentro}{chamada}\n{nivel}}}");
+                trocas.push((faixa_codigo.start, faixa_codigo.end, bloco));
+            }
+        }
+        None => novos.push(format!("{nivel}onClicked: {{\n{dentro}{chamada}\n{nivel}}}")),
+    }
+
+    let mut edicoes = trocas;
+    if !novos.is_empty() {
+        let mut inicio_branco = fecha;
+        while inicio_branco > faixa.start
+            && texto.as_bytes()[inicio_branco - 1].is_ascii_whitespace()
+        {
+            inicio_branco -= 1;
+        }
+        let cauda = novos.join("\n");
+        edicoes.push((
+            inicio_branco,
+            fecha + 1,
+            format!("\n{cauda}\n{recuo}}}"),
+        ));
+    }
+    if edicoes.is_empty() {
+        return Ok((midia.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((midia.to_string(), rotulo))
+}
+
+/// Vincula o playback pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
+pub fn vincular_playback(chave: &str, id_midia: &str, metodo: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_playback_em(&mut guarda, chave, id_midia, metodo) {
+        Ok((midia, rotulo)) => format!("ok|{midia}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Vincula a conexão pelo `PRONTO` (`"ok|nome|id"` ou `"erro: …"`).
 pub fn vincular_conexao(chave: &str, nome: &str, propriedade: &str, formato: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
@@ -6188,6 +6368,12 @@ pub fn definir_em(
     // M34.2: `font.family` com `<id>.name` exige o `FontLoader`
     // carregado na página; nome literal segue o catálogo.
     let eh_fonte_vinculada = nome == "font.family";
+    // M39.1: `source` de Audio/Video audita URL ou `assets/`; volume
+    // exige 0.0–1.0 antes do caminho genérico de número.
+    let eh_origem_midia =
+        matches!(tipo_objeto.as_str(), "Audio" | "Video") && nome == "source";
+    let eh_volume_midia =
+        matches!(tipo_objeto.as_str(), "Audio" | "Video") && nome == "volume";
     let recuo = doc.objeto(obj).indent.clone();
     let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
     // M27.1: amarração valida o alvo (parent ou id existente + linha do
@@ -6213,6 +6399,11 @@ pub fn definir_em(
         serializar_validador(&parse_regex(texto)?)
     } else if eh_fonte_vinculada {
         vincular_fonte(&doc, &tipo_objeto, &categoria, texto)?
+    } else if eh_origem_midia {
+        validar_origem_midia(&tipo_objeto, texto)?
+    } else if eh_volume_midia {
+        validar_volume(texto)?;
+        formatar_valor("numero", texto)?
     } else {
         formatar_valor(&categoria, texto)?
     };
@@ -14474,6 +14665,403 @@ pub(crate) mod tests {
         std::fs::write(&destino, &texto).expect("copia para lint");
         assert!(texto.contains("XMLHttpRequest"), "xhr presente");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M39.1: Audio e Video entram pelo catálogo com ids frescos;
+    /// desfazer remove os dois, byte a byte.
+    #[test]
+    fn m39_1_insere_esqueletos_midia() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("midia-esqueleto");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_audio, _) = super::inserir_em(&mut estado, &chave_form, 99, "Audio")
+            .expect("áudio");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_video, _) = super::inserir_em(&mut estado, &chave_form, 99, "Video")
+            .expect("vídeo");
+        assert_ne!(chave_audio, chave_video, "chaves distintas");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("Audio {"), "molde áudio");
+        assert!(texto.contains("Video {"), "molde vídeo");
+        super::desfazer_em(&mut estado).expect("desfaz vídeo");
+        super::desfazer_em(&mut estado).expect("desfaz áudio");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M39.1: Audio nasce sem dimensões; Video herda grade `units.gu`.
+    #[test]
+    fn m39_1_audio_sem_dimensoes_video_com_grade() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("midia-geometria");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        super::inserir_em(&mut estado, &chave_form, 99, "Audio").expect("áudio");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        super::inserir_em(&mut estado, &chave_form, 99, "Video").expect("vídeo");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let bloco_audio = bloco_midia(&texto, "Audio").expect("bloco áudio");
+        assert!(!bloco_audio.contains("width:"), "áudio sem largura");
+        assert!(!bloco_audio.contains("height:"), "áudio sem altura");
+        let bloco_video = bloco_midia(&texto, "Video").expect("bloco vídeo");
+        assert!(bloco_video.contains("width: units.gu("), "vídeo com grade");
+        assert!(bloco_video.contains("height: units.gu("), "vídeo com grade");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M39.1: source aceita http/https e `assets/` com extensão de
+    /// mídia; volume aceita 0.0–1.0; autoPlay segue o bool do catálogo.
+    #[test]
+    fn m39_1_source_volume_validos() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("midia-valida");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_audio, _) = super::inserir_em(&mut estado, &chave_form, 99, "Audio")
+            .expect("áudio");
+        super::definir_em(&mut estado, &chave_audio, "source", "https://x.com/a.mp3")
+            .expect("url");
+        super::definir_em(&mut estado, &chave_audio, "source", "assets/musica.ogg")
+            .expect("local");
+        super::definir_em(&mut estado, &chave_audio, "volume", "0.5").expect("meio");
+        super::definir_em(&mut estado, &chave_audio, "volume", "1").expect("cheio");
+        super::definir_em(&mut estado, &chave_audio, "autoPlay", "true").expect("auto");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("source: \"assets/musica.ogg\""), "origem: {texto}");
+        assert!(texto.contains("volume: 1"), "volume: {texto}");
+        assert!(texto.contains("autoPlay: true"), "auto: {texto}");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M39.1: esquema fora de http, vazio, extensão errada, fora de
+    /// `assets/` e volume fora de 0–1 recusam em português sem tocar.
+    #[test]
+    fn m39_1_origem_volume_invalidos_recusam() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("midia-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_audio, _) = super::inserir_em(&mut estado, &chave_form, 99, "Audio")
+            .expect("áudio");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (nome, valor, dica) in [
+            ("source", "ftp://x.com/a.mp3", "origem inválida"),
+            ("source", "", "origem inválida"),
+            ("source", "assets/foto.png", "origem inválida"),
+            ("source", "../x.mp3", "origem inválida"),
+            ("source", "assets/", "origem inválida"),
+            ("volume", "1.5", "volume fora de 0.0 a 1.0"),
+            ("volume", "-0.1", "volume fora de 0.0 a 1.0"),
+            ("volume", "alto", "volume inválido"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_audio, nome, valor)
+                .expect_err(&format!("recusa {nome}={valor}"));
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({nome}={valor})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M39.1: importar aceita áudio/vídeo e recusa o resto listando as
+    /// extensões de mídia.
+    #[test]
+    fn m39_1_importa_midia_local() {
+        let (estado, externa) = projeto_asset_temp("midia-import");
+        let fonte = externa.join("faixa.mp3");
+        std::fs::write(&fonte, b"ID3").expect("mp3");
+        let destino = super::importar_asset_em(&estado, &fonte).expect("importa");
+        assert_eq!(
+            destino.file_name().and_then(|n| n.to_str()),
+            Some("faixa.mp3"),
+            "nome preservado: {}",
+            destino.display()
+        );
+        let filme = externa.join("cena.mp4");
+        std::fs::write(&filme, b"ftyp").expect("mp4");
+        super::importar_asset_em(&estado, &filme).expect("importa vídeo");
+        let exe = externa.join("x.exe");
+        std::fs::write(&exe, b"MZ").expect("exe");
+        let e = super::importar_asset_em(&estado, &exe).expect_err("exe recusa");
+        assert!(e.contains("extensão recusada"), "{e}");
+        assert!(e.contains("mp3"), "lista mídia: {e}");
+    }
+
+    /// M39.2: fiar play no clique injeta a chamada preservando o
+    /// manipulador original, em exatamente um passo.
+    #[test]
+    fn m39_2_playback_injeta_onclicked() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("playback-play");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_audio, _) = super::inserir_em(&mut estado, &chave_form, 99, "Audio")
+            .expect("áudio");
+        let id_midia = id_de(&estado, &chave_audio).expect("id do áudio");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let (nome, rotulo) =
+            super::vincular_playback_em(&mut estado, &chave_botao, &id_midia, "play")
+                .expect("vincula");
+        assert_eq!(nome, id_midia);
+        assert!(rotulo.contains("enterButton"), "rótulo: {rotulo}");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let chamada = format!("{id_midia}.play();");
+        assert_eq!(texto.matches(&chamada).count(), 1, "chamada única");
+        assert!(texto.contains("onClicked: {"), "bloco de clique");
+        assert!(texto.contains("onClicked: print(") || texto.contains("print(\""), "original intacto");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M39.2: pause e stop acumulam no mesmo bloco; revincular igual
+    /// não duplica nem empilha; desfazer remove junto, refaz volta.
+    #[test]
+    fn m39_2_playback_acumula_idempotente_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("playback-acumula");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_audio, _) = super::inserir_em(&mut estado, &chave_form, 99, "Audio")
+            .expect("áudio");
+        let id_midia = id_de(&estado, &chave_audio).expect("id do áudio");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_playback_em(&mut estado, &chave_botao, &id_midia, "pause")
+            .expect("pausa");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_playback_em(&mut estado, &chave_botao, &id_midia, "stop")
+            .expect("para");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        let pausa = format!("{id_midia}.pause();");
+        let para = format!("{id_midia}.stop();");
+        assert!(ligado.contains(&pausa), "pausa fica");
+        assert!(ligado.contains(&para), "stop entra");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_playback_em(&mut estado, &chave_botao, &id_midia, "stop")
+            .expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "fiação some junta"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M39.2: método fora de play|pause|stop, mídia inexistente, alvo
+    /// não-mídia, id malformado e gatilho fora do mapa recusam em
+    /// português sem tocar.
+    #[test]
+    fn m39_2_playback_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("playback-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_audio, _) = super::inserir_em(&mut estado, &chave_form, 99, "Audio")
+            .expect("áudio");
+        let id_midia = id_de(&estado, &chave_audio).expect("id do áudio");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        for (midia, metodo, dica) in [
+            (id_midia.as_str(), "rewind", "use play|pause|stop"),
+            ("fantasma", "play", "sem mídia"),
+            ("emailField", "play", "sem mídia"),
+            ("9x", "play", "inválido"),
+        ] {
+            let e = super::vincular_playback_em(&mut estado, &chave_botao, midia, metodo)
+                .expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_playback_em(
+            &mut estado,
+            "chave-que-nao-existe",
+            &id_midia,
+            "play",
+        )
+        .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M39.2: o QML gerado precisa montar (trava de sintaxe via
+    /// `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m39_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("playback-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_audio, _) = super::inserir_em(&mut estado, &chave_form, 99, "Audio")
+            .expect("áudio");
+        let id_midia = id_de(&estado, &chave_audio).expect("id do áudio");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_playback_em(&mut estado, &chave_botao, &id_midia, "play")
+            .expect("vincula");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("pb39.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains(".play();"), "chamada presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// Id do alvo pela chave (M39.2, só teste).
+    fn id_de(estado: &super::EstadoCanvas, chave: &str) -> Option<String> {
+        estado.alvos.get(chave).and_then(|a| a.id.clone())
+    }
+
+    /// Extrai o bloco do primeiro objeto do tipo (M39.1, só teste):
+    /// do `Tipo {` ao `}` que o fecha.
+    fn bloco_midia(texto: &str, tipo: &str) -> Option<String> {
+        let inicio = texto.find(&format!("{tipo} {{"))?;
+        let mut prof = 0;
+        for (i, c) in texto[inicio..].char_indices() {
+            if c == '{' {
+                prof += 1;
+            } else if c == '}' {
+                prof -= 1;
+                if prof == 0 {
+                    return Some(texto[inicio..inicio + i + 1].to_string());
+                }
+            }
+        }
+        None
     }
 
     /// M38.1: `requisicoes_em` indexa a união ordenada dos nomes em

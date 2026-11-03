@@ -441,6 +441,16 @@ pub mod ponte {
             formato: QString,
         ) -> QString;
 
+        /// Vincula o playback ao gatilho (M39.2):
+        /// `"ok|id|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_playback(
+            self: Pin<&mut Self>,
+            chave: QString,
+            midia: QString,
+            metodo: QString,
+        ) -> QString;
+
         /// Vincula o asset à propriedade com caminho relativo (M17.2):
         /// `"ok|chave|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -1047,6 +1057,25 @@ impl ponte::Ponte {
             &String::from(&nome),
             &String::from(&propriedade),
             &String::from(&formato),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Vincula o playback ao gatilho (M39.2): o QML mudou, o canvas
+    /// recarrega para espelhar a fiação.
+    pub fn vincular_playback(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        midia: QString,
+        metodo: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_playback(
+            &String::from(&chave),
+            &String::from(&midia),
+            &String::from(&metodo),
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());

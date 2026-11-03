@@ -407,12 +407,13 @@ mod testes {
         assert_eq!(source.controle, "arquivo");
     }
 
-    /// T31: a paleta lista os 10 componentes agrupados e ordenados.
+    /// T31: a paleta lista os componentes agrupados e ordenados
+    /// (M39.1 soma Audio e Video aos 32).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 32, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 34, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
