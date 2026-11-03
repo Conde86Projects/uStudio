@@ -1,6 +1,6 @@
 type = "ContentPeer"
 label = "Par de Conteúdo"
-group = "Estrutura"
+group = "Sistema"
 aceita_filhos = false
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
 insert = '''

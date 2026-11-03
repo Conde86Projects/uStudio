@@ -1,6 +1,6 @@
 type = "Clipboard"
 label = "Área de Transferência"
-group = "Estrutura"
+group = "Sistema"
 aceita_filhos = false
 sinais = ["dataChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

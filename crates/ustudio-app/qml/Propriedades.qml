@@ -409,6 +409,11 @@ Column {
         "ViewSection.FullString": "Texto inteiro", "ViewSection.FirstCharacter": "Primeira letra",
         "ViewSection.InlineLabels": "No meio da lista", "ViewSection.CurrentLabelAtStart": "Atual no topo",
         "ViewSection.NextLabelAtEnd": "Próximo no fim",
+        "critical": "Crítica", "low": "Baixa", "normal": "Normal",
+        "PositionSource.AllPositioningMethods": "Todos (GPS e rede)",
+        "PositionSource.SatellitePositioningMethods": "Só satélite (GPS)",
+        "PositionSource.NonSatellitePositioningMethods": "Só rede",
+        "PositionSource.NoPositioningMethods": "Nenhum",
         "left": "À esquerda", "right": "À direita",
         "small": "Pequeno", "medium": "Médio", "large": "Grande"
     })

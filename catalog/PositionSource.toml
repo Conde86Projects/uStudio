@@ -1,6 +1,6 @@
 type = "PositionSource"
 label = "GPS"
-group = "Básicos"
+group = "Sensores"
 aceita_filhos = false
 sinais = ["positionChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

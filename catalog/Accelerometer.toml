@@ -1,6 +1,6 @@
 type = "Accelerometer"
 label = "Acelerômetro"
-group = "Básicos"
+group = "Sensores"
 aceita_filhos = false
 sinais = ["readingChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

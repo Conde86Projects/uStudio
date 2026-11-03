@@ -1,6 +1,6 @@
 type = "Audio"
 label = "Áudio"
-group = "Básicos"
+group = "Mídia"
 aceita_filhos = false
 sinais = ["statusChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

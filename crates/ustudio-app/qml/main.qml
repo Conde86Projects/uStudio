@@ -284,7 +284,7 @@ Window {
 
     // Desenvolvimento: `--tamanho=LxA` fixa a janela, `--codigo` abre o
     // painel Código, `--aparelho=id` escolhe a moldura, `--tela=nome` abre
-    // uma tela (inicio, ambiente, novo, busca, dispositivos, emulador, padroes,
+    // uma tela (inicio, ambiente, novo, busca, dispositivos, emulador, padroes, cores,
     // ajustes, console, mapa) e `--captura=arq.png` salva uma imagem da
     // janela depois que a página carrega, e fecha.
     function argumento(nome) {
@@ -307,6 +307,7 @@ Window {
         else if (nome === "console") consola.visivel = true;
         else if (nome === "mapa") { modo = "mapa"; roteiro.recarregar(); }
         else if (nome === "padroes") secaoPadroes.aberto = true;
+        else if (nome === "cores") coresProjeto.visible = true;
     }
 
     Timer {

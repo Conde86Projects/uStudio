@@ -96,33 +96,47 @@ Column {
         BotaoPlano {
             width: 110
             text: "+ Criar cor"
-            primario: true
+            corTexto: estilo.elo
             onClicked: tema.criar()
         }
     }
 
+    Rectangle {
+        width: parent.width
+        height: 1
+        color: estilo.linha
+    }
+
+    // Paleta: vários valores de uma vez (cores e raios) com um nome.
     Text {
         text: "Nova paleta"
         color: estilo.textoSecundario
+    }
+    Text {
+        width: parent.width
+        text: "Um conjunto de valores com nome, gravado de uma vez no Theme.qml. Escreva nome=valor separados por ponto e vírgula."
+        color: estilo.textoApagado
+        font.pixelSize: estilo.tamanhoMiudo
+        wrapMode: Text.WordWrap
+    }
+    CampoTexto {
+        id: novaPaleta
+        width: parent.width * 0.5
+        exemplo: "nome da paleta (outono)"
     }
     Row {
         width: parent.width
         spacing: 8
         CampoTexto {
-            id: novaPaleta
-            width: (parent.width - 110 - 16) * 0.35
-            exemplo: "outono"
-        }
-        CampoTexto {
             id: novoEsquema
-            width: (parent.width - 110 - 16) * 0.65
+            width: parent.width - 120 - 8
             exemplo: "primaria=#rrggbb; raioPequeno=4"
             onAccepted: tema.criarPaleta()
         }
         BotaoPlano {
-            width: 110
+            width: 120
             text: "+ Criar paleta"
-            primario: true
+            corTexto: estilo.elo
             onClicked: tema.criarPaleta()
         }
     }

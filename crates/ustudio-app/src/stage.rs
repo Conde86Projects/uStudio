@@ -2509,6 +2509,132 @@ fn hash_fontes(raiz: &Path) -> Result<u64, String> {
 ///
 /// O Host é um `Item` com `anchors.fill`, NUNCA um `MainView`: MainView
 /// aninhado via Loader colapsa (0x-64, sondado na T8).
+/// Modelo do `Host.qml` do canvas (`@TEMA@` e `@PAGINA@` trocados em
+/// [`gerar_host`]). Monta a página por `Qt.createComponent` para ler o erro
+/// antes: quando ela não monta (módulo ausente no computador, erro no QML),
+/// o canvas explica o porquê no lugar da página, sem ficar vazio.
+const MODELO_HOST: &str = r#"import QtQuick 2.12
+import Lomiri.Components 1.3
+
+StyledItem {
+    id: raiz
+    anchors.fill: parent
+@TEMA@    // A página montou? (`currentPage` fica null quando o QML dela não monta.)
+    property bool paginaOk: false
+    // Por que não montou (texto do erro do QML).
+    property string motivo: ""
+
+    // Módulos que o uStudio conhece: nome no QML → pacote do computador.
+    readonly property var pacotes: ({
+        "QtMultimedia": "qml-module-qtmultimedia",
+        "QtPositioning": "qml-module-qtpositioning",
+        "QtSensors": "qml-module-qtsensors",
+        "QtLocation": "qml-module-qtlocation",
+        "QtWebEngine": "qml-module-qtwebengine",
+        "Lomiri.Content": "qml-module-lomiri-content",
+        "Lomiri.Components.Popups": "qml-module-lomiri-components",
+        "Lomiri.Notifications": "qml-module-lomiri-notifications"
+    })
+    // Módulos que faltam, lidos do erro (`module "X" is not installed`).
+    readonly property var faltam: {
+        var achados = [];
+        var r = /module "([^"]+)" is not installed/g;
+        var m;
+        while ((m = r.exec(motivo)) !== null)
+            if (achados.indexOf(m[1]) < 0) achados.push(m[1]);
+        return achados;
+    }
+
+    // Fundo pelo papel do tema (o MainView do app faria o mesmo).
+    Rectangle {
+        anchors.fill: parent
+        color: theme.palette.normal.background
+    }
+
+    PageStack {
+        id: pilha
+        anchors.fill: parent
+        Component.onCompleted: {
+            var pagina = Qt.createComponent(Qt.resolvedUrl("@PAGINA@"));
+            if (pagina.status === Component.Error) {
+                raiz.motivo = pagina.errorString();
+                return;
+            }
+            pilha.push(pagina);
+            raiz.paginaOk = pilha.currentPage !== null;
+            if (!raiz.paginaOk && raiz.motivo === "") raiz.motivo = "a página não montou";
+        }
+    }
+
+    // A página não aparece aqui: diz o porquê e o que fazer.
+    Column {
+        objectName: "paginaNaoAparece"
+        visible: !raiz.paginaOk && raiz.motivo !== ""
+        anchors.centerIn: parent
+        width: parent.width - units.gu(4)
+        spacing: units.gu(1.5)
+        Label {
+            width: parent.width
+            text: "Esta página não aparece no canvas"
+            textSize: Label.Large
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+        }
+        Label {
+            width: parent.width
+            visible: raiz.faltam.length > 0
+            text: "Ela usa " + raiz.faltam.join(" e ")
+                  + (raiz.faltam.length > 1 ? ", que não estão instalados" : ", que não está instalado")
+                  + " neste computador. No aparelho funciona normalmente."
+            color: theme.palette.normal.baseText
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+        }
+        Label {
+            width: parent.width
+            visible: raiz.faltam.length > 0
+            text: "Para ver aqui, instale:"
+            color: theme.palette.normal.baseText
+            textSize: Label.Small
+            horizontalAlignment: Text.AlignHCenter
+        }
+        Rectangle {
+            visible: raiz.faltam.length > 0
+            width: parent.width
+            height: comando.height + units.gu(2)
+            radius: units.gu(0.5)
+            color: theme.palette.normal.foreground
+            Label {
+                id: comando
+                anchors.centerIn: parent
+                width: parent.width - units.gu(2)
+                text: {
+                    var lista = [];
+                    for (var i = 0; i < raiz.faltam.length; i++)
+                        lista.push(raiz.pacotes[raiz.faltam[i]] || raiz.faltam[i]);
+                    return "sudo apt install " + lista.join(" ");
+                }
+                font.family: "monospace"
+                textSize: Label.Small
+                wrapMode: Text.WrapAnywhere
+                horizontalAlignment: Text.AlignHCenter
+            }
+        }
+        Label {
+            width: parent.width
+            visible: raiz.faltam.length === 0
+            text: raiz.motivo
+            color: theme.palette.normal.baseText
+            textSize: Label.Small
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            maximumLineCount: 6
+            elide: Text.ElideRight
+        }
+    }
+}
+"#;
+
 fn gerar_host(destino: &Path, pagina: &str, base: &str) -> Result<(), String> {
     // Tema do projeto (`theme.name` do Main.qml): sem ele, o Lomiri cai no
     // Ambiance e a página fica com cabeçalho e campos claros mesmo num app
@@ -2519,33 +2645,7 @@ fn gerar_host(destino: &Path, pagina: &str, base: &str) -> Result<(), String> {
     } else {
         format!("    theme: ThemeSettings {{ name: \"Lomiri.Components.Themes.{base}\" }}\n")
     };
-    let host = format!(
-        "import QtQuick 2.12
-import Lomiri.Components 1.3
-
-StyledItem {{
-    id: raiz
-    anchors.fill: parent
-{tema}    // A página montou? (`currentPage` fica null quando o QML dela não monta.)
-    property bool paginaOk: false
-
-    // Fundo pelo papel do tema (o MainView do app faria o mesmo).
-    Rectangle {{
-        anchors.fill: parent
-        color: theme.palette.normal.background
-    }}
-
-    PageStack {{
-        id: pilha
-        anchors.fill: parent
-        Component.onCompleted: {{
-            pilha.push(Qt.resolvedUrl(\"{pagina}\"));
-            raiz.paginaOk = pilha.currentPage !== null;
-        }}
-    }}
-}}
-"
-    );
+    let host = MODELO_HOST.replace("@TEMA@", &tema).replace("@PAGINA@", pagina);
     std::fs::write(destino.join("Host.qml"), host).map_err(|e| format!("gravar Host: {e}"))?;
     Ok(())
 }
@@ -11746,6 +11846,21 @@ pub(crate) mod tests {
 
     /// O canvas usa o tema do projeto (`theme.name` do `Main.qml`) e pinta o
     /// fundo pelo papel do tema; trocar a base regera o Host com o tema novo.
+    /// Página que não monta (módulo ausente no computador, erro no QML)
+    /// mostra no canvas o porquê, em vez de ficar vazia.
+    #[test]
+    fn host_explica_pagina_que_nao_monta() {
+        let pasta = std::env::temp_dir().join(format!("ustudio-host-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&pasta);
+        std::fs::create_dir_all(&pasta).expect("pasta");
+        super::gerar_host(&pasta, "qml/pages/A.qml", "SuruDark").expect("host");
+        let host = std::fs::read_to_string(pasta.join("Host.qml")).expect("lê");
+        assert!(host.contains("Qt.createComponent("), "lê o erro antes: {host}");
+        assert!(host.contains("objectName: \"paginaNaoAparece\""), "{host}");
+        assert!(host.contains("qml-module-qtmultimedia"), "diz o pacote: {host}");
+        let _ = std::fs::remove_dir_all(&pasta);
+    }
+
     #[test]
     fn host_aplica_o_tema_do_projeto() {
         let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());

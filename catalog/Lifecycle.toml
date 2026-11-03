@@ -1,6 +1,6 @@
 type = "Lifecycle"
 label = "Ciclo de Vida"
-group = "Estrutura"
+group = "Sistema"
 aceita_filhos = false
 sinais = ["activeChanged", "suspendedChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
