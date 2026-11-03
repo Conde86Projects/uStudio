@@ -492,6 +492,16 @@ pub mod ponte {
             carga: QString,
         ) -> QString;
 
+        /// Vincula a câmera ao gatilho (M45.2):
+        /// `"ok|id|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_camera(
+            self: Pin<&mut Self>,
+            chave: QString,
+            camera: QString,
+            destino: QString,
+        ) -> QString;
+
         /// Vincula o salvamento ao ciclo de vida (M43.2):
         /// `"ok|sinal|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -1212,6 +1222,25 @@ impl ponte::Ponte {
             &String::from(&area),
             &String::from(&modo),
             &String::from(&carga),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Vincula a câmera ao gatilho (M45.2): o QML mudou, o
+    /// canvas recarrega para espelhar a fiação.
+    pub fn vincular_camera(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        camera: QString,
+        destino: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_camera(
+            &String::from(&chave),
+            &String::from(&camera),
+            &String::from(&destino),
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());

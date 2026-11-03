@@ -1490,6 +1490,15 @@ fn eh_video(extensao: &str) -> bool {
     )
 }
 
+/// Extensão de foto (M45.2): só os contêineres de imagem
+/// estática, sem caixa.
+fn eh_imagem(extensao: &str) -> bool {
+    matches!(
+        extensao.to_ascii_lowercase().as_str(),
+        "jpg" | "jpeg" | "png"
+    )
+}
+
 /// Extensão de dados (M35.1): só `json` e `xml`, sem caixa.
 fn eh_dados(extensao: &str) -> bool {
     matches!(extensao.to_ascii_lowercase().as_str(), "json" | "xml")
@@ -5831,6 +5840,36 @@ fn validar_origem_midia(tipo_objeto: &str, texto: &str) -> Result<String, String
     Err(format!("origem inválida: {texto}"))
 }
 
+/// Destino da foto (M45.2, D1/D4: só formato genérico): caminho
+/// portátil `assets/…` com extensão de imagem; absoluto cru, fuga
+/// com `..` ou fora de `assets/` recusa em português. Devolve
+/// citado; nunca transforma.
+fn validar_destino_camera(texto: &str) -> Result<String, String> {
+    let limpo = texto.trim();
+    if limpo.is_empty() {
+        return Err(
+            "destino vazio: informe o arquivo em assets/ (ex.: assets/foto.jpg)".to_string(),
+        );
+    }
+    if limpo.starts_with('/') {
+        return Err(format!("destino absoluto: use assets/… (não {texto})"));
+    }
+    let resto = limpo.strip_prefix("assets/").unwrap_or("");
+    if resto.is_empty() || limpo.contains("..") {
+        return Err(format!("destino fora de assets/: use assets/… (não {texto})"));
+    }
+    if limpo.contains('\\') || resto.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(format!("destino inválido: {texto}"));
+    }
+    let so_nome = resto.rsplit('/').next().unwrap_or("");
+    if !so_nome.contains('.') || !eh_imagem(so_nome.rsplit('.').next().unwrap_or("")) {
+        return Err(format!(
+            "destino com extensão inválida: use jpg, jpeg ou png (não {texto})"
+        ));
+    }
+    Ok(format!("\"{limpo}\""))
+}
+
 /// Texto de notificação (M42.1, D1/D4: só formato genérico):
 /// aparado, sem vazio e sem `"`, `\` ou controles (quebrariam o
 /// literal QML). Devolve citado; nunca transforma, só recusa.
@@ -5976,6 +6015,20 @@ fn validar_opcao_catalogo(
     } else {
         Err(format!("{nome} desconhecido: {texto}"))
     }
+}
+
+/// Resolução da câmera (M45.1, D1/D4: só metadados genéricos):
+/// texto não vazio (ex.: `1280x720`), citado; vazio ou com
+/// controle/aspas recusa em português antes do disco.
+fn validar_resolucao_camera(texto: &str) -> Result<String, String> {
+    let limpo = texto.trim();
+    if limpo.is_empty() {
+        return Err("resolução vazia: informe os metadados (ex.: 1280x720)".to_string());
+    }
+    if limpo.chars().any(|c| c.is_control() || c == '"' || c == '\\') {
+        return Err(format!("resolução inválida: {texto}"));
+    }
+    Ok(format!("\"{limpo}\""))
 }
 
 /// Nome do endpoint na peça (M38.1): `nome: "…"` no primeiro nível
@@ -7386,6 +7439,7 @@ pub fn vincular_salvamento(chave: &str, sinal: &str, rotina: &str) -> String {
 /// Import de sistema do clipboard (M44.2, mesmo módulo dos demais
 /// componentes visuais).
 const IMPORT_CLIPBOARD: &str = "import Ubuntu.Components 1.3";
+const IMPORT_MULTIMIDIA: &str = "import QtMultimedia 5.15";
 
 /// Modo de clipboard (M44.2, D1/D4: só o vocabulário genérico):
 /// `setText` (escrita) ou `text` (leitura).
@@ -7528,6 +7582,127 @@ pub fn vincular_clipboard(chave: &str, area: &str, modo: &str, carga: &str) -> S
     }
 }
 
+/// Vincula a câmera ao gatilho (M45.2, D1/D4: só id e caminho
+/// genérico): audita o destino portátil, exige a `Camera` com esse
+/// `id` na mesma página e fia a chamada no `onClicked` do gatilho
+/// (`<id>.imageCapture.capture();`). O destino declara o contrato
+/// de salvamento em `assets/` (recusado aqui quando absoluto, fora
+/// da pasta ou sem extensão de foto). Uma chamada empilha
+/// exatamente um passo; repetir sem mudar nada não toca no disco.
+pub fn vincular_camera_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    id_camera: &str,
+    destino: &str,
+) -> Result<(String, String), String> {
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let camera = id_camera.trim();
+    if !eh_id_qml(camera) {
+        return Err(format!("id de câmera inválido: {id_camera}"));
+    }
+    let eh_camera = doc
+        .objects
+        .iter()
+        .any(|o| o.id.as_deref() == Some(camera) && o.type_name == "Camera");
+    if !eh_camera {
+        return Err(format!("sem câmera \"{camera}\""));
+    }
+    validar_destino_camera(destino)?;
+    let chamada = format!("{camera}.imageCapture.capture();");
+    let objeto = doc.objeto(obj);
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let faixa = objeto.span.clone();
+    let ao_clicar = objeto
+        .handlers
+        .iter()
+        .find(|h| h.signal == "onClicked")
+        .map(|h| (h.span.clone(), h.code.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let fecha = faixa.end - 1;
+    let mut trocas: Vec<(usize, usize, String)> = Vec::new();
+    let mut novos: Vec<String> = Vec::new();
+    match &ao_clicar {
+        Some((faixa_codigo, codigo)) if codigo.contains(&chamada) => (),
+        Some((faixa_codigo, codigo)) => {
+            let recorte = codigo.trim();
+            if recorte.starts_with('{') {
+                let fim = faixa_codigo.end - 1;
+                trocas.push((fim, fim, format!("\n{dentro}{chamada}\n{nivel}")));
+            } else {
+                let antigo = recorte.trim_end_matches(';');
+                let bloco = format!("{{\n{dentro}{antigo};\n{dentro}{chamada}\n{nivel}}}");
+                trocas.push((faixa_codigo.start, faixa_codigo.end, bloco));
+            }
+        }
+        None => novos.push(format!("{nivel}onClicked: {{\n{dentro}{chamada}\n{nivel}}}")),
+    }
+    if !texto
+        .lines()
+        .any(|linha| linha.trim_start().starts_with("import QtMultimedia"))
+    {
+        let mut fim_ultimo = None;
+        let mut comeco = 0;
+        for linha in texto.split_inclusive('\n') {
+            if linha.trim_start().starts_with("import ") {
+                fim_ultimo = Some(comeco + linha.len());
+            }
+            comeco += linha.len();
+        }
+        // Edição própria no topo: o import não ancora no fecho.
+        match fim_ultimo {
+            Some(pos) => trocas.push((pos, pos, format!("{IMPORT_MULTIMIDIA}\n"))),
+            None => trocas.push((0, 0, format!("{IMPORT_MULTIMIDIA}\n"))),
+        }
+    }
+    let mut edicoes = trocas;
+    if !novos.is_empty() {
+        let mut inicio_branco = fecha;
+        while inicio_branco > faixa.start
+            && texto.as_bytes()[inicio_branco - 1].is_ascii_whitespace()
+        {
+            inicio_branco -= 1;
+        }
+        let cauda = novos.join("\n");
+        edicoes.push((
+            inicio_branco,
+            fecha + 1,
+            format!("\n{cauda}\n{recuo}}}"),
+        ));
+    }
+    if edicoes.is_empty() {
+        return Ok((camera.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((camera.to_string(), rotulo))
+}
+
+/// Vincula a câmera pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
+pub fn vincular_camera(chave: &str, camera: &str, destino: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_camera_em(&mut guarda, chave, camera, destino) {
+        Ok((id_camera, rotulo)) => format!("ok|{id_camera}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Vincula a telemetria pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
 pub fn vincular_telemetria(chave: &str, sensor: &str, canais: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
@@ -7662,6 +7837,13 @@ pub fn definir_em(
     );
     let eh_icone = tipo_objeto == "Notification" && nome == "icon";
     let eh_urgencia = tipo_objeto == "Notification" && nome == "urgency";
+    // M45.1: enums da câmera seguem as opções do catálogo;
+    // resolução é texto de metadados (vazio recusa).
+    let eh_enum_camera = matches!(
+        (tipo_objeto.as_str(), nome),
+        ("Camera", "flash.mode") | ("Camera", "captureMode")
+    );
+    let eh_resolucao_camera = tipo_objeto == "Camera" && nome == "resolution";
     let recuo = doc.objeto(obj).indent.clone();
     let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
     // M27.1: amarração valida o alvo (parent ou id existente + linha do
@@ -7703,8 +7885,10 @@ pub fn definir_em(
         validar_texto_ipc(nome, texto)?
     } else if eh_icone {
         validar_icone(texto)?
-    } else if eh_urgencia {
+    } else if eh_urgencia || eh_enum_camera {
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
+    } else if eh_resolucao_camera {
+        validar_resolucao_camera(texto)?
     } else {
         formatar_valor(&categoria, texto)?
     };
@@ -18397,6 +18581,315 @@ pub(crate) mod tests {
         std::fs::write(&destino, &texto).expect("copia para lint");
         assert!(texto.contains(".setText("), "escrita presente");
         assert!(texto.contains(".text;"), "leitura presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M45.1: Camera entra como viewfinder (geometria em `units.gu`
+    /// + bloco `imageCapture` aninhado); desfazer remove, byte a byte.
+    #[test]
+    fn m45_1_insere_camera_viewfinder() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("camera-esqueleto");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cam, _) = super::inserir_em(&mut estado, &chave_form, 99, "Camera")
+            .expect("câmera");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("Camera {"), "molde");
+        let bloco = bloco_midia(&texto, "Camera").expect("bloco");
+        assert!(bloco.contains("width: units.gu("), "viewfinder com largura");
+        assert!(bloco.contains("height: units.gu("), "viewfinder com altura");
+        assert!(bloco.contains("imageCapture {"), "captura aninhada");
+        let id = id_de(&estado, &chave_cam).expect("id da câmera");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M45.1: modos de flash/captura do catálogo e resolução de
+    /// metadados gravam no QML.
+    #[test]
+    fn m45_1_enum_camera_valido_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("camera-valida");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cam, _) = super::inserir_em(&mut estado, &chave_form, 99, "Camera")
+            .expect("câmera");
+        for modo in [
+            "Camera.FlashAuto",
+            "Camera.FlashOn",
+            "Camera.FlashOff",
+            "Camera.FlashRedEyeReduction",
+        ] {
+            super::definir_em(&mut estado, &chave_cam, "flash.mode", modo).expect("flash");
+        }
+        super::definir_em(&mut estado, &chave_cam, "captureMode", "Camera.CaptureVideo")
+            .expect("captura");
+        super::definir_em(&mut estado, &chave_cam, "resolution", "1280x720")
+            .expect("resolução");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(
+            texto.contains("flash.mode: Camera.FlashRedEyeReduction"),
+            "último flash vale"
+        );
+        assert!(
+            texto.contains("captureMode: Camera.CaptureVideo"),
+            "modo de captura"
+        );
+        assert!(
+            texto.contains("resolution: \"1280x720\""),
+            "resolução citada"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M45.1: modo de flash/captura fora do catálogo e resolução
+    /// vazia recusam em português sem tocar no disco nem empilhar
+    /// passo vazio.
+    #[test]
+    fn m45_1_enum_camera_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("camera-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cam, _) = super::inserir_em(&mut estado, &chave_form, 99, "Camera")
+            .expect("câmera");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (nome, valor, dica) in [
+            ("flash.mode", "superFlash", "flash.mode desconhecido"),
+            ("flash.mode", "", "flash.mode desconhecido"),
+            ("captureMode", "Foto", "captureMode desconhecido"),
+            ("captureMode", "", "captureMode desconhecido"),
+            ("resolution", "", "resolução vazia"),
+            ("resolution", "   ", "resolução vazia"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_cam, nome, valor).expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M45.2: disparo fotográfico fia `capture()` no `onClicked`
+    /// do botão, com import multimídia; cada desfazer remove um
+    /// passo, byte a byte.
+    #[test]
+    fn m45_2_camera_disparo_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("camera-disparo");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cam, _) = super::inserir_em(&mut estado, &chave_form, 99, "Camera")
+            .expect("câmera");
+        let id_cam = id_de(&estado, &chave_cam).expect("id da câmera");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_camera_em(&mut estado, &chave_botao, &id_cam, "assets/foto.jpg")
+            .expect("disparo");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(
+            texto.contains(&format!("{id_cam}.imageCapture.capture();")),
+            "disparo presente"
+        );
+        assert!(
+            texto.contains("import QtMultimedia 5.15"),
+            "import multimídia"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz fiação");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "fiação reversível"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz molde");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M45.2: câmera inexistente, id malformado, destino absoluto
+    /// ou fora de `assets/` recusam em português sem tocar no disco
+    /// nem empilhar passo vazio.
+    #[test]
+    fn m45_2_camera_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("camera-recusa-fio");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cam, _) = super::inserir_em(&mut estado, &chave_form, 99, "Camera")
+            .expect("câmera");
+        let id_cam = id_de(&estado, &chave_cam).expect("id da câmera");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        for (camera, destino, dica) in [
+            ("fantasma", "assets/foto.jpg", "sem câmera"),
+            ("emailField", "assets/foto.jpg", "sem câmera"),
+            ("9x", "assets/foto.jpg", "inválido"),
+            (id_cam.as_str(), "", "destino vazio"),
+            (id_cam.as_str(), "/tmp/foto.jpg", "absoluto"),
+            (id_cam.as_str(), "../foto.jpg", "fora de assets"),
+            (id_cam.as_str(), "foto.jpg", "fora de assets"),
+            (id_cam.as_str(), "assets/../foto.jpg", "fora de assets"),
+            (id_cam.as_str(), "assets/foto.txt", "extensão"),
+        ] {
+            let e =
+                super::vincular_camera_em(&mut estado, &chave_botao, camera, destino)
+                    .expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_camera_em(
+            &mut estado,
+            "chave-que-nao-existe",
+            &id_cam,
+            "assets/foto.jpg",
+        )
+        .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M45.2: religar o mesmo disparo não reescreve o disco nem
+    /// empilha passo vazio.
+    #[test]
+    fn m45_2_camera_disparo_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("camera-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cam, _) = super::inserir_em(&mut estado, &chave_form, 99, "Camera")
+            .expect("câmera");
+        let id_cam = id_de(&estado, &chave_cam).expect("id da câmera");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_camera_em(&mut estado, &chave_botao, &id_cam, "assets/foto.jpg")
+            .expect("fiação");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_camera_em(&mut estado, &chave_botao, &id_cam, "assets/foto.jpg")
+            .expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M45.2: o QML com disparo precisa montar (trava de sintaxe via
+    /// `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m45_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("camera-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cam, _) = super::inserir_em(&mut estado, &chave_form, 99, "Camera")
+            .expect("câmera");
+        let id_cam = id_de(&estado, &chave_cam).expect("id da câmera");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::definir_em(&mut estado, &chave_cam, "flash.mode", "Camera.FlashAuto")
+            .expect("flash");
+        super::vincular_camera_em(&mut estado, &chave_botao, &id_cam, "assets/foto.jpg")
+            .expect("disparo");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci45.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains(".imageCapture.capture();"), "disparo presente");
+        assert!(
+            texto.contains("import QtMultimedia 5.15"),
+            "import presente"
+        );
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 

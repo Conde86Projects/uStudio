@@ -1,0 +1,41 @@
+type = "Camera"
+label = "Câmera"
+group = "Hardware"
+aceita_filhos = false
+sinais = ["imageCaptured"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Camera {
+    id: ${id}
+    width: units.gu(30)
+    height: units.gu(23)
+    imageCapture {
+    }
+}
+'''
+
+[[propriedades]]
+nome = "flash.mode"
+rotulo = "Flash"
+tipo = "nome"
+secao = "Câmera"
+controle = "lista"
+opcoes = ["Camera.FlashAuto", "Camera.FlashOn", "Camera.FlashOff", "Camera.FlashRedEyeReduction"]
+padrao = "Camera.FlashAuto"
+
+[[propriedades]]
+nome = "captureMode"
+rotulo = "Modo de captura"
+tipo = "nome"
+secao = "Câmera"
+controle = "lista"
+opcoes = ["Camera.CaptureStillImage", "Camera.CaptureVideo"]
+padrao = "Camera.CaptureStillImage"
+
+[[propriedades]]
+nome = "resolution"
+rotulo = "Resolução"
+tipo = "texto"
+secao = "Câmera"
+controle = "campo"
+padrao = "\"\""

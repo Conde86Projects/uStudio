@@ -410,12 +410,12 @@ mod testes {
     /// T31: a paleta lista os componentes agrupados e ordenados
     /// (M39.1 soma Audio e Video aos 32; M41.1 soma PositionSource e
     /// Accelerometer; M42.1 soma Notification; M43.1 soma Lifecycle;
-    /// M44.1 soma Clipboard e ContentPeer).
+    /// M44.1 soma Clipboard e ContentPeer; M45.1 soma Camera).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 40, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 41, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -425,6 +425,62 @@ mod testes {
         let mut ordenados = todos.clone();
         ordenados.sort_by(|a, b| (&a.2, &a.1, &a.0).cmp(&(&b.2, &b.1, &b.0)));
         assert_eq!(todos, ordenados, "ordem grupo→rótulo");
+    }
+
+    /// M45.1: `Camera` é hardware com captura aninhada — modos de
+    /// flash e captura nas opções do catálogo, resolução como texto
+    /// de metadados, grupo `Hardware`, sem filhos.
+    #[test]
+    fn camera_tem_enums_e_captura() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        assert!(
+            todos
+                .iter()
+                .any(|(t, r, g)| t == "Camera" && r == "Câmera" && g == "Hardware"),
+            "paleta tem Câmera no Hardware: {todos:?}"
+        );
+        assert!(!cat.aceita_filhos("Camera"), "câmera não aceita filho");
+        assert!(
+            cat.sinais_de("Camera").contains(&"imageCaptured".to_string()),
+            "sinal de captura"
+        );
+        let flash = cat
+            .propriedade("Camera", "flash.mode")
+            .expect("Camera.flash.mode existe");
+        assert_eq!(flash.controle, "lista");
+        for modo in [
+            "Camera.FlashAuto",
+            "Camera.FlashOn",
+            "Camera.FlashOff",
+            "Camera.FlashRedEyeReduction",
+        ] {
+            assert!(
+                flash.opcoes.contains(&modo.to_string()),
+                "flash tem {modo}: {:?}",
+                flash.opcoes
+            );
+        }
+        let captura = cat
+            .propriedade("Camera", "captureMode")
+            .expect("Camera.captureMode existe");
+        assert_eq!(captura.controle, "lista");
+        assert!(
+            captura
+                .opcoes
+                .contains(&"Camera.CaptureStillImage".to_string()),
+            "captura tem foto: {:?}",
+            captura.opcoes
+        );
+        assert!(
+            captura.opcoes.contains(&"Camera.CaptureVideo".to_string()),
+            "captura tem vídeo: {:?}",
+            captura.opcoes
+        );
+        let resolucao = cat
+            .propriedade("Camera", "resolution")
+            .expect("Camera.resolution existe");
+        assert_eq!(resolucao.tipo, "texto");
     }
 
     /// M20.1: amarra estrutural da navegação global — só o par
