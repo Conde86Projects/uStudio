@@ -1,0 +1,26 @@
+type = "ContentPeer"
+label = "Par de Conteúdo"
+group = "Estrutura"
+aceita_filhos = false
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+ContentPeer {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "tipo"
+rotulo = "Tipo de Conteúdo"
+tipo = "texto"
+secao = "Compartilhamento"
+controle = "campo"
+padrao = "\"\""
+
+[[propriedades]]
+nome = "manipulador"
+rotulo = "Manipulador"
+tipo = "texto"
+secao = "Compartilhamento"
+controle = "campo"
+padrao = "\"\""

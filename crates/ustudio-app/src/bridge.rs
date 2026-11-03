@@ -481,6 +481,17 @@ pub mod ponte {
             canais: QString,
         ) -> QString;
 
+        /// Vincula o clipboard ao gatilho (M44.2):
+        /// `"ok|id|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_clipboard(
+            self: Pin<&mut Self>,
+            chave: QString,
+            area: QString,
+            modo: QString,
+            carga: QString,
+        ) -> QString;
+
         /// Vincula o salvamento ao ciclo de vida (M43.2):
         /// `"ok|sinal|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -1180,6 +1191,27 @@ impl ponte::Ponte {
             &String::from(&chave),
             &String::from(&sensor),
             &String::from(&canais),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Vincula o clipboard ao gatilho (M44.2): o QML mudou, o
+    /// canvas recarrega para espelhar a fiação.
+    pub fn vincular_clipboard(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        area: QString,
+        modo: QString,
+        carga: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_clipboard(
+            &String::from(&chave),
+            &String::from(&area),
+            &String::from(&modo),
+            &String::from(&carga),
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());

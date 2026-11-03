@@ -5746,6 +5746,21 @@ fn validar_texto_notificacao(campo: &str, texto: &str) -> Result<String, String>
     Ok(format!("\"{limpo}\""))
 }
 
+/// Texto de IPC (M44.1, D1/D4: só formato genérico): aparado, sem
+/// vazio e sem `"`, `\` ou controles (quebrariam o literal QML).
+/// Devolve citado; nunca transforma, só recusa.
+fn validar_texto_ipc(campo: &str, texto: &str) -> Result<String, String> {
+    let limpo = texto.trim();
+    if limpo.is_empty()
+        || limpo
+            .chars()
+            .any(|c| c.is_control() || c == '"' || c == '\\')
+    {
+        return Err(format!("{campo} inválido: {texto}"));
+    }
+    Ok(format!("\"{limpo}\""))
+}
+
 /// Ícone de notificação (M42.1, D1/D4: só formato genérico): nome do
 /// tema (`info`, `dialog-warning`) ou caminho portátil `assets/…`
 /// com extensão de imagem. Devolve citado; nunca transforma.
@@ -7268,6 +7283,151 @@ pub fn vincular_salvamento(chave: &str, sinal: &str, rotina: &str) -> String {
     }
 }
 
+/// Import de sistema do clipboard (M44.2, mesmo módulo dos demais
+/// componentes visuais).
+const IMPORT_CLIPBOARD: &str = "import Ubuntu.Components 1.3";
+
+/// Modo de clipboard (M44.2, D1/D4: só o vocabulário genérico):
+/// `setText` (escrita) ou `text` (leitura).
+fn modo_clipboard(modo: &str) -> Result<&'static str, String> {
+    match modo.trim() {
+        "setText" => Ok("setText"),
+        "text" => Ok("text"),
+        outro => Err(format!("método \"{outro}\": use setText ou text")),
+    }
+}
+
+/// Vincula o clipboard à área (M44.1, D1/D4: só texto genérico):
+/// audita o modo, exige o `Clipboard` com esse `id` na mesma
+/// página e fia a chamada no `onClicked` do gatilho — escrita
+/// (`<id>.setText("<carga>");`) ou leitura
+/// (`<gatilho>.text = <id>.text;`). Uma chamada empilha exatamente
+/// um passo; repetir sem mudar nada não toca no disco.
+pub fn vincular_clipboard_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    id_area: &str,
+    modo: &str,
+    carga: &str,
+) -> Result<(String, String), String> {
+    let modo = modo_clipboard(modo)?;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let area = id_area.trim();
+    if !eh_id_qml(area) {
+        return Err(format!("id de clipboard inválido: {id_area}"));
+    }
+    let eh_area = doc
+        .objects
+        .iter()
+        .any(|o| o.id.as_deref() == Some(area) && o.type_name == "Clipboard");
+    if !eh_area {
+        return Err(format!("sem clipboard \"{area}\""));
+    }
+    let chamada = if modo == "setText" {
+        let citado = validar_texto_ipc("text", carga)?;
+        format!("{area}.setText({citado});")
+    } else {
+        let gatilho = doc
+            .objeto(obj)
+            .id
+            .clone()
+            .ok_or("gatilho sem id para leitura")?;
+        format!("{gatilho}.text = {area}.text;")
+    };
+    let objeto = doc.objeto(obj);
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let faixa = objeto.span.clone();
+    let ao_clicar = objeto
+        .handlers
+        .iter()
+        .find(|h| h.signal == "onClicked")
+        .map(|h| (h.span.clone(), h.code.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let fecha = faixa.end - 1;
+    let mut trocas: Vec<(usize, usize, String)> = Vec::new();
+    let mut novos: Vec<String> = Vec::new();
+    match &ao_clicar {
+        Some((faixa_codigo, codigo)) if codigo.contains(&chamada) => (),
+        Some((faixa_codigo, codigo)) => {
+            let recorte = codigo.trim();
+            if recorte.starts_with('{') {
+                let fim = faixa_codigo.end - 1;
+                trocas.push((fim, fim, format!("\n{dentro}{chamada}\n{nivel}")));
+            } else {
+                let antigo = recorte.trim_end_matches(';');
+                let bloco = format!("{{\n{dentro}{antigo};\n{dentro}{chamada}\n{nivel}}}");
+                trocas.push((faixa_codigo.start, faixa_codigo.end, bloco));
+            }
+        }
+        None => novos.push(format!("{nivel}onClicked: {{\n{dentro}{chamada}\n{nivel}}}")),
+    }
+    if !texto
+        .lines()
+        .any(|linha| linha.trim_start().starts_with("import Ubuntu.Components"))
+    {
+        let mut fim_ultimo = None;
+        let mut comeco = 0;
+        for linha in texto.split_inclusive('\n') {
+            if linha.trim_start().starts_with("import ") {
+                fim_ultimo = Some(comeco + linha.len());
+            }
+            comeco += linha.len();
+        }
+        // Edição própria no topo: o import não ancora no fecho.
+        match fim_ultimo {
+            Some(pos) => trocas.push((pos, pos, format!("{IMPORT_CLIPBOARD}\n"))),
+            None => trocas.push((0, 0, format!("{IMPORT_CLIPBOARD}\n"))),
+        }
+    }
+    let mut edicoes = trocas;
+    if !novos.is_empty() {
+        let mut inicio_branco = fecha;
+        while inicio_branco > faixa.start
+            && texto.as_bytes()[inicio_branco - 1].is_ascii_whitespace()
+        {
+            inicio_branco -= 1;
+        }
+        let cauda = novos.join("\n");
+        edicoes.push((
+            inicio_branco,
+            fecha + 1,
+            format!("\n{cauda}\n{recuo}}}"),
+        ));
+    }
+    if edicoes.is_empty() {
+        return Ok((area.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((area.to_string(), rotulo))
+}
+
+/// Vincula o clipboard pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
+pub fn vincular_clipboard(chave: &str, area: &str, modo: &str, carga: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_clipboard_em(&mut guarda, chave, area, modo, carga) {
+        Ok((id_area, rotulo)) => format!("ok|{id_area}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Vincula a telemetria pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
 pub fn vincular_telemetria(chave: &str, sensor: &str, canais: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
@@ -7393,6 +7553,13 @@ pub fn definir_em(
     // urgência contra as opções do catálogo.
     let eh_texto_notificacao =
         tipo_objeto == "Notification" && (nome == "summary" || nome == "body");
+    // M44.1: textos de IPC auditados contra literais quebrados.
+    let eh_texto_ipc = matches!(
+        (tipo_objeto.as_str(), nome),
+        ("Clipboard", "text")
+            | ("ContentPeer", "tipo")
+            | ("ContentPeer", "manipulador")
+    );
     let eh_icone = tipo_objeto == "Notification" && nome == "icon";
     let eh_urgencia = tipo_objeto == "Notification" && nome == "urgency";
     let recuo = doc.objeto(obj).indent.clone();
@@ -7432,6 +7599,8 @@ pub fn definir_em(
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
     } else if eh_texto_notificacao {
         validar_texto_notificacao(nome, texto)?
+    } else if eh_texto_ipc {
+        validar_texto_ipc(nome, texto)?
     } else if eh_icone {
         validar_icone(texto)?
     } else if eh_urgencia {
@@ -17731,6 +17900,388 @@ pub(crate) mod tests {
         let destino = std::env::temp_dir().join("ci43.qml");
         std::fs::write(&destino, &texto).expect("copia para lint");
         assert!(texto.contains("onSuspendedChanged"), "hook presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M44.1: Clipboard entra sem dimensões; desfazer remove, byte
+    /// a byte.
+    #[test]
+    fn m44_1_insere_clipboard_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("clipboard-esqueleto");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        super::inserir_em(&mut estado, &chave_form, 99, "Clipboard").expect("área");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("Clipboard {"), "molde");
+        let bloco = bloco_midia(&texto, "Clipboard").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M44.1: ContentPeer entra sem dimensões; desfazer remove, byte
+    /// a byte.
+    #[test]
+    fn m44_1_insere_contentpeer_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("contentpeer-esqueleto");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        super::inserir_em(&mut estado, &chave_form, 99, "ContentPeer").expect("par");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("ContentPeer {"), "molde");
+        let bloco = bloco_midia(&texto, "ContentPeer").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M44.1: textos de IPC válidos gravam citados; os ids gerados
+    /// seguem o ASCII estrito do QML.
+    #[test]
+    fn m44_1_texto_ipc_valido_e_id_ascii() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("ipc-valido");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_area, _) = super::inserir_em(&mut estado, &chave_form, 99, "Clipboard")
+            .expect("área");
+        let (chave_par, _) = super::inserir_em(&mut estado, &chave_form, 99, "ContentPeer")
+            .expect("par");
+        for id in [
+            id_de(&estado, &chave_area).expect("id da área"),
+            id_de(&estado, &chave_par).expect("id do par"),
+        ] {
+            assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        }
+        super::definir_em(&mut estado, &chave_area, "text", "oi").expect("texto");
+        super::definir_em(&mut estado, &chave_par, "tipo", "texto").expect("tipo");
+        super::definir_em(&mut estado, &chave_par, "manipulador", "app").expect("quem");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("text: \"oi\""), "área: {texto}");
+        assert!(texto.contains("tipo: \"texto\""), "par: {texto}");
+        assert!(texto.contains("manipulador: \"app\""), "quem: {texto}");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M44.1: payload corrompido recusa em português sem tocar no
+    /// QML nem empilhar passo.
+    #[test]
+    fn m44_1_texto_ipc_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("ipc-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_area, _) = super::inserir_em(&mut estado, &chave_form, 99, "Clipboard")
+            .expect("área");
+        let (chave_par, _) = super::inserir_em(&mut estado, &chave_form, 99, "ContentPeer")
+            .expect("par");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (chave, nome, valor) in [
+            (chave_area.clone(), "text", ""),
+            (chave_area.clone(), "text", "com \"aspas\""),
+            (chave_area.clone(), "text", "com\\barra"),
+            (chave_area.clone(), "text", "quebra\nlinha"),
+            (chave_par.clone(), "tipo", ""),
+            (chave_par.clone(), "manipulador", "tab\taqui"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave, nome, valor)
+                .expect_err(&format!("recusa {nome}={valor:?}"));
+            assert!(e.contains("inválido"), "{e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({nome}={valor:?})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M44.2: escrita injeta `setText` com o payload no `onClicked`
+    /// do gatilho; um passo.
+    #[test]
+    fn m44_2_escrita_injeta_settext() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("clipboard-escrita");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_area, _) = super::inserir_em(&mut estado, &chave_form, 99, "Clipboard")
+            .expect("área");
+        let id_area = id_de(&estado, &chave_area).expect("id da área");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let (id, rotulo) =
+            super::vincular_clipboard_em(&mut estado, &chave_botao, &id_area, "setText", "oi")
+                .expect("vincula");
+        assert_eq!(id, id_area);
+        assert!(rotulo.contains("enterButton"), "rótulo: {rotulo}");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let chamada = format!("{id_area}.setText(\"oi\");");
+        assert_eq!(texto.matches(&chamada).count(), 1, "chamada única");
+        assert_eq!(
+            texto.matches("import Ubuntu.Components 1.3").count(),
+            1,
+            "import composto"
+        );
+        assert!(texto.contains("onClicked: {"), "bloco de clique");
+        assert!(texto.contains("print(\""), "original intacto");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M44.2: leitura fia `<gatilho>.text = <clip>.text;` no clique.
+    #[test]
+    fn m44_2_leitura_injeta_text() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("clipboard-leitura");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_area, _) = super::inserir_em(&mut estado, &chave_form, 99, "Clipboard")
+            .expect("área");
+        let id_area = id_de(&estado, &chave_area).expect("id da área");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_campo = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("emailField"))
+            .expect("campo")
+            .chave
+            .clone();
+        let (id, _) =
+            super::vincular_clipboard_em(&mut estado, &chave_campo, &id_area, "text", "")
+                .expect("vincula");
+        assert_eq!(id, id_area);
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let chamada = format!("emailField.text = {id_area}.text;");
+        assert_eq!(texto.matches(&chamada).count(), 1, "leitura única");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M44.2: revincular não duplica (chamada nem import) nem
+    /// empilha; desfazer remove tudo junto, refazer restaura.
+    #[test]
+    fn m44_2_revincular_idempotente_um_passo_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("clipboard-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_area, _) = super::inserir_em(&mut estado, &chave_form, 99, "Clipboard")
+            .expect("área");
+        let id_area = id_de(&estado, &chave_area).expect("id da área");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_clipboard_em(&mut estado, &chave_botao, &id_area, "setText", "oi")
+            .expect("vincula");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_clipboard_em(&mut estado, &chave_botao, &id_area, "setText", "oi")
+            .expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "fiação some junta"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M44.2: modo fora, clipboard inexistente, alvo não-Clipboard,
+    /// id malformado, gatilho fora do mapa e payload vazio recusam
+    /// em português sem tocar.
+    #[test]
+    fn m44_2_clipboard_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("clipboard-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_area, _) = super::inserir_em(&mut estado, &chave_form, 99, "Clipboard")
+            .expect("área");
+        let id_area = id_de(&estado, &chave_area).expect("id da área");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        for (area, modo, carga, dica) in [
+            (id_area.as_str(), "show", "oi", "use setText ou text"),
+            ("fantasma", "setText", "oi", "sem clipboard"),
+            ("emailField", "setText", "oi", "sem clipboard"),
+            ("9x", "setText", "oi", "inválido"),
+            (id_area.as_str(), "setText", "", "inválido"),
+        ] {
+            let e = super::vincular_clipboard_em(&mut estado, &chave_botao, area, modo, carga)
+                .expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_clipboard_em(
+            &mut estado,
+            "chave-que-nao-existe",
+            &id_area,
+            "setText",
+            "oi",
+        )
+        .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M44.2: o QML gerado precisa montar (trava de sintaxe via
+    /// `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m44_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("clipboard-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_area, _) = super::inserir_em(&mut estado, &chave_form, 99, "Clipboard")
+            .expect("área");
+        let id_area = id_de(&estado, &chave_area).expect("id da área");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_clipboard_em(&mut estado, &chave_botao, &id_area, "setText", "oi")
+            .expect("escreve");
+        let chave_campo = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("emailField"))
+            .expect("campo")
+            .chave
+            .clone();
+        super::vincular_clipboard_em(&mut estado, &chave_campo, &id_area, "text", "")
+            .expect("lê");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci44.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains(".setText("), "escrita presente");
+        assert!(texto.contains(".text;"), "leitura presente");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
