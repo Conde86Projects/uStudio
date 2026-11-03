@@ -409,12 +409,12 @@ mod testes {
 
     /// T31: a paleta lista os componentes agrupados e ordenados
     /// (M39.1 soma Audio e Video aos 32; M41.1 soma PositionSource e
-    /// Accelerometer).
+    /// Accelerometer; M42.1 soma Notification).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 36, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 37, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()

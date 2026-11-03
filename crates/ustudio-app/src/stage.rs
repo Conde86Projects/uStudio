@@ -5731,6 +5731,93 @@ fn validar_origem_midia(tipo_objeto: &str, texto: &str) -> Result<String, String
     Err(format!("origem inválida: {texto}"))
 }
 
+/// Texto de notificação (M42.1, D1/D4: só formato genérico):
+/// aparado, sem vazio e sem `"`, `\` ou controles (quebrariam o
+/// literal QML). Devolve citado; nunca transforma, só recusa.
+fn validar_texto_notificacao(campo: &str, texto: &str) -> Result<String, String> {
+    let limpo = texto.trim();
+    if limpo.is_empty()
+        || limpo
+            .chars()
+            .any(|c| c.is_control() || c == '"' || c == '\\')
+    {
+        return Err(format!("{campo} inválido: {texto}"));
+    }
+    Ok(format!("\"{limpo}\""))
+}
+
+/// Ícone de notificação (M42.1, D1/D4: só formato genérico): nome do
+/// tema (`info`, `dialog-warning`) ou caminho portátil `assets/…`
+/// com extensão de imagem. Devolve citado; nunca transforma.
+fn validar_icone(texto: &str) -> Result<String, String> {
+    let limpo = texto.trim();
+    if !limpo.contains('/') {
+        if !limpo.is_empty()
+            && limpo
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
+        {
+            return Ok(format!("\"{limpo}\""));
+        }
+        return Err(format!("ícone inválido: {texto}"));
+    }
+    let resto = limpo.strip_prefix("assets/").unwrap_or("");
+    let so_nome = resto.rsplit('/').next().unwrap_or("");
+    let valida = !resto.is_empty()
+        && !limpo.contains("..")
+        && !limpo.contains('\\')
+        && resto.chars().all(|c| !c.is_whitespace() && !c.is_control())
+        && so_nome.contains('.')
+        && matches!(
+            so_nome.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str(),
+            "png" | "svg" | "jpg" | "jpeg"
+        );
+    if valida {
+        Ok(format!("\"{limpo}\""))
+    } else {
+        Err(format!("ícone inválido: {texto}"))
+    }
+}
+
+/// Import de sistema da notificação (M42.1).
+const IMPORT_NOTIFICACAO: &str = "import Ubuntu.Components 1.3";
+
+/// Garante o import de sistema no topo da página (M42.1, D1/D4: só
+/// texto genérico): após o último `import`, uma vez só. Devolve
+/// `true` quando gravou (um passo), `false` quando já estava lá.
+pub fn garantir_import_notificacao_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+) -> Result<bool, String> {
+    let (alvo, doc, _) = alvo_por_chave(estado, chave)?;
+    let texto = doc.text.clone();
+    if texto
+        .lines()
+        .any(|linha| linha.trim_start().starts_with("import Ubuntu.Components"))
+    {
+        return Ok(false);
+    }
+    let mut fim_ultimo = None;
+    let mut comeco = 0;
+    for linha in texto.split_inclusive('\n') {
+        if linha.trim_start().starts_with("import ") {
+            fim_ultimo = Some(comeco + linha.len());
+        }
+        comeco += linha.len();
+    }
+    let mut novo = texto;
+    match fim_ultimo {
+        Some(pos) => novo.insert_str(pos, &format!("{IMPORT_NOTIFICACAO}\n")),
+        None => novo.insert_str(0, &format!("{IMPORT_NOTIFICACAO}\n")),
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok(true)
+}
+
 /// Volume de mídia (M39.1): número real entre 0.0 e 1.0.
 fn validar_volume(texto: &str) -> Result<(), String> {
     let valor: f64 = texto
@@ -5755,9 +5842,9 @@ fn validar_intervalo_sensor(texto: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Método de posicionamento (M41.1, D1/D4: só vocabulário do
-/// catálogo): precisa constar nas `opcoes` do TOML.
-fn validar_metodo_posicionamento(
+/// Opção do catálogo (M41.1, D1/D4: só vocabulário do TOML):
+/// precisa constar nas `opcoes` da propriedade.
+fn validar_opcao_catalogo(
     cat: &ustudio_core::catalog::Catalogo,
     tipo_objeto: &str,
     nome: &str,
@@ -6877,6 +6964,136 @@ pub fn vincular_telemetria_em(
     Ok((sensor_id.to_string(), rotulo))
 }
 
+/// Método de disparo (M42.2, D1/D4: só o vocabulário genérico):
+/// `show`, o verbo nativo de exibição.
+fn metodo_disparo(metodo: &str) -> Result<&'static str, String> {
+    match metodo.trim() {
+        "show" => Ok("show"),
+        outro => Err(format!("método \"{outro}\": use show")),
+    }
+}
+
+/// Vincula o disparo à notificação (M42.1, D1/D4: só texto genérico):
+/// audita o verbo, exige a `Notification` com esse `id` na mesma
+/// página, compõe o import de sistema e fia `<id>.show();` no
+/// `onClicked` do gatilho. Uma chamada empilha exatamente um passo;
+/// repetir sem mudar nada não toca no disco.
+pub fn vincular_disparo_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    id_notificacao: &str,
+    metodo: &str,
+) -> Result<(String, String), String> {
+    let metodo = metodo_disparo(metodo)?;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let aviso = id_notificacao.trim();
+    if !eh_id_qml(aviso) {
+        return Err(format!("id de notificação inválido: {id_notificacao}"));
+    }
+    let eh_nota = doc
+        .objects
+        .iter()
+        .any(|o| o.id.as_deref() == Some(aviso) && o.type_name == "Notification");
+    if !eh_nota {
+        return Err(format!("sem notificação \"{aviso}\""));
+    }
+    let objeto = doc.objeto(obj);
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let faixa = objeto.span.clone();
+    let ao_clicar = objeto
+        .handlers
+        .iter()
+        .find(|h| h.signal == "onClicked")
+        .map(|h| (h.span.clone(), h.code.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let fecha = faixa.end - 1;
+
+    let chamada = format!("{aviso}.{metodo}();");
+    let mut trocas: Vec<(usize, usize, String)> = Vec::new();
+    let mut novos: Vec<String> = Vec::new();
+    match &ao_clicar {
+        Some((faixa_codigo, codigo)) if codigo.contains(&chamada) => (),
+        Some((faixa_codigo, codigo)) => {
+            let recorte = codigo.trim();
+            if recorte.starts_with('{') {
+                let fim = faixa_codigo.end - 1;
+                trocas.push((fim, fim, format!("\n{dentro}{chamada}\n{nivel}")));
+            } else {
+                let antigo = recorte.trim_end_matches(';');
+                let bloco = format!("{{\n{dentro}{antigo};\n{dentro}{chamada}\n{nivel}}}");
+                trocas.push((faixa_codigo.start, faixa_codigo.end, bloco));
+            }
+        }
+        None => novos.push(format!("{nivel}onClicked: {{\n{dentro}{chamada}\n{nivel}}}")),
+    }
+    if !texto
+        .lines()
+        .any(|linha| linha.trim_start().starts_with("import Ubuntu.Components"))
+    {
+        let mut fim_ultimo = None;
+        let mut comeco = 0;
+        for linha in texto.split_inclusive('\n') {
+            if linha.trim_start().starts_with("import ") {
+                fim_ultimo = Some(comeco + linha.len());
+            }
+            comeco += linha.len();
+        }
+        // Edição própria no topo: o import não ancora no fecho.
+        match fim_ultimo {
+            Some(pos) => trocas.push((pos, pos, format!("{IMPORT_NOTIFICACAO}\n"))),
+            None => trocas.push((0, 0, format!("{IMPORT_NOTIFICACAO}\n"))),
+        }
+    }
+
+    let mut edicoes = trocas;
+    if !novos.is_empty() {
+        let mut inicio_branco = fecha;
+        while inicio_branco > faixa.start
+            && texto.as_bytes()[inicio_branco - 1].is_ascii_whitespace()
+        {
+            inicio_branco -= 1;
+        }
+        let cauda = novos.join("\n");
+        edicoes.push((
+            inicio_branco,
+            fecha + 1,
+            format!("\n{cauda}\n{recuo}}}"),
+        ));
+    }
+    if edicoes.is_empty() {
+        return Ok((aviso.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((aviso.to_string(), rotulo))
+}
+
+/// Vincula o disparo pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
+pub fn vincular_disparo(chave: &str, notificacao: &str, metodo: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_disparo_em(&mut guarda, chave, notificacao, metodo) {
+        Ok((aviso, rotulo)) => format!("ok|{aviso}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Vincula a telemetria pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
 pub fn vincular_telemetria(chave: &str, sensor: &str, canais: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
@@ -6998,6 +7215,12 @@ pub fn definir_em(
     );
     let eh_metodo_posicionamento =
         tipo_objeto == "PositionSource" && nome == "preferredPositioningMethods";
+    // M42.1: summary/body auditados, ícone do tema ou de assets/,
+    // urgência contra as opções do catálogo.
+    let eh_texto_notificacao =
+        tipo_objeto == "Notification" && (nome == "summary" || nome == "body");
+    let eh_icone = tipo_objeto == "Notification" && nome == "icon";
+    let eh_urgencia = tipo_objeto == "Notification" && nome == "urgency";
     let recuo = doc.objeto(obj).indent.clone();
     let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
     // M27.1: amarração valida o alvo (parent ou id existente + linha do
@@ -7032,7 +7255,13 @@ pub fn definir_em(
         validar_intervalo_sensor(texto)?;
         formatar_valor("numero", texto)?
     } else if eh_metodo_posicionamento {
-        validar_metodo_posicionamento(&cat, &tipo_objeto, nome, texto)?
+        validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
+    } else if eh_texto_notificacao {
+        validar_texto_notificacao(nome, texto)?
+    } else if eh_icone {
+        validar_icone(texto)?
+    } else if eh_urgencia {
+        validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
     } else {
         formatar_valor(&categoria, texto)?
     };
@@ -16559,6 +16788,347 @@ pub(crate) mod tests {
         let destino = std::env::temp_dir().join("tel41.qml");
         std::fs::write(&destino, &texto).expect("copia para lint");
         assert!(texto.contains("position.coordinate.latitude"), "gps presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M42.1: Notification entra sem dimensões e o import de sistema
+    /// nasce no topo; desfazer remove os dois, byte a byte.
+    #[test]
+    fn m42_1_insere_notificacao_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("notificacao-esqueleto");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_nota, _) = super::inserir_em(&mut estado, &chave_form, 99, "Notification")
+            .expect("notificação");
+        super::garantir_import_notificacao_em(&mut estado, &chave_nota).expect("import");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("Notification {"), "molde");
+        assert_eq!(
+            texto.matches("import Ubuntu.Components 1.3").count(),
+            1,
+            "import único no topo"
+        );
+        let bloco = bloco_midia(&texto, "Notification").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        super::desfazer_em(&mut estado).expect("desfaz import");
+        super::desfazer_em(&mut estado).expect("desfaz molde");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M42.1: summary/body citados, ícone do tema ou de assets e
+    /// urgência do catálogo passam.
+    #[test]
+    fn m42_1_summary_body_icon_validos() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("notificacao-valida");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_nota, _) = super::inserir_em(&mut estado, &chave_form, 99, "Notification")
+            .expect("notificação");
+        super::definir_em(&mut estado, &chave_nota, "summary", "Atualização pronta")
+            .expect("título");
+        super::definir_em(&mut estado, &chave_nota, "body", "Toque para ver o que mudou")
+            .expect("corpo");
+        super::definir_em(&mut estado, &chave_nota, "icon", "info").expect("tema");
+        super::definir_em(&mut estado, &chave_nota, "icon", "assets/alerta.png")
+            .expect("assets");
+        super::definir_em(&mut estado, &chave_nota, "urgency", "critical").expect("urgente");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        for linha in [
+            "summary: \"Atualização pronta\"",
+            "body: \"Toque para ver o que mudou\"",
+            "icon: \"assets/alerta.png\"",
+            "urgency: critical",
+        ] {
+            assert!(texto.contains(linha), "prop: {linha}");
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M42.1: vazio, aspas, barra invertida, ícone fora do padrão e
+    /// urgência fora do catálogo recusam em português sem tocar.
+    #[test]
+    fn m42_1_texto_icone_urgencia_invalidos_recusam() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("notificacao-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_nota, _) = super::inserir_em(&mut estado, &chave_form, 99, "Notification")
+            .expect("notificação");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (nome, valor, dica) in [
+            ("summary", "", "summary inválido"),
+            ("summary", "diz \"oi\"", "summary inválido"),
+            ("body", "linha\\quebra", "body inválido"),
+            ("icon", "", "ícone inválido"),
+            ("icon", "../x.png", "ícone inválido"),
+            ("icon", "assets/x.exe", "ícone inválido"),
+            ("urgency", "extrema", "desconhecido"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_nota, nome, valor)
+                .expect_err(&format!("recusa {nome}={valor}"));
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({nome}={valor})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M42.1: garantir o import duas vezes não duplica nem empilha.
+    #[test]
+    fn m42_1_import_idempotente_sem_passo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("notificacao-import");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_nota, _) = super::inserir_em(&mut estado, &chave_form, 99, "Notification")
+            .expect("notificação");
+        assert!(super::garantir_import_notificacao_em(&mut estado, &chave_nota).expect("importa"));
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        assert!(!super::garantir_import_notificacao_em(&mut estado, &chave_nota).expect("repete"));
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M42.2: fiar show no clique injeta a chamada (e o import de
+    /// sistema) preservando o manipulador, num passo só.
+    #[test]
+    fn m42_2_disparo_injeta_show() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("disparo-show");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_nota, _) = super::inserir_em(&mut estado, &chave_form, 99, "Notification")
+            .expect("notificação");
+        let id_nota = id_de(&estado, &chave_nota).expect("id da nota");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let (nome, rotulo) =
+            super::vincular_disparo_em(&mut estado, &chave_botao, &id_nota, "show")
+                .expect("vincula");
+        assert_eq!(nome, id_nota);
+        assert!(rotulo.contains("enterButton"), "rótulo: {rotulo}");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let chamada = format!("{id_nota}.show();");
+        assert_eq!(texto.matches(&chamada).count(), 1, "chamada única");
+        assert_eq!(
+            texto.matches("import Ubuntu.Components 1.3").count(),
+            1,
+            "import composto"
+        );
+        assert!(texto.contains("onClicked: {"), "bloco de clique");
+        assert!(texto.contains("print(\""), "original intacto");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M42.2: revincular não duplica (chamada nem import) nem empilha;
+    /// desfazer remove tudo junto, refazer restaura.
+    #[test]
+    fn m42_2_revincular_idempotente_um_passo_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("disparo-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_nota, _) = super::inserir_em(&mut estado, &chave_form, 99, "Notification")
+            .expect("notificação");
+        let id_nota = id_de(&estado, &chave_nota).expect("id da nota");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_disparo_em(&mut estado, &chave_botao, &id_nota, "show")
+            .expect("vincula");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_disparo_em(&mut estado, &chave_botao, &id_nota, "show")
+            .expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "fiação some junta"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M42.2: verbo fora de show, notificação inexistente, alvo
+    /// não-Notification, id malformado e gatilho fora do mapa recusam
+    /// em português sem tocar.
+    #[test]
+    fn m42_2_disparo_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("disparo-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_nota, _) = super::inserir_em(&mut estado, &chave_form, 99, "Notification")
+            .expect("notificação");
+        let id_nota = id_de(&estado, &chave_nota).expect("id da nota");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        for (nota, metodo, dica) in [
+            (id_nota.as_str(), "hide", "use show"),
+            ("fantasma", "show", "sem notificação"),
+            ("emailField", "show", "sem notificação"),
+            ("9x", "show", "inválido"),
+        ] {
+            let e = super::vincular_disparo_em(&mut estado, &chave_botao, nota, metodo)
+                .expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_disparo_em(
+            &mut estado,
+            "chave-que-nao-existe",
+            &id_nota,
+            "show",
+        )
+        .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M42.2: o QML gerado precisa montar (trava de sintaxe via
+    /// `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m42_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("disparo-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_nota, _) = super::inserir_em(&mut estado, &chave_form, 99, "Notification")
+            .expect("notificação");
+        let id_nota = id_de(&estado, &chave_nota).expect("id da nota");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_disparo_em(&mut estado, &chave_botao, &id_nota, "show")
+            .expect("vincula");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("nt42.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains(".show();"), "disparo presente");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 

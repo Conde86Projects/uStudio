@@ -481,6 +481,16 @@ pub mod ponte {
             canais: QString,
         ) -> QString;
 
+        /// Vincula o disparo à notificação (M42.2):
+        /// `"ok|id|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_disparo(
+            self: Pin<&mut Self>,
+            chave: QString,
+            notificacao: QString,
+            metodo: QString,
+        ) -> QString;
+
         /// Vincula o asset à propriedade com caminho relativo (M17.2):
         /// `"ok|chave|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -1160,6 +1170,25 @@ impl ponte::Ponte {
             &String::from(&chave),
             &String::from(&sensor),
             &String::from(&canais),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Vincula o disparo à notificação (M42.2): o QML mudou, o canvas
+    /// recarrega para espelhar o disparo.
+    pub fn vincular_disparo(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        notificacao: QString,
+        metodo: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_disparo(
+            &String::from(&chave),
+            &String::from(&notificacao),
+            &String::from(&metodo),
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
