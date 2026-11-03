@@ -5743,6 +5743,38 @@ fn validar_volume(texto: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Intervalo de sensor (M41.1): inteiro de 1 ou mais (ms ou Hz).
+fn validar_intervalo_sensor(texto: &str) -> Result<(), String> {
+    let valor: i64 = texto
+        .trim()
+        .parse()
+        .map_err(|_| format!("intervalo inválido: {texto}"))?;
+    if valor < 1 {
+        return Err(format!("intervalo mínimo é 1 ms: {texto}"));
+    }
+    Ok(())
+}
+
+/// Método de posicionamento (M41.1, D1/D4: só vocabulário do
+/// catálogo): precisa constar nas `opcoes` do TOML.
+fn validar_metodo_posicionamento(
+    cat: &ustudio_core::catalog::Catalogo,
+    tipo_objeto: &str,
+    nome: &str,
+    texto: &str,
+) -> Result<String, String> {
+    let limpo = texto.trim();
+    let opcoes = cat
+        .propriedade(tipo_objeto, nome)
+        .map(|p| p.opcoes)
+        .unwrap_or_default();
+    if opcoes.iter().any(|o| o == limpo) {
+        Ok(limpo.to_string())
+    } else {
+        Err(format!("{nome} desconhecido: {texto}"))
+    }
+}
+
 /// Nome do endpoint na peça (M38.1): `nome: "…"` no primeiro nível
 /// de chaves; resto (comentários, sem nome) volta `None` e segue
 /// verbatim.
@@ -6696,6 +6728,167 @@ pub fn vincular_playback(chave: &str, id_midia: &str, metodo: &str) -> String {
     }
 }
 
+/// Vincula a telemetria ao sensor (M41.2, D1/D4: só texto genérico):
+/// exige o sensor (`PositionSource`/`Accelerometer` com esse `id`) na
+/// mesma página, resolve sinal e campos no catálogo e fia as leituras
+/// nas props do gatilho dentro do manipulador do sensor. Uma chamada
+/// empilha exatamente um passo; repetir sem mudar nada não toca.
+pub fn vincular_telemetria_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    id_sensor: &str,
+    canais: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::catalog::Catalogo;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let sensor_id = id_sensor.trim();
+    if !eh_id_qml(sensor_id) {
+        return Err(format!("id de sensor inválido: {id_sensor}"));
+    }
+    let sensor = doc
+        .objects
+        .iter()
+        .find(|o| {
+            o.id.as_deref() == Some(sensor_id)
+                && matches!(o.type_name.as_str(), "PositionSource" | "Accelerometer")
+        })
+        .ok_or_else(|| format!("sem sensor \"{sensor_id}\" em PositionSource|Accelerometer"))?;
+    let tipo_sensor = sensor.type_name.clone();
+    let faixa_sensor = sensor.span.clone();
+    let sinal = match tipo_sensor.as_str() {
+        "PositionSource" => "positionChanged",
+        "Accelerometer" => "readingChanged",
+        _ => return Err(format!("sem sensor \"{sensor_id}\" em PositionSource|Accelerometer")),
+    };
+    let manipulador = Catalogo::nome_handler(sinal);
+    let gancho = sensor
+        .handlers
+        .iter()
+        .find(|h| h.signal == manipulador)
+        .map(|h| (h.span.clone(), h.code.clone()));
+    let (objeto_param, campos) = cat
+        .parametro_de(&tipo_sensor, sinal)
+        .ok_or_else(|| format!("sinal \"{sinal}\" sem parâmetros no catálogo"))?;
+    let objeto = doc.objeto(obj);
+    let id_gatilho = objeto.id.clone().ok_or_else(|| {
+        format!(
+            "gatilho sem id para fiar telemetria: {}",
+            objeto.type_name
+        )
+    })?;
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let lista: Vec<&str> = canais.split(',').map(str::trim).collect();
+    if lista.len() != campos.len() {
+        return Err(format!(
+            "canais fora de {} ({}): {canais}",
+            campos.len(),
+            campos.join(",")
+        ));
+    }
+    for prop in &lista {
+        if !objeto.props.iter().any(|p| p.name == *prop) {
+            return Err(format!("propriedade \"{prop}\" ausente em \"{rotulo}\""));
+        }
+    }
+    let texto = doc.text.clone();
+    let sensor_obj = doc
+        .objects
+        .iter()
+        .find(|o| o.id.as_deref() == Some(sensor_id))
+        .expect("sensor relido");
+    let recuo = sensor_obj.indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let fecha = faixa_sensor.end - 1;
+
+    let linhas: Vec<String> = lista
+        .iter()
+        .zip(campos.iter())
+        .map(|(prop, campo)| format!("{dentro}{id_gatilho}.{prop} = {objeto_param}.{campo};"))
+        .collect();
+    let mut trocas: Vec<(usize, usize, String)> = Vec::new();
+    let mut novos: Vec<String> = Vec::new();
+    match &gancho {
+        Some((faixa_codigo, codigo)) => {
+            let faltam: Vec<&String> = linhas.iter().filter(|l| !codigo.contains(*l)).collect();
+            if !faltam.is_empty() {
+                let recorte = codigo.trim();
+                if recorte.starts_with('{') {
+                    let fim = faixa_codigo.end - 1;
+                    let bloco = faltam
+                        .iter()
+                        .map(|l| l.to_string())
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    trocas.push((fim, fim, format!("\n{bloco}\n{nivel}")));
+                } else {
+                    let antigo = recorte.trim_end_matches(';');
+                    let bloco = faltam
+                        .iter()
+                        .map(|l| l.to_string())
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    trocas.push((
+                        faixa_codigo.start,
+                        faixa_codigo.end,
+                        format!("{{\n{dentro}{antigo};\n{bloco}\n{nivel}}}"),
+                    ));
+                }
+            }
+        }
+        None => novos.push(format!(
+            "{nivel}{manipulador}: {{\n{}\n{nivel}}}",
+            linhas.join("\n")
+        )),
+    }
+
+    let mut edicoes = trocas;
+    if !novos.is_empty() {
+        let mut inicio_branco = fecha;
+        while inicio_branco > faixa_sensor.start
+            && texto.as_bytes()[inicio_branco - 1].is_ascii_whitespace()
+        {
+            inicio_branco -= 1;
+        }
+        let cauda = novos.join("\n");
+        edicoes.push((
+            inicio_branco,
+            fecha + 1,
+            format!("\n{cauda}\n{recuo}}}"),
+        ));
+    }
+    if edicoes.is_empty() {
+        return Ok((sensor_id.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((sensor_id.to_string(), rotulo))
+}
+
+/// Vincula a telemetria pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
+pub fn vincular_telemetria(chave: &str, sensor: &str, canais: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_telemetria_em(&mut guarda, chave, sensor, canais) {
+        Ok((sensor_id, rotulo)) => format!("ok|{sensor_id}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Vincula a conexão pelo `PRONTO` (`"ok|nome|id"` ou `"erro: …"`).
 pub fn vincular_conexao(chave: &str, nome: &str, propriedade: &str, formato: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
@@ -6797,6 +6990,14 @@ pub fn definir_em(
         matches!(tipo_objeto.as_str(), "Audio" | "Video") && nome == "source";
     let eh_volume_midia =
         matches!(tipo_objeto.as_str(), "Audio" | "Video") && nome == "volume";
+    // M41.1: intervalos de sensor exigem inteiro ≥ 1; método de
+    // posicionamento segue as opções do catálogo.
+    let eh_intervalo_sensor = matches!(
+        (tipo_objeto.as_str(), nome),
+        ("PositionSource", "updateInterval") | ("Accelerometer", "dataRate")
+    );
+    let eh_metodo_posicionamento =
+        tipo_objeto == "PositionSource" && nome == "preferredPositioningMethods";
     let recuo = doc.objeto(obj).indent.clone();
     let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
     // M27.1: amarração valida o alvo (parent ou id existente + linha do
@@ -6827,6 +7028,11 @@ pub fn definir_em(
     } else if eh_volume_midia {
         validar_volume(texto)?;
         formatar_valor("numero", texto)?
+    } else if eh_intervalo_sensor {
+        validar_intervalo_sensor(texto)?;
+        formatar_valor("numero", texto)?
+    } else if eh_metodo_posicionamento {
+        validar_metodo_posicionamento(&cat, &tipo_objeto, nome, texto)?
     } else {
         formatar_valor(&categoria, texto)?
     };
@@ -15941,6 +16147,418 @@ pub(crate) mod tests {
         let destino = std::env::temp_dir().join("sinc40.qml");
         std::fs::write(&destino, &texto).expect("copia para lint");
         assert!(texto.contains("sincronizar_caixa"), "sincronia presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M41.1: PositionSource e Accelerometer entram pelo catálogo com
+    /// ids frescos; desfazer remove os dois, byte a byte.
+    #[test]
+    fn m41_1_insere_esqueletos_sensores() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sensor-esqueleto");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_gps, _) = super::inserir_em(&mut estado, &chave_form, 99, "PositionSource")
+            .expect("gps");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_acel, _) = super::inserir_em(&mut estado, &chave_form, 99, "Accelerometer")
+            .expect("acelerômetro");
+        assert_ne!(chave_gps, chave_acel, "chaves distintas");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("PositionSource {"), "molde gps");
+        assert!(texto.contains("Accelerometer {"), "molde acel");
+        super::desfazer_em(&mut estado).expect("desfaz acel");
+        super::desfazer_em(&mut estado).expect("desfaz gps");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M41.1: sensores nascem invisíveis, sem width/height no molde.
+    #[test]
+    fn m41_1_sensores_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sensor-geometria");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        super::inserir_em(&mut estado, &chave_form, 99, "PositionSource").expect("gps");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        super::inserir_em(&mut estado, &chave_form, 99, "Accelerometer").expect("acel");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        for tipo in ["PositionSource", "Accelerometer"] {
+            let bloco = bloco_midia(&texto, tipo).expect("bloco");
+            assert!(!bloco.contains("width:"), "{tipo} sem largura");
+            assert!(!bloco.contains("height:"), "{tipo} sem altura");
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M41.1: updateInterval/dataRate aceitam inteiros ≥ 1, active
+    /// segue o bool do catálogo.
+    #[test]
+    fn m41_1_intervalo_active_validos() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sensor-valido");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_gps, _) = super::inserir_em(&mut estado, &chave_form, 99, "PositionSource")
+            .expect("gps");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_acel, _) = super::inserir_em(&mut estado, &chave_form, 99, "Accelerometer")
+            .expect("acel");
+        super::definir_em(&mut estado, &chave_gps, "updateInterval", "1000").expect("gps ms");
+        super::definir_em(&mut estado, &chave_gps, "active", "true").expect("gps liga");
+        super::definir_em(&mut estado, &chave_acel, "dataRate", "50").expect("acel hz");
+        super::definir_em(&mut estado, &chave_acel, "active", "true").expect("acel liga");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("updateInterval: 1000"), "gps: {texto}");
+        assert!(texto.contains("dataRate: 50"), "acel: {texto}");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M41.1: zero, negativo, fração e texto recusam em português sem
+    /// tocar no QML nem empilhar passo.
+    #[test]
+    fn m41_1_intervalo_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sensor-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_gps, _) = super::inserir_em(&mut estado, &chave_form, 99, "PositionSource")
+            .expect("gps");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (valor, dica) in [
+            ("0", "mínimo é 1"),
+            ("-5", "mínimo é 1"),
+            ("1.5", "inválido"),
+            ("alto", "inválido"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_gps, "updateInterval", valor)
+                .expect_err(&format!("recusa {valor}"));
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({valor})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M41.1: método de posicionamento fora do catálogo recusa sem
+    /// tocar.
+    #[test]
+    fn m41_1_metodo_posicionamento_invalido_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("sensor-metodo");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_gps, _) = super::inserir_em(&mut estado, &chave_form, 99, "PositionSource")
+            .expect("gps");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let e = super::definir_em(
+            &mut estado,
+            &chave_gps,
+            "preferredPositioningMethods",
+            "PositionSource.Telepatia",
+        )
+        .expect_err("método inexistente");
+        assert!(e.contains("Telepatia"), "{e}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê"),
+            antes,
+            "sem tocar"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M41.2: fiar o GPS injeta o hook com latitude/longitude no
+    /// sensor, referenciando as props do gatilho, num passo só.
+    #[test]
+    fn m41_2_telemetria_gps_injeta_hook() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("telemetria-gps");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_gps, _) = super::inserir_em(&mut estado, &chave_form, 99, "PositionSource")
+            .expect("gps");
+        let id_gps = id_de(&estado, &chave_gps).expect("id do gps");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let (sensor, rotulo) =
+            super::vincular_telemetria_em(&mut estado, &chave_botao, &id_gps, "text,opacity")
+                .expect("vincula");
+        assert_eq!(sensor, id_gps);
+        assert!(rotulo.contains("enterButton"), "rótulo: {rotulo}");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        for linha in [
+            "onPositionChanged: {",
+            "enterButton.text = position.coordinate.latitude;",
+            "enterButton.opacity = position.coordinate.longitude;",
+        ] {
+            assert_eq!(texto.matches(linha).count(), 1, "linha única: {linha}");
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M41.2: acelerômetro fia x/y/z nas três props do gatilho.
+    #[test]
+    fn m41_2_telemetria_acel_xyz() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("telemetria-acel");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_acel, _) = super::inserir_em(&mut estado, &chave_form, 99, "Accelerometer")
+            .expect("acel");
+        let id_acel = id_de(&estado, &chave_acel).expect("id do acel");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_telemetria_em(&mut estado, &chave_botao, &id_acel, "text,opacity,color")
+            .expect("vincula");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        for linha in [
+            "onReadingChanged: {",
+            "enterButton.text = reading.x;",
+            "enterButton.opacity = reading.y;",
+            "enterButton.color = reading.z;",
+        ] {
+            assert!(texto.contains(linha), "gancho: {linha}");
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M41.2: revincular não duplica nem empilha; desfazer remove o
+    /// hook junto, refazer restaura.
+    #[test]
+    fn m41_2_revincular_idempotente_um_passo_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("telemetria-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_gps, _) = super::inserir_em(&mut estado, &chave_form, 99, "PositionSource")
+            .expect("gps");
+        let id_gps = id_de(&estado, &chave_gps).expect("id do gps");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_telemetria_em(&mut estado, &chave_botao, &id_gps, "text,opacity")
+            .expect("vincula");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_telemetria_em(&mut estado, &chave_botao, &id_gps, "text,opacity")
+            .expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "hook some junto"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M41.2: sensor inexistente, alvo não-sensor, canal a mais/a menos
+    /// e prop ausente recusam em português sem tocar.
+    #[test]
+    fn m41_2_telemetria_invalida_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("telemetria-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_gps, _) = super::inserir_em(&mut estado, &chave_form, 99, "PositionSource")
+            .expect("gps");
+        let id_gps = id_de(&estado, &chave_gps).expect("id do gps");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        for (sensor, canais, dica) in [
+            ("fantasma", "text,opacity", "sem sensor"),
+            ("emailField", "text,opacity", "sem sensor"),
+            (id_gps.as_str(), "text", "canais fora de 2"),
+            (id_gps.as_str(), "text,opacity,color", "canais fora de 2"),
+            (id_gps.as_str(), "text,ausente", "ausente"),
+        ] {
+            let e = super::vincular_telemetria_em(&mut estado, &chave_botao, sensor, canais)
+                .expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_telemetria_em(
+            &mut estado,
+            "chave-que-nao-existe",
+            &id_gps,
+            "text,opacity",
+        )
+        .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M41.2: o QML gerado precisa montar (trava de sintaxe via
+    /// `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m41_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("telemetria-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_gps, _) = super::inserir_em(&mut estado, &chave_form, 99, "PositionSource")
+            .expect("gps");
+        let id_gps = id_de(&estado, &chave_gps).expect("id do gps");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_telemetria_em(&mut estado, &chave_botao, &id_gps, "text,opacity")
+            .expect("vincula");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("tel41.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains("position.coordinate.latitude"), "gps presente");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 

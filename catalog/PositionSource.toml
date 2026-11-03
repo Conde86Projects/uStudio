@@ -1,0 +1,40 @@
+type = "PositionSource"
+label = "GPS"
+group = "Básicos"
+aceita_filhos = false
+sinais = ["positionChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+PositionSource {
+    id: ${id}
+    active: false
+}
+'''
+
+[parametros]
+positionChanged = "position:coordinate.latitude,coordinate.longitude"
+
+[[propriedades]]
+nome = "updateInterval"
+rotulo = "Intervalo (ms)"
+tipo = "numero"
+secao = "Sensor"
+controle = "campo"
+padrao = "1000"
+
+[[propriedades]]
+nome = "active"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Sensor"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "preferredPositioningMethods"
+rotulo = "Método de posição"
+tipo = "nome"
+secao = "Sensor"
+controle = "lista"
+opcoes = ["PositionSource.SatellitePositioningMethods", "PositionSource.NonSatellitePositioningMethods", "PositionSource.AllPositioningMethods", "PositionSource.NoPositioningMethods"]
+padrao = "PositionSource.AllPositioningMethods"

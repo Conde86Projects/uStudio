@@ -471,6 +471,16 @@ pub mod ponte {
             metodo: QString,
         ) -> QString;
 
+        /// Vincula a telemetria ao sensor (M41.2):
+        /// `"ok|id|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_telemetria(
+            self: Pin<&mut Self>,
+            chave: QString,
+            sensor: QString,
+            canais: QString,
+        ) -> QString;
+
         /// Vincula o asset à propriedade com caminho relativo (M17.2):
         /// `"ok|chave|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -1131,6 +1141,25 @@ impl ponte::Ponte {
             &String::from(&chave),
             &String::from(&midia),
             &String::from(&metodo),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Vincula a telemetria ao sensor (M41.2): o QML mudou, o canvas
+    /// recarrega para espelhar o hook.
+    pub fn vincular_telemetria(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        sensor: QString,
+        canais: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_telemetria(
+            &String::from(&chave),
+            &String::from(&sensor),
+            &String::from(&canais),
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
