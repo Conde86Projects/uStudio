@@ -1,0 +1,27 @@
+type = "Lifecycle"
+label = "Ciclo de Vida"
+group = "Estrutura"
+aceita_filhos = false
+sinais = ["activeChanged", "suspendedChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Lifecycle {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "active"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Sistema"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "suspended"
+rotulo = "Suspenso"
+tipo = "bool"
+secao = "Sistema"
+controle = "interruptor"
+padrao = "false"

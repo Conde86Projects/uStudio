@@ -481,6 +481,16 @@ pub mod ponte {
             canais: QString,
         ) -> QString;
 
+        /// Vincula o salvamento ao ciclo de vida (M43.2):
+        /// `"ok|sinal|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_salvamento(
+            self: Pin<&mut Self>,
+            chave: QString,
+            sinal: QString,
+            rotina: QString,
+        ) -> QString;
+
         /// Vincula o disparo à notificação (M42.2):
         /// `"ok|id|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -1170,6 +1180,25 @@ impl ponte::Ponte {
             &String::from(&chave),
             &String::from(&sensor),
             &String::from(&canais),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Vincula o salvamento ao ciclo de vida (M43.2): o QML mudou, o
+    /// canvas recarrega para espelhar o gancho.
+    pub fn vincular_salvamento(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        sinal: QString,
+        rotina: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_salvamento(
+            &String::from(&chave),
+            &String::from(&sinal),
+            &String::from(&rotina),
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());

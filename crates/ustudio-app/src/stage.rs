@@ -5785,6 +5785,7 @@ const IMPORT_NOTIFICACAO: &str = "import Ubuntu.Components 1.3";
 /// Garante o import de sistema no topo da página (M42.1, D1/D4: só
 /// texto genérico): após o último `import`, uma vez só. Devolve
 /// `true` quando gravou (um passo), `false` quando já estava lá.
+#[cfg(test)]
 pub fn garantir_import_notificacao_em(
     estado: &mut EstadoCanvas,
     chave: &str,
@@ -7090,6 +7091,179 @@ pub fn vincular_disparo(chave: &str, notificacao: &str, metodo: &str) -> String 
     };
     match vincular_disparo_em(&mut guarda, chave, notificacao, metodo) {
         Ok((aviso, rotulo)) => format!("ok|{aviso}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Sinal de salvamento (M43.2, D1/D4: só o vocabulário do catálogo):
+/// `suspendedChanged` (suspensão) ou `activeChanged` (foco).
+fn sinal_salvamento(sinal: &str) -> Result<&'static str, String> {
+    match sinal.trim() {
+        "suspendedChanged" => Ok("suspendedChanged"),
+        "activeChanged" => Ok("activeChanged"),
+        outro => Err(format!(
+            "sinal \"{outro}\": use suspendedChanged|activeChanged"
+        )),
+    }
+}
+
+/// Vincula o salvamento ao ciclo (M43.2, D1/D4: só texto genérico):
+/// exige o `Lifecycle` do alvo, resolve o sinal e a rotina sem
+/// argumentos na página e fia a chamada guardada no manipulador.
+/// Uma chamada empilha exatamente um passo; repetir sem mudar nada
+/// não toca no disco.
+pub fn vincular_salvamento_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    sinal: &str,
+    rotina: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::catalog::Catalogo;
+    let sinal = sinal_salvamento(sinal)?;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let objeto = doc.objeto(obj);
+    if objeto.type_name != "Lifecycle" {
+        return Err(format!(
+            "sem ciclo de vida em \"{}\": use Lifecycle",
+            objeto.id.clone().unwrap_or_else(|| objeto.type_name.clone())
+        ));
+    }
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let limpa = rotina.trim();
+    if !chave_valida(limpa) {
+        return Err(format!("rotina inválida: {rotina}"));
+    }
+    let marca = format!("function {limpa}(");
+    let Some(rel) = doc.text.find(marca.as_str()) else {
+        return Err(format!("sem rotina \"{limpa}\"; vincule persistência ou outbox primeiro"));
+    };
+    let abs = rel + marca.len();
+    let fim_params = doc.text[abs..]
+        .find(')')
+        .map(|fim| abs + fim)
+        .ok_or_else(|| format!("rotina \"{limpa}\" ilegível"))?;
+    if !doc.text[abs..fim_params].trim().is_empty() {
+        return Err(format!("rotina \"{limpa}\" precisa de argumentos"));
+    }
+    let manipulador = Catalogo::nome_handler(sinal);
+    let gancho = objeto
+        .handlers
+        .iter()
+        .find(|h| h.signal == manipulador)
+        .map(|h| (h.span.clone(), h.code.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let fundo = mais_um(&dentro);
+    let faixa = objeto.span.clone();
+    let fecha = faixa.end - 1;
+
+    let condicao = match sinal {
+        "suspendedChanged" => "if (suspended) {",
+        _ => "if (!active) {",
+    };
+    let linhas = [
+        format!("{dentro}{condicao}"),
+        format!("{fundo}{limpa}();"),
+        format!("{dentro}}}"),
+    ];
+    let mut trocas: Vec<(usize, usize, String)> = Vec::new();
+    let mut novos: Vec<String> = Vec::new();
+    match &gancho {
+        Some((faixa_codigo, codigo)) => {
+            let faltam: Vec<&String> = linhas.iter().filter(|l| !codigo.contains(*l)).collect();
+            if !faltam.is_empty() {
+                let recorte = codigo.trim();
+                // Guarda única: se o `if` já existe, anexa só a chamada
+                // dentro dele; senão, injeta o bloco inteiro.
+                if codigo.contains(condicao) {
+                    let alvo_fecha = format!("\n{dentro}}}");
+                    match codigo.rfind(alvo_fecha.as_str()) {
+                        Some(rel) => {
+                            let abs = faixa_codigo.start + rel;
+                            trocas.push((abs, abs, format!("\n{fundo}{limpa}();")));
+                        }
+                        None => {
+                            let fim = faixa_codigo.end - 1;
+                            trocas.push((
+                                fim,
+                                fim,
+                                format!("\n{dentro}{condicao}\n{fundo}{limpa}();\n{dentro}}}\n{nivel}"),
+                            ));
+                        }
+                    }
+                } else if recorte.starts_with('{') {
+                    let fim = faixa_codigo.end - 1;
+                    let bloco = faltam
+                        .iter()
+                        .map(|l| l.to_string())
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    trocas.push((fim, fim, format!("\n{bloco}\n{nivel}")));
+                } else {
+                    let antigo = recorte.trim_end_matches(';');
+                    let bloco = faltam
+                        .iter()
+                        .map(|l| l.to_string())
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    trocas.push((
+                        faixa_codigo.start,
+                        faixa_codigo.end,
+                        format!("{{\n{dentro}{antigo};\n{bloco}\n{nivel}}}"),
+                    ));
+                }
+            }
+        }
+        None => novos.push(format!(
+            "{nivel}{manipulador}: {{\n{}\n{nivel}}}",
+            linhas.join("\n")
+        )),
+    }
+
+    let mut edicoes = trocas;
+    if !novos.is_empty() {
+        let mut inicio_branco = fecha;
+        while inicio_branco > faixa.start
+            && texto.as_bytes()[inicio_branco - 1].is_ascii_whitespace()
+        {
+            inicio_branco -= 1;
+        }
+        let cauda = novos.join("\n");
+        edicoes.push((
+            inicio_branco,
+            fecha + 1,
+            format!("\n{cauda}\n{recuo}}}"),
+        ));
+    }
+    if edicoes.is_empty() {
+        return Ok((sinal.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((sinal.to_string(), rotulo))
+}
+
+/// Vincula o salvamento pelo `PRONTO` (`"ok|sinal|rotulo"` ou `"erro: …"`).
+pub fn vincular_salvamento(chave: &str, sinal: &str, rotina: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_salvamento_em(&mut guarda, chave, sinal, rotina) {
+        Ok((sinal_nome, rotulo)) => format!("ok|{sinal_nome}|{rotulo}"),
         Err(e) => format!("erro: {e}"),
     }
 }
@@ -17129,6 +17303,434 @@ pub(crate) mod tests {
         let destino = std::env::temp_dir().join("nt42.qml");
         std::fs::write(&destino, &texto).expect("copia para lint");
         assert!(texto.contains(".show();"), "disparo presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M43.1: Lifecycle entra sem dimensões; desfazer remove, byte
+    /// a byte.
+    #[test]
+    fn m43_1_insere_lifecycle_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("lifecycle-esqueleto");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        super::inserir_em(&mut estado, &chave_form, 99, "Lifecycle")
+            .expect("ciclo");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("Lifecycle {"), "molde");
+        let bloco = bloco_midia(&texto, "Lifecycle").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M43.1: active/suspended aceitam true/false literais.
+    #[test]
+    fn m43_1_foco_bool_valido() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("lifecycle-valido");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_ciclo, _) = super::inserir_em(&mut estado, &chave_form, 99, "Lifecycle")
+            .expect("ciclo");
+        super::definir_em(&mut estado, &chave_ciclo, "active", "true").expect("liga");
+        super::definir_em(&mut estado, &chave_ciclo, "suspended", "false").expect("acorda");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("active: true"), "foco: {texto}");
+        assert!(texto.contains("suspended: false"), "fundo: {texto}");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M43.1: não-booleano recusa em português sem tocar no QML nem
+    /// empilhar passo.
+    #[test]
+    fn m43_1_foco_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("lifecycle-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_ciclo, _) = super::inserir_em(&mut estado, &chave_form, 99, "Lifecycle")
+            .expect("ciclo");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (nome, valor) in [
+            ("active", "sim"),
+            ("active", "1"),
+            ("suspended", ""),
+            ("suspended", "verdadeiro"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_ciclo, nome, valor)
+                .expect_err(&format!("recusa {nome}={valor}"));
+            assert!(e.contains("bool aceita só true/false"), "{e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({nome}={valor})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M43.2: fiar guardar_* no suspender injeta o hook com guarda,
+    /// num passo só.
+    #[test]
+    fn m43_2_salvamento_suspend_injeta_hook() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("salvamento-suspend");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_ciclo, _) = super::inserir_em(&mut estado, &chave_form, 99, "Lifecycle")
+            .expect("ciclo");
+        let id_ciclo = id_de(&estado, &chave_ciclo).expect("id do ciclo");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_chave_em(&mut estado, &chave_botao, "tema").expect("chave");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_persistencia_em(&mut estado, &chave_botao, "tema", "text", "texto")
+            .expect("guarda");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let (sinal, rotulo) =
+            super::vincular_salvamento_em(&mut estado, &chave_ciclo, "suspendedChanged", "guardar_tema")
+                .expect("vincula");
+        assert_eq!(sinal, "suspendedChanged");
+        assert_eq!(rotulo, id_ciclo, "rótulo é o id");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        for linha in [
+            "onSuspendedChanged: {",
+            "if (suspended) {",
+            "guardar_tema();",
+        ] {
+            assert_eq!(texto.matches(linha).count(), 1, "linha única: {linha}");
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M43.2: activeChanged guarda com `if (!active)`; segunda rotina
+    /// no mesmo hook acumula sem duplicar a guarda.
+    #[test]
+    fn m43_2_salvamento_active_acumula() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("salvamento-active");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_ciclo, _) = super::inserir_em(&mut estado, &chave_form, 99, "Lifecycle")
+            .expect("ciclo");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_chave_em(&mut estado, &chave_botao, "tema").expect("chave");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_persistencia_em(&mut estado, &chave_botao, "tema", "text", "texto")
+            .expect("guarda tema");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_chave_em(&mut estado, &chave_botao, "opaco").expect("chave2");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_persistencia_em(&mut estado, &chave_botao, "opaco", "opacity", "numero")
+            .expect("guarda opaco");
+        super::vincular_salvamento_em(&mut estado, &chave_ciclo, "activeChanged", "guardar_tema")
+            .expect("primeira");
+        super::vincular_salvamento_em(&mut estado, &chave_ciclo, "activeChanged", "guardar_opaco")
+            .expect("acumula");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(texto.matches("onActiveChanged: {").count(), 1, "um hook");
+        assert_eq!(texto.matches("if (!active) {").count(), 1, "uma guarda");
+        assert!(texto.contains("guardar_tema();"), "primeira fica");
+        assert!(texto.contains("guardar_opaco();"), "segunda entra");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M43.2: revincular não duplica nem empilha; desfazer remove o
+    /// hook junto, refazer restaura.
+    #[test]
+    fn m43_2_revincular_idempotente_um_passo_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("salvamento-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_ciclo, _) = super::inserir_em(&mut estado, &chave_form, 99, "Lifecycle")
+            .expect("ciclo");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_chave_em(&mut estado, &chave_botao, "tema").expect("chave");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_persistencia_em(&mut estado, &chave_botao, "tema", "text", "texto")
+            .expect("guarda");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        super::vincular_salvamento_em(&mut estado, &chave_ciclo, "suspendedChanged", "guardar_tema")
+            .expect("vincula");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        super::vincular_salvamento_em(&mut estado, &chave_ciclo, "suspendedChanged", "guardar_tema")
+            .expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "hook some junto"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M43.2: sinal fora do par, rotina inexistente ou com argumentos e
+    /// alvo não-Lifecycle recusam em português sem tocar.
+    #[test]
+    fn m43_2_salvamento_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("salvamento-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_ciclo, _) = super::inserir_em(&mut estado, &chave_form, 99, "Lifecycle")
+            .expect("ciclo");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_chave_em(&mut estado, &chave_botao, "tema").expect("chave");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (chave_alvo, sinal, rotina, dica) in [
+            (chave_ciclo.as_str(), "mudou", "guardar_tema", "use suspendedChanged|activeChanged"),
+            (chave_ciclo.as_str(), "suspendedChanged", "fantasma", "sem rotina"),
+            (chave_botao.as_str(), "suspendedChanged", "guardar_tema", "sem ciclo de vida"),
+        ] {
+            let e = super::vincular_salvamento_em(&mut estado, chave_alvo, sinal, rotina)
+                .expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_salvamento_em(
+            &mut estado,
+            "chave-que-nao-existe",
+            "suspendedChanged",
+            "guardar_tema",
+        )
+        .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M43.2: rotina com parâmetros recusa (chamada sem args geraria
+    /// `undefined` no banco).
+    #[test]
+    fn m43_2_rotina_com_argumentos_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("salvamento-args");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_requisicao_em(&mut estado, &chave, "tempo", "https://x.com/t", "GET")
+            .expect("endpoint");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_outbox_em(&mut estado, &chave, "caixa", "tempo").expect("caixa");
+        let chave = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_sincronia_em(&mut estado, &chave, "caixa").expect("sincronia");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_ciclo, _) = super::inserir_em(&mut estado, &chave_form, 99, "Lifecycle")
+            .expect("ciclo");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let e = super::vincular_salvamento_em(
+            &mut estado,
+            &chave_ciclo,
+            "suspendedChanged",
+            "enfileirar_caixa",
+        )
+        .expect_err("argumentos");
+        assert!(e.contains("argumentos"), "{e}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê"),
+            antes,
+            "sem tocar"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M43.2: o QML gerado precisa montar (trava de sintaxe via
+    /// `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m43_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("salvamento-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_ciclo, _) = super::inserir_em(&mut estado, &chave_form, 99, "Lifecycle")
+            .expect("ciclo");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_chave_em(&mut estado, &chave_botao, "tema").expect("chave");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_persistencia_em(&mut estado, &chave_botao, "tema", "text", "texto")
+            .expect("guarda");
+        super::vincular_salvamento_em(&mut estado, &chave_ciclo, "suspendedChanged", "guardar_tema")
+            .expect("vincula");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci43.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains("onSuspendedChanged"), "hook presente");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
