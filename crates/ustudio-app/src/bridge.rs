@@ -414,6 +414,33 @@ pub mod ponte {
             tipo: QString,
         ) -> QString;
 
+        /// Lista os endpoints de rede indexados (M38.1, sem recarregar):
+        /// um nome por linha, ou `"erro: …"`.
+        #[qinvokable]
+        fn requisicoes(self: Pin<&mut Self>) -> QString;
+
+        /// Vincula o endpoint ao componente (M38.1):
+        /// `"ok|nome|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_requisicao(
+            self: Pin<&mut Self>,
+            chave: QString,
+            nome: QString,
+            url: QString,
+            metodo: QString,
+        ) -> QString;
+
+        /// Vincula a conexão ao componente (M38.2):
+        /// `"ok|nome|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_conexao(
+            self: Pin<&mut Self>,
+            chave: QString,
+            nome: QString,
+            propriedade: QString,
+            formato: QString,
+        ) -> QString;
+
         /// Vincula o asset à propriedade com caminho relativo (M17.2):
         /// `"ok|chave|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -972,6 +999,54 @@ impl ponte::Ponte {
             &String::from(&nome),
             &String::from(&propriedade),
             &String::from(&tipo),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Lista os endpoints de rede (M38.1, sem recarregar: nenhum
+    /// `.qml` muda na indexação).
+    pub fn requisicoes(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::requisicoes())
+    }
+
+    /// Vincula o endpoint ao componente (M38.1): o QML mudou, o canvas
+    /// recarrega para espelhar as requisições.
+    pub fn vincular_requisicao(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        nome: QString,
+        url: QString,
+        metodo: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_requisicao(
+            &String::from(&chave),
+            &String::from(&nome),
+            &String::from(&url),
+            &String::from(&metodo),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Vincula a conexão ao componente (M38.2): o QML mudou, o canvas
+    /// recarrega para espelhar a busca.
+    pub fn vincular_conexao(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        nome: QString,
+        propriedade: QString,
+        formato: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_conexao(
+            &String::from(&chave),
+            &String::from(&nome),
+            &String::from(&propriedade),
+            &String::from(&formato),
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());

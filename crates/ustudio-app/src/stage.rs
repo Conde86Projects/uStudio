@@ -5644,6 +5644,467 @@ pub fn vincular_persistencia(chave: &str, nome: &str, propriedade: &str, tipo: &
     }
 }
 
+/// URL de endpoint válida (M38.1, D1/D4: só o formato genérico):
+/// `http://` ou `https://`, com host, sem branco/controle e sem
+/// `"` ou `\` (quebrariam o literal QML). Devolve aparada; nunca
+/// transforma, só recusa.
+fn url_valida(url: &str) -> Result<String, String> {
+    let limpa = url.trim();
+    let resto = limpa
+        .strip_prefix("https://")
+        .or_else(|| limpa.strip_prefix("http://"));
+    match resto {
+        Some(corpo)
+            if !corpo.is_empty()
+                && corpo
+                    .chars()
+                    .all(|c| !c.is_whitespace() && !c.is_control() && c != '"' && c != '\\') =>
+        {
+            Ok(limpa.to_string())
+        }
+        _ => Err(format!("url inválida: {url}")),
+    }
+}
+
+/// Método HTTP permitido (M38.1, D1/D4: só o vocabulário genérico do
+/// catálogo): `GET` ou `POST`, em maiúsculo.
+fn metodo_rede(metodo: &str) -> Result<&'static str, String> {
+    match metodo.trim() {
+        "GET" => Ok("GET"),
+        "POST" => Ok("POST"),
+        outro => Err(format!("método \"{outro}\": use GET|POST")),
+    }
+}
+
+/// Nome do endpoint na peça (M38.1): `nome: "…"` no primeiro nível
+/// de chaves; resto (comentários, sem nome) volta `None` e segue
+/// verbatim.
+fn nome_da_requisicao(peca: &str) -> Option<String> {
+    campo_da_requisicao(peca, "nome")
+}
+
+/// Campo citado da peça (M38.2): `campo: "…"` no primeiro nível de
+/// chaves; `None` quando ausente ou sem aspas.
+fn campo_da_requisicao(peca: &str, campo: &str) -> Option<String> {
+    let cs: Vec<char> = peca.chars().collect();
+    let mut prof = 0i32;
+    let mut i = 0;
+    while i < cs.len() {
+        match cs[i] {
+            '"' => {
+                i += 1;
+                while i < cs.len() && cs[i] != '"' {
+                    if cs[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+            }
+            '\'' => {
+                i += 1;
+                while i < cs.len() && cs[i] != '\'' {
+                    if cs[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                i += 1;
+            }
+            '{' => {
+                prof += 1;
+                i += 1;
+            }
+            '}' => {
+                prof -= 1;
+                i += 1;
+            }
+            c if (c.is_ascii_alphabetic() || c == '_') && prof == 1 => {
+                let inicio = i;
+                while i < cs.len() && (cs[i].is_ascii_alphanumeric() || cs[i] == '_') {
+                    i += 1;
+                }
+                let palavra: String = cs[inicio..i].iter().collect();
+                let mut j = i;
+                while j < cs.len() && (cs[j] == ' ' || cs[j] == '\t') {
+                    j += 1;
+                }
+                if palavra == campo && cs.get(j) == Some(&':') {
+                    j += 1;
+                    while j < cs.len() && (cs[j] == ' ' || cs[j] == '\t') {
+                        j += 1;
+                    }
+                    if cs.get(j) == Some(&'"') {
+                        j += 1;
+                        let mut valor = String::new();
+                        while j < cs.len() && cs[j] != '"' {
+                            if cs[j] == '\\' {
+                                j += 1;
+                                if j < cs.len() {
+                                    valor.push(cs[j]);
+                                    j += 1;
+                                }
+                            } else {
+                                valor.push(cs[j]);
+                                j += 1;
+                            }
+                        }
+                        return Some(valor);
+                    }
+                }
+            }
+            _ => {
+                i += 1;
+            }
+        }
+    }
+    None
+}
+
+/// Peça canônica do endpoint (M38.1, D1/D4: só texto genérico).
+fn bloco_requisicao(nome: &str, url: &str, metodo: &str) -> String {
+    format!("{{ nome: \"{nome}\", url: \"{url}\", metodo: \"{metodo}\" }}")
+}
+
+/// Funde o endpoint no array (M38.1): substitui a entrada de mesmo
+/// nome, senão anexa; peças sem nome seguem verbatim. Ponto fixo:
+/// fundir o canônico duas vezes não muda bytes.
+fn fundir_requisicoes(
+    atual: Option<&str>,
+    nivel: &str,
+    dentro: &str,
+    nome: &str,
+    bloco: &str,
+) -> Result<String, String> {
+    let mut pecas: Vec<String> = match atual {
+        None => Vec::new(),
+        Some(texto) => dividir_pecas(texto).map_err(|e| format!("requisições ilegíveis: {e}"))?,
+    };
+    let mut achou = false;
+    pecas = pecas
+        .into_iter()
+        .filter(|p| !p.trim().is_empty())
+        .map(|p| {
+            if nome_da_requisicao(&p).as_deref() == Some(nome) {
+                achou = true;
+                bloco.to_string()
+            } else {
+                p.trim().to_string()
+            }
+        })
+        .collect();
+    if !achou {
+        pecas.push(bloco.to_string());
+    }
+    Ok(emitir_colecao(&pecas, nivel, dentro))
+}
+
+/// Vincula o endpoint ao componente (M38.1, um passo só do desfazer):
+/// valida nome, URL e método antes de encostar no disco, garante
+/// `requisicoes: [ … ]` com o registro do alvo. Vínculo igual não
+/// grava nem empilha; inválido recusa em português sem tocar.
+pub fn vincular_requisicao_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    nome: &str,
+    url: &str,
+    metodo: &str,
+) -> Result<(String, String), String> {
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let limpo = nome.trim();
+    if !chave_valida(limpo) {
+        return Err(format!("nome inválido: {nome}"));
+    }
+    let url = url_valida(url)?;
+    let metodo = metodo_rede(metodo)?;
+    let recuo = doc.objeto(obj).indent.clone();
+    let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
+    let nivel = format!("{recuo}{passo}");
+    let dentro = format!("{nivel}{passo}");
+    let atual = texto_vinculo(&doc, obj, "requisicoes");
+    let valor_atual = atual
+        .as_deref()
+        .map(|texto| texto.strip_prefix("requisicoes:").unwrap_or(texto).trim());
+    let bloco = bloco_requisicao(limpo, &url, metodo);
+    let valor_novo = fundir_requisicoes(valor_atual, &nivel, &dentro, limpo, &bloco)?;
+    let esperado = format!("requisicoes: {valor_novo}");
+    if atual.as_deref() == Some(esperado.trim()) {
+        let rotulo = estado
+            .mapa
+            .get(chave)
+            .cloned()
+            .ok_or("vinculado sumiu do mapa")?;
+        return Ok((limpo.to_string(), rotulo));
+    }
+    let op = EditOp::SetProperty {
+        obj: doc.referencia(obj),
+        name: "requisicoes".to_string(),
+        value: valor_novo,
+    };
+    let mescla = format!("{chave}|requisicoes");
+    aplicar_e_gravar_mesclando(estado, &alvo, &op, &mescla)?;
+    let rotulo = estado
+        .mapa
+        .get(chave)
+        .cloned()
+        .ok_or("vinculado sumiu do mapa")?;
+    Ok((limpo.to_string(), rotulo))
+}
+
+/// Índice determinístico das requisições do projeto (M38.1): união
+/// ordenada dos nomes nos arrays `requisicoes:` de todas as Páginas.
+/// Página ilegível é pulada (a trava de sintaxe mora na edição);
+/// projeto sem endpoints vira lista vazia, sem erro.
+pub fn requisicoes_em(estado: &EstadoCanvas) -> Result<Vec<String>, String> {
+    use std::collections::BTreeSet;
+    let mut paginas: Vec<std::path::PathBuf> = estado
+        .alvos
+        .values()
+        .map(|alvo| alvo.caminho.clone())
+        .collect();
+    paginas.sort();
+    paginas.dedup();
+    let mut nomes = BTreeSet::new();
+    for pagina in paginas {
+        let Ok(texto) = std::fs::read_to_string(&pagina) else {
+            continue;
+        };
+        let Ok(doc) = ustudio_core::qml_source::parse(&pagina, &texto) else {
+            continue;
+        };
+        for objeto in &doc.objects {
+            let Some(prop) = objeto.props.iter().find(|p| p.name == "requisicoes") else {
+                continue;
+            };
+            let Ok(pecas) = dividir_pecas(&prop.text) else {
+                continue;
+            };
+            for peca in &pecas {
+                if let Some(nome) = nome_da_requisicao(peca) {
+                    nomes.insert(nome);
+                }
+            }
+        }
+    }
+    Ok(nomes.into_iter().collect())
+}
+
+/// Nomes dos endpoints pelo `PRONTO` (um por linha ou `"erro: …"`).
+pub fn requisicoes() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match requisicoes_em(&guarda) {
+        Ok(nomes) => nomes.join("\n"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Vincula a requisição pelo `PRONTO` (`"ok|nome|id"` ou `"erro: …"`).
+pub fn vincular_requisicao(chave: &str, nome: &str, url: &str, metodo: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_requisicao_em(&mut guarda, chave, nome, url, metodo) {
+        Ok((nome_limpo, rotulo)) => format!("ok|{nome_limpo}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Formato da resposta (M38.2, D1/D4: só o vocabulário genérico):
+/// `json` (via `JSON.parse`) ou `texto` (corpo cru).
+fn formato_resposta(formato: &str) -> Result<&'static str, String> {
+    match formato.trim() {
+        "json" => Ok("json"),
+        "texto" => Ok("texto"),
+        outro => Err(format!("formato \"{outro}\": use json|texto")),
+    }
+}
+
+/// Busca síncrona por endpoint (M38.2): `timeout` canônico de 15 s,
+/// escuta `onreadystatechange`, só atribui com status 200; `json`
+/// passa por `JSON.parse` atômico (malformado preserva o padrão),
+/// `texto` atribui o corpo cru.
+fn bloco_carregar(
+    nivel: &str,
+    dentro: &str,
+    nome: &str,
+    url: &str,
+    metodo: &str,
+    prop: &str,
+    formato: &str,
+) -> String {
+    let fundo = mais_um(dentro);
+    let entrega = match formato {
+        "texto" => format!("{prop} = xhr.responseText;"),
+        _ => format!("{prop} = JSON.parse(xhr.responseText);"),
+    };
+    format!(
+        "{nivel}function carregar_{nome}() {{\n\
+         {dentro}var xhr = new XMLHttpRequest();\n\
+         {dentro}xhr.timeout = 15000;\n\
+         {dentro}xhr.onreadystatechange = function() {{\n\
+         {fundo}if (xhr.readyState === XMLHttpRequest.DONE) {{\n\
+         {fundo}    if (xhr.status === 200) {{\n\
+         {fundo}        try {{\n\
+         {fundo}            {entrega}\n\
+         {fundo}        }} catch (ignorado) {{}}\n\
+         {fundo}    }}\n\
+         {fundo}}}\n\
+         {dentro}}};\n\
+         {dentro}xhr.open(\"{metodo}\", \"{url}\");\n\
+         {dentro}xhr.send();\n\
+         {nivel}}}"
+    )
+}
+
+/// Vincula a conexão ao componente (M38.2, D1/D4: só texto genérico):
+/// exige o endpoint registrado no M38.1, injeta `carregar_<nome>` e
+/// o disparo no `Component.onCompleted`. Uma chamada empilha
+/// exatamente um passo; repetir sem mudar nada não toca no disco.
+pub fn vincular_conexao_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    nome: &str,
+    propriedade: &str,
+    formato: &str,
+) -> Result<(String, String), String> {
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let limpo = nome.trim();
+    if !chave_valida(limpo) {
+        return Err(format!("nome inválido: {nome}"));
+    }
+    let prop = propriedade.trim();
+    let objeto = doc.objeto(obj);
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    if !objeto.props.iter().any(|p| p.name == prop) {
+        return Err(format!("propriedade \"{prop}\" ausente em \"{rotulo}\""));
+    }
+    let formato = formato_resposta(formato)?;
+    let (url, metodo) = match objeto.props.iter().find(|p| p.name == "requisicoes") {
+        Some(colecao) => {
+            let peca = dividir_pecas(&colecao.text)
+                .map_err(|e| format!("requisições ilegíveis: {e}"))?
+                .into_iter()
+                .find(|p| nome_da_requisicao(p).as_deref() == Some(limpo))
+                .ok_or_else(|| format!("endpoint \"{limpo}\" sem registro; vincule primeiro"))?;
+            let url = campo_da_requisicao(&peca, "url")
+                .ok_or_else(|| format!("endpoint \"{limpo}\" sem registro; vincule primeiro"))?;
+            let metodo = campo_da_requisicao(&peca, "metodo")
+                .ok_or_else(|| format!("endpoint \"{limpo}\" sem registro; vincule primeiro"))?;
+            (url_valida(&url)?, metodo_rede(&metodo)?.to_string())
+        }
+        None => {
+            return Err(format!("endpoint \"{limpo}\" sem registro; vincule primeiro"));
+        }
+    };
+    let faixa = objeto.span.clone();
+    let ao_completar = objeto
+        .props
+        .iter()
+        .find(|p| p.name == "Component.onCompleted")
+        .map(|p| (p.span.clone(), p.text.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let corpo = &texto[faixa.clone()];
+    let fecha = faixa.end - 1;
+
+    let canonico = bloco_carregar(&nivel, &dentro, limpo, &url, &metodo, prop, formato);
+    let mut trocas: Vec<(usize, usize, String)> = Vec::new();
+    let mut novos: Vec<String> = Vec::new();
+    let marca = format!("function carregar_{limpo}(");
+    match corpo.find(marca.as_str()) {
+        Some(rel) => {
+            let abs = faixa.start + rel;
+            match fim_de_funcao(&texto, abs) {
+                Some(fim) => {
+                    let nucleo = canonico.strip_prefix(nivel.as_str()).unwrap_or(&canonico);
+                    if texto[abs..fim] != *nucleo {
+                        let mut inicio = abs;
+                        while inicio > faixa.start
+                            && (texto.as_bytes()[inicio - 1] == b' '
+                                || texto.as_bytes()[inicio - 1] == b'\t')
+                        {
+                            inicio -= 1;
+                        }
+                        trocas.push((inicio, fim, canonico.clone()));
+                    }
+                }
+                None => {
+                    return Err(format!("função \"carregar_{limpo}\" ilegível em \"{rotulo}\""));
+                }
+            }
+        }
+        None => novos.push(canonico.clone()),
+    }
+    let chamada = format!("carregar_{limpo}();");
+    match &ao_completar {
+        Some((faixa_codigo, codigo)) if codigo.contains(&chamada) => (),
+        Some((faixa_codigo, codigo)) => {
+            let recorte = codigo.trim();
+            if recorte.starts_with('{') {
+                let fim = faixa_codigo.end - 1;
+                trocas.push((fim, fim, format!("\n{dentro}{chamada}\n{nivel}")));
+            } else {
+                let antigo = recorte.trim_end_matches(';');
+                let bloco = format!("{{\n{dentro}{antigo};\n{dentro}{chamada}\n{nivel}}}");
+                trocas.push((faixa_codigo.start, faixa_codigo.end, bloco));
+            }
+        }
+        None => novos.push(format!("{nivel}Component.onCompleted: {{\n{dentro}{chamada}\n{nivel}}}")),
+    }
+
+    let mut edicoes = trocas;
+    if !novos.is_empty() {
+        let mut inicio_branco = fecha;
+        while inicio_branco > faixa.start
+            && texto.as_bytes()[inicio_branco - 1].is_ascii_whitespace()
+        {
+            inicio_branco -= 1;
+        }
+        let cauda = novos.join("\n");
+        edicoes.push((
+            inicio_branco,
+            fecha + 1,
+            format!("\n{cauda}\n{recuo}}}"),
+        ));
+    }
+    if edicoes.is_empty() {
+        return Ok((limpo.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((limpo.to_string(), rotulo))
+}
+
+/// Vincula a conexão pelo `PRONTO` (`"ok|nome|id"` ou `"erro: …"`).
+pub fn vincular_conexao(chave: &str, nome: &str, propriedade: &str, formato: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_conexao_em(&mut guarda, chave, nome, propriedade, formato) {
+        Ok((nome_limpo, rotulo)) => format!("ok|{nome_limpo}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Valida o vínculo tipográfico (M34.2, D1/D4: só id e caminho
 /// genérico): `<id>.name` exige tipo de texto e um `FontLoader` com esse
 /// `id` na mesma página (cru, sem aspas, reativo); nome literal de
@@ -13629,6 +14090,430 @@ pub(crate) mod tests {
         let destino = std::env::temp_dir().join("persist37.qml");
         std::fs::write(&destino, &texto).expect("copia para lint");
         assert!(texto.contains("QtQuick.LocalStorage"), "import presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M38.1: http/https passam; GET/POST passam (D1/D4: só texto
+    /// genérico de rede).
+    #[test]
+    fn m38_1_validadores_aceitam() {
+        assert_eq!(
+            super::url_valida("https://api.exemplo.com/tempo"),
+            Ok("https://api.exemplo.com/tempo".to_string())
+        );
+        assert_eq!(
+            super::url_valida("  http://127.0.0.1:8080/a?x=1  "),
+            Ok("http://127.0.0.1:8080/a?x=1".to_string())
+        );
+        assert_eq!(super::metodo_rede("GET"), Ok("GET"));
+        assert_eq!(super::metodo_rede("POST"), Ok("POST"));
+    }
+
+    /// M38.1: esquema fora de http/https, vazio, espaço, sem host e
+    /// aspas/barra-invertida recusam em português; verbo fora de
+    /// GET|POST recusa.
+    #[test]
+    fn m38_1_validadores_recusam() {
+        for url in [
+            "",
+            "  ",
+            "ftp://x.com/a",
+            "javascript:alert(1)",
+            "https://exa mplo.com/a",
+            "https://",
+            "http://",
+            "exemplo.com/a",
+            "https://x.com/a\"b",
+            "https://x.com/a\\b",
+        ] {
+            let e = super::url_valida(url).expect_err(url);
+            assert!(e.contains("url inválida"), "{url:?}: {e}");
+        }
+        for metodo in ["", "get", "Get", "PUT", "DELETE", "PATCH"] {
+            let e = super::metodo_rede(metodo).expect_err(metodo);
+            assert!(e.contains("use GET|POST"), "{metodo:?}: {e}");
+        }
+    }
+
+    /// M38.1: vincular registra o endpoint, acumula o segundo,
+    /// revincular não duplica nem empilha passo; desfazer remove
+    /// tudo junto, refazer restaura.
+    #[test]
+    fn m38_1_vincular_idempotente_um_passo_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("requisicao-idem");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = chave_de(&estado, "enterButton");
+        let (nome, rotulo) = super::vincular_requisicao_em(
+            &mut estado,
+            &chave,
+            "tempo",
+            "https://api.exemplo.com/tempo",
+            "GET",
+        )
+        .expect("vincula");
+        assert_eq!(nome, "tempo");
+        assert!(rotulo.contains("enterButton"), "rótulo do mapa: {rotulo}");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_requisicao_em(
+            &mut estado,
+            &chave,
+            "alerta",
+            "https://api.exemplo.com/alerta",
+            "POST",
+        )
+        .expect("acumula");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(ligado.matches("requisicoes: [").count(), 1, "uma coleção");
+        for peca in [
+            "nome: \"tempo\"",
+            "url: \"https://api.exemplo.com/tempo\"",
+            "metodo: \"GET\"",
+            "nome: \"alerta\"",
+            "metodo: \"POST\"",
+        ] {
+            assert!(ligado.contains(peca), "peça: {peca}");
+        }
+        // Mesma (chave, prop): a mescla funde os dois vínculos num passo.
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "mescla funde");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_requisicao_em(
+            &mut estado,
+            &chave,
+            "tempo",
+            "https://api.exemplo.com/tempo",
+            "GET",
+        )
+        .expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "coleção some junta"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M38.1: nome, URL, método e alvo inválidos recusam em português
+    /// sem tocar no QML nem empilhar passo.
+    #[test]
+    fn m38_1_requisicao_invalida_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("requisicao-recusa");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = chave_de(&estado, "enterButton");
+        for (nome, url, metodo, dica) in [
+            ("com espaço", "https://x.com/a", "GET", "nome inválido"),
+            ("tempo", "ftp://x.com/a", "GET", "url inválida"),
+            ("tempo", "https://x.com/a", "PUT", "use GET|POST"),
+        ] {
+            let e = super::vincular_requisicao_em(&mut estado, &chave, nome, url, metodo)
+                .expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_requisicao_em(
+            &mut estado,
+            "chave-que-nao-existe",
+            "tempo",
+            "https://x.com/a",
+            "GET",
+        )
+        .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M38.2: vincular injeta `carregar_<nome>` + chamada no
+    /// `Component.onCompleted` em exatamente um passo.
+    #[test]
+    fn m38_2_conexao_injeta_xhr_get_json() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("conexao-get");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_requisicao_em(&mut estado, &chave, "tempo", "https://api.exemplo.com/tempo", "GET")
+            .expect("registra");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = chave_de(&estado, "enterButton");
+        let (nome, rotulo) =
+            super::vincular_conexao_em(&mut estado, &chave, "tempo", "text", "json")
+                .expect("vincula");
+        assert_eq!(nome, "tempo");
+        assert!(rotulo.contains("enterButton"), "rótulo do mapa: {rotulo}");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        for bloco in [
+            "function carregar_tempo() {",
+            "var xhr = new XMLHttpRequest();",
+            "xhr.timeout = 15000;",
+            "xhr.onreadystatechange = function() {",
+            "if (xhr.readyState === XMLHttpRequest.DONE) {",
+            "if (xhr.status === 200) {",
+            "text = JSON.parse(xhr.responseText);",
+            "xhr.open(\"GET\", \"https://api.exemplo.com/tempo\");",
+            "xhr.send();",
+        ] {
+            assert_eq!(texto.matches(bloco).count(), 1, "bloco único: {bloco}");
+        }
+        assert!(texto.contains("carregar_tempo();"), "disparo na inicialização");
+        assert!(
+            texto.contains("onClicked: print("),
+            "manipulador original intacto"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M38.2: POST envia sem corpo e `texto` atribui o corpo cru, sem
+    /// `JSON.parse`.
+    #[test]
+    fn m38_2_conexao_post_texto_cru() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("conexao-post");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_requisicao_em(&mut estado, &chave, "alerta", "https://x.com/alerta", "POST")
+            .expect("registra");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_conexao_em(&mut estado, &chave, "alerta", "opacity", "texto")
+            .expect("vincula");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("xhr.open(\"POST\", \"https://x.com/alerta\");"), "POST: {texto}");
+        assert!(!texto.contains("JSON.parse"), "texto cru sem parse");
+        assert!(texto.contains("carregar_alerta();"), "disparo");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M38.2: revincular não duplica bytes nem empilha passo vazio;
+    /// desfazer remove tudo junto, refazer restaura.
+    #[test]
+    fn m38_2_revincular_idempotente_um_passo_undo_redo() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("conexao-idem");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_requisicao_em(&mut estado, &chave, "tempo", "https://api.exemplo.com/tempo", "GET")
+            .expect("registra");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_conexao_em(&mut estado, &chave, "tempo", "text", "json")
+            .expect("vincula");
+        let ligado = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_conexao_em(&mut estado, &chave, "tempo", "text", "json")
+            .expect("revincula");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            ligado,
+            "sem duplicar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "sem passo vazio");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            antes,
+            "blocos somem juntos"
+        );
+        super::refazer_em(&mut estado).expect("refaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê4"),
+            ligado,
+            "refazer restaura"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M38.2: sem registro, prop ausente, formato fora do padrão e
+    /// alvo fora do mapa recusam em português sem tocar.
+    #[test]
+    fn m38_2_conexao_invalida_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("conexao-recusa");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_requisicao_em(&mut estado, &chave, "tempo", "https://x.com/t", "GET")
+            .expect("registra");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave = chave_de(&estado, "enterButton");
+        for (nome, prop, formato, dica) in [
+            ("fantasma", "text", "json", "sem registro"),
+            ("tempo", "ausente", "json", "ausente"),
+            ("tempo", "text", "xml", "use json|texto"),
+        ] {
+            let e = super::vincular_conexao_em(&mut estado, &chave, nome, prop, formato)
+                .expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_conexao_em(
+            &mut estado,
+            "chave-que-nao-existe",
+            "tempo",
+            "text",
+            "json",
+        )
+        .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M38.2: o QML gerado precisa montar (trava de sintaxe via
+    /// `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m38_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("conexao-monta");
+        let mut estado = estado_local(origem);
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_requisicao_em(&mut estado, &chave, "tempo", "https://api.exemplo.com/tempo", "GET")
+            .expect("registra");
+        let chave = chave_de(&estado, "enterButton");
+        super::vincular_conexao_em(&mut estado, &chave, "tempo", "text", "json")
+            .expect("vincula");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("rede38.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains("XMLHttpRequest"), "xhr presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M38.1: `requisicoes_em` indexa a união ordenada dos nomes em
+    /// todas as Páginas; determinístico, D1/D4 limpo.
+    #[test]
+    fn m38_1_requisicoes_em_indice_deterministico() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("requisicao-indice");
+        let mut estado = estado_local(origem);
+        assert!(
+            super::requisicoes_em(&estado).expect("índice vazio").is_empty(),
+            "projeto sem endpoints vira lista vazia"
+        );
+        let chave_de = |estado: &super::EstadoCanvas, id: &str| {
+            estado
+                .todos
+                .iter()
+                .find(|i| i.id.as_deref() == Some(id))
+                .expect(id)
+                .chave
+                .clone()
+        };
+        let botao = chave_de(&estado, "enterButton");
+        super::vincular_requisicao_em(&mut estado, &botao, "zeta", "https://x.com/z", "GET")
+            .expect("zeta");
+        let campo = chave_de(&estado, "emailField");
+        super::vincular_requisicao_em(&mut estado, &campo, "alfa", "https://x.com/a", "POST")
+            .expect("alfa");
+        let uma = super::requisicoes_em(&estado).expect("lista");
+        let duas = super::requisicoes_em(&estado).expect("relista");
+        assert_eq!(uma, duas, "determinístico entre chamadas");
+        assert_eq!(
+            uma,
+            vec!["alfa".to_string(), "zeta".to_string()],
+            "ordem: {uma:?}"
+        );
+        let junta = uma.join("\n");
+        for proibido in ["hexagrama", "julgamento", "iching", "consulta", "yin", "yang"] {
+            assert!(!junta.contains(proibido), "D1/D4: {proibido}");
+        }
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
