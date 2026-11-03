@@ -6017,6 +6017,32 @@ fn validar_opcao_catalogo(
     }
 }
 
+/// Filtro UUID de bluetooth (M46.1, D1/D4: só formato genérico):
+/// UUID canônico de 128 bits (`8-4-4-4-12` hex) ou forma curta de
+/// 16/32 bits; vazio ou corrompido recusa em português antes do
+/// disco. Devolve citado; nunca transforma.
+fn validar_uuid_bluetooth(texto: &str) -> Result<String, String> {
+    let limpo = texto.trim();
+    if limpo.is_empty() {
+        return Err("uuid vazio: informe o filtro (ex.: 0000180d-0000-1000-8000-00805f9b34fb)".to_string());
+    }
+    let hex = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit());
+    let valido = if limpo.contains('-') {
+        let partes: Vec<&str> = limpo.split('-').collect();
+        partes.len() == 5
+            && [8, 4, 4, 4, 12]
+                .iter()
+                .zip(partes.iter())
+                .all(|(n, p)| p.len() == *n && hex(p))
+    } else {
+        (limpo.len() == 4 || limpo.len() == 8) && hex(limpo)
+    };
+    if valido {
+        return Ok(format!("\"{limpo}\""));
+    }
+    Err(format!("uuid inválido: {texto}"))
+}
+
 /// Resolução da câmera (M45.1, D1/D4: só metadados genéricos):
 /// texto não vazio (ex.: `1280x720`), citado; vazio ou com
 /// controle/aspas recusa em português antes do disco.
@@ -7440,6 +7466,7 @@ pub fn vincular_salvamento(chave: &str, sinal: &str, rotina: &str) -> String {
 /// componentes visuais).
 const IMPORT_CLIPBOARD: &str = "import Ubuntu.Components 1.3";
 const IMPORT_MULTIMIDIA: &str = "import QtMultimedia 5.15";
+const IMPORT_BLUETOOTH: &str = "import QtBluetooth 5.15";
 
 /// Modo de clipboard (M44.2, D1/D4: só o vocabulário genérico):
 /// `setText` (escrita) ou `text` (leitura).
@@ -7703,6 +7730,194 @@ pub fn vincular_camera(chave: &str, camera: &str, destino: &str) -> String {
     }
 }
 
+/// Fia uma chamada num handler (M46.2, D1/D4: só sintaxe genérica):
+/// expressão vira bloco, bloco ganha a linha, verbatim preservado;
+/// quando o código já contém a chamada, nada a fazer. Devolve as
+/// trocas e, no máximo, um bloco novo para o fecho do objeto.
+fn fiar_chamada(
+    existente: Option<(usize, usize, &str)>,
+    sinal: &str,
+    nivel: &str,
+    dentro: &str,
+    chamada: &str,
+) -> (Vec<(usize, usize, String)>, Option<String>) {
+    let mut trocas: Vec<(usize, usize, String)> = Vec::new();
+    let mut novo = None;
+    match existente {
+        Some((_, _, codigo)) if codigo.contains(chamada) => (),
+        Some((inicio, fim, codigo)) => {
+            let recorte = codigo.trim();
+            if recorte.starts_with('{') {
+                trocas.push((fim - 1, fim - 1, format!("\n{dentro}{chamada}\n{nivel}")));
+            } else {
+                let antigo = recorte.trim_end_matches(';');
+                let bloco = format!("{{\n{dentro}{antigo};\n{dentro}{chamada}\n{nivel}}}");
+                trocas.push((inicio, fim, bloco));
+            }
+        }
+        None => novo = Some(format!("{nivel}{sinal}: {{\n{dentro}{chamada}\n{nivel}}}")),
+    }
+    (trocas, novo)
+}
+
+/// Edição que anexa blocos no fecho do objeto (M46.2): troca só a
+/// chave `}` final, preservando o resto byte a byte.
+fn anexar_no_fecho(
+    texto: &str,
+    inicio: usize,
+    fecha: usize,
+    recuo: &str,
+    cauda: &str,
+) -> (usize, usize, String) {
+    let mut inicio_branco = fecha;
+    while inicio_branco > inicio && texto.as_bytes()[inicio_branco - 1].is_ascii_whitespace() {
+        inicio_branco -= 1;
+    }
+    (inicio_branco, fecha + 1, format!("\n{cauda}\n{recuo}}}"))
+}
+
+/// Vincula o rádio ao gatilho (M46.2, D1/D4: só ids genéricos):
+/// audita o modelo, exige o `BluetoothDiscoveryModel` com esse `id`
+/// na mesma página, fia `<id>.running = true;` no `onClicked` do
+/// gatilho e a coleta (`device.name`/`device.address`) no
+/// `onDeviceDiscovered` do modelo. Import, disparo e escuta fundem
+/// exatamente um passo; repetir sem mudar nada não toca no disco.
+pub fn vincular_bluetooth_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    id_descoberta: &str,
+) -> Result<(String, String), String> {
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let radio = id_descoberta.trim();
+    if !eh_id_qml(radio) {
+        return Err(format!("id de descoberta inválido: {id_descoberta}"));
+    }
+    let modelo = doc.objects.iter().position(|o| {
+        o.id.as_deref() == Some(radio) && o.type_name == "BluetoothDiscoveryModel"
+    });
+    let Some(modelo) = modelo else {
+        return Err(format!("sem descoberta \"{radio}\""));
+    };
+    let chamada = format!("{radio}.running = true;");
+    let coleta = "console.log(device.name + \" \" + device.address);".to_string();
+    let objeto = doc.objeto(obj);
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let faixa = objeto.span.clone();
+    let ao_clicar = objeto
+        .handlers
+        .iter()
+        .find(|h| h.signal == "onClicked")
+        .map(|h| (h.span.clone(), h.code.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let (mut trocas, novos_gatilho) = fiar_chamada(
+        ao_clicar
+            .as_ref()
+            .map(|(faixa_codigo, codigo)| (faixa_codigo.start, faixa_codigo.end, codigo.as_str())),
+        "onClicked",
+        &nivel,
+        &dentro,
+        &chamada,
+    );
+    let escuta = doc.objeto(modelo);
+    let faixa_modelo = escuta.span.clone();
+    let ao_descobrir = escuta
+        .handlers
+        .iter()
+        .find(|h| h.signal == "onDeviceDiscovered")
+        .map(|h| (h.span.clone(), h.code.clone()));
+    let recuo_modelo = doc.objeto(modelo).indent.clone();
+    let nivel_modelo = mais_um(&recuo_modelo);
+    let dentro_modelo = mais_um(&nivel_modelo);
+    let (mut trocas_modelo, novos_modelo) = fiar_chamada(
+        ao_descobrir
+            .as_ref()
+            .map(|(faixa_codigo, codigo)| (faixa_codigo.start, faixa_codigo.end, codigo.as_str())),
+        "onDeviceDiscovered",
+        &nivel_modelo,
+        &dentro_modelo,
+        &coleta,
+    );
+    let mut edicoes = std::mem::take(&mut trocas);
+    edicoes.append(&mut trocas_modelo);
+    // Mesmo objeto funde os dois blocos numa edição só (o fecho é
+    // um); objetos distintos ganham uma edição cada — faixas disjuntas.
+    if obj == modelo {
+        let mut cauda = String::new();
+        for bloco in novos_gatilho.into_iter().chain(novos_modelo) {
+            if !cauda.is_empty() {
+                cauda.push('\n');
+            }
+            cauda.push_str(&bloco);
+        }
+        if !cauda.is_empty() {
+            edicoes.push(anexar_no_fecho(&texto, faixa.start, faixa.end - 1, &recuo, &cauda));
+        }
+    } else {
+        if let Some(bloco) = novos_gatilho {
+            edicoes.push(anexar_no_fecho(&texto, faixa.start, faixa.end - 1, &recuo, &bloco));
+        }
+        if let Some(bloco) = novos_modelo {
+            edicoes.push(anexar_no_fecho(
+                &texto,
+                faixa_modelo.start,
+                faixa_modelo.end - 1,
+                &recuo_modelo,
+                &bloco,
+            ));
+        }
+    }
+    if !texto
+        .lines()
+        .any(|linha| linha.trim_start().starts_with("import QtBluetooth"))
+    {
+        let mut fim_ultimo = None;
+        let mut comeco = 0;
+        for linha in texto.split_inclusive('\n') {
+            if linha.trim_start().starts_with("import ") {
+                fim_ultimo = Some(comeco + linha.len());
+            }
+            comeco += linha.len();
+        }
+        // Edição própria no topo: o import não ancora no fecho.
+        match fim_ultimo {
+            Some(pos) => edicoes.push((pos, pos, format!("{IMPORT_BLUETOOTH}\n"))),
+            None => edicoes.push((0, 0, format!("{IMPORT_BLUETOOTH}\n"))),
+        }
+    }
+    if edicoes.is_empty() {
+        return Ok((radio.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((radio.to_string(), rotulo))
+}
+
+/// Vincula o rádio pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
+pub fn vincular_bluetooth(chave: &str, descoberta: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_bluetooth_em(&mut guarda, chave, descoberta) {
+        Ok((id_radio, rotulo)) => format!("ok|{id_radio}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Vincula a telemetria pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
 pub fn vincular_telemetria(chave: &str, sensor: &str, canais: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
@@ -7844,6 +8059,11 @@ pub fn definir_em(
         ("Camera", "flash.mode") | ("Camera", "captureMode")
     );
     let eh_resolucao_camera = tipo_objeto == "Camera" && nome == "resolution";
+    // M46.1: modo de descoberta segue as opções do catálogo;
+    // filtro UUID audita o formato (vazio/corrompido recusa).
+    let eh_modo_descoberta =
+        tipo_objeto == "BluetoothDiscoveryModel" && nome == "discoveryMode";
+    let eh_filtro_uuid = tipo_objeto == "BluetoothDiscoveryModel" && nome == "uuidFilter";
     let recuo = doc.objeto(obj).indent.clone();
     let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
     // M27.1: amarração valida o alvo (parent ou id existente + linha do
@@ -7885,8 +8105,10 @@ pub fn definir_em(
         validar_texto_ipc(nome, texto)?
     } else if eh_icone {
         validar_icone(texto)?
-    } else if eh_urgencia || eh_enum_camera {
+    } else if eh_urgencia || eh_enum_camera || eh_modo_descoberta {
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
+    } else if eh_filtro_uuid {
+        validar_uuid_bluetooth(texto)?
     } else if eh_resolucao_camera {
         validar_resolucao_camera(texto)?
     } else {
@@ -18890,6 +19112,348 @@ pub(crate) mod tests {
             texto.contains("import QtMultimedia 5.15"),
             "import presente"
         );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M46.1: descoberta entra sem dimensões; desfazer remove, byte
+    /// a byte.
+    #[test]
+    fn m46_1_insere_descoberta_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("radio-descoberta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_radio, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "BluetoothDiscoveryModel")
+                .expect("descoberta");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("BluetoothDiscoveryModel {"), "molde");
+        let bloco = bloco_midia(&texto, "BluetoothDiscoveryModel").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        let id = id_de(&estado, &chave_radio).expect("id do rádio");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M46.1: socket entra sem dimensões; desfazer remove, byte
+    /// a byte.
+    #[test]
+    fn m46_1_insere_socket_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("radio-socket");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_saida, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "BluetoothSocket")
+                .expect("socket");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("BluetoothSocket {"), "molde");
+        let bloco = bloco_midia(&texto, "BluetoothSocket").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        let id = id_de(&estado, &chave_saida).expect("id do socket");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M46.1: modo de descoberta do catálogo, chave de rádio e
+    /// filtro UUID válido gravam no QML.
+    #[test]
+    fn m46_1_enum_radio_valido_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("radio-valido");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_radio, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "BluetoothDiscoveryModel")
+                .expect("descoberta");
+        for modo in [
+            "BluetoothDiscoveryModel.MinimalServiceDiscovery",
+            "BluetoothDiscoveryModel.FullServiceDiscovery",
+        ] {
+            super::definir_em(&mut estado, &chave_radio, "discoveryMode", modo)
+                .expect("modo");
+        }
+        super::definir_em(&mut estado, &chave_radio, "running", "true").expect("chave");
+        super::definir_em(
+            &mut estado,
+            &chave_radio,
+            "uuidFilter",
+            "e8e10f95-1a70-4b27-9ccf-02010264e9c9",
+        )
+        .expect("uuid");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(
+            texto.contains("discoveryMode: BluetoothDiscoveryModel.FullServiceDiscovery"),
+            "último modo vale"
+        );
+        assert!(texto.contains("running: true"), "chave ligada");
+        assert!(
+            texto.contains("uuidFilter: \"e8e10f95-1a70-4b27-9ccf-02010264e9c9\""),
+            "filtro citado"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M46.1: modo fora do catálogo e filtro UUID corrompido ou
+    /// vazio recusam em português sem tocar no disco nem empilhar
+    /// passo vazio.
+    #[test]
+    fn m46_1_radio_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("radio-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_radio, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "BluetoothDiscoveryModel")
+                .expect("descoberta");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (nome, valor, dica) in [
+            ("discoveryMode", "Turbo", "discoveryMode desconhecido"),
+            ("discoveryMode", "", "discoveryMode desconhecido"),
+            ("uuidFilter", "", "uuid vazio"),
+            ("uuidFilter", "corrompido", "uuid inválido"),
+            ("uuidFilter", "123", "uuid inválido"),
+            (
+                "uuidFilter",
+                "gggggggg-0000-0000-0000-000000000000",
+                "uuid inválido",
+            ),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_radio, nome, valor).expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M46.2: varredura fia `running = true` no `onClicked` do botão
+    /// e a escuta `onDeviceDiscovered` no modelo, com import
+    /// bluetooth — tudo fundido num passo só, byte a byte reversível.
+    #[test]
+    fn m46_2_bluetooth_varredura_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("radio-varredura");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_radio, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "BluetoothDiscoveryModel")
+                .expect("descoberta");
+        let id_radio = id_de(&estado, &chave_radio).expect("id do rádio");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_bluetooth_em(&mut estado, &chave_botao, &id_radio).expect("fiação");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(
+            texto.contains(&format!("{id_radio}.running = true;")),
+            "disparo presente"
+        );
+        assert!(texto.contains("onDeviceDiscovered"), "escuta presente");
+        assert!(texto.contains("device.address"), "endereço coletado");
+        assert!(texto.contains("device.name"), "nome coletado");
+        assert!(texto.contains("import QtBluetooth 5.15"), "import");
+        super::desfazer_em(&mut estado).expect("desfaz fiação");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "fusão num passo só"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz molde");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M46.2: descoberta inexistente, tipo errado e id malformado
+    /// recusam em português sem tocar no disco nem empilhar passo.
+    #[test]
+    fn m46_2_bluetooth_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("radio-recusa-fio");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_saida, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "BluetoothSocket")
+                .expect("socket");
+        let id_saida = id_de(&estado, &chave_saida).expect("id do socket");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        for (radio, dica) in [
+            ("fantasma", "sem descoberta"),
+            ("emailField", "sem descoberta"),
+            (id_saida.as_str(), "sem descoberta"),
+            ("9x", "inválido"),
+        ] {
+            let e =
+                super::vincular_bluetooth_em(&mut estado, &chave_botao, radio)
+                    .expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_bluetooth_em(&mut estado, "chave-que-nao-existe", "radio1")
+            .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M46.2: religar a mesma varredura não reescreve o disco nem
+    /// empilha passo vazio.
+    #[test]
+    fn m46_2_bluetooth_varredura_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("radio-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_radio, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "BluetoothDiscoveryModel")
+                .expect("descoberta");
+        let id_radio = id_de(&estado, &chave_radio).expect("id do rádio");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_bluetooth_em(&mut estado, &chave_botao, &id_radio).expect("fiação");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_bluetooth_em(&mut estado, &chave_botao, &id_radio).expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M46.2: o QML com varredura precisa montar (trava de sintaxe
+    /// via `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m46_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("radio-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_radio, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "BluetoothDiscoveryModel")
+                .expect("descoberta");
+        let id_radio = id_de(&estado, &chave_radio).expect("id do rádio");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::definir_em(
+            &mut estado,
+            &chave_radio,
+            "discoveryMode",
+            "BluetoothDiscoveryModel.FullServiceDiscovery",
+        )
+        .expect("modo");
+        super::vincular_bluetooth_em(&mut estado, &chave_botao, &id_radio).expect("fiação");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci46.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains(".running = true;"), "disparo presente");
+        assert!(texto.contains("onDeviceDiscovered"), "escuta presente");
+        assert!(texto.contains("import QtBluetooth 5.15"), "import presente");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 

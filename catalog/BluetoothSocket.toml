@@ -1,0 +1,19 @@
+type = "BluetoothSocket"
+label = "Socket Bluetooth"
+group = "Sistema"
+aceita_filhos = false
+sinais = ["connectedChanged", "stringDataChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+BluetoothSocket {
+    id: ${id}
+}
+'''
+
+[[propriedades]]
+nome = "stringData"
+rotulo = "Dados (texto)"
+tipo = "texto"
+secao = "Bluetooth"
+controle = "campo"
+padrao = "\"\""

@@ -410,12 +410,13 @@ mod testes {
     /// T31: a paleta lista os componentes agrupados e ordenados
     /// (M39.1 soma Audio e Video aos 32; M41.1 soma PositionSource e
     /// Accelerometer; M42.1 soma Notification; M43.1 soma Lifecycle;
-    /// M44.1 soma Clipboard e ContentPeer; M45.1 soma Camera).
+    /// M44.1 soma Clipboard e ContentPeer; M45.1 soma Camera;
+    /// M46.1 soma BluetoothDiscoveryModel e BluetoothSocket).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 41, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 43, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -481,6 +482,57 @@ mod testes {
             .propriedade("Camera", "resolution")
             .expect("Camera.resolution existe");
         assert_eq!(resolucao.tipo, "texto");
+    }
+
+    /// M46.1: rádios são invisíveis do grupo `Sistema` — modos de
+    /// descoberta nas opções do catálogo, filtro UUID como texto,
+    /// chave `running` e sinais de descoberta declarados.
+    #[test]
+    fn bluetooth_tem_enums_e_sinais() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        for (tipo, rotulo, grupo) in [
+            ("BluetoothDiscoveryModel", "Descoberta Bluetooth", "Sistema"),
+            ("BluetoothSocket", "Socket Bluetooth", "Sistema"),
+        ] {
+            assert!(
+                todos
+                    .iter()
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == grupo),
+                "paleta tem {rotulo} no Sistema: {todos:?}"
+            );
+        }
+        assert!(!cat.aceita_filhos("BluetoothDiscoveryModel"), "sem filho");
+        assert!(!cat.aceita_filhos("BluetoothSocket"), "sem filho");
+        for sinal in ["deviceDiscovered", "serviceDiscovered"] {
+            assert!(
+                cat.sinais_de("BluetoothDiscoveryModel")
+                    .contains(&sinal.to_string()),
+                "sinal {sinal}"
+            );
+        }
+        let modo = cat
+            .propriedade("BluetoothDiscoveryModel", "discoveryMode")
+            .expect("modo existe");
+        assert_eq!(modo.controle, "lista");
+        for opcao in [
+            "BluetoothDiscoveryModel.MinimalServiceDiscovery",
+            "BluetoothDiscoveryModel.FullServiceDiscovery",
+        ] {
+            assert!(
+                modo.opcoes.contains(&opcao.to_string()),
+                "modo tem {opcao}: {:?}",
+                modo.opcoes
+            );
+        }
+        let chave = cat
+            .propriedade("BluetoothDiscoveryModel", "running")
+            .expect("chave existe");
+        assert_eq!(chave.tipo, "bool");
+        let filtro = cat
+            .propriedade("BluetoothDiscoveryModel", "uuidFilter")
+            .expect("filtro existe");
+        assert_eq!(filtro.tipo, "texto");
     }
 
     /// M20.1: amarra estrutural da navegação global — só o par

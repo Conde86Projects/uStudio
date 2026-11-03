@@ -1,0 +1,37 @@
+type = "BluetoothDiscoveryModel"
+label = "Descoberta Bluetooth"
+group = "Sistema"
+aceita_filhos = false
+sinais = ["deviceDiscovered", "serviceDiscovered"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+BluetoothDiscoveryModel {
+    id: ${id}
+    running: false
+}
+'''
+
+[[propriedades]]
+nome = "discoveryMode"
+rotulo = "Modo de descoberta"
+tipo = "nome"
+secao = "Bluetooth"
+controle = "lista"
+opcoes = ["BluetoothDiscoveryModel.MinimalServiceDiscovery", "BluetoothDiscoveryModel.FullServiceDiscovery"]
+padrao = "BluetoothDiscoveryModel.MinimalServiceDiscovery"
+
+[[propriedades]]
+nome = "running"
+rotulo = "Varrendo"
+tipo = "bool"
+secao = "Bluetooth"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "uuidFilter"
+rotulo = "Filtro UUID"
+tipo = "texto"
+secao = "Bluetooth"
+controle = "campo"
+padrao = "\"\""
