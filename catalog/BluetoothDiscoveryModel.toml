@@ -1,6 +1,6 @@
 type = "BluetoothDiscoveryModel"
 label = "Descoberta Bluetooth"
-group = "Sistema"
+group = "Conectividade"
 aceita_filhos = false
 sinais = ["deviceDiscovered", "serviceDiscovered"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

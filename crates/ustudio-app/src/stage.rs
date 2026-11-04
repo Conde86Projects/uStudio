@@ -2538,6 +2538,9 @@ StyledItem {
         "QtMultimedia": "qml-module-qtmultimedia",
         "QtPositioning": "qml-module-qtpositioning",
         "QtSensors": "qml-module-qtsensors",
+        "QtBluetooth": "qml-module-qtbluetooth",
+        "QtQuick.LocalStorage": "qml-module-qtquick-localstorage",
+        "QtFeedback": "qml-module-qtfeedback",
         "QtLocation": "qml-module-qtlocation",
         "QtWebEngine": "qml-module-qtwebengine",
         "Lomiri.Content": "qml-module-lomiri-content",
@@ -2545,14 +2548,16 @@ StyledItem {
         "Lomiri.Notifications": "qml-module-lomiri-notifications"
     })
     // Módulos que faltam, lidos do erro (`module "X" is not installed`).
+    // `Ubuntu.Components` é o nome antigo do toolkit: não se instala, troca.
     readonly property var faltam: {
         var achados = [];
         var r = /module "([^"]+)" is not installed/g;
         var m;
         while ((m = r.exec(motivo)) !== null)
-            if (achados.indexOf(m[1]) < 0) achados.push(m[1]);
+            if (achados.indexOf(m[1]) < 0 && m[1].indexOf("Ubuntu.") !== 0) achados.push(m[1]);
         return achados;
     }
+    readonly property bool nomeAntigo: /module "Ubuntu\.[^"]*" is not installed/.test(motivo)
 
     // Fundo pelo papel do tema (o MainView do app faria o mesmo).
     Rectangle {
@@ -2631,7 +2636,15 @@ StyledItem {
         }
         Label {
             width: parent.width
-            visible: raiz.faltam.length === 0
+            visible: raiz.nomeAntigo
+            text: "Ela importa Ubuntu.Components, o nome antigo do toolkit. No Ubuntu Touch atual o certo é Lomiri.Components: troque a linha do import no código."
+            color: theme.palette.normal.baseText
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+        }
+        Label {
+            width: parent.width
+            visible: raiz.faltam.length === 0 && !raiz.nomeAntigo
             text: raiz.motivo
             color: theme.palette.normal.baseText
             textSize: Label.Small
@@ -12942,6 +12955,8 @@ pub(crate) mod tests {
         assert!(host.contains("Qt.createComponent("), "lê o erro antes: {host}");
         assert!(host.contains("objectName: \"paginaNaoAparece\""), "{host}");
         assert!(host.contains("qml-module-qtmultimedia"), "diz o pacote: {host}");
+        assert!(host.contains("qml-module-qtbluetooth"), "Bluetooth: {host}");
+        assert!(host.contains("nome antigo do toolkit"), "Ubuntu.Components: {host}");
         let _ = std::fs::remove_dir_all(&pasta);
     }
 

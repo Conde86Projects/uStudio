@@ -443,7 +443,7 @@ mod testes {
         assert!(
             todos
                 .iter()
-                .any(|(t, r, g)| t == "Camera" && r == "Câmera" && g == "Hardware"),
+                .any(|(t, r, g)| t == "Camera" && r == "Câmera" && g == "Mídia"),
             "paleta tem Câmera no Hardware: {todos:?}"
         );
         assert!(!cat.aceita_filhos("Camera"), "câmera não aceita filho");
@@ -497,8 +497,8 @@ mod testes {
         let cat = catalogo_repo();
         let todos = cat.componentes();
         for (tipo, rotulo, grupo) in [
-            ("BluetoothDiscoveryModel", "Descoberta Bluetooth", "Sistema"),
-            ("BluetoothSocket", "Socket Bluetooth", "Sistema"),
+            ("BluetoothDiscoveryModel", "Descoberta Bluetooth", "Conectividade"),
+            ("BluetoothSocket", "Socket Bluetooth", "Conectividade"),
         ] {
             assert!(
                 todos
@@ -596,7 +596,7 @@ mod testes {
             assert!(
                 todos
                     .iter()
-                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Segurança"),
                 "paleta tem {rotulo} no Sistema: {todos:?}"
             );
         }
@@ -635,13 +635,13 @@ mod testes {
         assert!(
             todos
                 .iter()
-                .any(|(t, r, g)| t == "PinchArea" && r == "Área de pinça" && g == "Estrutura"),
+                .any(|(t, r, g)| t == "PinchArea" && r == "Área de pinça" && g == "Entrada"),
             "paleta tem pinça na Estrutura: {todos:?}"
         );
         assert!(
             todos
                 .iter()
-                .any(|(t, r, g)| t == "ProximitySensor" && r == "Sensor de proximidade" && g == "Sistema"),
+                .any(|(t, r, g)| t == "ProximitySensor" && r == "Sensor de proximidade" && g == "Sensores"),
             "paleta tem proximidade no Sistema: {todos:?}"
         );
         assert!(cat.aceita_filhos("PinchArea"), "pinça aceita filho");
@@ -710,7 +710,7 @@ mod testes {
                 .iter()
                 .any(|(t, r, g)| t == "AmbientLightSensor"
                     && r == "Sensor de luz ambiente"
-                    && g == "Sistema"),
+                    && g == "Sensores"),
             "paleta tem luz ambiente no Sistema: {todos:?}"
         );
         assert!(!cat.aceita_filhos("AmbientLightSensor"), "sem filho");
@@ -743,7 +743,7 @@ mod testes {
             assert!(
                 todos
                     .iter()
-                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Feedback"),
                 "paleta tem {rotulo} no Sistema: {todos:?}"
             );
         }
@@ -781,7 +781,7 @@ mod testes {
                 .iter()
                 .any(|(t, r, g)| t == "OrientationSensor"
                     && r == "Sensor de orientação"
-                    && g == "Sistema"),
+                    && g == "Sensores"),
             "paleta tem orientação no Sistema: {todos:?}"
         );
         assert!(!cat.aceita_filhos("OrientationSensor"), "sem filho");

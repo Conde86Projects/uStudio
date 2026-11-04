@@ -1,6 +1,6 @@
 type = "PinchArea"
 label = "Área de pinça"
-group = "Estrutura"
+group = "Entrada"
 aceita_filhos = true
 sinais = ["pinchUpdated"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

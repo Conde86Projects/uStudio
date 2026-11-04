@@ -1,6 +1,6 @@
 type = "ThemeEffect"
 label = "Efeito do tema"
-group = "Sistema"
+group = "Feedback"
 aceita_filhos = false
 sinais = ["effectChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

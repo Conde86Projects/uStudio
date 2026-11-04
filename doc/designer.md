@@ -153,16 +153,19 @@ Se você arrastar um componente que não existe na versão do projeto, ele não 
 
 | Grupo | Componentes |
 |---|---|
-| **Estrutura** | Page, PageHeader, Sections (abas no header), BottomEdge, AdaptivePageLayout (M5), PinchArea |
+| **Estrutura** | Page, PageHeader, Sections (abas no header), BottomEdge, AdaptivePageLayout (M5) |
 | **Layout** | Column, Row, Grid, Flickable/ScrollView, Item, LomiriShape |
 | **Básicos** | Label, Icon, Image, Button, AbstractButton |
-| **Entrada** | TextField, TextArea, Switch, CheckBox, Slider, OptionSelector, ComboButton |
+| **Entrada** | TextField, TextArea, Switch, CheckBox, Slider, OptionSelector, ComboButton, TouchArea, TouchPoint, MultiPointTouchArea, PinchArea |
 | **Listas** | ListView + ListItem com ListItemLayout, ações negativas (esquerda) e positivas (direita) |
-| **Feedback** | ActivityIndicator, ProgressBar, Dialog, Popover, Notification |
-| **Mídia** | Audio, Video |
-| **Sensores** | Accelerometer, PositionSource (GPS) |
-| **Sistema** | Clipboard, ContentPeer, Lifecycle, BluetoothDiscoveryModel, BluetoothSocket, Printer, PrintDialog, Keychain, SecretStorage, ProximitySensor, QuickAction, LockscreenHook, AmbientLightSensor, HapticsEffect, ThemeEffect, OrientationSensor (não desenham nada na tela: o canvas não mostra, a Árvore sim) |
-| **Hardware** | Camera (viewfinder com `imageCapture` aninhado) |
+| **Feedback** | ActivityIndicator, ProgressBar, Dialog, Popover, Notification, HapticsEffect (vibração), ThemeEffect (toque tátil) |
+| **Mídia** | Audio, Video, Camera (viewfinder com `imageCapture` aninhado) |
+| **Sensores** | Accelerometer, PositionSource (GPS), AmbientLightSensor, OrientationSensor, ProximitySensor |
+| **Conectividade** | BluetoothDiscoveryModel, BluetoothSocket |
+| **Segurança** | Keychain, SecretStorage |
+| **Sistema** | Clipboard, ContentPeer, Lifecycle, Printer, PrintDialog, QuickAction, LockscreenHook |
+
+Os de Sensores, Conectividade, Segurança e Sistema não desenham nada na tela: o canvas não os mostra, a Árvore sim. Quando a página usa um módulo que não está instalado no computador (QtMultimedia, QtSensors, QtBluetooth…), o canvas explica o que falta e como instalar, no lugar da página.
 
 Cada componente é **um arquivo `catalog/<Tipo>.toml`** com: tipo QML, rótulo em português, grupo, ícone, propriedades conhecidas (nome QML, rótulo, tipo e padrão), sinais, se aceita filhos, versões do UT, ficha de documentação e o **modelo de inserção** (o bloco QML que vai para o seu código quando você arrasta). Os padrões vêm do [padroes-ut.md](padroes-ut.md) (ex.: margens de 2 gu, `textSize` por nome, cores por papel do tema).
 

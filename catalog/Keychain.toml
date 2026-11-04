@@ -1,6 +1,6 @@
 type = "Keychain"
 label = "Chaveiro"
-group = "Sistema"
+group = "Segurança"
 aceita_filhos = false
 sinais = ["secretChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

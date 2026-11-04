@@ -1,6 +1,6 @@
 type = "ProximitySensor"
 label = "Sensor de proximidade"
-group = "Sistema"
+group = "Sensores"
 aceita_filhos = false
 sinais = ["readingChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
