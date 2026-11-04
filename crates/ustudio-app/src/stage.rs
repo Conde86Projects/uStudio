@@ -6049,6 +6049,37 @@ fn validar_documento_spool(texto: &str) -> Result<String, String> {
     Ok(format!("\"{limpo}\""))
 }
 
+/// Nome de serviço (M48.1, D1/D4: só formato genérico): identificador
+/// ASCII (`letras`, `.`, `-`, `_`, abre com alfanumérico); vazio ou
+/// fora do padrão recusa em português antes do disco. Devolve citado.
+fn validar_nome_servico(texto: &str) -> Result<String, String> {
+    let limpo = texto.trim();
+    if limpo.is_empty() {
+        return Err("serviço vazio: informe o identificador ASCII".to_string());
+    }
+    let mut letras = limpo.chars();
+    let abre = letras.next().is_some_and(|c| c.is_ascii_alphanumeric());
+    let corpo = letras.all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_');
+    if !abre || !corpo {
+        return Err(format!("serviço inválido: use ASCII (letras, ., -, _): {texto}"));
+    }
+    Ok(format!("\"{limpo}\""))
+}
+
+/// Chave de segredo (M48.1, D1/D4: só formato genérico): aparada,
+/// sem vazio e sem `"`, `\` ou controles (vazariam o literal QML).
+/// Devolve citada; nunca transforma, só recusa.
+fn validar_chave_segredo(texto: &str) -> Result<String, String> {
+    let limpo = texto.trim();
+    if limpo.is_empty() {
+        return Err("chave vazia: informe a chave do segredo".to_string());
+    }
+    if limpo.chars().any(|c| c.is_control() || c == '"' || c == '\\') {
+        return Err(format!("chave inválida: {texto}"));
+    }
+    Ok(format!("\"{limpo}\""))
+}
+
 /// Nome de documento (M47.1, D1/D4: só formato genérico): aparado,
 /// sem vazio e sem `"`, `\` ou controles (quebrariam o literal
 /// QML). Devolve citado; nunca transforma, só recusa.
@@ -8047,6 +8078,118 @@ pub fn vincular_impressora(chave: &str, impressora: &str, documento: &str) -> St
     }
 }
 
+/// Modo do segredo (M48.2): `writeSecret` grava, `readSecret` lê;
+/// qualquer outro recusa em português antes de tocar no disco.
+fn modo_segredo(modo: &str) -> Result<&'static str, String> {
+    match modo.trim() {
+        "writeSecret" => Ok("writeSecret"),
+        "readSecret" => Ok("readSecret"),
+        outro => Err(format!("método \"{outro}\": use writeSecret ou readSecret")),
+    }
+}
+
+/// Vincula o segredo ao gatilho (M48.2, D1/D4: só ids e texto
+/// genérico): audita modo, chave e payload, exige o `Keychain` ou
+/// `SecretStorage` com esse `id` na mesma página e fia a chamada no
+/// `onClicked` do gatilho — escrita
+/// (`<id>.writeSecret("<chave>", "<payload>");`) ou leitura
+/// (`<gatilho>.text = <id>.readSecret("<chave>");`). Uma chamada
+/// empilha exatamente um passo; repetir sem mudar nada não toca no
+/// disco.
+pub fn vincular_segredo_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    id_cofre: &str,
+    modo: &str,
+    chave_segredo: &str,
+    carga: &str,
+) -> Result<(String, String), String> {
+    let modo = modo_segredo(modo)?;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let cofre = id_cofre.trim();
+    if !eh_id_qml(cofre) {
+        return Err(format!("id de cofre inválido: {id_cofre}"));
+    }
+    let eh_cofre = doc.objects.iter().any(|o| {
+        o.id.as_deref() == Some(cofre)
+            && matches!(o.type_name.as_str(), "Keychain" | "SecretStorage")
+    });
+    if !eh_cofre {
+        return Err(format!("sem cofre \"{cofre}\""));
+    }
+    let citado_chave = validar_chave_segredo(chave_segredo)?;
+    let chamada = if modo == "writeSecret" {
+        let citado_carga = validar_chave_segredo(carga)?;
+        format!("{cofre}.writeSecret({citado_chave}, {citado_carga});")
+    } else {
+        let gatilho = doc
+            .objeto(obj)
+            .id
+            .clone()
+            .ok_or("gatilho sem id para leitura")?;
+        format!("{gatilho}.text = {cofre}.readSecret({citado_chave});")
+    };
+    let objeto = doc.objeto(obj);
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let faixa = objeto.span.clone();
+    let ao_clicar = objeto
+        .handlers
+        .iter()
+        .find(|h| h.signal == "onClicked")
+        .map(|h| (h.span.clone(), h.code.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let (mut edicoes, novos) = fiar_chamada(
+        ao_clicar
+            .as_ref()
+            .map(|(faixa_codigo, codigo)| (faixa_codigo.start, faixa_codigo.end, codigo.as_str())),
+        "onClicked",
+        &nivel,
+        &dentro,
+        &chamada,
+    );
+    if let Some(bloco) = novos {
+        edicoes.push(anexar_no_fecho(&texto, faixa.start, faixa.end - 1, &recuo, &bloco));
+    }
+    if edicoes.is_empty() {
+        return Ok((cofre.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((cofre.to_string(), rotulo))
+}
+
+/// Vincula o segredo pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
+pub fn vincular_segredo(
+    chave: &str,
+    cofre: &str,
+    modo: &str,
+    chave_segredo: &str,
+    carga: &str,
+) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_segredo_em(&mut guarda, chave, cofre, modo, chave_segredo, carga) {
+        Ok((id_cofre, rotulo)) => format!("ok|{id_cofre}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Vincula a telemetria pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
 pub fn vincular_telemetria(chave: &str, sensor: &str, canais: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
@@ -8199,6 +8342,13 @@ pub fn definir_em(
     let eh_resolucao_impressao = tipo_objeto == "Printer" && nome == "resolution";
     let eh_nome_documento =
         matches!(tipo_objeto.as_str(), "Printer" | "PrintDialog") && nome == "documentName";
+    // M48.1: escopo segue as opções do catálogo; serviço ASCII e
+    // chave de segredo auditam o texto.
+    let eh_escopo_segredo =
+        matches!(tipo_objeto.as_str(), "Keychain" | "SecretStorage") && nome == "securityScope";
+    let eh_nome_servico =
+        matches!(tipo_objeto.as_str(), "Keychain" | "SecretStorage") && nome == "serviceName";
+    let eh_chave_segredo = tipo_objeto == "Keychain" && nome == "key";
     let recuo = doc.objeto(obj).indent.clone();
     let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
     // M27.1: amarração valida o alvo (parent ou id existente + linha do
@@ -8240,8 +8390,17 @@ pub fn definir_em(
         validar_texto_ipc(nome, texto)?
     } else if eh_icone {
         validar_icone(texto)?
-    } else if eh_urgencia || eh_enum_camera || eh_modo_descoberta || eh_formato_saida {
+    } else if eh_urgencia
+        || eh_enum_camera
+        || eh_modo_descoberta
+        || eh_formato_saida
+        || eh_escopo_segredo
+    {
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
+    } else if eh_nome_servico {
+        validar_nome_servico(texto)?
+    } else if eh_chave_segredo {
+        validar_chave_segredo(texto)?
     } else if eh_filtro_uuid {
         validar_uuid_bluetooth(texto)?
     } else if eh_resolucao_camera || eh_resolucao_impressao {
@@ -19938,6 +20097,377 @@ pub(crate) mod tests {
         let destino = std::env::temp_dir().join("ci47.qml");
         std::fs::write(&destino, &texto).expect("copia para lint");
         assert!(texto.contains(".print();"), "despacho presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M48.1: chaveiro entra sem dimensões; desfazer remove, byte
+    /// a byte.
+    #[test]
+    fn m48_1_insere_chaveiro_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("segredo-molde");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cofre, _) = super::inserir_em(&mut estado, &chave_form, 99, "Keychain")
+            .expect("chaveiro");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("Keychain {"), "molde");
+        let bloco = bloco_midia(&texto, "Keychain").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        let id = id_de(&estado, &chave_cofre).expect("id do chaveiro");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M48.1: armazenamento entra sem dimensões; desfazer remove,
+    /// byte a byte.
+    #[test]
+    fn m48_1_insere_armazenamento_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("segredo-armazenamento");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_guarda, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "SecretStorage")
+                .expect("armazenamento");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("SecretStorage {"), "molde");
+        let bloco = bloco_midia(&texto, "SecretStorage").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        let id = id_de(&estado, &chave_guarda).expect("id do armazenamento");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M48.1: escopo do catálogo, serviço ASCII e chave válida
+    /// gravam no QML.
+    #[test]
+    fn m48_1_enum_segredo_valido_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("segredo-valido");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cofre, _) = super::inserir_em(&mut estado, &chave_form, 99, "Keychain")
+            .expect("chaveiro");
+        for escopo in ["Keychain.ApplicationScope", "Keychain.SystemScope"] {
+            super::definir_em(&mut estado, &chave_cofre, "securityScope", escopo)
+                .expect("escopo");
+        }
+        super::definir_em(&mut estado, &chave_cofre, "serviceName", "com.ustudio.cofre")
+            .expect("serviço");
+        super::definir_em(&mut estado, &chave_cofre, "key", "token-sessao")
+            .expect("chave");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(
+            texto.contains("securityScope: Keychain.SystemScope"),
+            "último escopo vale"
+        );
+        assert!(
+            texto.contains("serviceName: \"com.ustudio.cofre\""),
+            "serviço citado"
+        );
+        assert!(texto.contains("key: \"token-sessao\""), "chave citada");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M48.1: escopo fora do catálogo, serviço não-ASCII e chave
+    /// vazia recusam em português sem tocar no disco nem empilhar
+    /// passo vazio.
+    #[test]
+    fn m48_1_segredo_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("segredo-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cofre, _) = super::inserir_em(&mut estado, &chave_form, 99, "Keychain")
+            .expect("chaveiro");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (nome, valor, dica) in [
+            ("securityScope", "Universal", "securityScope desconhecido"),
+            ("securityScope", "", "securityScope desconhecido"),
+            ("serviceName", "", "serviço vazio"),
+            ("serviceName", "Cofre Central", "serviço inválido"),
+            ("serviceName", "cofre-ç", "serviço inválido"),
+            ("key", "", "chave vazia"),
+            ("key", "com \"aspas\"", "chave inválida"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_cofre, nome, valor).expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M48.2: escrita fia `writeSecret` no `onClicked` do botão;
+    /// desfazer remove, byte a byte.
+    #[test]
+    fn m48_2_segredo_escrita_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("segredo-escrita");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cofre, _) = super::inserir_em(&mut estado, &chave_form, 99, "Keychain")
+            .expect("chaveiro");
+        let id_cofre = id_de(&estado, &chave_cofre).expect("id do chaveiro");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_segredo_em(
+            &mut estado,
+            &chave_botao,
+            &id_cofre,
+            "writeSecret",
+            "token-sessao",
+            "s3cr3to",
+        )
+        .expect("escrita");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(
+            texto.contains(&format!("{id_cofre}.writeSecret(\"token-sessao\", \"s3cr3to\");")),
+            "escrita presente"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz fiação");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "fiação reversível"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz molde");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M48.2: modo fora, cofre inexistente, tipo errado, id
+    /// malformado e payload vazio recusam em português sem tocar no
+    /// disco nem empilhar passo vazio.
+    #[test]
+    fn m48_2_segredo_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("segredo-recusa-fio");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cofre, _) = super::inserir_em(&mut estado, &chave_form, 99, "Keychain")
+            .expect("chaveiro");
+        let id_cofre = id_de(&estado, &chave_cofre).expect("id do chaveiro");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        for (cofre, modo, chave_seg, carga, dica) in [
+            (id_cofre.as_str(), "apagar", "token-sessao", "s3cr3to", "use writeSecret ou readSecret"),
+            ("fantasma", "writeSecret", "token-sessao", "s3cr3to", "sem cofre"),
+            ("emailField", "writeSecret", "token-sessao", "s3cr3to", "sem cofre"),
+            ("9x", "writeSecret", "token-sessao", "s3cr3to", "inválido"),
+            (id_cofre.as_str(), "writeSecret", "", "s3cr3to", "chave vazia"),
+            (id_cofre.as_str(), "writeSecret", "com \"aspas\"", "s3cr3to", "chave inválida"),
+            (id_cofre.as_str(), "writeSecret", "token-sessao", "", "chave vazia"),
+            (id_cofre.as_str(), "readSecret", "", "ignorada", "chave vazia"),
+        ] {
+            let e = super::vincular_segredo_em(&mut estado, &chave_botao, cofre, modo, chave_seg, carga)
+                .expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_segredo_em(
+            &mut estado,
+            "chave-que-nao-existe",
+            &id_cofre,
+            "writeSecret",
+            "token-sessao",
+            "s3cr3to",
+        )
+        .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M48.2: religar o mesmo segredo não reescreve o disco nem
+    /// empilha passo vazio.
+    #[test]
+    fn m48_2_segredo_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("segredo-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cofre, _) = super::inserir_em(&mut estado, &chave_form, 99, "Keychain")
+            .expect("chaveiro");
+        let id_cofre = id_de(&estado, &chave_cofre).expect("id do chaveiro");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_segredo_em(
+            &mut estado,
+            &chave_botao,
+            &id_cofre,
+            "writeSecret",
+            "token-sessao",
+            "s3cr3to",
+        )
+        .expect("fiação");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_segredo_em(
+            &mut estado,
+            &chave_botao,
+            &id_cofre,
+            "writeSecret",
+            "token-sessao",
+            "s3cr3to",
+        )
+        .expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M48.2: o QML com escrita e leitura precisa montar (trava de
+    /// sintaxe via `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m48_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("segredo-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cofre, _) = super::inserir_em(&mut estado, &chave_form, 99, "Keychain")
+            .expect("chaveiro");
+        let id_cofre = id_de(&estado, &chave_cofre).expect("id do chaveiro");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_segredo_em(
+            &mut estado,
+            &chave_botao,
+            &id_cofre,
+            "writeSecret",
+            "token-sessao",
+            "s3cr3to",
+        )
+        .expect("escreve");
+        let chave_campo = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("emailField"))
+            .expect("campo")
+            .chave
+            .clone();
+        super::vincular_segredo_em(
+            &mut estado,
+            &chave_campo,
+            &id_cofre,
+            "readSecret",
+            "token-sessao",
+            "",
+        )
+        .expect("lê");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci48.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains(".writeSecret("), "escrita presente");
+        assert!(texto.contains(".readSecret("), "leitura presente");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 

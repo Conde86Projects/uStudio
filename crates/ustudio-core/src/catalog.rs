@@ -412,12 +412,13 @@ mod testes {
     /// Accelerometer; M42.1 soma Notification; M43.1 soma Lifecycle;
     /// M44.1 soma Clipboard e ContentPeer; M45.1 soma Camera;
     /// M46.1 soma BluetoothDiscoveryModel e BluetoothSocket;
-    /// M47.1 soma Printer e PrintDialog).
+    /// M47.1 soma Printer e PrintDialog; M48.1 soma Keychain e
+    /// SecretStorage).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 45, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 47, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -576,6 +577,49 @@ mod testes {
             .propriedade("Printer", "documentName")
             .expect("documento existe");
         assert_eq!(documento.tipo, "texto");
+    }
+
+    /// M48.1: segredos são invisíveis do grupo `Sistema` — escopo
+    /// nas opções do catálogo, serviço ASCII e chave como texto,
+    /// mudança de segredo declarada.
+    #[test]
+    fn segredos_tem_enums_e_sinal() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        for (tipo, rotulo) in [
+            ("Keychain", "Chaveiro"),
+            ("SecretStorage", "Armazenamento de segredos"),
+        ] {
+            assert!(
+                todos
+                    .iter()
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
+                "paleta tem {rotulo} no Sistema: {todos:?}"
+            );
+        }
+        assert!(!cat.aceita_filhos("Keychain"), "sem filho");
+        assert!(!cat.aceita_filhos("SecretStorage"), "sem filho");
+        assert!(
+            cat.sinais_de("Keychain").contains(&"secretChanged".to_string()),
+            "sinal de segredo"
+        );
+        let escopo = cat
+            .propriedade("Keychain", "securityScope")
+            .expect("escopo existe");
+        assert_eq!(escopo.controle, "lista");
+        for opcao in ["Keychain.ApplicationScope", "Keychain.SystemScope"] {
+            assert!(
+                escopo.opcoes.contains(&opcao.to_string()),
+                "escopo tem {opcao}: {:?}",
+                escopo.opcoes
+            );
+        }
+        let servico = cat
+            .propriedade("Keychain", "serviceName")
+            .expect("serviço existe");
+        assert_eq!(servico.tipo, "texto");
+        let chave = cat.propriedade("Keychain", "key").expect("chave existe");
+        assert_eq!(chave.tipo, "texto");
     }
 
     /// M20.1: amarra estrutural da navegação global — só o par

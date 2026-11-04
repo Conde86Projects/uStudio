@@ -521,6 +521,18 @@ pub mod ponte {
             documento: QString,
         ) -> QString;
 
+        /// Vincula o segredo ao gatilho (M48.2):
+        /// `"ok|id|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_segredo(
+            self: Pin<&mut Self>,
+            chave: QString,
+            cofre: QString,
+            modo: QString,
+            chave_segredo: QString,
+            carga: QString,
+        ) -> QString;
+
         /// Vincula o salvamento ao ciclo de vida (M43.2):
         /// `"ok|sinal|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -1296,6 +1308,29 @@ impl ponte::Ponte {
             &String::from(&chave),
             &String::from(&impressora),
             &String::from(&documento),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Vincula o segredo ao gatilho (M48.2): o QML mudou, o
+    /// canvas recarrega para espelhar a fiação.
+    pub fn vincular_segredo(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        cofre: QString,
+        modo: QString,
+        chave_segredo: QString,
+        carga: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_segredo(
+            &String::from(&chave),
+            &String::from(&cofre),
+            &String::from(&modo),
+            &String::from(&chave_segredo),
+            &String::from(&carga),
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
