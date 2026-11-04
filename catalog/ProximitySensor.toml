@@ -1,0 +1,20 @@
+type = "ProximitySensor"
+label = "Sensor de proximidade"
+group = "Sistema"
+aceita_filhos = false
+sinais = ["readingChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+ProximitySensor {
+    id: ${id}
+    active: false
+}
+'''
+
+[[propriedades]]
+nome = "active"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Sensor"
+controle = "interruptor"
+padrao = "false"

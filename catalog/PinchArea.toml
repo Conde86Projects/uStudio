@@ -1,0 +1,29 @@
+type = "PinchArea"
+label = "Área de pinça"
+group = "Estrutura"
+aceita_filhos = true
+sinais = ["pinchUpdated"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+PinchArea {
+    id: ${id}
+    width: units.gu(30)
+    height: units.gu(20)
+}
+'''
+
+[[propriedades]]
+nome = "pinch.minimumScale"
+rotulo = "Escala mínima"
+tipo = "numero"
+secao = "Pinça"
+controle = "campo"
+padrao = "1"
+
+[[propriedades]]
+nome = "pinch.maximumScale"
+rotulo = "Escala máxima"
+tipo = "numero"
+secao = "Pinça"
+controle = "campo"
+padrao = "2"

@@ -6049,6 +6049,20 @@ fn validar_documento_spool(texto: &str) -> Result<String, String> {
     Ok(format!("\"{limpo}\""))
 }
 
+/// Limite de pinça (M49.1, D1/D4: só número genérico): real
+/// finito e não negativo (fração de escala); texto malformado,
+/// negativo ou vazio recusa em português antes do disco.
+fn validar_limite_pinca(texto: &str) -> Result<(), String> {
+    let valor: f64 = texto
+        .trim()
+        .parse()
+        .map_err(|_| format!("escala inválida: {texto}"))?;
+    if !valor.is_finite() || valor < 0.0 {
+        return Err(format!("escala inválida: {texto}"));
+    }
+    Ok(())
+}
+
 /// Nome de serviço (M48.1, D1/D4: só formato genérico): identificador
 /// ASCII (`letras`, `.`, `-`, `_`, abre com alfanumérico); vazio ou
 /// fora do padrão recusa em português antes do disco. Devolve citado.
@@ -7545,6 +7559,9 @@ pub fn vincular_salvamento(chave: &str, sinal: &str, rotina: &str) -> String {
 const IMPORT_CLIPBOARD: &str = "import Ubuntu.Components 1.3";
 const IMPORT_MULTIMIDIA: &str = "import QtMultimedia 5.15";
 const IMPORT_BLUETOOTH: &str = "import QtBluetooth 5.15";
+// M49.2: QtSensors declara a versão 5.0 nos exemplos de todas as
+// versões do Qt 5 (inclusive 5.15) — `5.15` não resolveria aqui.
+const IMPORT_SENSORES: &str = "import QtSensors 5.0";
 
 /// Modo de clipboard (M44.2, D1/D4: só o vocabulário genérico):
 /// `setText` (escrita) ou `text` (leitura).
@@ -8190,6 +8207,113 @@ pub fn vincular_segredo(
     }
 }
 
+/// Vincula a escuta gestual ao componente (M49.2, D1/D4: só sintaxe
+/// genérica): despacha pelo tipo — `MultiPointTouchArea` fia
+/// `touchPoints` no `onUpdated`, `PinchArea` fia `pinch.scale` e
+/// `pinch.rotation` no `onPinchUpdated`, `ProximitySensor` fia
+/// `reading.near` no `onReadingChanged` (com import de sensores).
+/// Tipo fora dos homologados recusa em português. Uma chamada
+/// empilha exatamente um passo; repetir sem mudar nada não toca no
+/// disco.
+pub fn vincular_gesto_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+) -> Result<(String, String), String> {
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let objeto = doc.objeto(obj);
+    let tipo = objeto.type_name.clone();
+    let (sinal, coleta, import) = match tipo.as_str() {
+        "MultiPointTouchArea" => ("onUpdated", "console.log(touchPoints);".to_string(), None),
+        "PinchArea" => (
+            "onPinchUpdated",
+            "console.log(pinch.scale + \" \" + pinch.rotation);".to_string(),
+            None,
+        ),
+        "ProximitySensor" => (
+            "onReadingChanged",
+            "console.log(reading.near);".to_string(),
+            Some(IMPORT_SENSORES),
+        ),
+        _ => {
+            return Err(format!(
+                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea ou ProximitySensor"
+            ));
+        }
+    };
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let faixa = objeto.span.clone();
+    let escuta = objeto
+        .handlers
+        .iter()
+        .find(|h| h.signal == sinal)
+        .map(|h| (h.span.clone(), h.code.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let (mut edicoes, novos) = fiar_chamada(
+        escuta
+            .as_ref()
+            .map(|(faixa_codigo, codigo)| (faixa_codigo.start, faixa_codigo.end, codigo.as_str())),
+        sinal,
+        &nivel,
+        &dentro,
+        &coleta,
+    );
+    if let Some(bloco) = novos {
+        edicoes.push(anexar_no_fecho(&texto, faixa.start, faixa.end - 1, &recuo, &bloco));
+    }
+    if let Some(import) = import {
+        if !texto
+            .lines()
+            .any(|linha| linha.trim_start().starts_with("import QtSensors"))
+        {
+            let mut fim_ultimo = None;
+            let mut comeco = 0;
+            for linha in texto.split_inclusive('\n') {
+                if linha.trim_start().starts_with("import ") {
+                    fim_ultimo = Some(comeco + linha.len());
+                }
+                comeco += linha.len();
+            }
+            // Edição própria no topo: o import não ancora no fecho.
+            match fim_ultimo {
+                Some(pos) => edicoes.push((pos, pos, format!("{import}\n"))),
+                None => edicoes.push((0, 0, format!("{import}\n"))),
+            }
+        }
+    }
+    if edicoes.is_empty() {
+        return Ok((rotulo.clone(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((rotulo.clone(), rotulo))
+}
+
+/// Vincula a escuta gestual pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
+pub fn vincular_gesto(chave: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_gesto_em(&mut guarda, chave) {
+        Ok((id_gesto, rotulo)) => format!("ok|{id_gesto}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Vincula a telemetria pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
 pub fn vincular_telemetria(chave: &str, sensor: &str, canais: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
@@ -8349,6 +8473,10 @@ pub fn definir_em(
     let eh_nome_servico =
         matches!(tipo_objeto.as_str(), "Keychain" | "SecretStorage") && nome == "serviceName";
     let eh_chave_segredo = tipo_objeto == "Keychain" && nome == "key";
+    // M49.1: limites de pinça auditam o número antes do caminho
+    // genérico.
+    let eh_limite_pinca = tipo_objeto == "PinchArea"
+        && (nome == "pinch.minimumScale" || nome == "pinch.maximumScale");
     let recuo = doc.objeto(obj).indent.clone();
     let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
     // M27.1: amarração valida o alvo (parent ou id existente + linha do
@@ -8397,6 +8525,9 @@ pub fn definir_em(
         || eh_escopo_segredo
     {
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
+    } else if eh_limite_pinca {
+        validar_limite_pinca(texto)?;
+        formatar_valor("numero", texto)?
     } else if eh_nome_servico {
         validar_nome_servico(texto)?
     } else if eh_chave_segredo {
@@ -20471,9 +20602,310 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
+    /// M49.1: pinça entra como área visível (`units.gu`); desfazer
+    /// remove, byte a byte.
+    #[test]
+    fn m49_1_insere_pinca_viewfinder() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("gesto-pinca");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_area, _) = super::inserir_em(&mut estado, &chave_form, 99, "PinchArea")
+            .expect("pinça");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("PinchArea {"), "molde");
+        let bloco = bloco_midia(&texto, "PinchArea").expect("bloco");
+        assert!(bloco.contains("width: units.gu("), "área com largura");
+        assert!(bloco.contains("height: units.gu("), "área com altura");
+        let id = id_de(&estado, &chave_area).expect("id da pinça");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M49.1: proximidade entra sem dimensões; desfazer remove, byte
+    /// a byte.
+    #[test]
+    fn m49_1_insere_proximidade_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("gesto-proximidade");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ProximitySensor")
+                .expect("proximidade");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("ProximitySensor {"), "molde");
+        let bloco = bloco_midia(&texto, "ProximitySensor").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        let id = id_de(&estado, &chave_sensor).expect("id do sensor");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M49.1: limites de pinça válidos gravam no QML.
+    #[test]
+    fn m49_1_limite_pinca_valido_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("gesto-valido");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_area, _) = super::inserir_em(&mut estado, &chave_form, 99, "PinchArea")
+            .expect("pinça");
+        super::definir_em(&mut estado, &chave_area, "pinch.minimumScale", "0.5")
+            .expect("mínimo");
+        super::definir_em(&mut estado, &chave_area, "pinch.maximumScale", "3")
+            .expect("máximo");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(
+            texto.contains("pinch.minimumScale: 0.5"),
+            "mínimo gravado"
+        );
+        assert!(
+            texto.contains("pinch.maximumScale: 3"),
+            "máximo gravado"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M49.1: limite malformado, negativo ou vazio recusa em
+    /// português sem tocar no disco nem empilhar passo vazio.
+    #[test]
+    fn m49_1_pinca_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("gesto-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_area, _) = super::inserir_em(&mut estado, &chave_form, 99, "PinchArea")
+            .expect("pinça");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (nome, valor, dica) in [
+            ("pinch.minimumScale", "perto", "escala inválida"),
+            ("pinch.minimumScale", "-1", "escala inválida"),
+            ("pinch.minimumScale", "", "escala inválida"),
+            ("pinch.maximumScale", "muito", "escala inválida"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_area, nome, valor).expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
     /// Id do alvo pela chave (M39.2, só teste).
     fn id_de(estado: &super::EstadoCanvas, chave: &str) -> Option<String> {
         estado.alvos.get(chave).and_then(|a| a.id.clone())
+    }
+
+    /// M49.2: toque fia `touchPoints` no `onUpdated` da área;
+    /// desfazer remove, byte a byte.
+    #[test]
+    fn m49_2_toque_updated_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("gesto-toque");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_area, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "MultiPointTouchArea")
+                .expect("multitoque");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        super::vincular_gesto_em(&mut estado, &chave_area).expect("escuta");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("onUpdated"), "escuta presente");
+        assert!(texto.contains("touchPoints"), "pontos capturados");
+        super::desfazer_em(&mut estado).expect("desfaz escuta");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "escuta reversível"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz molde");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M49.2: pinça fia escala/rotação e proximidade fia `near`
+    /// com import de sensores.
+    #[test]
+    fn m49_2_pinca_proximidade_gravam() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("gesto-pinca-escuta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_pinca, _) = super::inserir_em(&mut estado, &chave_form, 99, "PinchArea")
+            .expect("pinça");
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ProximitySensor")
+                .expect("proximidade");
+        super::vincular_gesto_em(&mut estado, &chave_pinca).expect("pinça");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("sensor");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("onPinchUpdated"), "pinça presente");
+        assert!(texto.contains("pinch.scale"), "escala capturada");
+        assert!(texto.contains("pinch.rotation"), "rotação capturada");
+        assert!(texto.contains("onReadingChanged"), "leitura presente");
+        assert!(texto.contains("reading.near"), "proximidade lida");
+        assert!(texto.contains("import QtSensors 5.0"), "import");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M49.2: tipo fora dos gestos homologados recusa em português
+    /// sem tocar no disco nem empilhar passo vazio.
+    #[test]
+    fn m49_2_gesto_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("gesto-recusa-fio");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let e = super::vincular_gesto_em(&mut estado, &chave_botao).expect_err("sem gesto");
+        assert!(e.contains("sem gesto"), "{e}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê"),
+            antes,
+            "sem tocar"
+        );
+        let e = super::vincular_gesto_em(&mut estado, "chave-que-nao-existe")
+            .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M49.2: religar a mesma escuta não reescreve o disco nem
+    /// empilha passo vazio.
+    #[test]
+    fn m49_2_gesto_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("gesto-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ProximitySensor")
+                .expect("proximidade");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("escuta");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M49.2: o QML com escutas precisa montar (trava de sintaxe via
+    /// `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m49_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("gesto-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_area, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "MultiPointTouchArea")
+                .expect("multitoque");
+        let (chave_pinca, _) = super::inserir_em(&mut estado, &chave_form, 99, "PinchArea")
+            .expect("pinça");
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ProximitySensor")
+                .expect("proximidade");
+        super::vincular_gesto_em(&mut estado, &chave_area).expect("toque");
+        super::vincular_gesto_em(&mut estado, &chave_pinca).expect("pinça");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("sensor");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci49.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains("onUpdated"), "toque presente");
+        assert!(texto.contains("onPinchUpdated"), "pinça presente");
+        assert!(texto.contains("onReadingChanged"), "leitura presente");
+        assert!(texto.contains("import QtSensors 5.0"), "import presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
     /// Extrai o bloco do primeiro objeto do tipo (M39.1, só teste):

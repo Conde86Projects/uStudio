@@ -413,12 +413,12 @@ mod testes {
     /// M44.1 soma Clipboard e ContentPeer; M45.1 soma Camera;
     /// M46.1 soma BluetoothDiscoveryModel e BluetoothSocket;
     /// M47.1 soma Printer e PrintDialog; M48.1 soma Keychain e
-    /// SecretStorage).
+    /// SecretStorage; M49.1 soma PinchArea e ProximitySensor).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 47, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 49, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -620,6 +620,46 @@ mod testes {
         assert_eq!(servico.tipo, "texto");
         let chave = cat.propriedade("Keychain", "key").expect("chave existe");
         assert_eq!(chave.tipo, "texto");
+    }
+
+    /// M49.1: pinça é área visível que aceita filhos, proximidade
+    /// é invisível do grupo `Sistema` — limites como número, chave
+    /// `active` e sinais de escuta declarados.
+    #[test]
+    fn gestos_tem_limites_e_sinais() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        assert!(
+            todos
+                .iter()
+                .any(|(t, r, g)| t == "PinchArea" && r == "Área de pinça" && g == "Estrutura"),
+            "paleta tem pinça na Estrutura: {todos:?}"
+        );
+        assert!(
+            todos
+                .iter()
+                .any(|(t, r, g)| t == "ProximitySensor" && r == "Sensor de proximidade" && g == "Sistema"),
+            "paleta tem proximidade no Sistema: {todos:?}"
+        );
+        assert!(cat.aceita_filhos("PinchArea"), "pinça aceita filho");
+        assert!(!cat.aceita_filhos("ProximitySensor"), "sem filho");
+        assert!(
+            cat.sinais_de("PinchArea").contains(&"pinchUpdated".to_string()),
+            "sinal de pinça"
+        );
+        assert!(
+            cat.sinais_de("ProximitySensor")
+                .contains(&"readingChanged".to_string()),
+            "sinal de leitura"
+        );
+        for nome in ["pinch.minimumScale", "pinch.maximumScale"] {
+            let limite = cat.propriedade("PinchArea", nome).expect("limite existe");
+            assert_eq!(limite.tipo, "numero", "{nome} é número");
+        }
+        let chave = cat
+            .propriedade("ProximitySensor", "active")
+            .expect("chave existe");
+        assert_eq!(chave.tipo, "bool");
     }
 
     /// M20.1: amarra estrutural da navegação global — só o par
