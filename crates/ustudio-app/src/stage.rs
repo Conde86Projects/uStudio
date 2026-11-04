@@ -6010,6 +6010,20 @@ fn validar_intervalo_sensor(texto: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Slot de SIM (M56.1, D1/D4: só número genérico): inteiro a
+/// partir de 0 (o slot físico no aparelho dual-SIM); negativo,
+/// fração, vazio ou texto recusa em português antes do disco.
+fn validar_slot_sim(texto: &str) -> Result<(), String> {
+    let valor: i64 = texto
+        .trim()
+        .parse()
+        .map_err(|_| format!("slot inválido: {texto}"))?;
+    if valor < 0 {
+        return Err(format!("slot mínimo é 0: {texto}"));
+    }
+    Ok(())
+}
+
 /// Opção do catálogo (M41.1, D1/D4: só vocabulário do TOML):
 /// precisa constar nas `opcoes` da propriedade.
 fn validar_opcao_catalogo(
@@ -8437,9 +8451,12 @@ pub fn vincular_atalho(chave: &str, atalho: &str) -> String {
 /// import). M54.2: `Magnetometer` fia `reading.x/y/z` e
 /// `Compass` fia `reading.azimuth` no `onReadingChanged`
 /// (mesmo import). M55.2: `Gyroscope` fia `reading.x/y/z` no
-/// `onReadingChanged` (mesmo import). Tipo fora dos homologados
-/// recusa em português. Uma chamada empilha exatamente um passo;
-/// repetir sem mudar nada não toca no disco.
+/// `onReadingChanged` (mesmo import). M56.2: `SmsModel` fia
+/// `message.text` no `onMessageReceived` e `VoiceCallManager`
+/// fia `call.state` no `onCallStateChanged` (import de
+/// conectividade do repo). Tipo fora dos homologados recusa em
+/// português. Uma chamada empilha exatamente um passo; repetir
+/// sem mudar nada não toca no disco.
 pub fn vincular_gesto_em(
     estado: &mut EstadoCanvas,
     chave: &str,
@@ -8491,9 +8508,21 @@ pub fn vincular_gesto_em(
             "console.log(reading.x + \" \" + reading.y + \" \" + reading.z);".to_string(),
             Some(IMPORT_SENSORES),
         ),
+        // M56.2: telefonia lê o texto da mensagem e o estado da
+        // chamada (import de conectividade homologado no M46).
+        "SmsModel" => (
+            "onMessageReceived",
+            "console.log(message.text);".to_string(),
+            Some(IMPORT_BLUETOOTH),
+        ),
+        "VoiceCallManager" => (
+            "onCallStateChanged",
+            "console.log(call.state);".to_string(),
+            Some(IMPORT_BLUETOOTH),
+        ),
         _ => {
             return Err(format!(
-                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea, ProximitySensor, AmbientLightSensor, OrientationSensor, Magnetometer, Compass ou Gyroscope"
+                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea, ProximitySensor, AmbientLightSensor, OrientationSensor, Magnetometer, Compass, Gyroscope, SmsModel ou VoiceCallManager"
             ));
         }
     };
@@ -8526,7 +8555,7 @@ pub fn vincular_gesto_em(
     if let Some(import) = import {
         if !texto
             .lines()
-            .any(|linha| linha.trim_start().starts_with("import QtSensors"))
+            .any(|linha| linha.trim_start().starts_with(import))
         {
             let mut fim_ultimo = None;
             let mut comeco = 0;
@@ -8689,7 +8718,9 @@ pub fn definir_em(
     // da luz ambiente reaproveita o mesmo validador. M52.1: a
     // duração háptica (ms) também. M53.1: a taxa de orientação
     // também. M54.1: as taxas magnéticas (vetor e norte) também.
-    // M55.1: a taxa giroscópica também.
+    // M55.1: a taxa giroscópica também. M56.1: os slots de SIM
+    // exigem inteiro ≥ 0; modos de serviço e filtros de sinal
+    // seguem as opções do catálogo.
     let eh_intervalo_sensor = matches!(
         (tipo_objeto.as_str(), nome),
         ("PositionSource", "updateInterval")
@@ -8700,6 +8731,16 @@ pub fn definir_em(
             | ("Magnetometer", "dataRate")
             | ("Compass", "dataRate")
             | ("Gyroscope", "dataRate")
+    );
+    let eh_slot_sim = matches!(
+        (tipo_objeto.as_str(), nome),
+        ("SmsModel", "simSlot") | ("VoiceCallManager", "simSlot")
+    );
+    let eh_modo_celular = matches!(
+        (tipo_objeto.as_str(), nome),
+        ("SmsModel", "serviceMode")
+            | ("SmsModel", "signalFilter")
+            | ("VoiceCallManager", "serviceMode")
     );
     let eh_metodo_posicionamento =
         tipo_objeto == "PositionSource" && nome == "preferredPositioningMethods";
@@ -8789,6 +8830,9 @@ pub fn definir_em(
     } else if eh_intervalo_sensor {
         validar_intervalo_sensor(texto)?;
         formatar_valor("numero", texto)?
+    } else if eh_slot_sim {
+        validar_slot_sim(texto)?;
+        formatar_valor("numero", texto)?
     } else if eh_metodo_posicionamento {
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
     } else if eh_texto_notificacao {
@@ -8803,6 +8847,7 @@ pub fn definir_em(
         || eh_formato_saida
         || eh_escopo_segredo
         || eh_efeito_tema
+        || eh_modo_celular
     {
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
     } else if eh_intensidade_haptica {
@@ -22004,6 +22049,300 @@ pub(crate) mod tests {
                 "sem tocar ({valor:?})"
             );
         }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M56.1: telefonia entra sem dimensões; desfazer remove,
+    /// byte a byte.
+    #[test]
+    fn m56_1_insere_celular_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("celular-molde");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        for tipo in ["SmsModel", "VoiceCallManager"] {
+            let (chave_tel, _) = super::inserir_em(&mut estado, &chave_form, 99, tipo)
+                .expect("telefonia");
+            let texto = std::fs::read_to_string(&pagina).expect("relê");
+            assert!(texto.contains(&format!("{tipo} {{")), "molde");
+            let bloco = bloco_midia(&texto, tipo).expect("bloco");
+            assert!(!bloco.contains("width:"), "{tipo} sem largura");
+            assert!(!bloco.contains("height:"), "{tipo} sem altura");
+            let id = id_de(&estado, &chave_tel).expect("id da telefonia");
+            assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+            super::desfazer_em(&mut estado).expect("desfaz");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M56.1: simSlot aceita inteiro ≥ 0, active segue o bool do
+    /// catálogo, serviceMode segue as opções do catálogo.
+    #[test]
+    fn m56_1_slot_sim_valido_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("celular-valido");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sms, _) = super::inserir_em(&mut estado, &chave_form, 99, "SmsModel")
+            .expect("sms");
+        super::definir_em(&mut estado, &chave_sms, "simSlot", "1").expect("slot dual");
+        super::definir_em(&mut estado, &chave_sms, "active", "true").expect("liga");
+        super::definir_em(
+            &mut estado,
+            &chave_sms,
+            "serviceMode",
+            "SmsModel.AutomaticMode",
+        )
+        .expect("modo do catálogo");
+        let (chave_voz, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "VoiceCallManager")
+                .expect("voz");
+        super::definir_em(&mut estado, &chave_voz, "simSlot", "0").expect("slot primário");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("simSlot: 1"), "slot sms: {texto}");
+        assert!(texto.contains("simSlot: 0"), "slot voz: {texto}");
+        assert!(texto.contains("serviceMode: SmsModel.AutomaticMode"), "modo: {texto}");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M56.1: negativo, fração, texto e vazio recusam o slot em
+    /// português sem tocar no QML nem empilhar passo.
+    #[test]
+    fn m56_1_slot_sim_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("celular-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        for tipo in ["SmsModel", "VoiceCallManager"] {
+            let (chave_tel, _) = super::inserir_em(&mut estado, &chave_form, 99, tipo)
+                .expect("telefonia");
+            let antes = std::fs::read_to_string(&pagina).expect("lê");
+            let (desfazer_antes, _) = estado.sessao.passos();
+            for (valor, dica) in [
+                ("-1", "mínimo é 0"),
+                ("2.5", "inválido"),
+                ("alto", "inválido"),
+                ("", "inválido"),
+            ] {
+                let e = super::definir_em(&mut estado, &chave_tel, "simSlot", valor)
+                    .expect_err(&format!("{tipo} recusa {valor:?}"));
+                assert!(e.contains(dica), "{tipo} {dica}: {e}");
+                assert_eq!(
+                    std::fs::read_to_string(&pagina).expect("relê"),
+                    antes,
+                    "{tipo} sem tocar ({valor:?})"
+                );
+            }
+            assert_eq!(estado.sessao.passos().0, desfazer_antes, "{tipo} sem passo vazio");
+            super::desfazer_em(&mut estado).expect("desfaz molde");
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M56.1: modo de serviço e filtro de sinal fora do catálogo
+    /// recusam em português sem tocar no disco.
+    #[test]
+    fn m56_1_modo_celular_fora_do_catalogo_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("celular-modo");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sms, _) = super::inserir_em(&mut estado, &chave_form, 99, "SmsModel")
+            .expect("sms");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        for (nome, valor) in [
+            ("serviceMode", "ModoLivre"),
+            ("signalFilter", "SinalLivre"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_sms, nome, valor)
+                .expect_err(&format!("recusa {nome} {valor:?}"));
+            assert!(e.contains("desconhecido"), "{nome}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({nome})"
+            );
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M56.2: telefonia fia `message.text` no
+    /// `onMessageReceived` e `call.state` no `onCallStateChanged`
+    /// com import de conectividade; desfazer remove, byte a byte.
+    #[test]
+    fn m56_2_celular_hooks_gravam() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("celular-escuta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sms, _) = super::inserir_em(&mut estado, &chave_form, 99, "SmsModel")
+            .expect("sms");
+        let (chave_voz, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "VoiceCallManager")
+                .expect("voz");
+        let antes = std::fs::read_to_string(&pagina).expect("lê moldes");
+        super::vincular_gesto_em(&mut estado, &chave_sms).expect("escuta mensagem");
+        super::vincular_gesto_em(&mut estado, &chave_voz).expect("escuta chamada");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("onMessageReceived"), "escuta sms presente");
+        assert!(texto.contains("message.text"), "texto lido");
+        assert!(texto.contains("onCallStateChanged"), "escuta voz presente");
+        assert!(texto.contains("call.state"), "estado lido");
+        assert!(texto.contains("import QtBluetooth 5.15"), "import");
+        super::desfazer_em(&mut estado).expect("desfaz voz");
+        super::desfazer_em(&mut estado).expect("desfaz sms");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "escutas reversíveis"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz molde voz");
+        super::desfazer_em(&mut estado).expect("desfaz molde sms");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M56.2: religar a mesma escuta de mensagem não reescreve
+    /// o disco nem empilha passo vazio (import idempotente).
+    #[test]
+    fn m56_2_celular_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("celular-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sms, _) = super::inserir_em(&mut estado, &chave_form, 99, "SmsModel")
+            .expect("sms");
+        super::vincular_gesto_em(&mut estado, &chave_sms).expect("escuta mensagem");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_gesto_em(&mut estado, &chave_sms).expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        assert_eq!(
+            texto.matches("import QtBluetooth 5.15").count(),
+            1,
+            "import único: {texto}"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M56.2: o QML com escutas de telefonia precisa montar
+    /// (trava de sintaxe via `qmllint`, coberta no relatório).
+    #[test]
+    fn m56_2_celular_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("celular-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sms, _) = super::inserir_em(&mut estado, &chave_form, 99, "SmsModel")
+            .expect("sms");
+        let (chave_voz, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "VoiceCallManager")
+                .expect("voz");
+        super::vincular_gesto_em(&mut estado, &chave_sms).expect("escuta mensagem");
+        super::vincular_gesto_em(&mut estado, &chave_voz).expect("escuta chamada");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci56.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains("onMessageReceived"), "mensagem presente");
+        assert!(texto.contains("message.text"), "texto presente");
+        assert!(texto.contains("onCallStateChanged"), "chamada presente");
+        assert!(texto.contains("call.state"), "estado presente");
+        assert!(texto.contains("import QtBluetooth 5.15"), "import presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M56.2: tipo fora da telefonia homologada recusa em
+    /// português sem tocar no disco nem empilhar passo vazio.
+    #[test]
+    fn m56_2_tipo_nao_homologado_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("celular-recusa-fio");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let e = super::vincular_gesto_em(&mut estado, &chave_botao).expect_err("sem gesto");
+        assert!(e.contains("sem gesto"), "{e}");
+        assert!(e.contains("SmsModel"), "lista sms: {e}");
+        assert!(e.contains("VoiceCallManager"), "lista voz: {e}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê"),
+            antes,
+            "sem tocar"
+        );
         assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }

@@ -1,0 +1,49 @@
+type = "SmsModel"
+label = "Modelo de SMS"
+group = "Conectividade"
+aceita_filhos = false
+sinais = ["messageReceived"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+SmsModel {
+    id: ${id}
+    active: false
+}
+'''
+
+[[propriedades]]
+nome = "serviceMode"
+rotulo = "Modo de serviço"
+tipo = "nome"
+secao = "Celular"
+controle = "lista"
+opcoes = ["SmsModel.AutomaticMode", "SmsModel.ManualMode"]
+padrao = "SmsModel.AutomaticMode"
+
+[[propriedades]]
+nome = "signalFilter"
+rotulo = "Filtro de sinal"
+tipo = "nome"
+secao = "Celular"
+controle = "lista"
+opcoes = ["SmsModel.AnySignal", "SmsModel.WeakSignal", "SmsModel.StrongSignal"]
+padrao = "SmsModel.AnySignal"
+
+[[propriedades]]
+nome = "simSlot"
+rotulo = "Slot do SIM"
+tipo = "numero"
+secao = "Celular"
+controle = "campo"
+padrao = "0"
+
+[[propriedades]]
+nome = "active"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Celular"
+controle = "interruptor"
+padrao = "false"
+
+[parametros]
+messageReceived = "message:text"

@@ -417,12 +417,13 @@ mod testes {
     /// M50.1 soma QuickAction e LockscreenHook; M51.1 soma
     /// AmbientLightSensor; M52.1 soma HapticsEffect e
     /// ThemeEffect; M53.1 soma OrientationSensor; M54.1 soma
-    /// Magnetometer e Compass; M55.1 soma Gyroscope).
+    /// Magnetometer e Compass; M55.1 soma Gyroscope; M56.1 soma
+    /// SmsModel e VoiceCallManager).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 58, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 60, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -844,6 +845,57 @@ mod testes {
             .expect("velocidade angular");
         assert_eq!(nome, "reading");
         assert_eq!(campos, vec!["x".to_string(), "y".to_string(), "z".to_string()]);
+    }
+
+    /// M56.1: telefonia é invisível do grupo `Conectividade` —
+    /// modos de serviço e filtros de sinal nas opções do catálogo,
+    /// slot de SIM como número, chave `active` e sinais de mensagem
+    /// e chamada declarados.
+    #[test]
+    fn celular_tem_slots_e_sinais() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        for (tipo, rotulo) in [
+            ("SmsModel", "Modelo de SMS"),
+            ("VoiceCallManager", "Gerenciador de chamadas"),
+        ] {
+            assert!(
+                todos
+                    .iter()
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Conectividade"),
+                "paleta tem {rotulo} na Conectividade: {todos:?}"
+            );
+            assert!(!cat.aceita_filhos(tipo), "{tipo} sem filho");
+            let slot = cat.propriedade(tipo, "simSlot").expect("slot existe");
+            assert_eq!(slot.tipo, "numero", "{tipo} slot é número");
+            let chave = cat.propriedade(tipo, "active").expect("chave existe");
+            assert_eq!(chave.tipo, "bool", "{tipo} chave é bool");
+            let modo = cat
+                .propriedade(tipo, "serviceMode")
+                .expect("modo existe");
+            assert_eq!(modo.controle, "lista", "{tipo} modo é lista");
+            assert!(!modo.opcoes.is_empty(), "{tipo} modo tem opções");
+        }
+        assert!(
+            cat.sinais_de("SmsModel")
+                .contains(&"messageReceived".to_string()),
+            "sinal de mensagem"
+        );
+        assert!(
+            cat.sinais_de("VoiceCallManager")
+                .contains(&"callStateChanged".to_string()),
+            "sinal de chamada"
+        );
+        let (nome, campos) = cat
+            .parametro_de("SmsModel", "messageReceived")
+            .expect("texto da mensagem");
+        assert_eq!(nome, "message");
+        assert_eq!(campos, vec!["text".to_string()]);
+        let (nome, campos) = cat
+            .parametro_de("VoiceCallManager", "callStateChanged")
+            .expect("estado da chamada");
+        assert_eq!(nome, "call");
+        assert_eq!(campos, vec!["state".to_string()]);
     }
 
     /// M53.1: orientação é invisível do grupo `Sistema` — taxa

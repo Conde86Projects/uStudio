@@ -1,0 +1,40 @@
+type = "VoiceCallManager"
+label = "Gerenciador de chamadas"
+group = "Conectividade"
+aceita_filhos = false
+sinais = ["callStateChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+VoiceCallManager {
+    id: ${id}
+    active: false
+}
+'''
+
+[[propriedades]]
+nome = "serviceMode"
+rotulo = "Modo de serviço"
+tipo = "nome"
+secao = "Celular"
+controle = "lista"
+opcoes = ["VoiceCallManager.AutomaticMode", "VoiceCallManager.ManualMode"]
+padrao = "VoiceCallManager.AutomaticMode"
+
+[[propriedades]]
+nome = "simSlot"
+rotulo = "Slot do SIM"
+tipo = "numero"
+secao = "Celular"
+controle = "campo"
+padrao = "0"
+
+[[propriedades]]
+nome = "active"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Celular"
+controle = "interruptor"
+padrao = "false"
+
+[parametros]
+callStateChanged = "call:state"
