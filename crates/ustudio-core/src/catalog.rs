@@ -416,12 +416,12 @@ mod testes {
     /// SecretStorage; M49.1 soma PinchArea e ProximitySensor;
     /// M50.1 soma QuickAction e LockscreenHook; M51.1 soma
     /// AmbientLightSensor; M52.1 soma HapticsEffect e
-    /// ThemeEffect).
+    /// ThemeEffect; M53.1 soma OrientationSensor).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 54, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 55, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -768,6 +768,36 @@ mod testes {
                 efeito.opcoes
             );
         }
+    }
+
+    /// M53.1: orientação é invisível do grupo `Sistema` — taxa
+    /// como número, chave `active` e sinal de leitura declarados.
+    #[test]
+    fn orientacao_tem_taxa_e_sinal() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        assert!(
+            todos
+                .iter()
+                .any(|(t, r, g)| t == "OrientationSensor"
+                    && r == "Sensor de orientação"
+                    && g == "Sistema"),
+            "paleta tem orientação no Sistema: {todos:?}"
+        );
+        assert!(!cat.aceita_filhos("OrientationSensor"), "sem filho");
+        assert!(
+            cat.sinais_de("OrientationSensor")
+                .contains(&"readingChanged".to_string()),
+            "sinal de leitura"
+        );
+        let taxa = cat
+            .propriedade("OrientationSensor", "dataRate")
+            .expect("taxa existe");
+        assert_eq!(taxa.tipo, "numero");
+        let chave = cat
+            .propriedade("OrientationSensor", "active")
+            .expect("chave existe");
+        assert_eq!(chave.tipo, "bool");
     }
 
     /// M20.1: amarra estrutural da navegação global — só o par

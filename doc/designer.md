@@ -161,7 +161,7 @@ Se você arrastar um componente que não existe na versão do projeto, ele não 
 | **Feedback** | ActivityIndicator, ProgressBar, Dialog, Popover, Notification |
 | **Mídia** | Audio, Video |
 | **Sensores** | Accelerometer, PositionSource (GPS) |
-| **Sistema** | Clipboard, ContentPeer, Lifecycle, BluetoothDiscoveryModel, BluetoothSocket, Printer, PrintDialog, Keychain, SecretStorage, ProximitySensor, QuickAction, LockscreenHook, AmbientLightSensor, HapticsEffect, ThemeEffect (não desenham nada na tela: o canvas não mostra, a Árvore sim) |
+| **Sistema** | Clipboard, ContentPeer, Lifecycle, BluetoothDiscoveryModel, BluetoothSocket, Printer, PrintDialog, Keychain, SecretStorage, ProximitySensor, QuickAction, LockscreenHook, AmbientLightSensor, HapticsEffect, ThemeEffect, OrientationSensor (não desenham nada na tela: o canvas não mostra, a Árvore sim) |
 | **Hardware** | Camera (viewfinder com `imageCapture` aninhado) |
 
 Cada componente é **um arquivo `catalog/<Tipo>.toml`** com: tipo QML, rótulo em português, grupo, ícone, propriedades conhecidas (nome QML, rótulo, tipo e padrão), sinais, se aceita filhos, versões do UT, ficha de documentação e o **modelo de inserção** (o bloco QML que vai para o seu código quando você arrasta). Os padrões vêm do [padroes-ut.md](padroes-ut.md) (ex.: margens de 2 gu, `textSize` por nome, cores por papel do tema).

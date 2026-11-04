@@ -8419,9 +8419,11 @@ pub fn vincular_atalho(chave: &str, atalho: &str) -> String {
 /// `pinch.rotation` no `onPinchUpdated`, `ProximitySensor` fia
 /// `reading.near` no `onReadingChanged` (com import de sensores).
 /// M51.2: `AmbientLightSensor` fia `reading.lightLevel` no
-/// `onReadingChanged` (mesmo import). Tipo fora dos homologados
-/// recusa em português. Uma chamada empilha exatamente um passo;
-/// repetir sem mudar nada não toca no disco.
+/// `onReadingChanged` (mesmo import). M53.2: `OrientationSensor`
+/// fia `reading.orientation` no `onReadingChanged` (mesmo
+/// import). Tipo fora dos homologados recusa em português. Uma
+/// chamada empilha exatamente um passo; repetir sem mudar nada
+/// não toca no disco.
 pub fn vincular_gesto_em(
     estado: &mut EstadoCanvas,
     chave: &str,
@@ -8448,9 +8450,15 @@ pub fn vincular_gesto_em(
             "console.log(reading.lightLevel);".to_string(),
             Some(IMPORT_SENSORES),
         ),
+        // M53.2: orientação lê o giro canônico (mesmo import).
+        "OrientationSensor" => (
+            "onReadingChanged",
+            "console.log(reading.orientation);".to_string(),
+            Some(IMPORT_SENSORES),
+        ),
         _ => {
             return Err(format!(
-                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea, ProximitySensor ou AmbientLightSensor"
+                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea, ProximitySensor, AmbientLightSensor ou OrientationSensor"
             ));
         }
     };
@@ -8644,13 +8652,15 @@ pub fn definir_em(
     // M41.1: intervalos de sensor exigem inteiro ≥ 1; método de
     // posicionamento segue as opções do catálogo. M51.1: a taxa
     // da luz ambiente reaproveita o mesmo validador. M52.1: a
-    // duração háptica (ms) também.
+    // duração háptica (ms) também. M53.1: a taxa de orientação
+    // também.
     let eh_intervalo_sensor = matches!(
         (tipo_objeto.as_str(), nome),
         ("PositionSource", "updateInterval")
             | ("Accelerometer", "dataRate")
             | ("AmbientLightSensor", "dataRate")
             | ("HapticsEffect", "duration")
+            | ("OrientationSensor", "dataRate")
     );
     let eh_metodo_posicionamento =
         tipo_objeto == "PositionSource" && nome == "preferredPositioningMethods";
@@ -21366,6 +21376,100 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
+    /// M53.2: orientação fia `reading.orientation` no
+    /// `onReadingChanged` com import de sensores; desfazer remove,
+    /// byte a byte.
+    #[test]
+    fn m53_2_orientacao_reading_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("orientacao-escuta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "OrientationSensor")
+                .expect("orientação");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("escuta");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("onReadingChanged"), "escuta presente");
+        assert!(texto.contains("reading.orientation"), "giro lido");
+        assert!(texto.contains("import QtSensors 5.0"), "import");
+        super::desfazer_em(&mut estado).expect("desfaz escuta");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "escuta reversível"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz molde");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M53.2: religar a mesma escuta de orientação não reescreve
+    /// o disco nem empilha passo vazio.
+    #[test]
+    fn m53_2_orientacao_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("orientacao-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "OrientationSensor")
+                .expect("orientação");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("escuta");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M53.2: o QML com escuta de orientação precisa montar
+    /// (trava de sintaxe via `qmllint`, coberta no relatório).
+    #[test]
+    fn m53_2_orientacao_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("orientacao-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "OrientationSensor")
+                .expect("orientação");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("escuta");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci53.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains("onReadingChanged"), "leitura presente");
+        assert!(texto.contains("reading.orientation"), "giro presente");
+        assert!(texto.contains("import QtSensors 5.0"), "import presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
     /// M52.2: disparo fia `play()` no `onClicked` do botão com
     /// import háptico; desfazer remove, byte a byte.
     #[test]
@@ -21541,6 +21645,106 @@ pub(crate) mod tests {
         std::fs::write(&destino, &texto).expect("copia para lint");
         assert!(texto.contains(".play();"), "disparos presentes");
         assert!(texto.contains("import QtFeedback 5.0"), "import presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M53.1: orientação entra sem dimensões; desfazer remove,
+    /// byte a byte.
+    #[test]
+    fn m53_1_insere_orientacao_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("orientacao-molde");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "OrientationSensor")
+                .expect("orientação");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("OrientationSensor {"), "molde");
+        let bloco = bloco_midia(&texto, "OrientationSensor").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        let id = id_de(&estado, &chave_sensor).expect("id do sensor");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M53.1: dataRate aceita inteiro ≥ 1, active segue o bool do
+    /// catálogo.
+    #[test]
+    fn m53_1_taxa_orientacao_valida_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("orientacao-valida");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "OrientationSensor")
+                .expect("orientação");
+        super::definir_em(&mut estado, &chave_sensor, "dataRate", "50").expect("taxa hz");
+        super::definir_em(&mut estado, &chave_sensor, "active", "true").expect("liga");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("dataRate: 50"), "taxa: {texto}");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M53.1: zero, negativo, fração, texto e vazio recusam em
+    /// português sem tocar no QML nem empilhar passo.
+    #[test]
+    fn m53_1_taxa_orientacao_invalida_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("orientacao-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "OrientationSensor")
+                .expect("orientação");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (valor, dica) in [
+            ("0", "mínimo é 1"),
+            ("-5", "mínimo é 1"),
+            ("1.5", "inválido"),
+            ("alto", "inválido"),
+            ("", "inválido"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_sensor, "dataRate", valor)
+                .expect_err(&format!("recusa {valor:?}"));
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({valor:?})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
