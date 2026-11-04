@@ -411,12 +411,13 @@ mod testes {
     /// (M39.1 soma Audio e Video aos 32; M41.1 soma PositionSource e
     /// Accelerometer; M42.1 soma Notification; M43.1 soma Lifecycle;
     /// M44.1 soma Clipboard e ContentPeer; M45.1 soma Camera;
-    /// M46.1 soma BluetoothDiscoveryModel e BluetoothSocket).
+    /// M46.1 soma BluetoothDiscoveryModel e BluetoothSocket;
+    /// M47.1 soma Printer e PrintDialog).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 43, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 45, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -533,6 +534,48 @@ mod testes {
             .propriedade("BluetoothDiscoveryModel", "uuidFilter")
             .expect("filtro existe");
         assert_eq!(filtro.tipo, "texto");
+    }
+
+    /// M47.1: impressão é invisível do grupo `Sistema` — formato
+    /// de saída nas opções do catálogo, resolução e nome de
+    /// documento como texto, monitoramento de fila declarado.
+    #[test]
+    fn impressao_tem_enums_e_spool() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        for (tipo, rotulo) in [("Printer", "Impressora"), ("PrintDialog", "Diálogo de impressão")] {
+            assert!(
+                todos
+                    .iter()
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
+                "paleta tem {rotulo} no Sistema: {todos:?}"
+            );
+        }
+        assert!(!cat.aceita_filhos("Printer"), "sem filho");
+        assert!(!cat.aceita_filhos("PrintDialog"), "sem filho");
+        assert!(
+            cat.sinais_de("Printer").contains(&"spoolChanged".to_string()),
+            "fila monitorada"
+        );
+        let formato = cat
+            .propriedade("Printer", "outputFormat")
+            .expect("formato existe");
+        assert_eq!(formato.controle, "lista");
+        for opcao in ["Printer.PDF", "Printer.PostScript"] {
+            assert!(
+                formato.opcoes.contains(&opcao.to_string()),
+                "formato tem {opcao}: {:?}",
+                formato.opcoes
+            );
+        }
+        let resolucao = cat
+            .propriedade("Printer", "resolution")
+            .expect("resolução existe");
+        assert_eq!(resolucao.tipo, "texto");
+        let documento = cat
+            .propriedade("Printer", "documentName")
+            .expect("documento existe");
+        assert_eq!(documento.tipo, "texto");
     }
 
     /// M20.1: amarra estrutural da navegação global — só o par

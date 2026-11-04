@@ -511,6 +511,16 @@ pub mod ponte {
             descoberta: QString,
         ) -> QString;
 
+        /// Vincula a impressora ao gatilho (M47.2):
+        /// `"ok|id|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_impressora(
+            self: Pin<&mut Self>,
+            chave: QString,
+            impressora: QString,
+            documento: QString,
+        ) -> QString;
+
         /// Vincula o salvamento ao ciclo de vida (M43.2):
         /// `"ok|sinal|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -1267,6 +1277,25 @@ impl ponte::Ponte {
         let r = crate::stage::vincular_bluetooth(
             &String::from(&chave),
             &String::from(&descoberta),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Vincula a impressora ao gatilho (M47.2): o QML mudou, o
+    /// canvas recarrega para espelhar a fiação.
+    pub fn vincular_impressora(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        impressora: QString,
+        documento: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_impressora(
+            &String::from(&chave),
+            &String::from(&impressora),
+            &String::from(&documento),
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());

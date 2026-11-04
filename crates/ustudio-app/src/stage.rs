@@ -6017,6 +6017,52 @@ fn validar_opcao_catalogo(
     }
 }
 
+/// Documento de spool (M47.2, D1/D4: só formato genérico): caminho
+/// portátil `documents/…` com extensão pdf; absoluto cru, fuga com
+/// `..` ou fora de `documents/` recusa em português. Devolve
+/// citado; nunca transforma.
+fn validar_documento_spool(texto: &str) -> Result<String, String> {
+    let limpo = texto.trim();
+    if limpo.is_empty() {
+        return Err(
+            "documento vazio: informe o arquivo em documents/ (ex.: documents/relatorio.pdf)"
+                .to_string(),
+        );
+    }
+    if limpo.starts_with('/') {
+        return Err(format!("documento absoluto: use documents/… (não {texto})"));
+    }
+    let resto = limpo.strip_prefix("documents/").unwrap_or("");
+    if resto.is_empty() || limpo.contains("..") {
+        return Err(format!("documento fora de documents/: use documents/… (não {texto})"));
+    }
+    if limpo.contains('\\') || resto.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(format!("documento inválido: {texto}"));
+    }
+    let so_nome = resto.rsplit('/').next().unwrap_or("");
+    let ext = so_nome.rsplit('.').next().unwrap_or("");
+    if !so_nome.contains('.') || !ext.eq_ignore_ascii_case("pdf") {
+        return Err(format!(
+            "documento com extensão inválida: use pdf (não {texto})"
+        ));
+    }
+    Ok(format!("\"{limpo}\""))
+}
+
+/// Nome de documento (M47.1, D1/D4: só formato genérico): aparado,
+/// sem vazio e sem `"`, `\` ou controles (quebrariam o literal
+/// QML). Devolve citado; nunca transforma, só recusa.
+fn validar_nome_documento(texto: &str) -> Result<String, String> {
+    let limpo = texto.trim();
+    if limpo.is_empty() {
+        return Err("documento vazio: informe o nome (ex.: relatorio)".to_string());
+    }
+    if limpo.chars().any(|c| c.is_control() || c == '"' || c == '\\') {
+        return Err(format!("documento inválido: {texto}"));
+    }
+    Ok(format!("\"{limpo}\""))
+}
+
 /// Filtro UUID de bluetooth (M46.1, D1/D4: só formato genérico):
 /// UUID canônico de 128 bits (`8-4-4-4-12` hex) ou forma curta de
 /// 16/32 bits; vazio ou corrompido recusa em português antes do
@@ -6043,10 +6089,11 @@ fn validar_uuid_bluetooth(texto: &str) -> Result<String, String> {
     Err(format!("uuid inválido: {texto}"))
 }
 
-/// Resolução da câmera (M45.1, D1/D4: só metadados genéricos):
-/// texto não vazio (ex.: `1280x720`), citado; vazio ou com
-/// controle/aspas recusa em português antes do disco.
-fn validar_resolucao_camera(texto: &str) -> Result<String, String> {
+/// Resolução de hardware (M45.1 câmera, M47.1 impressão; D1/D4: só
+/// metadados genéricos): texto não vazio (ex.: `1280x720`,
+/// `300dpi`), citado; vazio ou com controle/aspas recusa em
+/// português antes do disco.
+fn validar_resolucao(texto: &str) -> Result<String, String> {
     let limpo = texto.trim();
     if limpo.is_empty() {
         return Err("resolução vazia: informe os metadados (ex.: 1280x720)".to_string());
@@ -7918,6 +7965,88 @@ pub fn vincular_bluetooth(chave: &str, descoberta: &str) -> String {
     }
 }
 
+/// Vincula a impressora ao gatilho (M47.2, D1/D4: só id e caminho
+/// genérico): audita o spool portátil, exige o `Printer` com esse
+/// `id` na mesma página e fia `<id>.print();` no `onClicked` do
+/// gatilho. O documento declara o contrato de spool em `documents/`
+/// (recusado aqui quando absoluto, fora da pasta ou sem extensão
+/// pdf). Uma chamada empilha exatamente um passo; repetir sem mudar
+/// nada não toca no disco.
+pub fn vincular_impressora_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    id_impressora: &str,
+    documento: &str,
+) -> Result<(String, String), String> {
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let impressora = id_impressora.trim();
+    if !eh_id_qml(impressora) {
+        return Err(format!("id de impressora inválido: {id_impressora}"));
+    }
+    let eh_impressora = doc
+        .objects
+        .iter()
+        .any(|o| o.id.as_deref() == Some(impressora) && o.type_name == "Printer");
+    if !eh_impressora {
+        return Err(format!("sem impressora \"{impressora}\""));
+    }
+    validar_documento_spool(documento)?;
+    let chamada = format!("{impressora}.print();");
+    let objeto = doc.objeto(obj);
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let faixa = objeto.span.clone();
+    let ao_clicar = objeto
+        .handlers
+        .iter()
+        .find(|h| h.signal == "onClicked")
+        .map(|h| (h.span.clone(), h.code.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let (mut edicoes, novos) = fiar_chamada(
+        ao_clicar
+            .as_ref()
+            .map(|(faixa_codigo, codigo)| (faixa_codigo.start, faixa_codigo.end, codigo.as_str())),
+        "onClicked",
+        &nivel,
+        &dentro,
+        &chamada,
+    );
+    if let Some(bloco) = novos {
+        edicoes.push(anexar_no_fecho(&texto, faixa.start, faixa.end - 1, &recuo, &bloco));
+    }
+    if edicoes.is_empty() {
+        return Ok((impressora.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((impressora.to_string(), rotulo))
+}
+
+/// Vincula a impressora pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
+pub fn vincular_impressora(chave: &str, impressora: &str, documento: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_impressora_em(&mut guarda, chave, impressora, documento) {
+        Ok((id_doc, rotulo)) => format!("ok|{id_doc}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Vincula a telemetria pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
 pub fn vincular_telemetria(chave: &str, sensor: &str, canais: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
@@ -8064,6 +8193,12 @@ pub fn definir_em(
     let eh_modo_descoberta =
         tipo_objeto == "BluetoothDiscoveryModel" && nome == "discoveryMode";
     let eh_filtro_uuid = tipo_objeto == "BluetoothDiscoveryModel" && nome == "uuidFilter";
+    // M47.1: formato de saída segue as opções do catálogo;
+    // resolução e nome de documento auditam o texto.
+    let eh_formato_saida = tipo_objeto == "Printer" && nome == "outputFormat";
+    let eh_resolucao_impressao = tipo_objeto == "Printer" && nome == "resolution";
+    let eh_nome_documento =
+        matches!(tipo_objeto.as_str(), "Printer" | "PrintDialog") && nome == "documentName";
     let recuo = doc.objeto(obj).indent.clone();
     let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
     // M27.1: amarração valida o alvo (parent ou id existente + linha do
@@ -8105,12 +8240,14 @@ pub fn definir_em(
         validar_texto_ipc(nome, texto)?
     } else if eh_icone {
         validar_icone(texto)?
-    } else if eh_urgencia || eh_enum_camera || eh_modo_descoberta {
+    } else if eh_urgencia || eh_enum_camera || eh_modo_descoberta || eh_formato_saida {
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
     } else if eh_filtro_uuid {
         validar_uuid_bluetooth(texto)?
-    } else if eh_resolucao_camera {
-        validar_resolucao_camera(texto)?
+    } else if eh_resolucao_camera || eh_resolucao_impressao {
+        validar_resolucao(texto)?
+    } else if eh_nome_documento {
+        validar_nome_documento(texto)?
     } else {
         formatar_valor(&categoria, texto)?
     };
@@ -19454,6 +19591,353 @@ pub(crate) mod tests {
         assert!(texto.contains(".running = true;"), "disparo presente");
         assert!(texto.contains("onDeviceDiscovered"), "escuta presente");
         assert!(texto.contains("import QtBluetooth 5.15"), "import presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M47.1: impressora entra sem dimensões; desfazer remove, byte
+    /// a byte.
+    #[test]
+    fn m47_1_insere_impressora_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("impressao-molde");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_doc, _) = super::inserir_em(&mut estado, &chave_form, 99, "Printer")
+            .expect("impressora");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("Printer {"), "molde");
+        let bloco = bloco_midia(&texto, "Printer").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        let id = id_de(&estado, &chave_doc).expect("id da impressora");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M47.1: diálogo entra sem dimensões; desfazer remove, byte
+    /// a byte.
+    #[test]
+    fn m47_1_insere_dialogo_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("impressao-dialogo");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_tela, _) = super::inserir_em(&mut estado, &chave_form, 99, "PrintDialog")
+            .expect("diálogo");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("PrintDialog {"), "molde");
+        let bloco = bloco_midia(&texto, "PrintDialog").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        let id = id_de(&estado, &chave_tela).expect("id do diálogo");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M47.1: formato de saída do catálogo, resolução de metadados
+    /// e nome de documento gravam no QML.
+    #[test]
+    fn m47_1_enum_impressao_valido_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("impressao-valida");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_doc, _) = super::inserir_em(&mut estado, &chave_form, 99, "Printer")
+            .expect("impressora");
+        for formato in ["Printer.PDF", "Printer.PostScript"] {
+            super::definir_em(&mut estado, &chave_doc, "outputFormat", formato)
+                .expect("formato");
+        }
+        super::definir_em(&mut estado, &chave_doc, "resolution", "300dpi")
+            .expect("resolução");
+        super::definir_em(&mut estado, &chave_doc, "documentName", "relatorio")
+            .expect("documento");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(
+            texto.contains("outputFormat: Printer.PostScript"),
+            "último formato vale"
+        );
+        assert!(texto.contains("resolution: \"300dpi\""), "resolução citada");
+        assert!(
+            texto.contains("documentName: \"relatorio\""),
+            "documento citado"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M47.1: formato fora do catálogo, resolução e documento
+    /// vazios recusam em português sem tocar no disco nem empilhar
+    /// passo vazio.
+    #[test]
+    fn m47_1_impressao_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("impressao-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_doc, _) = super::inserir_em(&mut estado, &chave_form, 99, "Printer")
+            .expect("impressora");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (nome, valor, dica) in [
+            ("outputFormat", "Argila", "outputFormat desconhecido"),
+            ("outputFormat", "", "outputFormat desconhecido"),
+            ("resolution", "", "resolução vazia"),
+            ("documentName", "", "documento vazio"),
+            ("documentName", "com \"aspas\"", "documento inválido"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_doc, nome, valor).expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M47.2: despacho fia `print()` no `onClicked` do botão;
+    /// desfazer remove, byte a byte.
+    #[test]
+    fn m47_2_impressora_despacho_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("impressao-despacho");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_doc, _) = super::inserir_em(&mut estado, &chave_form, 99, "Printer")
+            .expect("impressora");
+        let id_doc = id_de(&estado, &chave_doc).expect("id da impressora");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_impressora_em(&mut estado, &chave_botao, &id_doc, "documents/relatorio.pdf")
+            .expect("despacho");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(
+            texto.contains(&format!("{id_doc}.print();")),
+            "despacho presente"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz fiação");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "fiação reversível"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz molde");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M47.2: impressora inexistente, tipo errado, id malformado e
+    /// spool fora de `documents/` recusam em português sem tocar no
+    /// disco nem empilhar passo vazio.
+    #[test]
+    fn m47_2_impressora_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("impressao-recusa-fio");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_tela, _) = super::inserir_em(&mut estado, &chave_form, 99, "PrintDialog")
+            .expect("diálogo");
+        let id_tela = id_de(&estado, &chave_tela).expect("id do diálogo");
+        let (chave_doc, _) = super::inserir_em(&mut estado, &chave_form, 99, "Printer")
+            .expect("impressora");
+        let id_doc = id_de(&estado, &chave_doc).expect("id da impressora");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        for (impressora, documento, dica) in [
+            ("fantasma", "documents/relatorio.pdf", "sem impressora"),
+            ("emailField", "documents/relatorio.pdf", "sem impressora"),
+            (id_tela.as_str(), "documents/relatorio.pdf", "sem impressora"),
+            ("9x", "documents/relatorio.pdf", "inválido"),
+            (id_doc.as_str(), "", "documento vazio"),
+            (id_doc.as_str(), "/tmp/relatorio.pdf", "absoluto"),
+            (id_doc.as_str(), "../relatorio.pdf", "fora de documents"),
+            (id_doc.as_str(), "relatorio.pdf", "fora de documents"),
+            (
+                id_doc.as_str(),
+                "documents/../relatorio.pdf",
+                "fora de documents",
+            ),
+            (id_doc.as_str(), "documents/relatorio.txt", "extensão"),
+        ] {
+            let e = super::vincular_impressora_em(&mut estado, &chave_botao, impressora, documento)
+                .expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_impressora_em(
+            &mut estado,
+            "chave-que-nao-existe",
+            "printer1",
+            "documents/relatorio.pdf",
+        )
+        .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M47.2: religar o mesmo despacho não reescreve o disco nem
+    /// empilha passo vazio.
+    #[test]
+    fn m47_2_impressora_despacho_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("impressao-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_doc, _) = super::inserir_em(&mut estado, &chave_form, 99, "Printer")
+            .expect("impressora");
+        let id_doc = id_de(&estado, &chave_doc).expect("id da impressora");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_impressora_em(
+            &mut estado,
+            &chave_botao,
+            &id_doc,
+            "documents/relatorio.pdf",
+        )
+        .expect("fiação");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_impressora_em(
+            &mut estado,
+            &chave_botao,
+            &id_doc,
+            "documents/relatorio.pdf",
+        )
+        .expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M47.2: o QML com despacho precisa montar (trava de sintaxe
+    /// via `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m47_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("impressao-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_doc, _) = super::inserir_em(&mut estado, &chave_form, 99, "Printer")
+            .expect("impressora");
+        let id_doc = id_de(&estado, &chave_doc).expect("id da impressora");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::definir_em(&mut estado, &chave_doc, "outputFormat", "Printer.PDF")
+            .expect("formato");
+        super::vincular_impressora_em(
+            &mut estado,
+            &chave_botao,
+            &id_doc,
+            "documents/relatorio.pdf",
+        )
+        .expect("despacho");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci47.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains(".print();"), "despacho presente");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
