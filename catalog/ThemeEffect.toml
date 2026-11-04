@@ -1,0 +1,21 @@
+type = "ThemeEffect"
+label = "Efeito do tema"
+group = "Sistema"
+aceita_filhos = false
+sinais = ["effectChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+ThemeEffect {
+    id: ${id}
+    effect: ThemeEffect.Press
+}
+'''
+
+[[propriedades]]
+nome = "effect"
+rotulo = "Efeito"
+tipo = "nome"
+secao = "Háptico"
+controle = "lista"
+opcoes = ["ThemeEffect.Undefined", "ThemeEffect.Press", "ThemeEffect.Release", "ThemeEffect.PressWeak", "ThemeEffect.ReleaseWeak", "ThemeEffect.PressStrong", "ThemeEffect.ReleaseStrong", "ThemeEffect.DragStart", "ThemeEffect.DragDropInZone", "ThemeEffect.DragDropOutOfZone", "ThemeEffect.DragCrossBoundary", "ThemeEffect.Appear", "ThemeEffect.Disappear", "ThemeEffect.Move"]
+padrao = "ThemeEffect.Press"

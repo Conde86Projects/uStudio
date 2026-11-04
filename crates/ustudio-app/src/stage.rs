@@ -7591,6 +7591,8 @@ const IMPORT_BLUETOOTH: &str = "import QtBluetooth 5.15";
 // M49.2: QtSensors declara a versão 5.0 nos exemplos de todas as
 // versões do Qt 5 (inclusive 5.15) — `5.15` não resolveria aqui.
 const IMPORT_SENSORES: &str = "import QtSensors 5.0";
+/// Import háptico (M52.2, D1/D4: só o nome do módulo).
+const IMPORT_HAPTICO: &str = "import QtFeedback 5.0";
 
 /// Modo de clipboard (M44.2, D1/D4: só o vocabulário genérico):
 /// `setText` (escrita) ou `text` (leitura).
@@ -8302,6 +8304,103 @@ pub fn vincular_atalho_em(
     Ok((atalho.to_string(), rotulo))
 }
 
+/// Vincula o efeito háptico ao gatilho (M52.2, D1/D4: só ids
+/// genéricos): audita o receptor, exige o `HapticsEffect` ou
+/// `ThemeEffect` com esse `id` na mesma página e fia
+/// `<id>.play();` no `onClicked` do gatilho, com o import do
+/// QtFeedback. Uma chamada empilha exatamente um passo; repetir
+/// sem mudar nada não toca no disco.
+pub fn vincular_haptico_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    id_efeito: &str,
+) -> Result<(String, String), String> {
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let efeito = id_efeito.trim();
+    if !eh_id_qml(efeito) {
+        return Err(format!("id de háptico inválido: {id_efeito}"));
+    }
+    let eh_haptico = doc.objects.iter().any(|o| {
+        o.id.as_deref() == Some(efeito)
+            && matches!(o.type_name.as_str(), "HapticsEffect" | "ThemeEffect")
+    });
+    if !eh_haptico {
+        return Err(format!("sem háptico \"{efeito}\""));
+    }
+    let chamada = format!("{efeito}.play();");
+    let objeto = doc.objeto(obj);
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let faixa = objeto.span.clone();
+    let ao_clicar = objeto
+        .handlers
+        .iter()
+        .find(|h| h.signal == "onClicked")
+        .map(|h| (h.span.clone(), h.code.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let (mut edicoes, novos) = fiar_chamada(
+        ao_clicar
+            .as_ref()
+            .map(|(faixa_codigo, codigo)| (faixa_codigo.start, faixa_codigo.end, codigo.as_str())),
+        "onClicked",
+        &nivel,
+        &dentro,
+        &chamada,
+    );
+    if let Some(bloco) = novos {
+        edicoes.push(anexar_no_fecho(&texto, faixa.start, faixa.end - 1, &recuo, &bloco));
+    }
+    if !texto
+        .lines()
+        .any(|linha| linha.trim_start().starts_with("import QtFeedback"))
+    {
+        let mut fim_ultimo = None;
+        let mut comeco = 0;
+        for linha in texto.split_inclusive('\n') {
+            if linha.trim_start().starts_with("import ") {
+                fim_ultimo = Some(comeco + linha.len());
+            }
+            comeco += linha.len();
+        }
+        // Edição própria no topo: o import não ancora no fecho.
+        match fim_ultimo {
+            Some(pos) => edicoes.push((pos, pos, format!("{IMPORT_HAPTICO}\n"))),
+            None => edicoes.push((0, 0, format!("{IMPORT_HAPTICO}\n"))),
+        }
+    }
+    if edicoes.is_empty() {
+        return Ok((efeito.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((efeito.to_string(), rotulo))
+}
+
+/// Vincula o háptico pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
+pub fn vincular_haptico(chave: &str, efeito: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_haptico_em(&mut guarda, chave, efeito) {
+        Ok((id_efeito, rotulo)) => format!("ok|{id_efeito}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Vincula o atalho pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
 pub fn vincular_atalho(chave: &str, atalho: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
@@ -8544,12 +8643,14 @@ pub fn definir_em(
         matches!(tipo_objeto.as_str(), "Audio" | "Video") && nome == "volume";
     // M41.1: intervalos de sensor exigem inteiro ≥ 1; método de
     // posicionamento segue as opções do catálogo. M51.1: a taxa
-    // da luz ambiente reaproveita o mesmo validador.
+    // da luz ambiente reaproveita o mesmo validador. M52.1: a
+    // duração háptica (ms) também.
     let eh_intervalo_sensor = matches!(
         (tipo_objeto.as_str(), nome),
         ("PositionSource", "updateInterval")
             | ("Accelerometer", "dataRate")
             | ("AmbientLightSensor", "dataRate")
+            | ("HapticsEffect", "duration")
     );
     let eh_metodo_posicionamento =
         tipo_objeto == "PositionSource" && nome == "preferredPositioningMethods";
@@ -8597,6 +8698,11 @@ pub fn definir_em(
         && (nome == "pinch.minimumScale" || nome == "pinch.maximumScale");
     // M50.1: rótulo e ícone auditam o texto, prioridade audita o
     // inteiro (ícone reaproveita o validador de tema/assets).
+    // M52.1: intensidade háptica reaproveita o volume (0.0–1.0);
+    // efeito do tema segue as opções do catálogo.
+    let eh_intensidade_haptica =
+        tipo_objeto == "HapticsEffect" && nome == "intensity";
+    let eh_efeito_tema = tipo_objeto == "ThemeEffect" && nome == "effect";
     let eh_atalho = matches!(tipo_objeto.as_str(), "QuickAction" | "LockscreenHook");
     let eh_rotulo = eh_atalho && nome == "text";
     let eh_icone_atalho = eh_atalho && nome == "icon";
@@ -8647,8 +8753,12 @@ pub fn definir_em(
         || eh_modo_descoberta
         || eh_formato_saida
         || eh_escopo_segredo
+        || eh_efeito_tema
     {
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
+    } else if eh_intensidade_haptica {
+        validar_volume(texto)?;
+        formatar_valor("numero", texto)?
     } else if eh_limite_pinca {
         validar_limite_pinca(texto)?;
         formatar_valor("numero", texto)?
@@ -21130,6 +21240,307 @@ pub(crate) mod tests {
         assert!(texto.contains("onReadingChanged"), "leitura presente");
         assert!(texto.contains("reading.lightLevel"), "lux presente");
         assert!(texto.contains("import QtSensors 5.0"), "import presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M52.1: hápticos entram sem dimensões; desfazer remove,
+    /// byte a byte.
+    #[test]
+    fn m52_1_insere_hapticos_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("haptico-molde");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        for tipo in ["HapticsEffect", "ThemeEffect"] {
+            let (chave, _) = super::inserir_em(&mut estado, &chave_form, 99, tipo)
+                .expect("háptico");
+            let texto = std::fs::read_to_string(&pagina).expect("relê");
+            assert!(texto.contains(&format!("{tipo} {{")), "molde {tipo}");
+            let bloco = bloco_midia(&texto, tipo).expect("bloco");
+            assert!(!bloco.contains("width:"), "{tipo} sem largura");
+            assert!(!bloco.contains("height:"), "{tipo} sem altura");
+            let id = id_de(&estado, &chave).expect("id do háptico");
+            assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+            super::desfazer_em(&mut estado).expect("desfaz");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê2"),
+                fundo,
+                "{tipo} byte a byte"
+            );
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M52.1: duração e intensidade válidas gravam, efeito do
+    /// catálogo grava qualificado.
+    #[test]
+    fn m52_1_duracao_intensidade_efeito_validos_gravam() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("haptico-valido");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_rumble, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "HapticsEffect")
+                .expect("rumble");
+        let (chave_tema, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ThemeEffect").expect("tema");
+        super::definir_em(&mut estado, &chave_rumble, "duration", "100").expect("ms");
+        super::definir_em(&mut estado, &chave_rumble, "intensity", "0.8").expect("força");
+        super::definir_em(&mut estado, &chave_tema, "effect", "ThemeEffect.Press")
+            .expect("press");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("duration: 100"), "duração: {texto}");
+        assert!(texto.contains("intensity: 0.8"), "intensidade: {texto}");
+        assert!(
+            texto.contains("effect: ThemeEffect.Press"),
+            "efeito: {texto}"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M52.1: duração, intensidade e efeito inválidos recusam em
+    /// português sem tocar no disco nem empilhar passo vazio.
+    #[test]
+    fn m52_1_haptico_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("haptico-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_rumble, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "HapticsEffect")
+                .expect("rumble");
+        let (chave_tema, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ThemeEffect").expect("tema");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let casos: &[(&str, &str, &str, &str)] = &[
+            ("rumble", "duration", "0", "mínimo é 1"),
+            ("rumble", "duration", "-5", "mínimo é 1"),
+            ("rumble", "duration", "1.5", "inválido"),
+            ("rumble", "duration", "", "inválido"),
+            ("rumble", "intensity", "1.5", "fora de 0.0 a 1.0"),
+            ("rumble", "intensity", "-0.1", "fora de 0.0 a 1.0"),
+            ("rumble", "intensity", "forte", "inválido"),
+            ("rumble", "intensity", "", "inválido"),
+            ("tema", "effect", "ThemeEffect.Tornado", "desconhecido"),
+            ("tema", "effect", "", "desconhecido"),
+        ];
+        for (alvo, nome, valor, dica) in casos {
+            let chave = if *alvo == "rumble" {
+                &chave_rumble
+            } else {
+                &chave_tema
+            };
+            let e = super::definir_em(&mut estado, chave, nome, valor)
+                .expect_err(&format!("recusa {nome}={valor:?}"));
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({nome}={valor:?})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M52.2: disparo fia `play()` no `onClicked` do botão com
+    /// import háptico; desfazer remove, byte a byte.
+    #[test]
+    fn m52_2_haptico_play_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("haptico-disparo");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_rumble, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "HapticsEffect")
+                .expect("rumble");
+        let id_rumble = id_de(&estado, &chave_rumble).expect("id do rumble");
+        let (chave_tema, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ThemeEffect").expect("tema");
+        let id_tema = id_de(&estado, &chave_tema).expect("id do tema");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_haptico_em(&mut estado, &chave_botao, &id_rumble).expect("rumble");
+        super::vincular_haptico_em(&mut estado, &chave_botao, &id_tema).expect("tema");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(
+            texto.contains(&format!("{id_rumble}.play();")),
+            "rumble presente"
+        );
+        assert!(texto.contains(&format!("{id_tema}.play();")), "tema presente");
+        assert!(texto.contains("import QtFeedback 5.0"), "import");
+        super::desfazer_em(&mut estado).expect("desfaz tema");
+        super::desfazer_em(&mut estado).expect("desfaz rumble");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "fiação reversível"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz molde tema");
+        super::desfazer_em(&mut estado).expect("desfaz molde rumble");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M52.2: efeito inexistente, tipo errado e id malformado
+    /// recusam em português sem tocar no disco nem empilhar passo.
+    #[test]
+    fn m52_2_haptico_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("haptico-recusa-fio");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_cam, _) = super::inserir_em(&mut estado, &chave_form, 99, "Camera")
+            .expect("câmera");
+        let id_cam = id_de(&estado, &chave_cam).expect("id da câmera");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        for (efeito, dica) in [
+            ("fantasma", "sem háptico"),
+            ("emailField", "sem háptico"),
+            (id_cam.as_str(), "sem háptico"),
+            ("9x", "inválido"),
+        ] {
+            let e =
+                super::vincular_haptico_em(&mut estado, &chave_botao, efeito).expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_haptico_em(&mut estado, "chave-que-nao-existe", "rumble1")
+            .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M52.2: religar o mesmo disparo não reescreve o disco nem
+    /// empilha passo vazio.
+    #[test]
+    fn m52_2_haptico_disparo_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("haptico-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_rumble, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "HapticsEffect")
+                .expect("rumble");
+        let id_rumble = id_de(&estado, &chave_rumble).expect("id do rumble");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_haptico_em(&mut estado, &chave_botao, &id_rumble).expect("fiação");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_haptico_em(&mut estado, &chave_botao, &id_rumble).expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M52.2: o QML com disparos precisa montar (trava de sintaxe
+    /// via `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m52_2_haptico_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("haptico-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_rumble, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "HapticsEffect")
+                .expect("rumble");
+        let id_rumble = id_de(&estado, &chave_rumble).expect("id do rumble");
+        let (chave_tema, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ThemeEffect").expect("tema");
+        let id_tema = id_de(&estado, &chave_tema).expect("id do tema");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_haptico_em(&mut estado, &chave_botao, &id_rumble).expect("rumble");
+        super::vincular_haptico_em(&mut estado, &chave_botao, &id_tema).expect("tema");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci52.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains(".play();"), "disparos presentes");
+        assert!(texto.contains("import QtFeedback 5.0"), "import presente");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 

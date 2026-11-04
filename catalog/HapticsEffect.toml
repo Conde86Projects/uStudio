@@ -1,0 +1,29 @@
+type = "HapticsEffect"
+label = "Efeito háptico"
+group = "Sistema"
+aceita_filhos = false
+sinais = ["stateChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+HapticsEffect {
+    id: ${id}
+    duration: 10
+    intensity: 1.0
+}
+'''
+
+[[propriedades]]
+nome = "duration"
+rotulo = "Duração (ms)"
+tipo = "numero"
+secao = "Háptico"
+controle = "campo"
+padrao = "10"
+
+[[propriedades]]
+nome = "intensity"
+rotulo = "Intensidade (0 a 1)"
+tipo = "numero"
+secao = "Háptico"
+controle = "campo"
+padrao = "1.0"

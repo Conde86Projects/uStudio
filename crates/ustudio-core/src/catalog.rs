@@ -415,12 +415,13 @@ mod testes {
     /// M47.1 soma Printer e PrintDialog; M48.1 soma Keychain e
     /// SecretStorage; M49.1 soma PinchArea e ProximitySensor;
     /// M50.1 soma QuickAction e LockscreenHook; M51.1 soma
-    /// AmbientLightSensor).
+    /// AmbientLightSensor; M52.1 soma HapticsEffect e
+    /// ThemeEffect).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 52, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 54, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -726,6 +727,47 @@ mod testes {
             .propriedade("AmbientLightSensor", "active")
             .expect("chave existe");
         assert_eq!(chave.tipo, "bool");
+    }
+
+    /// M52.1: hápticos são invisíveis do grupo `Sistema` —
+    /// `HapticsEffect` com duração e intensidade numéricas,
+    /// `ThemeEffect` com efeito nas opções do catálogo.
+    #[test]
+    fn hapticos_tem_duracao_intensidade_e_efeito() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        for (tipo, rotulo) in [
+            ("HapticsEffect", "Efeito háptico"),
+            ("ThemeEffect", "Efeito do tema"),
+        ] {
+            assert!(
+                todos
+                    .iter()
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
+                "paleta tem {rotulo} no Sistema: {todos:?}"
+            );
+        }
+        assert!(!cat.aceita_filhos("HapticsEffect"), "sem filho");
+        assert!(!cat.aceita_filhos("ThemeEffect"), "sem filho");
+        let duracao = cat
+            .propriedade("HapticsEffect", "duration")
+            .expect("duração existe");
+        assert_eq!(duracao.tipo, "numero");
+        let intensidade = cat
+            .propriedade("HapticsEffect", "intensity")
+            .expect("intensidade existe");
+        assert_eq!(intensidade.tipo, "numero");
+        let efeito = cat
+            .propriedade("ThemeEffect", "effect")
+            .expect("efeito existe");
+        assert_eq!(efeito.controle, "lista");
+        for opcao in ["ThemeEffect.Press", "ThemeEffect.Release"] {
+            assert!(
+                efeito.opcoes.contains(&opcao.to_string()),
+                "efeito tem {opcao}: {:?}",
+                efeito.opcoes
+            );
+        }
     }
 
     /// M20.1: amarra estrutural da navegação global — só o par
