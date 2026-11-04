@@ -414,12 +414,13 @@ mod testes {
     /// M46.1 soma BluetoothDiscoveryModel e BluetoothSocket;
     /// M47.1 soma Printer e PrintDialog; M48.1 soma Keychain e
     /// SecretStorage; M49.1 soma PinchArea e ProximitySensor;
-    /// M50.1 soma QuickAction e LockscreenHook).
+    /// M50.1 soma QuickAction e LockscreenHook; M51.1 soma
+    /// AmbientLightSensor).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 51, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 52, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -695,6 +696,36 @@ mod testes {
             .propriedade("QuickAction", "priority")
             .expect("prioridade existe");
         assert_eq!(prio.tipo, "numero");
+    }
+
+    /// M51.1: luz ambiente é invisível do grupo `Sistema` — taxa
+    /// como número, chave `active` e sinal de leitura declarados.
+    #[test]
+    fn luz_ambiente_tem_taxa_e_sinal() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        assert!(
+            todos
+                .iter()
+                .any(|(t, r, g)| t == "AmbientLightSensor"
+                    && r == "Sensor de luz ambiente"
+                    && g == "Sistema"),
+            "paleta tem luz ambiente no Sistema: {todos:?}"
+        );
+        assert!(!cat.aceita_filhos("AmbientLightSensor"), "sem filho");
+        assert!(
+            cat.sinais_de("AmbientLightSensor")
+                .contains(&"readingChanged".to_string()),
+            "sinal de leitura"
+        );
+        let taxa = cat
+            .propriedade("AmbientLightSensor", "dataRate")
+            .expect("taxa existe");
+        assert_eq!(taxa.tipo, "numero");
+        let chave = cat
+            .propriedade("AmbientLightSensor", "active")
+            .expect("chave existe");
+        assert_eq!(chave.tipo, "bool");
     }
 
     /// M20.1: amarra estrutural da navegação global — só o par

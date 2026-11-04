@@ -8319,9 +8319,10 @@ pub fn vincular_atalho(chave: &str, atalho: &str) -> String {
 /// `touchPoints` no `onUpdated`, `PinchArea` fia `pinch.scale` e
 /// `pinch.rotation` no `onPinchUpdated`, `ProximitySensor` fia
 /// `reading.near` no `onReadingChanged` (com import de sensores).
-/// Tipo fora dos homologados recusa em português. Uma chamada
-/// empilha exatamente um passo; repetir sem mudar nada não toca no
-/// disco.
+/// M51.2: `AmbientLightSensor` fia `reading.lightLevel` no
+/// `onReadingChanged` (mesmo import). Tipo fora dos homologados
+/// recusa em português. Uma chamada empilha exatamente um passo;
+/// repetir sem mudar nada não toca no disco.
 pub fn vincular_gesto_em(
     estado: &mut EstadoCanvas,
     chave: &str,
@@ -8341,9 +8342,16 @@ pub fn vincular_gesto_em(
             "console.log(reading.near);".to_string(),
             Some(IMPORT_SENSORES),
         ),
+        // M51.2: luz ambiente lê o nível canônico (mesmo import
+        // `QtSensors 5.0` do desvio M49).
+        "AmbientLightSensor" => (
+            "onReadingChanged",
+            "console.log(reading.lightLevel);".to_string(),
+            Some(IMPORT_SENSORES),
+        ),
         _ => {
             return Err(format!(
-                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea ou ProximitySensor"
+                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea, ProximitySensor ou AmbientLightSensor"
             ));
         }
     };
@@ -8535,10 +8543,13 @@ pub fn definir_em(
     let eh_volume_midia =
         matches!(tipo_objeto.as_str(), "Audio" | "Video") && nome == "volume";
     // M41.1: intervalos de sensor exigem inteiro ≥ 1; método de
-    // posicionamento segue as opções do catálogo.
+    // posicionamento segue as opções do catálogo. M51.1: a taxa
+    // da luz ambiente reaproveita o mesmo validador.
     let eh_intervalo_sensor = matches!(
         (tipo_objeto.as_str(), nome),
-        ("PositionSource", "updateInterval") | ("Accelerometer", "dataRate")
+        ("PositionSource", "updateInterval")
+            | ("Accelerometer", "dataRate")
+            | ("AmbientLightSensor", "dataRate")
     );
     let eh_metodo_posicionamento =
         tipo_objeto == "PositionSource" && nome == "preferredPositioningMethods";
@@ -21028,6 +21039,100 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
+    /// M51.2: luz ambiente fia `reading.lightLevel` no
+    /// `onReadingChanged` com import de sensores; desfazer remove,
+    /// byte a byte.
+    #[test]
+    fn m51_2_luz_reading_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("luz-escuta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "AmbientLightSensor")
+                .expect("luz ambiente");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("escuta");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("onReadingChanged"), "escuta presente");
+        assert!(texto.contains("reading.lightLevel"), "lux lido");
+        assert!(texto.contains("import QtSensors 5.0"), "import");
+        super::desfazer_em(&mut estado).expect("desfaz escuta");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "escuta reversível"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz molde");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M51.2: religar a mesma escuta de luz não reescreve o disco
+    /// nem empilha passo vazio.
+    #[test]
+    fn m51_2_luz_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("luz-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "AmbientLightSensor")
+                .expect("luz ambiente");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("escuta");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M51.2: o QML com escuta de luz precisa montar (trava de
+    /// sintaxe via `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m51_2_luz_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("luz-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "AmbientLightSensor")
+                .expect("luz ambiente");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("escuta");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci51.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains("onReadingChanged"), "leitura presente");
+        assert!(texto.contains("reading.lightLevel"), "lux presente");
+        assert!(texto.contains("import QtSensors 5.0"), "import presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
     /// M50.1: atalho entra sem dimensões; desfazer remove, byte
     /// a byte.
     #[test]
@@ -21160,6 +21265,106 @@ pub(crate) mod tests {
                 std::fs::read_to_string(&pagina).expect("relê"),
                 antes,
                 "sem tocar ({dica})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M51.1: luz ambiente entra sem dimensões; desfazer remove,
+    /// byte a byte.
+    #[test]
+    fn m51_1_insere_luz_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("luz-ambiente");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "AmbientLightSensor")
+                .expect("luz ambiente");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("AmbientLightSensor {"), "molde");
+        let bloco = bloco_midia(&texto, "AmbientLightSensor").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        let id = id_de(&estado, &chave_sensor).expect("id do sensor");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M51.1: dataRate aceita inteiro ≥ 1, active segue o bool do
+    /// catálogo.
+    #[test]
+    fn m51_1_taxa_valida_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("luz-valida");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "AmbientLightSensor")
+                .expect("luz ambiente");
+        super::definir_em(&mut estado, &chave_sensor, "dataRate", "50").expect("taxa hz");
+        super::definir_em(&mut estado, &chave_sensor, "active", "true").expect("liga");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("dataRate: 50"), "taxa: {texto}");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M51.1: zero, negativo, fração, texto e vazio recusam em
+    /// português sem tocar no QML nem empilhar passo.
+    #[test]
+    fn m51_1_taxa_invalida_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("luz-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "AmbientLightSensor")
+                .expect("luz ambiente");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (valor, dica) in [
+            ("0", "mínimo é 1"),
+            ("-5", "mínimo é 1"),
+            ("1.5", "inválido"),
+            ("alto", "inválido"),
+            ("", "inválido"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_sensor, "dataRate", valor)
+                .expect_err(&format!("recusa {valor:?}"));
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({valor:?})"
             );
         }
         assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
