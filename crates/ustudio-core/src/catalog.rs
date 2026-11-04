@@ -417,12 +417,12 @@ mod testes {
     /// M50.1 soma QuickAction e LockscreenHook; M51.1 soma
     /// AmbientLightSensor; M52.1 soma HapticsEffect e
     /// ThemeEffect; M53.1 soma OrientationSensor; M54.1 soma
-    /// Magnetometer e Compass).
+    /// Magnetometer e Compass; M55.1 soma Gyroscope).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 57, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 58, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -808,6 +808,42 @@ mod testes {
             .expect("norte magnético");
         assert_eq!(nome, "reading");
         assert_eq!(campos, vec!["azimuth".to_string()]);
+    }
+
+    /// M55.1: giroscópio é invisível do grupo `Sensores` — taxa
+    /// como número, chave `active` e sinal de leitura declarados
+    /// (lê a velocidade angular nos três eixos).
+    #[test]
+    fn giroscopio_tem_taxa_e_sinal() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        assert!(
+            todos
+                .iter()
+                .any(|(t, r, g)| t == "Gyroscope"
+                    && r == "Giroscópio"
+                    && g == "Sensores"),
+            "paleta tem giroscópio nos Sensores: {todos:?}"
+        );
+        assert!(!cat.aceita_filhos("Gyroscope"), "sem filho");
+        assert!(
+            cat.sinais_de("Gyroscope")
+                .contains(&"readingChanged".to_string()),
+            "sinal de leitura"
+        );
+        let taxa = cat
+            .propriedade("Gyroscope", "dataRate")
+            .expect("taxa existe");
+        assert_eq!(taxa.tipo, "numero");
+        let chave = cat
+            .propriedade("Gyroscope", "active")
+            .expect("chave existe");
+        assert_eq!(chave.tipo, "bool");
+        let (nome, campos) = cat
+            .parametro_de("Gyroscope", "readingChanged")
+            .expect("velocidade angular");
+        assert_eq!(nome, "reading");
+        assert_eq!(campos, vec!["x".to_string(), "y".to_string(), "z".to_string()]);
     }
 
     /// M53.1: orientação é invisível do grupo `Sistema` — taxa

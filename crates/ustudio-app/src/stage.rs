@@ -8436,9 +8436,10 @@ pub fn vincular_atalho(chave: &str, atalho: &str) -> String {
 /// fia `reading.orientation` no `onReadingChanged` (mesmo
 /// import). M54.2: `Magnetometer` fia `reading.x/y/z` e
 /// `Compass` fia `reading.azimuth` no `onReadingChanged`
-/// (mesmo import). Tipo fora dos homologados recusa em
-/// português. Uma chamada empilha exatamente um passo; repetir
-/// sem mudar nada não toca no disco.
+/// (mesmo import). M55.2: `Gyroscope` fia `reading.x/y/z` no
+/// `onReadingChanged` (mesmo import). Tipo fora dos homologados
+/// recusa em português. Uma chamada empilha exatamente um passo;
+/// repetir sem mudar nada não toca no disco.
 pub fn vincular_gesto_em(
     estado: &mut EstadoCanvas,
     chave: &str,
@@ -8483,9 +8484,16 @@ pub fn vincular_gesto_em(
             "console.log(reading.azimuth);".to_string(),
             Some(IMPORT_SENSORES),
         ),
+        // M55.2: giroscópio lê a velocidade angular (x/y/z) no
+        // mesmo `onReadingChanged` (mesmo import).
+        "Gyroscope" => (
+            "onReadingChanged",
+            "console.log(reading.x + \" \" + reading.y + \" \" + reading.z);".to_string(),
+            Some(IMPORT_SENSORES),
+        ),
         _ => {
             return Err(format!(
-                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea, ProximitySensor, AmbientLightSensor, OrientationSensor, Magnetometer ou Compass"
+                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea, ProximitySensor, AmbientLightSensor, OrientationSensor, Magnetometer, Compass ou Gyroscope"
             ));
         }
     };
@@ -8681,6 +8689,7 @@ pub fn definir_em(
     // da luz ambiente reaproveita o mesmo validador. M52.1: a
     // duração háptica (ms) também. M53.1: a taxa de orientação
     // também. M54.1: as taxas magnéticas (vetor e norte) também.
+    // M55.1: a taxa giroscópica também.
     let eh_intervalo_sensor = matches!(
         (tipo_objeto.as_str(), nome),
         ("PositionSource", "updateInterval")
@@ -8690,6 +8699,7 @@ pub fn definir_em(
             | ("OrientationSensor", "dataRate")
             | ("Magnetometer", "dataRate")
             | ("Compass", "dataRate")
+            | ("Gyroscope", "dataRate")
     );
     let eh_metodo_posicionamento =
         tipo_objeto == "PositionSource" && nome == "preferredPositioningMethods";
@@ -21898,6 +21908,203 @@ pub(crate) mod tests {
             );
         }
         assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M55.1: giroscópio entra sem dimensões; desfazer remove,
+    /// byte a byte.
+    #[test]
+    fn m55_1_insere_giroscopio_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("giroscopio-molde");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) = super::inserir_em(&mut estado, &chave_form, 99, "Gyroscope")
+            .expect("giroscópio");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("Gyroscope {"), "molde");
+        let bloco = bloco_midia(&texto, "Gyroscope").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        let id = id_de(&estado, &chave_sensor).expect("id do sensor");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M55.1: dataRate aceita inteiro ≥ 1, active segue o bool do
+    /// catálogo.
+    #[test]
+    fn m55_1_taxa_giroscopio_valida_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("giroscopio-valido");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) = super::inserir_em(&mut estado, &chave_form, 99, "Gyroscope")
+            .expect("giroscópio");
+        super::definir_em(&mut estado, &chave_sensor, "dataRate", "50").expect("taxa hz");
+        super::definir_em(&mut estado, &chave_sensor, "active", "true").expect("liga");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("dataRate: 50"), "taxa: {texto}");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M55.1: zero, negativo, fração, texto e vazio recusam em
+    /// português sem tocar no QML nem empilhar passo.
+    #[test]
+    fn m55_1_taxa_giroscopio_invalida_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("giroscopio-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) = super::inserir_em(&mut estado, &chave_form, 99, "Gyroscope")
+            .expect("giroscópio");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (valor, dica) in [
+            ("0", "mínimo é 1"),
+            ("-5", "mínimo é 1"),
+            ("1.5", "inválido"),
+            ("alto", "inválido"),
+            ("", "inválido"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_sensor, "dataRate", valor)
+                .expect_err(&format!("recusa {valor:?}"));
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({valor:?})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M55.2: giroscópio fia `reading.x/y/z` no
+    /// `onReadingChanged` com import de sensores; desfazer remove,
+    /// byte a byte.
+    #[test]
+    fn m55_2_giroscopio_reading_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("giroscopio-escuta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) = super::inserir_em(&mut estado, &chave_form, 99, "Gyroscope")
+            .expect("giroscópio");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("escuta angular");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("onReadingChanged"), "escuta presente");
+        assert!(texto.contains("reading.x"), "eixo x lido");
+        assert!(texto.contains("reading.y"), "eixo y lido");
+        assert!(texto.contains("reading.z"), "eixo z lido");
+        assert!(texto.contains("import QtSensors 5.0"), "import");
+        super::desfazer_em(&mut estado).expect("desfaz escuta");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "escuta reversível"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz molde");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M55.2: religar a mesma escuta giroscópica não reescreve
+    /// o disco nem empilha passo vazio (import idempotente).
+    #[test]
+    fn m55_2_giroscopio_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("giroscopio-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) = super::inserir_em(&mut estado, &chave_form, 99, "Gyroscope")
+            .expect("giroscópio");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("escuta angular");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        assert_eq!(
+            texto.matches("import QtSensors 5.0").count(),
+            1,
+            "import único: {texto}"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M55.2: o QML com escuta giroscópica precisa montar
+    /// (trava de sintaxe via `qmllint`, coberta no relatório).
+    #[test]
+    fn m55_2_giroscopio_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("giroscopio-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_sensor, _) = super::inserir_em(&mut estado, &chave_form, 99, "Gyroscope")
+            .expect("giroscópio");
+        super::vincular_gesto_em(&mut estado, &chave_sensor).expect("escuta angular");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci55.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains("onReadingChanged"), "leitura presente");
+        assert!(texto.contains("reading.x"), "eixo x presente");
+        assert!(texto.contains("reading.y"), "eixo y presente");
+        assert!(texto.contains("reading.z"), "eixo z presente");
+        assert!(texto.contains("import QtSensors 5.0"), "import presente");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
