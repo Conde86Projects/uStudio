@@ -413,12 +413,13 @@ mod testes {
     /// M44.1 soma Clipboard e ContentPeer; M45.1 soma Camera;
     /// M46.1 soma BluetoothDiscoveryModel e BluetoothSocket;
     /// M47.1 soma Printer e PrintDialog; M48.1 soma Keychain e
-    /// SecretStorage; M49.1 soma PinchArea e ProximitySensor).
+    /// SecretStorage; M49.1 soma PinchArea e ProximitySensor;
+    /// M50.1 soma QuickAction e LockscreenHook).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 49, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 51, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -660,6 +661,40 @@ mod testes {
             .propriedade("ProximitySensor", "active")
             .expect("chave existe");
         assert_eq!(chave.tipo, "bool");
+    }
+
+    /// M50.1: atalhos são invisíveis do grupo `Sistema` — rótulo
+    /// e ícone como texto, prioridade como número, disparo
+    /// declarado.
+    #[test]
+    fn atalhos_tem_texto_e_prioridade() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        for (tipo, rotulo) in [
+            ("QuickAction", "Atalho rápido"),
+            ("LockscreenHook", "Gancho da lockscreen"),
+        ] {
+            assert!(
+                todos
+                    .iter()
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
+                "paleta tem {rotulo} no Sistema: {todos:?}"
+            );
+        }
+        assert!(!cat.aceita_filhos("QuickAction"), "sem filho");
+        assert!(!cat.aceita_filhos("LockscreenHook"), "sem filho");
+        assert!(
+            cat.sinais_de("QuickAction").contains(&"triggered".to_string()),
+            "sinal de disparo"
+        );
+        for nome in ["text", "icon"] {
+            let prop = cat.propriedade("QuickAction", nome).expect("prop existe");
+            assert_eq!(prop.tipo, "texto", "{nome} é texto");
+        }
+        let prio = cat
+            .propriedade("QuickAction", "priority")
+            .expect("prioridade existe");
+        assert_eq!(prio.tipo, "numero");
     }
 
     /// M20.1: amarra estrutural da navegação global — só o par

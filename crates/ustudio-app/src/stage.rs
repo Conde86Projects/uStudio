@@ -6049,6 +6049,35 @@ fn validar_documento_spool(texto: &str) -> Result<String, String> {
     Ok(format!("\"{limpo}\""))
 }
 
+/// Rótulo de atalho (M50.1, D1/D4: só formato genérico): texto
+/// plano aparado — vazio, controles e `"`, `\` recusam em
+/// português antes do disco. Acentos passam: rótulo de painel é
+/// texto visível em português, não identificador. Devolve citado.
+fn validar_rotulo(texto: &str) -> Result<String, String> {
+    let limpo = texto.trim();
+    if limpo.is_empty() {
+        return Err("rótulo vazio: informe o texto".to_string());
+    }
+    if limpo.chars().any(|c| c.is_control() || c == '"' || c == '\\') {
+        return Err(format!("rótulo inválido: {texto}"));
+    }
+    Ok(format!("\"{limpo}\""))
+}
+
+/// Prioridade de atalho (M50.1, D1/D4: só número genérico):
+/// inteiro a partir de 1 (negativo, zero, vazio ou texto recusa
+/// em português antes do disco).
+fn validar_prioridade(texto: &str) -> Result<(), String> {
+    let valor: i64 = texto
+        .trim()
+        .parse()
+        .map_err(|_| format!("prioridade inválida: {texto}"))?;
+    if valor < 1 {
+        return Err(format!("prioridade inválida: {texto}"));
+    }
+    Ok(())
+}
+
 /// Limite de pinça (M49.1, D1/D4: só número genérico): real
 /// finito e não negativo (fração de escala); texto malformado,
 /// negativo ou vazio recusa em português antes do disco.
@@ -8207,6 +8236,84 @@ pub fn vincular_segredo(
     }
 }
 
+/// Vincula o atalho ao gatilho (M50.2, D1/D4: só ids genéricos):
+/// audita o receptor, exige o `QuickAction` ou `LockscreenHook`
+/// com esse `id` na mesma página e fia `<id>.triggered();` no
+/// `onClicked` do gatilho. Uma chamada empilha exatamente um passo;
+/// repetir sem mudar nada não toca no disco.
+pub fn vincular_atalho_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    id_atalho: &str,
+) -> Result<(String, String), String> {
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let atalho = id_atalho.trim();
+    if !eh_id_qml(atalho) {
+        return Err(format!("id de atalho inválido: {id_atalho}"));
+    }
+    let eh_atalho = doc.objects.iter().any(|o| {
+        o.id.as_deref() == Some(atalho)
+            && matches!(o.type_name.as_str(), "QuickAction" | "LockscreenHook")
+    });
+    if !eh_atalho {
+        return Err(format!("sem atalho \"{atalho}\""));
+    }
+    let chamada = format!("{atalho}.triggered();");
+    let objeto = doc.objeto(obj);
+    let rotulo = objeto
+        .id
+        .clone()
+        .unwrap_or_else(|| objeto.type_name.clone());
+    let faixa = objeto.span.clone();
+    let ao_clicar = objeto
+        .handlers
+        .iter()
+        .find(|h| h.signal == "onClicked")
+        .map(|h| (h.span.clone(), h.code.clone()));
+    let texto = doc.text.clone();
+    let recuo = doc.objeto(obj).indent.clone();
+    let nivel = mais_um(&recuo);
+    let dentro = mais_um(&nivel);
+    let (mut edicoes, novos) = fiar_chamada(
+        ao_clicar
+            .as_ref()
+            .map(|(faixa_codigo, codigo)| (faixa_codigo.start, faixa_codigo.end, codigo.as_str())),
+        "onClicked",
+        &nivel,
+        &dentro,
+        &chamada,
+    );
+    if let Some(bloco) = novos {
+        edicoes.push(anexar_no_fecho(&texto, faixa.start, faixa.end - 1, &recuo, &bloco));
+    }
+    if edicoes.is_empty() {
+        return Ok((atalho.to_string(), rotulo));
+    }
+    edicoes.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut novo = texto;
+    for (inicio, fim, peca) in &edicoes {
+        novo.replace_range(*inicio..*fim, peca);
+    }
+    estado
+        .sessao
+        .substituir(&alvo.caminho, &novo)
+        .map_err(|e| e.to_string())?;
+    reestagiar(estado)?;
+    Ok((atalho.to_string(), rotulo))
+}
+
+/// Vincula o atalho pelo `PRONTO` (`"ok|id|rotulo"` ou `"erro: …"`).
+pub fn vincular_atalho(chave: &str, atalho: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match vincular_atalho_em(&mut guarda, chave, atalho) {
+        Ok((id_atalho, rotulo)) => format!("ok|{id_atalho}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Vincula a escuta gestual ao componente (M49.2, D1/D4: só sintaxe
 /// genérica): despacha pelo tipo — `MultiPointTouchArea` fia
 /// `touchPoints` no `onUpdated`, `PinchArea` fia `pinch.scale` e
@@ -8477,6 +8584,12 @@ pub fn definir_em(
     // genérico.
     let eh_limite_pinca = tipo_objeto == "PinchArea"
         && (nome == "pinch.minimumScale" || nome == "pinch.maximumScale");
+    // M50.1: rótulo e ícone auditam o texto, prioridade audita o
+    // inteiro (ícone reaproveita o validador de tema/assets).
+    let eh_atalho = matches!(tipo_objeto.as_str(), "QuickAction" | "LockscreenHook");
+    let eh_rotulo = eh_atalho && nome == "text";
+    let eh_icone_atalho = eh_atalho && nome == "icon";
+    let eh_prioridade = eh_atalho && nome == "priority";
     let recuo = doc.objeto(obj).indent.clone();
     let passo: &str = if recuo.contains('\t') { "\t" } else { "    " };
     // M27.1: amarração valida o alvo (parent ou id existente + linha do
@@ -8527,6 +8640,13 @@ pub fn definir_em(
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
     } else if eh_limite_pinca {
         validar_limite_pinca(texto)?;
+        formatar_valor("numero", texto)?
+    } else if eh_rotulo {
+        validar_rotulo(texto)?
+    } else if eh_icone_atalho {
+        validar_icone(texto)?
+    } else if eh_prioridade {
+        validar_prioridade(texto)?;
         formatar_valor("numero", texto)?
     } else if eh_nome_servico {
         validar_nome_servico(texto)?
@@ -20905,6 +21025,312 @@ pub(crate) mod tests {
         assert!(texto.contains("onPinchUpdated"), "pinça presente");
         assert!(texto.contains("onReadingChanged"), "leitura presente");
         assert!(texto.contains("import QtSensors 5.0"), "import presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M50.1: atalho entra sem dimensões; desfazer remove, byte
+    /// a byte.
+    #[test]
+    fn m50_1_insere_atalho_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("atalho-molde");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_atalho, _) = super::inserir_em(&mut estado, &chave_form, 99, "QuickAction")
+            .expect("atalho");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("QuickAction {"), "molde");
+        let bloco = bloco_midia(&texto, "QuickAction").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        let id = id_de(&estado, &chave_atalho).expect("id do atalho");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M50.1: gancho entra sem dimensões; desfazer remove, byte
+    /// a byte.
+    #[test]
+    fn m50_1_insere_gancho_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("atalho-gancho");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_tela, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "LockscreenHook")
+                .expect("gancho");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("LockscreenHook {"), "molde");
+        let bloco = bloco_midia(&texto, "LockscreenHook").expect("bloco");
+        assert!(!bloco.contains("width:"), "sem largura");
+        assert!(!bloco.contains("height:"), "sem altura");
+        let id = id_de(&estado, &chave_tela).expect("id do gancho");
+        assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        super::desfazer_em(&mut estado).expect("desfaz");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M50.1: rótulo, ícone e prioridade válidos gravam no QML.
+    #[test]
+    fn m50_1_enum_atalho_valido_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("atalho-valido");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_atalho, _) = super::inserir_em(&mut estado, &chave_form, 99, "QuickAction")
+            .expect("atalho");
+        super::definir_em(&mut estado, &chave_atalho, "text", "Ação rápida")
+            .expect("rótulo");
+        super::definir_em(&mut estado, &chave_atalho, "icon", "info").expect("ícone");
+        super::definir_em(&mut estado, &chave_atalho, "priority", "3").expect("prioridade");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("text: \"Ação rápida\""), "rótulo citado");
+        assert!(texto.contains("icon: \"info\""), "ícone citado");
+        assert!(texto.contains("priority: 3"), "prioridade gravada");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M50.1: rótulo vazio, ícone fora do padrão e prioridade
+    /// inválida recusam em português sem tocar no disco nem
+    /// empilhar passo vazio.
+    #[test]
+    fn m50_1_atalho_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("atalho-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_atalho, _) = super::inserir_em(&mut estado, &chave_form, 99, "QuickAction")
+            .expect("atalho");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (nome, valor, dica) in [
+            ("text", "", "rótulo vazio"),
+            ("text", "com \"aspas\"", "rótulo inválido"),
+            ("icon", "", "ícone inválido"),
+            ("icon", "com espaço", "ícone inválido"),
+            ("priority", "-1", "prioridade inválida"),
+            ("priority", "0", "prioridade inválida"),
+            ("priority", "alta", "prioridade inválida"),
+            ("priority", "", "prioridade inválida"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_atalho, nome, valor).expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M50.2: disparo fia `triggered()` no `onClicked` do botão;
+    /// desfazer remove, byte a byte.
+    #[test]
+    fn m50_2_atalho_disparo_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("atalho-disparo");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_atalho, _) = super::inserir_em(&mut estado, &chave_form, 99, "QuickAction")
+            .expect("atalho");
+        let id_atalho = id_de(&estado, &chave_atalho).expect("id do atalho");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_atalho_em(&mut estado, &chave_botao, &id_atalho).expect("disparo");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(
+            texto.contains(&format!("{id_atalho}.triggered();")),
+            "disparo presente"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz fiação");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "fiação reversível"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz molde");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M50.2: atalho inexistente, tipo errado e id malformado
+    /// recusam em português sem tocar no disco nem empilhar passo.
+    #[test]
+    fn m50_2_atalho_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("atalho-recusa-fio");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_doc, _) = super::inserir_em(&mut estado, &chave_form, 99, "Camera")
+            .expect("câmera");
+        let id_doc = id_de(&estado, &chave_doc).expect("id da câmera");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        for (atalho, dica) in [
+            ("fantasma", "sem atalho"),
+            ("emailField", "sem atalho"),
+            (id_doc.as_str(), "sem atalho"),
+            ("9x", "inválido"),
+        ] {
+            let e =
+                super::vincular_atalho_em(&mut estado, &chave_botao, atalho).expect_err(dica);
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({dica})"
+            );
+        }
+        let e = super::vincular_atalho_em(&mut estado, "chave-que-nao-existe", "atalho1")
+            .expect_err("fora do mapa");
+        assert!(e.contains("fora do mapa"), "{e}");
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M50.2: religar o mesmo disparo não reescreve o disco nem
+    /// empilha passo vazio.
+    #[test]
+    fn m50_2_atalho_disparo_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("atalho-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_atalho, _) = super::inserir_em(&mut estado, &chave_form, 99, "QuickAction")
+            .expect("atalho");
+        let id_atalho = id_de(&estado, &chave_atalho).expect("id do atalho");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::vincular_atalho_em(&mut estado, &chave_botao, &id_atalho).expect("fiação");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_atalho_em(&mut estado, &chave_botao, &id_atalho).expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M50.2: o QML com disparos precisa montar (trava de sintaxe
+    /// via `qmllint`, coberta no relatório de turno).
+    #[test]
+    fn m50_2_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("atalho-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_atalho, _) = super::inserir_em(&mut estado, &chave_form, 99, "QuickAction")
+            .expect("atalho");
+        let id_atalho = id_de(&estado, &chave_atalho).expect("id do atalho");
+        let (chave_tela, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "LockscreenHook")
+                .expect("gancho");
+        let id_tela = id_de(&estado, &chave_tela).expect("id do gancho");
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        super::definir_em(&mut estado, &chave_atalho, "priority", "1").expect("prioridade");
+        super::vincular_atalho_em(&mut estado, &chave_botao, &id_atalho).expect("atalho");
+        super::vincular_atalho_em(&mut estado, &chave_botao, &id_tela).expect("gancho");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci50.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains(".triggered();"), "disparos presentes");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 

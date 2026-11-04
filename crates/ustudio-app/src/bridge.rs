@@ -533,6 +533,15 @@ pub mod ponte {
             carga: QString,
         ) -> QString;
 
+        /// Vincula o atalho ao gatilho (M50.2):
+        /// `"ok|id|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_atalho(
+            self: Pin<&mut Self>,
+            chave: QString,
+            atalho: QString,
+        ) -> QString;
+
         /// Vincula a escuta gestual ao componente (M49.2):
         /// `"ok|id|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -1336,6 +1345,23 @@ impl ponte::Ponte {
             &String::from(&modo),
             &String::from(&chave_segredo),
             &String::from(&carga),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Vincula o atalho ao gatilho (M50.2): o QML mudou, o
+    /// canvas recarrega para espelhar a fiação.
+    pub fn vincular_atalho(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        atalho: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_atalho(
+            &String::from(&chave),
+            &String::from(&atalho),
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
