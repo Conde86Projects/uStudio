@@ -1,0 +1,31 @@
+type = "Magnetometer"
+label = "Magnetômetro"
+group = "Sensores"
+aceita_filhos = false
+sinais = ["readingChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Magnetometer {
+    id: ${id}
+    active: false
+}
+'''
+
+[[propriedades]]
+nome = "dataRate"
+rotulo = "Taxa (Hz)"
+tipo = "numero"
+secao = "Sensor"
+controle = "campo"
+padrao = "50"
+
+[[propriedades]]
+nome = "active"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Sensor"
+controle = "interruptor"
+padrao = "false"
+
+[parametros]
+readingChanged = "reading:x,y,z"

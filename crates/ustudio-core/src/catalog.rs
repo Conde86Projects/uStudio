@@ -416,12 +416,13 @@ mod testes {
     /// SecretStorage; M49.1 soma PinchArea e ProximitySensor;
     /// M50.1 soma QuickAction e LockscreenHook; M51.1 soma
     /// AmbientLightSensor; M52.1 soma HapticsEffect e
-    /// ThemeEffect; M53.1 soma OrientationSensor).
+    /// ThemeEffect; M53.1 soma OrientationSensor; M54.1 soma
+    /// Magnetometer e Compass).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 55, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 57, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -768,6 +769,45 @@ mod testes {
                 efeito.opcoes
             );
         }
+    }
+
+    /// M54.1: magnetismo é invisível do grupo `Sensores` — taxa
+    /// como número, chave `active` e sinal de leitura declarados
+    /// (`Magnetometer` lê o vetor, `Compass` lê o norte).
+    #[test]
+    fn magneticos_tem_taxa_e_sinal() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        for (tipo, rotulo) in [
+            ("Magnetometer", "Magnetômetro"),
+            ("Compass", "Bússola"),
+        ] {
+            assert!(
+                todos
+                    .iter()
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sensores"),
+                "paleta tem {tipo} nos Sensores: {todos:?}"
+            );
+            assert!(!cat.aceita_filhos(tipo), "{tipo} sem filho");
+            assert!(
+                cat.sinais_de(tipo).contains(&"readingChanged".to_string()),
+                "{tipo} sinal de leitura"
+            );
+            let taxa = cat.propriedade(tipo, "dataRate").expect("taxa existe");
+            assert_eq!(taxa.tipo, "numero");
+            let chave = cat.propriedade(tipo, "active").expect("chave existe");
+            assert_eq!(chave.tipo, "bool");
+        }
+        let (nome, campos) = cat
+            .parametro_de("Magnetometer", "readingChanged")
+            .expect("vetor magnético");
+        assert_eq!(nome, "reading");
+        assert_eq!(campos, vec!["x".to_string(), "y".to_string(), "z".to_string()]);
+        let (nome, campos) = cat
+            .parametro_de("Compass", "readingChanged")
+            .expect("norte magnético");
+        assert_eq!(nome, "reading");
+        assert_eq!(campos, vec!["azimuth".to_string()]);
     }
 
     /// M53.1: orientação é invisível do grupo `Sistema` — taxa

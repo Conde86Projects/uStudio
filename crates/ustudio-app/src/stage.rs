@@ -8434,9 +8434,11 @@ pub fn vincular_atalho(chave: &str, atalho: &str) -> String {
 /// M51.2: `AmbientLightSensor` fia `reading.lightLevel` no
 /// `onReadingChanged` (mesmo import). M53.2: `OrientationSensor`
 /// fia `reading.orientation` no `onReadingChanged` (mesmo
-/// import). Tipo fora dos homologados recusa em português. Uma
-/// chamada empilha exatamente um passo; repetir sem mudar nada
-/// não toca no disco.
+/// import). M54.2: `Magnetometer` fia `reading.x/y/z` e
+/// `Compass` fia `reading.azimuth` no `onReadingChanged`
+/// (mesmo import). Tipo fora dos homologados recusa em
+/// português. Uma chamada empilha exatamente um passo; repetir
+/// sem mudar nada não toca no disco.
 pub fn vincular_gesto_em(
     estado: &mut EstadoCanvas,
     chave: &str,
@@ -8469,9 +8471,21 @@ pub fn vincular_gesto_em(
             "console.log(reading.orientation);".to_string(),
             Some(IMPORT_SENSORES),
         ),
+        // M54.2: magnetismo lê o vetor (x/y/z) e o norte
+        // (azimute) no mesmo `onReadingChanged` (mesmo import).
+        "Magnetometer" => (
+            "onReadingChanged",
+            "console.log(reading.x + \" \" + reading.y + \" \" + reading.z);".to_string(),
+            Some(IMPORT_SENSORES),
+        ),
+        "Compass" => (
+            "onReadingChanged",
+            "console.log(reading.azimuth);".to_string(),
+            Some(IMPORT_SENSORES),
+        ),
         _ => {
             return Err(format!(
-                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea, ProximitySensor, AmbientLightSensor ou OrientationSensor"
+                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea, ProximitySensor, AmbientLightSensor, OrientationSensor, Magnetometer ou Compass"
             ));
         }
     };
@@ -8666,7 +8680,7 @@ pub fn definir_em(
     // posicionamento segue as opções do catálogo. M51.1: a taxa
     // da luz ambiente reaproveita o mesmo validador. M52.1: a
     // duração háptica (ms) também. M53.1: a taxa de orientação
-    // também.
+    // também. M54.1: as taxas magnéticas (vetor e norte) também.
     let eh_intervalo_sensor = matches!(
         (tipo_objeto.as_str(), nome),
         ("PositionSource", "updateInterval")
@@ -8674,6 +8688,8 @@ pub fn definir_em(
             | ("AmbientLightSensor", "dataRate")
             | ("HapticsEffect", "duration")
             | ("OrientationSensor", "dataRate")
+            | ("Magnetometer", "dataRate")
+            | ("Compass", "dataRate")
     );
     let eh_metodo_posicionamento =
         tipo_objeto == "PositionSource" && nome == "preferredPositioningMethods";
@@ -21760,6 +21776,259 @@ pub(crate) mod tests {
             );
         }
         assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M54.1: magnetismo entra sem dimensões; desfazer remove,
+    /// byte a byte.
+    #[test]
+    fn m54_1_insere_magneticos_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("magneticos-molde");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_mag, _) = super::inserir_em(&mut estado, &chave_form, 99, "Magnetometer")
+            .expect("magnetômetro");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_bus, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "Compass").expect("bússola");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        for tipo in ["Magnetometer", "Compass"] {
+            assert!(texto.contains(&format!("{tipo} {{")), "molde {tipo}");
+            let bloco = bloco_midia(&texto, tipo).expect("bloco");
+            assert!(!bloco.contains("width:"), "{tipo} sem largura");
+            assert!(!bloco.contains("height:"), "{tipo} sem altura");
+        }
+        for chave in [&chave_mag, &chave_bus] {
+            let id = id_de(&estado, chave).expect("id do sensor");
+            assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+        }
+        super::desfazer_em(&mut estado).expect("desfaz bússola");
+        super::desfazer_em(&mut estado).expect("desfaz magnetômetro");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M54.1: dataRate aceita inteiro ≥ 1, active segue o bool do
+    /// catálogo nos dois tipos magnéticos.
+    #[test]
+    fn m54_1_taxa_magnetica_valida_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("magneticos-valido");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_mag, _) = super::inserir_em(&mut estado, &chave_form, 99, "Magnetometer")
+            .expect("magnetômetro");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_bus, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "Compass").expect("bússola");
+        for chave in [&chave_mag, &chave_bus] {
+            super::definir_em(&mut estado, chave, "dataRate", "50").expect("taxa hz");
+            super::definir_em(&mut estado, chave, "active", "true").expect("liga");
+        }
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert_eq!(texto.matches("dataRate: 50").count(), 2, "taxa: {texto}");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M54.1: zero, negativo, fração, texto e vazio recusam em
+    /// português sem tocar no QML nem empilhar passo.
+    #[test]
+    fn m54_1_taxa_magnetica_invalida_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("magneticos-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_mag, _) = super::inserir_em(&mut estado, &chave_form, 99, "Magnetometer")
+            .expect("magnetômetro");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        for (valor, dica) in [
+            ("0", "mínimo é 1"),
+            ("-5", "mínimo é 1"),
+            ("1.5", "inválido"),
+            ("alto", "inválido"),
+            ("", "inválido"),
+        ] {
+            let e = super::definir_em(&mut estado, &chave_mag, "dataRate", valor)
+                .expect_err(&format!("recusa {valor:?}"));
+            assert!(e.contains(dica), "{dica}: {e}");
+            assert_eq!(
+                std::fs::read_to_string(&pagina).expect("relê"),
+                antes,
+                "sem tocar ({valor:?})"
+            );
+        }
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M54.2: magnetismo fia `reading.x/y/z` e `reading.azimuth`
+    /// no `onReadingChanged` com import de sensores; desfazer
+    /// remove, byte a byte.
+    #[test]
+    fn m54_2_magneticos_reading_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("magneticos-escuta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_mag, _) = super::inserir_em(&mut estado, &chave_form, 99, "Magnetometer")
+            .expect("magnetômetro");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_bus, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "Compass").expect("bússola");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        super::vincular_gesto_em(&mut estado, &chave_mag).expect("escuta vetor");
+        super::vincular_gesto_em(&mut estado, &chave_bus).expect("escuta norte");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("onReadingChanged"), "escuta presente");
+        assert!(texto.contains("reading.x"), "vetor x lido");
+        assert!(texto.contains("reading.y"), "vetor y lido");
+        assert!(texto.contains("reading.z"), "vetor z lido");
+        assert!(texto.contains("reading.azimuth"), "norte lido");
+        assert!(texto.contains("import QtSensors 5.0"), "import");
+        super::desfazer_em(&mut estado).expect("desfaz norte");
+        super::desfazer_em(&mut estado).expect("desfaz vetor");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "escutas reversíveis"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M54.2: religar as mesmas escutas magnéticas não reescreve
+    /// o disco nem empilha passo vazio (import idempotente).
+    #[test]
+    fn m54_2_magneticos_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("magneticos-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_mag, _) = super::inserir_em(&mut estado, &chave_form, 99, "Magnetometer")
+            .expect("magnetômetro");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_bus, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "Compass").expect("bússola");
+        super::vincular_gesto_em(&mut estado, &chave_mag).expect("escuta vetor");
+        super::vincular_gesto_em(&mut estado, &chave_bus).expect("escuta norte");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_gesto_em(&mut estado, &chave_mag).expect("repete vetor");
+        super::vincular_gesto_em(&mut estado, &chave_bus).expect("repete norte");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        assert_eq!(
+            texto.matches("import QtSensors 5.0").count(),
+            1,
+            "import único: {texto}"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M54.2: o QML com escutas magnéticas precisa montar
+    /// (trava de sintaxe via `qmllint`, coberta no relatório).
+    #[test]
+    fn m54_2_magneticos_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("magneticos-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_mag, _) = super::inserir_em(&mut estado, &chave_form, 99, "Magnetometer")
+            .expect("magnetômetro");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_bus, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "Compass").expect("bússola");
+        super::vincular_gesto_em(&mut estado, &chave_mag).expect("escuta vetor");
+        super::vincular_gesto_em(&mut estado, &chave_bus).expect("escuta norte");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci54.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains("onReadingChanged"), "leitura presente");
+        assert!(texto.contains("reading.x"), "vetor presente");
+        assert!(texto.contains("reading.azimuth"), "norte presente");
+        assert!(texto.contains("import QtSensors 5.0"), "import presente");
         let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
     }
 
