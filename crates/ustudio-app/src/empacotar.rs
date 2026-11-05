@@ -246,6 +246,12 @@ fn validar_manifestos(meta: &MetadadosPacote) -> Result<(), String> {
     if meta.descricao.trim().is_empty() {
         return Err("erro: descrição do app inválida".to_string());
     }
+    if meta.descricao.chars().any(|c| c.is_control()) {
+        return Err(format!(
+            "erro: descrição com caractere de controle: {}",
+            meta.descricao
+        ));
+    }
     if !versao_manifesto_valida(&meta.versao) {
         return Err(format!(
             "erro: versão \"{}\" fora do padrão N.N.N (ex.: \"1.0.0\")",
@@ -281,8 +287,45 @@ fn json_esc(texto: &str) -> String {
     saida
 }
 
+/// Hardware da página → grupo de política AppArmor (M60.1, D1/D4:
+/// só vocabulário do catálogo): ordem canônica do ticket.
+const POLITICAS_HARDWARE: [(&[&str], &str); 5] = [
+    (&["Camera"], "camera"),
+    (&["BluetoothDiscoveryModel", "BluetoothSocket"], "bluetooth"),
+    (&["PositionSource"], "location"),
+    (&["SmsModel", "VoiceCallManager"], "telephony"),
+    (&["Audio"], "audio"),
+];
+
+/// Grupos de política para os tipos presentes na página
+/// (`networking` sempre; resto na ordem canônica, sem repetir).
+#[must_use]
+pub fn politicas_para_tipos(tipos: &[&str]) -> Vec<String> {
+    let mut saida = vec!["networking".to_string()];
+    for (moldes, politica) in POLITICAS_HARDWARE {
+        if moldes.iter().any(|m| tipos.contains(m))
+            && !saida.iter().any(|p| p == politica)
+        {
+            saida.push(politica.to_string());
+        }
+    }
+    saida
+}
+
+/// Grupo de política válido (M60.1, D1/D4: só formato genérico):
+/// minúsculas, dígitos, `-` e `_`; vazio recusa.
+fn politica_valida(politica: &str) -> bool {
+    !politica.is_empty()
+        && politica
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+}
+
 /// Monta os três textos (manifesto, apparmor, desktop) sem tocar no disco.
-fn conteudos_manifesto(meta: &MetadadosPacote) -> (String, String, String) {
+fn conteudos_manifesto(
+    meta: &MetadadosPacote,
+    politicas: &[String],
+) -> (String, String, String) {
     let nome = meta.nome.trim();
     let descricao = meta.descricao.trim();
     let manifesto = format!(
@@ -294,9 +337,14 @@ fn conteudos_manifesto(meta: &MetadadosPacote) -> (String, String, String) {
         mantenedor = json_esc(meta.mantenedor.trim()),
         fw = json_esc(&meta.framework),
     );
-    let apparmor =
-        "{\n    \"policy_groups\": [\n        \"networking\"\n    ],\n    \"policy_version\": 20.04\n}\n"
-            .to_string();
+    let grupos = politicas
+        .iter()
+        .map(|p| format!("\"{}\"", json_esc(p)))
+        .collect::<Vec<_>>()
+        .join(",\n        ");
+    let apparmor = format!(
+        "{{\n    \"policy_groups\": [\n        {grupos}\n    ],\n    \"policy_version\": 20.04\n}}\n"
+    );
     let desktop = format!(
         "[Desktop Entry]\nName={nome}\nExec=qmlscene qml/Main.qml\nIcon=assets/logo.svg\nTerminal=false\nType=Application\nX-Lomiri-Touch=true\n",
         nome = nome,
@@ -317,6 +365,18 @@ pub fn gerar_manifestos_em(
     raiz: &Path,
     meta: &MetadadosPacote,
 ) -> Result<Vec<String>, String> {
+    gerar_manifestos_com_politicas_em(raiz, meta, &politicas_para_tipos(&[]))
+}
+
+/// Gera o trio com as políticas de confinamento dadas (M60.1):
+/// o `apparmor.json` leva exatamente esses grupos, na ordem dada.
+/// Mesma atomicidade e idempotência da fábrica canônica; política
+/// malformada ou lista vazia barra em português sem gravar nada.
+pub fn gerar_manifestos_com_politicas_em(
+    raiz: &Path,
+    meta: &MetadadosPacote,
+    politicas: &[String],
+) -> Result<Vec<String>, String> {
     if !raiz.is_dir() {
         return Err(format!(
             "erro: pasta do projeto não encontrada: {}",
@@ -324,7 +384,15 @@ pub fn gerar_manifestos_em(
         ));
     }
     validar_manifestos(meta)?;
-    let (manifesto, apparmor, desktop) = conteudos_manifesto(meta);
+    if politicas.is_empty() {
+        return Err("erro: sem políticas de confinamento".to_string());
+    }
+    for politica in politicas {
+        if !politica_valida(politica) {
+            return Err(format!("erro: política inválida: {politica}"));
+        }
+    }
+    let (manifesto, apparmor, desktop) = conteudos_manifesto(meta, politicas);
     let nomes = [
         "manifest.json".to_string(),
         format!("{}.apparmor", meta.app_id),
@@ -734,7 +802,8 @@ fn coletar_arquivos(
 /// audita os metadados pelo verificador da loja (pendência barra com
 /// `erro: …` antes de ler qualquer fonte), coleta fonte, assets e
 /// configs locais com caminhos relativos, e grava via temporário +
-/// `rename`. Recomprimir dá byte a byte. Não toca nos `.qml` nem na
+/// `rename`. Recomprimir dá byte a byte, e re-exportar conteúdo
+/// idêntico aborta sem reescrever (M60.2). Não toca nos `.qml` nem na
 /// sessão de edição. O destino precisa terminar em `.click`; existente
 /// que não seja pacote nosso não é sobrescrito.
 pub fn comprimir_click_em(raiz: &Path, destino: &Path) -> Result<ResumoPacote, String> {
@@ -793,6 +862,17 @@ pub fn comprimir_click_em(raiz: &Path, destino: &Path) -> Result<ResumoPacote, S
         entradas.push(EntradaClick { caminho: relativo, bytes });
     }
     let pacote = montar_click(&entradas)?;
+    if destino.exists() {
+        if let Ok(atual) = std::fs::read(destino) {
+            if atual == pacote {
+                return Ok(ResumoPacote {
+                    caminho: destino.to_path_buf(),
+                    bytes: pacote.len() as u64,
+                    arquivos: entradas.len(),
+                });
+            }
+        }
+    }
     if let Err(e) = std::fs::write(&tmp, &pacote) {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("erro: gravar {}: {e}", destino.display()));
@@ -1123,6 +1203,275 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// M60.1: hardware da página vira política de confinamento —
+    /// mapeamento puro tipo → grupo, ordem canônica do ticket,
+    /// sem repetir e sem inventar para tipo comum.
+    #[test]
+    fn m60_1_politicas_mapeiam_hardware() {
+        use super::politicas_para_tipos;
+        let rede = vec!["networking".to_string()];
+        assert_eq!(politicas_para_tipos(&[]), rede);
+        assert_eq!(politicas_para_tipos(&["Button", "Page"]), rede);
+        let com = |extras: &[&str]| {
+            let mut base = rede.clone();
+            base.extend(extras.iter().map(|e| e.to_string()));
+            base
+        };
+        assert_eq!(politicas_para_tipos(&["Camera"]), com(&["camera"]));
+        assert_eq!(
+            politicas_para_tipos(&["BluetoothDiscoveryModel"]),
+            com(&["bluetooth"])
+        );
+        assert_eq!(
+            politicas_para_tipos(&["BluetoothSocket"]),
+            com(&["bluetooth"])
+        );
+        assert_eq!(
+            politicas_para_tipos(&["PositionSource"]),
+            com(&["location"])
+        );
+        assert_eq!(politicas_para_tipos(&["SmsModel"]), com(&["telephony"]));
+        assert_eq!(
+            politicas_para_tipos(&["VoiceCallManager"]),
+            com(&["telephony"])
+        );
+        assert_eq!(politicas_para_tipos(&["Audio"]), com(&["audio"]));
+        assert_eq!(
+            politicas_para_tipos(&["Audio", "VoiceCallManager", "Camera", "Camera", "Button"]),
+            com(&["camera", "telephony", "audio"])
+        );
+    }
+
+    /// Tipos distintos da árvore, ordenados (andaime do teste: a
+    /// fábrica recebe a lista pronta — ver `politicas_para_tipos`).
+    fn tipos_ordenados(doc: &ustudio_core::qml_source::QmlDocument) -> Vec<String> {
+        let mut tipos: Vec<String> = doc
+            .objects
+            .iter()
+            .map(|o| o.type_name.clone())
+            .collect();
+        tipos.sort();
+        tipos.dedup();
+        tipos
+    }
+
+    /// M60.1: a varredura coleta os tipos distintos da árvore QML,
+    /// ordenados (a fábrica deriva as políticas daqui).
+    #[test]
+    fn m60_1_tipos_da_pagina_varrem_arvore() {
+        let doc = ustudio_core::qml_source::parse(
+            Path::new("a.qml"),
+            "import Lomiri.Components 1.3\n\nPage {\n    SmsModel {\n        id: sms\n    }\n    Column {\n        Camera {\n            id: cam\n        }\n        Camera {\n            id: cam2\n        }\n    }\n}\n",
+        )
+        .expect("parseia");
+        let tipos = tipos_ordenados(&doc);
+        assert!(tipos.contains(&"SmsModel".to_string()), "{tipos:?}");
+        assert!(tipos.contains(&"Camera".to_string()), "{tipos:?}");
+        assert!(tipos.contains(&"Page".to_string()), "{tipos:?}");
+        assert!(tipos.contains(&"Column".to_string()), "{tipos:?}");
+        let mut ordenados = tipos.clone();
+        ordenados.sort();
+        ordenados.dedup();
+        assert_eq!(tipos, ordenados, "únicos e ordenados: {tipos:?}");
+    }
+
+    /// M60.1: o apparmor injeta só as políticas do hardware
+    /// presente na página; o manifesto segue canônico.
+    #[test]
+    fn m60_1_apparmor_injeta_politicas_do_hardware() {
+        let base = base_manifestos("politicas");
+        let politicas = super::politicas_para_tipos(&["Camera", "SmsModel", "Button"]);
+        assert_eq!(
+            politicas,
+            vec![
+                "networking".to_string(),
+                "camera".to_string(),
+                "telephony".to_string()
+            ],
+            "{politicas:?}"
+        );
+        let saidas =
+            super::gerar_manifestos_com_politicas_em(&base, &meta_boa(), &politicas)
+                .expect("gera");
+        assert_eq!(saidas.len(), 3, "{saidas:?}");
+        let apparmor =
+            std::fs::read_to_string(base.join("amostra.ustudio.apparmor")).expect("apparmor existe");
+        let valor: serde_json::Value = serde_json::from_str(&apparmor).expect("apparmor é JSON");
+        assert_eq!(
+            valor.get("policy_groups"),
+            Some(&serde_json::json!(["networking", "camera", "telephony"])),
+            "{apparmor}"
+        );
+        let manifesto =
+            std::fs::read_to_string(base.join("manifest.json")).expect("manifesto existe");
+        assert!(manifesto.contains("\"name\": \"amostra.ustudio\""), "{manifesto}");
+        assert!(
+            ustudio_core::loja::verificar(&base).is_empty(),
+            "gerado já publica"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M60.1: política malformada ou ausente recusa em português
+    /// sem gravar nada.
+    #[test]
+    fn m60_1_politica_malformada_recusa_sem_gravar() {
+        let casos: Vec<Vec<String>> = vec![
+            vec![],
+            vec!["".to_string()],
+            vec!["networking".to_string(), "CAMERA".to_string()],
+            vec!["networking".to_string(), "cam era".to_string()],
+        ];
+        for (i, politicas) in casos.iter().enumerate() {
+            let base = base_manifestos(&format!("politica-ruim-{i}"));
+            let erro =
+                super::gerar_manifestos_com_politicas_em(&base, &meta_boa(), politicas)
+                    .expect_err("política ruim");
+            assert!(erro.starts_with("erro: "), "{erro}");
+            assert!(
+                !base.join("manifest.json").exists()
+                    && escritos(&base).iter().all(|n| !n.contains(".tmp-")),
+                "nada parcial: {:?}",
+                escritos(&base)
+            );
+            let _ = std::fs::remove_dir_all(&base);
+        }
+    }
+
+    /// M60.1: descrição com escape/controle e app id que fuga do
+    /// repo recusam em português sem gravar nada.
+    #[test]
+    fn m60_1_metadados_sujos_recusam_sem_gravar() {
+        let casos: Vec<(&str, super::MetadadosPacote)> = vec![
+            (
+                "descricao-quebra",
+                super::MetadadosPacote {
+                    descricao: "Linha1\nLinha2".to_string(),
+                    ..meta_boa()
+                },
+            ),
+            (
+                "descricao-tab",
+                super::MetadadosPacote {
+                    descricao: "com\ttab".to_string(),
+                    ..meta_boa()
+                },
+            ),
+            (
+                "app-id-barra",
+                super::MetadadosPacote {
+                    app_id: "a/b".to_string(),
+                    ..meta_boa()
+                },
+            ),
+            (
+                "app-id-ponto-ponto",
+                super::MetadadosPacote {
+                    app_id: "a/../b".to_string(),
+                    ..meta_boa()
+                },
+            ),
+            (
+                "app-id-maiuscula",
+                super::MetadadosPacote {
+                    app_id: "A.B".to_string(),
+                    ..meta_boa()
+                },
+            ),
+        ];
+        for (campo, meta) in casos {
+            let base = base_manifestos(&format!("sujo-{campo}"));
+            let erro = super::gerar_manifestos_em(&base, &meta).expect_err(campo);
+            assert!(erro.starts_with("erro: "), "{campo}: {erro}");
+            assert!(
+                !base.join("manifest.json").exists()
+                    && escritos(&base).iter().all(|n| !n.contains(".tmp-")),
+                "{campo} nada parcial: {:?}",
+                escritos(&base)
+            );
+            let _ = std::fs::remove_dir_all(&base);
+        }
+    }
+
+    /// M60.1: id reverso de três segmentos (`com.ubuntu.developer`)
+    /// publica limpo no verificador da loja.
+    #[test]
+    fn m60_1_id_reverso_trissegmentado_publica() {
+        let base = base_manifestos("reverso");
+        let meta = super::MetadadosPacote {
+            app_id: "com.ubuntu.developer".to_string(),
+            ..meta_boa()
+        };
+        let saidas = super::gerar_manifestos_em(&base, &meta).expect("gera");
+        assert!(
+            saidas.contains(&"com.ubuntu.developer.apparmor".to_string()),
+            "{saidas:?}"
+        );
+        assert!(
+            ustudio_core::loja::verificar(&base).is_empty(),
+            "reverso publica"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M60.1: o trio sai da árvore — lê a página, deriva as
+    /// políticas do hardware e grava publicável.
+    #[test]
+    fn m60_1_pagina_com_hardware_gera_politicas() {
+        let base = base_manifestos("pagina-hw");
+        std::fs::create_dir_all(base.join("qml/pages")).expect("páginas");
+        let pagina = base.join("qml/pages/LoginPage.qml");
+        std::fs::write(
+            &pagina,
+            "import Lomiri.Components 1.3\n\nPage {\n    Camera {\n        id: cam\n    }\n    Audio {\n        id: som\n    }\n}\n",
+        )
+        .expect("página");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parseia");
+        let tipos = tipos_ordenados(&doc);
+        let refs: Vec<&str> = tipos.iter().map(String::as_str).collect();
+        let politicas = super::politicas_para_tipos(&refs);
+        let saidas =
+            super::gerar_manifestos_com_politicas_em(&base, &meta_boa(), &politicas)
+                .expect("gera");
+        assert_eq!(saidas.len(), 3, "{saidas:?}");
+        let apparmor =
+            std::fs::read_to_string(base.join("amostra.ustudio.apparmor")).expect("apparmor existe");
+        let valor: serde_json::Value = serde_json::from_str(&apparmor).expect("apparmor é JSON");
+        assert_eq!(
+            valor.get("policy_groups"),
+            Some(&serde_json::json!(["networking", "camera", "audio"])),
+            "{apparmor}"
+        );
+        assert!(
+            ustudio_core::loja::verificar(&base).is_empty(),
+            "gerado já publica"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// M60.1: regerar com as mesmas políticas não reescreve o
+    /// apparmor (mtime intacto, A→B→A byte a byte).
+    #[test]
+    fn m60_1_politicas_regeneracao_idempotente() {
+        let base = base_manifestos("politicas-idem");
+        let politicas = super::politicas_para_tipos(&["PositionSource", "Audio"]);
+        super::gerar_manifestos_com_politicas_em(&base, &meta_boa(), &politicas)
+            .expect("gera");
+        let caminho = base.join("amostra.ustudio.apparmor");
+        let antes = std::fs::read_to_string(&caminho).expect("lê");
+        let tempo = std::fs::metadata(&caminho).expect("meta").modified().expect("tempo");
+        super::gerar_manifestos_com_politicas_em(&base, &meta_boa(), &politicas)
+            .expect("regera");
+        assert_eq!(&std::fs::read_to_string(&caminho).expect("relê"), &antes, "conteúdo");
+        assert_eq!(
+            std::fs::metadata(&caminho).expect("meta2").modified().expect("tempo2"),
+            tempo,
+            "intacto"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     /// Base com fonte, assets, configs e o trio M33.1 (pronta para comprimir).
     fn base_click(nome: &str) -> PathBuf {
         let base = base_manifestos(nome);
@@ -1323,6 +1672,103 @@ mod tests {
         adulterado[ultimo] ^= 0xFF;
         let erro = super::listar_click(&adulterado).expect_err("soma");
         assert!(erro.starts_with("erro: "), "{erro}");
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(destino.parent().expect("pasta"));
+    }
+
+    /// M60.2: o `.click` sai dos artefatos com as políticas do
+    /// hardware da página (Camera vira `camera` no pacote).
+    #[test]
+    fn m60_2_click_da_pagina_embute_politicas_do_hardware() {
+        let base = base_click("click-hw");
+        std::fs::write(
+            base.join("qml/pages/CameraPage.qml"),
+            "import Lomiri.Components 1.3\n\nPage {\n    Camera {\n        id: cam\n    }\n}\n",
+        )
+        .expect("página");
+        let pagina = base.join("qml/pages/CameraPage.qml");
+        let texto = std::fs::read_to_string(&pagina).expect("lê página");
+        let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parseia");
+        let mut tipos: Vec<String> = doc
+            .objects
+            .iter()
+            .map(|o| o.type_name.clone())
+            .collect();
+        tipos.sort();
+        tipos.dedup();
+        let refs: Vec<&str> = tipos.iter().map(String::as_str).collect();
+        let politicas = super::politicas_para_tipos(&refs);
+        assert_eq!(
+            politicas,
+            vec!["networking".to_string(), "camera".to_string()],
+            "{politicas:?}"
+        );
+        super::gerar_manifestos_com_politicas_em(&base, &meta_boa(), &politicas)
+            .expect("trio");
+        let destino = destino_fora("click-hw");
+        let resumo = super::comprimir_click_em(&base, &destino).expect("comprime");
+        assert!(resumo.bytes > 0, "{resumo:?}");
+        let pacote = std::fs::read(&destino).expect("pacote existe");
+        let entradas = super::listar_click(&pacote).expect("abre");
+        let achada = entradas
+            .iter()
+            .find(|e| e.caminho == "amostra.ustudio.apparmor")
+            .expect("apparmor no pacote");
+        let fonte = std::fs::read(base.join("amostra.ustudio.apparmor")).expect("fonte existe");
+        assert_eq!(&achada.bytes, &fonte, "apparmor byte a byte");
+        let valor: serde_json::Value =
+            serde_json::from_str(std::str::from_utf8(&achada.bytes).expect("utf8"))
+                .expect("apparmor é JSON");
+        assert_eq!(
+            valor.get("policy_groups"),
+            Some(&serde_json::json!(["networking", "camera"])),
+            "{valor:?}"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(destino.parent().expect("pasta"));
+    }
+
+    /// M60.2: re-exportar o mesmo projeto não reescreve o `.click`
+    /// (mtime intacto, conteúdo idêntico).
+    #[test]
+    fn m60_2_click_reexport_identico_nao_reescreve() {
+        let base = base_click("click-idem");
+        let destino = destino_fora("click-idem");
+        super::comprimir_click_em(&base, &destino).expect("comprime");
+        let antes = std::fs::read(&destino).expect("lê");
+        let tempo = std::fs::metadata(&destino).expect("meta").modified().expect("tempo");
+        super::comprimir_click_em(&base, &destino).expect("recomprime");
+        assert_eq!(&std::fs::read(&destino).expect("relê"), &antes, "conteúdo");
+        assert_eq!(
+            std::fs::metadata(&destino).expect("meta2").modified().expect("tempo2"),
+            tempo,
+            "intacto"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(destino.parent().expect("pasta"));
+    }
+
+    /// M60.2: metadado inválido barra o fluxo antes de qualquer
+    /// `.click` (valida primeiro, não empacota nada).
+    #[test]
+    fn m60_2_click_com_meta_invalida_recusa_sem_gravar() {
+        let base = base_manifestos("click-meta-ruim");
+        let meta = super::MetadadosPacote {
+            descricao: "ruim\nquebra".to_string(),
+            ..meta_boa()
+        };
+        let politicas = super::politicas_para_tipos(&["Camera"]);
+        let erro =
+            super::gerar_manifestos_com_politicas_em(&base, &meta, &politicas)
+                .expect_err("meta ruim");
+        assert!(erro.starts_with("erro: "), "{erro}");
+        assert!(
+            !base.join("manifest.json").exists(),
+            "nada parcial: {:?}",
+            escritos(&base)
+        );
+        let destino = destino_fora("click-meta-ruim");
+        assert!(!destino.exists(), "sem pacote");
         let _ = std::fs::remove_dir_all(&base);
         let _ = std::fs::remove_dir_all(destino.parent().expect("pasta"));
     }
