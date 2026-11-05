@@ -1,0 +1,31 @@
+type = "ThermalMonitor"
+label = "Monitor térmico"
+group = "Sistema"
+aceita_filhos = false
+sinais = ["temperatureChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+ThermalMonitor {
+    id: ${id}
+    active: false
+}
+'''
+
+[[propriedades]]
+nome = "criticalTemp"
+rotulo = "Temperatura crítica (°C)"
+tipo = "numero"
+secao = "Térmica"
+controle = "campo"
+padrao = "60"
+
+[[propriedades]]
+nome = "active"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Térmica"
+controle = "interruptor"
+padrao = "false"
+
+[parametros]
+temperatureChanged = "thermal:temperature"

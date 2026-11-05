@@ -6024,6 +6024,35 @@ fn validar_slot_sim(texto: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Limite de bateria (M57.1, D1/D4: só número genérico):
+/// inteiro de 1 a 100 (percentual do alerta de bateria fraca);
+/// fora da faixa, fração, vazio ou texto recusa em português
+/// antes do disco.
+fn validar_limite_bateria(texto: &str) -> Result<(), String> {
+    let valor: i64 = texto
+        .trim()
+        .parse()
+        .map_err(|_| format!("limite inválido: {texto}"))?;
+    if !(1..=100).contains(&valor) {
+        return Err(format!("limite fora de 1 a 100: {texto}"));
+    }
+    Ok(())
+}
+
+/// Limite térmico (M57.1, D1/D4: só número genérico): inteiro
+/// de 0 a 120 (graus Celsius do alerta crítico); fora da faixa,
+/// fração, vazio ou texto recusa em português antes do disco.
+fn validar_limite_termico(texto: &str) -> Result<(), String> {
+    let valor: i64 = texto
+        .trim()
+        .parse()
+        .map_err(|_| format!("temperatura inválida: {texto}"))?;
+    if !(0..=120).contains(&valor) {
+        return Err(format!("temperatura fora de 0 a 120: {texto}"));
+    }
+    Ok(())
+}
+
 /// Opção do catálogo (M41.1, D1/D4: só vocabulário do TOML):
 /// precisa constar nas `opcoes` da propriedade.
 fn validar_opcao_catalogo(
@@ -8454,9 +8483,13 @@ pub fn vincular_atalho(chave: &str, atalho: &str) -> String {
 /// `onReadingChanged` (mesmo import). M56.2: `SmsModel` fia
 /// `message.text` no `onMessageReceived` e `VoiceCallManager`
 /// fia `call.state` no `onCallStateChanged` (import de
-/// conectividade do repo). Tipo fora dos homologados recusa em
-/// português. Uma chamada empilha exatamente um passo; repetir
-/// sem mudar nada não toca no disco.
+/// conectividade do repo). M57.2: `Battery` fia
+/// `battery.percent`/`battery.isCharging` no `onStatusChanged`
+/// e `ThermalMonitor` fia `thermal.temperature` no
+/// `onTemperatureChanged` (import de sensores do repo). Tipo
+/// fora dos homologados recusa em português. Uma chamada
+/// empilha exatamente um passo; repetir sem mudar nada não
+/// toca no disco.
 pub fn vincular_gesto_em(
     estado: &mut EstadoCanvas,
     chave: &str,
@@ -8520,9 +8553,22 @@ pub fn vincular_gesto_em(
             "console.log(call.state);".to_string(),
             Some(IMPORT_BLUETOOTH),
         ),
+        // M57.2: energia lê o nível/carga da bateria e os graus
+        // térmicos (import de sensores do repo, sem módulo legado
+        // `Ubuntu.*`).
+        "Battery" => (
+            "onStatusChanged",
+            "console.log(battery.percent + \" \" + battery.isCharging);".to_string(),
+            Some(IMPORT_SENSORES),
+        ),
+        "ThermalMonitor" => (
+            "onTemperatureChanged",
+            "console.log(thermal.temperature);".to_string(),
+            Some(IMPORT_SENSORES),
+        ),
         _ => {
             return Err(format!(
-                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea, ProximitySensor, AmbientLightSensor, OrientationSensor, Magnetometer, Compass, Gyroscope, SmsModel ou VoiceCallManager"
+                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea, ProximitySensor, AmbientLightSensor, OrientationSensor, Magnetometer, Compass, Gyroscope, SmsModel, VoiceCallManager, Battery ou ThermalMonitor"
             ));
         }
     };
@@ -8742,6 +8788,14 @@ pub fn definir_em(
             | ("SmsModel", "signalFilter")
             | ("VoiceCallManager", "serviceMode")
     );
+    // M57.1: limites de bateria (1–100%) e térmicos (0–120 °C)
+    // auditam o número; o modo de economia segue as opções do
+    // catálogo.
+    let eh_limite_bateria =
+        tipo_objeto == "Battery" && nome == "lowBatteryThreshold";
+    let eh_limite_termico =
+        tipo_objeto == "ThermalMonitor" && nome == "criticalTemp";
+    let eh_modo_energia = tipo_objeto == "Battery" && nome == "powerMode";
     let eh_metodo_posicionamento =
         tipo_objeto == "PositionSource" && nome == "preferredPositioningMethods";
     // M42.1: summary/body auditados, ícone do tema ou de assets/,
@@ -8833,6 +8887,12 @@ pub fn definir_em(
     } else if eh_slot_sim {
         validar_slot_sim(texto)?;
         formatar_valor("numero", texto)?
+    } else if eh_limite_bateria {
+        validar_limite_bateria(texto)?;
+        formatar_valor("numero", texto)?
+    } else if eh_limite_termico {
+        validar_limite_termico(texto)?;
+        formatar_valor("numero", texto)?
     } else if eh_metodo_posicionamento {
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
     } else if eh_texto_notificacao {
@@ -8848,6 +8908,7 @@ pub fn definir_em(
         || eh_escopo_segredo
         || eh_efeito_tema
         || eh_modo_celular
+        || eh_modo_energia
     {
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
     } else if eh_intensidade_haptica {
@@ -22338,6 +22399,321 @@ pub(crate) mod tests {
         assert!(e.contains("sem gesto"), "{e}");
         assert!(e.contains("SmsModel"), "lista sms: {e}");
         assert!(e.contains("VoiceCallManager"), "lista voz: {e}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê"),
+            antes,
+            "sem tocar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M57.1: energia entra sem dimensões; desfazer remove,
+    /// byte a byte.
+    #[test]
+    fn m57_1_insere_energia_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("energia-molde");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        for tipo in ["Battery", "ThermalMonitor"] {
+            let (chave_energia, _) = super::inserir_em(&mut estado, &chave_form, 99, tipo)
+                .expect("energia");
+            let texto = std::fs::read_to_string(&pagina).expect("relê");
+            assert!(texto.contains(&format!("{tipo} {{")), "molde");
+            let bloco = bloco_midia(&texto, tipo).expect("bloco");
+            assert!(!bloco.contains("width:"), "{tipo} sem largura");
+            assert!(!bloco.contains("height:"), "{tipo} sem altura");
+            let id = id_de(&estado, &chave_energia).expect("id da energia");
+            assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+            super::desfazer_em(&mut estado).expect("desfaz");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M57.1: lowBatteryThreshold aceita inteiro 1–100, criticalTemp
+    /// aceita inteiro 0–120, active segue o bool do catálogo,
+    /// powerMode segue as opções do catálogo.
+    #[test]
+    fn m57_1_limite_bateria_valido_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("energia-valido");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_bat, _) = super::inserir_em(&mut estado, &chave_form, 99, "Battery")
+            .expect("bateria");
+        super::definir_em(&mut estado, &chave_bat, "lowBatteryThreshold", "20")
+            .expect("alerta 20%");
+        super::definir_em(&mut estado, &chave_bat, "active", "true").expect("liga");
+        super::definir_em(
+            &mut estado,
+            &chave_bat,
+            "powerMode",
+            "Battery.PowerSavingMode",
+        )
+        .expect("modo do catálogo");
+        let (chave_term, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ThermalMonitor")
+                .expect("térmica");
+        super::definir_em(&mut estado, &chave_term, "criticalTemp", "60")
+            .expect("crítica 60°C");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("lowBatteryThreshold: 20"), "limite: {texto}");
+        assert!(texto.contains("criticalTemp: 60"), "térmica: {texto}");
+        assert!(
+            texto.contains("powerMode: Battery.PowerSavingMode"),
+            "modo: {texto}"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M57.1: fora da faixa, fração, texto e vazio recusam os
+    /// limites em português sem tocar no QML nem empilhar passo.
+    #[test]
+    fn m57_1_limite_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("energia-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        for (tipo, nome, casos) in [
+            (
+                "Battery",
+                "lowBatteryThreshold",
+                vec![
+                    ("0", "fora de 1 a 100"),
+                    ("101", "fora de 1 a 100"),
+                    ("2.5", "inválido"),
+                    ("alto", "inválido"),
+                    ("", "inválido"),
+                ],
+            ),
+            (
+                "ThermalMonitor",
+                "criticalTemp",
+                vec![
+                    ("-1", "fora de 0 a 120"),
+                    ("121", "fora de 0 a 120"),
+                    ("alto", "inválida"),
+                    ("", "inválida"),
+                ],
+            ),
+        ] {
+            let (chave_energia, _) = super::inserir_em(&mut estado, &chave_form, 99, tipo)
+                .expect("energia");
+            let antes = std::fs::read_to_string(&pagina).expect("lê");
+            let (desfazer_antes, _) = estado.sessao.passos();
+            for (valor, dica) in casos {
+                let e = super::definir_em(&mut estado, &chave_energia, nome, valor)
+                    .expect_err(&format!("{tipo} recusa {valor:?}"));
+                assert!(e.contains(dica), "{tipo} {dica}: {e}");
+                assert_eq!(
+                    std::fs::read_to_string(&pagina).expect("relê"),
+                    antes,
+                    "{tipo} sem tocar ({valor:?})"
+                );
+            }
+            assert_eq!(estado.sessao.passos().0, desfazer_antes, "{tipo} sem passo vazio");
+            super::desfazer_em(&mut estado).expect("desfaz molde");
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M57.1: modo de economia fora do catálogo recusa em
+    /// português sem tocar no disco.
+    #[test]
+    fn m57_1_modo_energia_fora_do_catalogo_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("energia-modo");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_bat, _) = super::inserir_em(&mut estado, &chave_form, 99, "Battery")
+            .expect("bateria");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let e = super::definir_em(&mut estado, &chave_bat, "powerMode", "ModoLivre")
+            .expect_err("recusa modo livre");
+        assert!(e.contains("desconhecido"), "{e}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê"),
+            antes,
+            "sem tocar"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M57.2: energia fia `battery.percent`/`battery.isCharging`
+    /// no `onStatusChanged` e `thermal.temperature` no
+    /// `onTemperatureChanged` com import de sensores; desfazer
+    /// remove, byte a byte.
+    #[test]
+    fn m57_2_energia_hooks_gravam() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("energia-escuta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_bat, _) = super::inserir_em(&mut estado, &chave_form, 99, "Battery")
+            .expect("bateria");
+        let (chave_term, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ThermalMonitor")
+                .expect("térmica");
+        let antes = std::fs::read_to_string(&pagina).expect("lê moldes");
+        super::vincular_gesto_em(&mut estado, &chave_bat).expect("escuta carga");
+        super::vincular_gesto_em(&mut estado, &chave_term).expect("escuta térmica");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("onStatusChanged"), "escuta bateria presente");
+        assert!(texto.contains("battery.percent"), "nível lido");
+        assert!(texto.contains("battery.isCharging"), "carga lida");
+        assert!(texto.contains("onTemperatureChanged"), "escuta térmica presente");
+        assert!(texto.contains("thermal.temperature"), "graus lidos");
+        assert!(texto.contains("import QtSensors 5.0"), "import");
+        super::desfazer_em(&mut estado).expect("desfaz térmica");
+        super::desfazer_em(&mut estado).expect("desfaz bateria");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "escutas reversíveis"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz molde térmica");
+        super::desfazer_em(&mut estado).expect("desfaz molde bateria");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M57.2: religar a mesma escuta de carga não reescreve
+    /// o disco nem empilha passo vazio (import idempotente).
+    #[test]
+    fn m57_2_energia_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("energia-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_bat, _) = super::inserir_em(&mut estado, &chave_form, 99, "Battery")
+            .expect("bateria");
+        super::vincular_gesto_em(&mut estado, &chave_bat).expect("escuta carga");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_gesto_em(&mut estado, &chave_bat).expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        assert_eq!(
+            texto.matches("import QtSensors 5.0").count(),
+            1,
+            "import único: {texto}"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M57.2: o QML com escutas de energia precisa montar
+    /// (trava de sintaxe via `qmllint`, coberta no relatório).
+    #[test]
+    fn m57_2_energia_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("energia-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_bat, _) = super::inserir_em(&mut estado, &chave_form, 99, "Battery")
+            .expect("bateria");
+        let (chave_term, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "ThermalMonitor")
+                .expect("térmica");
+        super::vincular_gesto_em(&mut estado, &chave_bat).expect("escuta carga");
+        super::vincular_gesto_em(&mut estado, &chave_term).expect("escuta térmica");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci57.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains("onStatusChanged"), "carga presente");
+        assert!(texto.contains("battery.percent"), "nível presente");
+        assert!(texto.contains("battery.isCharging"), "carregando presente");
+        assert!(texto.contains("onTemperatureChanged"), "térmica presente");
+        assert!(texto.contains("thermal.temperature"), "graus presentes");
+        assert!(texto.contains("import QtSensors 5.0"), "import presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M57.2: tipo fora da energia homologada recusa em
+    /// português sem tocar no disco nem empilhar passo vazio.
+    #[test]
+    fn m57_2_tipo_nao_homologado_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("energia-recusa-fio");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let e = super::vincular_gesto_em(&mut estado, &chave_botao).expect_err("sem gesto");
+        assert!(e.contains("sem gesto"), "{e}");
+        assert!(e.contains("Battery"), "lista bateria: {e}");
+        assert!(e.contains("ThermalMonitor"), "lista térmica: {e}");
         assert_eq!(
             std::fs::read_to_string(&pagina).expect("relê"),
             antes,

@@ -1,0 +1,40 @@
+type = "Battery"
+label = "Bateria"
+group = "Sistema"
+aceita_filhos = false
+sinais = ["statusChanged"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Battery {
+    id: ${id}
+    active: false
+}
+'''
+
+[[propriedades]]
+nome = "lowBatteryThreshold"
+rotulo = "Alerta de bateria fraca (%)"
+tipo = "numero"
+secao = "Energia"
+controle = "campo"
+padrao = "20"
+
+[[propriedades]]
+nome = "powerMode"
+rotulo = "Modo de energia"
+tipo = "nome"
+secao = "Energia"
+controle = "lista"
+opcoes = ["Battery.NormalMode", "Battery.PowerSavingMode"]
+padrao = "Battery.NormalMode"
+
+[[propriedades]]
+nome = "active"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Energia"
+controle = "interruptor"
+padrao = "false"
+
+[parametros]
+statusChanged = "battery:percent,isCharging"

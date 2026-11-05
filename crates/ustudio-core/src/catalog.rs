@@ -418,12 +418,13 @@ mod testes {
     /// AmbientLightSensor; M52.1 soma HapticsEffect e
     /// ThemeEffect; M53.1 soma OrientationSensor; M54.1 soma
     /// Magnetometer e Compass; M55.1 soma Gyroscope; M56.1 soma
-    /// SmsModel e VoiceCallManager).
+    /// SmsModel e VoiceCallManager; M57.1 soma Battery e
+    /// ThermalMonitor).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 60, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 62, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -896,6 +897,61 @@ mod testes {
             .expect("estado da chamada");
         assert_eq!(nome, "call");
         assert_eq!(campos, vec!["state".to_string()]);
+    }
+
+    /// M57.1: energia é invisível do grupo `Sistema` —
+    /// limites como número, chave `active`, modo de economia nas
+    /// opções do catálogo e sinais de estado e temperatura
+    /// declarados.
+    #[test]
+    fn energia_tem_limites_e_sinais() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        for tipo in ["Battery", "ThermalMonitor"] {
+            let rotulo = if tipo == "Battery" {
+                "Bateria"
+            } else {
+                "Monitor térmico"
+            };
+            assert!(
+                todos
+                    .iter()
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
+                "paleta tem {rotulo} no Sistema: {todos:?}"
+            );
+            assert!(!cat.aceita_filhos(tipo), "{tipo} sem filho");
+            let chave = cat.propriedade(tipo, "active").expect("chave existe");
+            assert_eq!(chave.tipo, "bool", "{tipo} chave é bool");
+        }
+        let limite = cat
+            .propriedade("Battery", "lowBatteryThreshold")
+            .expect("limite existe");
+        assert_eq!(limite.tipo, "numero", "limite é número");
+        let modo = cat
+            .propriedade("Battery", "powerMode")
+            .expect("modo existe");
+        assert_eq!(modo.controle, "lista", "modo é lista");
+        assert!(!modo.opcoes.is_empty(), "modo tem opções");
+        assert!(
+            cat.sinais_de("Battery")
+                .contains(&"statusChanged".to_string()),
+            "sinal de estado"
+        );
+        assert!(
+            cat.sinais_de("ThermalMonitor")
+                .contains(&"temperatureChanged".to_string()),
+            "sinal de temperatura"
+        );
+        let (nome, campos) = cat
+            .parametro_de("Battery", "statusChanged")
+            .expect("estado da carga");
+        assert_eq!(nome, "battery");
+        assert_eq!(campos, vec!["percent".to_string(), "isCharging".to_string()]);
+        let (nome, campos) = cat
+            .parametro_de("ThermalMonitor", "temperatureChanged")
+            .expect("leitura térmica");
+        assert_eq!(nome, "thermal");
+        assert_eq!(campos, vec!["temperature".to_string()]);
     }
 
     /// M53.1: orientação é invisível do grupo `Sistema` — taxa
