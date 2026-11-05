@@ -1,0 +1,31 @@
+type = "StorageInfo"
+label = "Armazenamento"
+group = "Sistema"
+aceita_filhos = false
+sinais = ["volumeMounted"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+StorageInfo {
+    id: ${id}
+    active: false
+}
+'''
+
+[[propriedades]]
+nome = "minimumFreeBytes"
+rotulo = "Bytes livres mínimos"
+tipo = "numero"
+secao = "Armazenamento"
+controle = "campo"
+padrao = "104857600"
+
+[[propriedades]]
+nome = "active"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Armazenamento"
+controle = "interruptor"
+padrao = "false"
+
+[parametros]
+volumeMounted = "volume:path,freeBytes"

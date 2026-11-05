@@ -6053,6 +6053,21 @@ fn validar_limite_termico(texto: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Barreira de bytes (M58.1, D1/D4: só número genérico):
+/// inteiro a partir de 1 (bytes livres mínimos no volume);
+/// zero, negativo, fração, vazio ou texto recusa em português
+/// antes do disco.
+fn validar_limite_bytes(texto: &str) -> Result<(), String> {
+    let valor: i64 = texto
+        .trim()
+        .parse()
+        .map_err(|_| format!("bytes inválidos: {texto}"))?;
+    if valor < 1 {
+        return Err(format!("mínimo é 1 byte: {texto}"));
+    }
+    Ok(())
+}
+
 /// Opção do catálogo (M41.1, D1/D4: só vocabulário do TOML):
 /// precisa constar nas `opcoes` da propriedade.
 fn validar_opcao_catalogo(
@@ -8486,8 +8501,11 @@ pub fn vincular_atalho(chave: &str, atalho: &str) -> String {
 /// conectividade do repo). M57.2: `Battery` fia
 /// `battery.percent`/`battery.isCharging` no `onStatusChanged`
 /// e `ThermalMonitor` fia `thermal.temperature` no
-/// `onTemperatureChanged` (import de sensores do repo). Tipo
-/// fora dos homologados recusa em português. Uma chamada
+/// `onTemperatureChanged` (import de sensores do repo).
+/// M58.2: `StorageInfo` fia `volume.path`/`volume.freeBytes`
+/// no `onVolumeMounted` e `StoragePeer` fia `volume.path` no
+/// `onVolumeUnmounted` (import de armazenamento do repo).
+/// Tipo fora dos homologados recusa em português. Uma chamada
 /// empilha exatamente um passo; repetir sem mudar nada não
 /// toca no disco.
 pub fn vincular_gesto_em(
@@ -8566,9 +8584,21 @@ pub fn vincular_gesto_em(
             "console.log(thermal.temperature);".to_string(),
             Some(IMPORT_SENSORES),
         ),
+        // M58.2: armazenamento lê o caminho e os bytes livres do
+        // volume (import de armazenamento homologado no repo).
+        "StorageInfo" => (
+            "onVolumeMounted",
+            "console.log(volume.path + \" \" + volume.freeBytes);".to_string(),
+            Some(IMPORT_ARMAZENAMENTO),
+        ),
+        "StoragePeer" => (
+            "onVolumeUnmounted",
+            "console.log(volume.path);".to_string(),
+            Some(IMPORT_ARMAZENAMENTO),
+        ),
         _ => {
             return Err(format!(
-                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea, ProximitySensor, AmbientLightSensor, OrientationSensor, Magnetometer, Compass, Gyroscope, SmsModel, VoiceCallManager, Battery ou ThermalMonitor"
+                "sem gesto \"{tipo}\": use MultiPointTouchArea, PinchArea, ProximitySensor, AmbientLightSensor, OrientationSensor, Magnetometer, Compass, Gyroscope, SmsModel, VoiceCallManager, Battery, ThermalMonitor, StorageInfo ou StoragePeer"
             ));
         }
     };
@@ -8795,6 +8825,11 @@ pub fn definir_em(
         tipo_objeto == "Battery" && nome == "lowBatteryThreshold";
     let eh_limite_termico =
         tipo_objeto == "ThermalMonitor" && nome == "criticalTemp";
+    // M58.1: a barreira de bytes livres exige inteiro ≥ 1.
+    let eh_limite_bytes = matches!(
+        (tipo_objeto.as_str(), nome),
+        ("StorageInfo", "minimumFreeBytes") | ("StoragePeer", "minimumFreeBytes")
+    );
     let eh_modo_energia = tipo_objeto == "Battery" && nome == "powerMode";
     let eh_metodo_posicionamento =
         tipo_objeto == "PositionSource" && nome == "preferredPositioningMethods";
@@ -8892,6 +8927,9 @@ pub fn definir_em(
         formatar_valor("numero", texto)?
     } else if eh_limite_termico {
         validar_limite_termico(texto)?;
+        formatar_valor("numero", texto)?
+    } else if eh_limite_bytes {
+        validar_limite_bytes(texto)?;
         formatar_valor("numero", texto)?
     } else if eh_metodo_posicionamento {
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
@@ -22714,6 +22752,265 @@ pub(crate) mod tests {
         assert!(e.contains("sem gesto"), "{e}");
         assert!(e.contains("Battery"), "lista bateria: {e}");
         assert!(e.contains("ThermalMonitor"), "lista térmica: {e}");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê"),
+            antes,
+            "sem tocar"
+        );
+        assert_eq!(estado.sessao.passos().0, desfazer_antes, "sem passo vazio");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M58.1: armazenamento entra sem dimensões; desfazer
+    /// remove, byte a byte.
+    #[test]
+    fn m58_1_insere_armazenamento_sem_dimensoes() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("armazenamento-molde");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        for tipo in ["StorageInfo", "StoragePeer"] {
+            let (chave_volume, _) = super::inserir_em(&mut estado, &chave_form, 99, tipo)
+                .expect("armazenamento");
+            let texto = std::fs::read_to_string(&pagina).expect("relê");
+            assert!(texto.contains(&format!("{tipo} {{")), "molde");
+            let bloco = bloco_midia(&texto, tipo).expect("bloco");
+            assert!(!bloco.contains("width:"), "{tipo} sem largura");
+            assert!(!bloco.contains("height:"), "{tipo} sem altura");
+            let id = id_de(&estado, &chave_volume).expect("id do volume");
+            assert!(super::eh_id_qml(&id), "id ASCII estrito: {id}");
+            super::desfazer_em(&mut estado).expect("desfaz");
+        }
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M58.1: minimumFreeBytes aceita inteiro ≥ 1, active segue o
+    /// bool do catálogo.
+    #[test]
+    fn m58_1_limite_bytes_valido_grava() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("armazenamento-valido");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_info, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "StorageInfo")
+                .expect("info");
+        super::definir_em(&mut estado, &chave_info, "minimumFreeBytes", "104857600")
+            .expect("barreira 100 MiB");
+        super::definir_em(&mut estado, &chave_info, "active", "true").expect("liga");
+        let (chave_par, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "StoragePeer")
+                .expect("par");
+        super::definir_em(&mut estado, &chave_par, "minimumFreeBytes", "1")
+            .expect("barreira mínima");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("minimumFreeBytes: 104857600"), "info: {texto}");
+        assert!(texto.contains("minimumFreeBytes: 1"), "par: {texto}");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M58.1: zero, negativo, fração, texto e vazio recusam a
+    /// barreira em português sem tocar no QML nem empilhar passo.
+    #[test]
+    fn m58_1_limite_invalido_recusa_sem_tocar() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("armazenamento-recusa");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        for tipo in ["StorageInfo", "StoragePeer"] {
+            let (chave_volume, _) = super::inserir_em(&mut estado, &chave_form, 99, tipo)
+                .expect("armazenamento");
+            let antes = std::fs::read_to_string(&pagina).expect("lê");
+            let (desfazer_antes, _) = estado.sessao.passos();
+            for (valor, dica) in [
+                ("0", "mínimo é 1"),
+                ("-1", "mínimo é 1"),
+                ("1.5", "inválido"),
+                ("alto", "inválido"),
+                ("", "inválido"),
+            ] {
+                let e = super::definir_em(&mut estado, &chave_volume, "minimumFreeBytes", valor)
+                    .expect_err(&format!("{tipo} recusa {valor:?}"));
+                assert!(e.contains(dica), "{tipo} {dica}: {e}");
+                assert_eq!(
+                    std::fs::read_to_string(&pagina).expect("relê"),
+                    antes,
+                    "{tipo} sem tocar ({valor:?})"
+                );
+            }
+            assert_eq!(estado.sessao.passos().0, desfazer_antes, "{tipo} sem passo vazio");
+            super::desfazer_em(&mut estado).expect("desfaz molde");
+        }
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M58.2: armazenamento fia `volume.path`/`volume.freeBytes`
+    /// no `onVolumeMounted` e `volume.path` no `onVolumeUnmounted`
+    /// com import de armazenamento; desfazer remove, byte a byte.
+    #[test]
+    fn m58_2_armazenamento_hooks_gravam() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("armazenamento-escuta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let fundo = std::fs::read_to_string(&pagina).expect("lê");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_info, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "StorageInfo")
+                .expect("info");
+        let (chave_par, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "StoragePeer")
+                .expect("par");
+        let antes = std::fs::read_to_string(&pagina).expect("lê moldes");
+        super::vincular_gesto_em(&mut estado, &chave_info).expect("escuta montagem");
+        super::vincular_gesto_em(&mut estado, &chave_par).expect("escuta desmontagem");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        assert!(texto.contains("onVolumeMounted"), "escuta info presente");
+        assert!(texto.contains("volume.path"), "caminho lido");
+        assert!(texto.contains("volume.freeBytes"), "bytes lidos");
+        assert!(texto.contains("onVolumeUnmounted"), "escuta par presente");
+        assert!(texto.contains("import QtQuick.LocalStorage 2.0"), "import");
+        super::desfazer_em(&mut estado).expect("desfaz par");
+        super::desfazer_em(&mut estado).expect("desfaz info");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            antes,
+            "escutas reversíveis"
+        );
+        super::desfazer_em(&mut estado).expect("desfaz molde par");
+        super::desfazer_em(&mut estado).expect("desfaz molde info");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê3"),
+            fundo,
+            "byte a byte"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M58.2: religar a mesma escuta de montagem não reescreve
+    /// o disco nem empilha passo vazio (import idempotente).
+    #[test]
+    fn m58_2_armazenamento_idempotente() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("armazenamento-idem");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_info, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "StorageInfo")
+                .expect("info");
+        super::vincular_gesto_em(&mut estado, &chave_info).expect("escuta montagem");
+        let (passos, _) = estado.sessao.passos();
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        super::vincular_gesto_em(&mut estado, &chave_info).expect("repete");
+        assert_eq!(
+            std::fs::read_to_string(&pagina).expect("relê2"),
+            texto,
+            "sem reescrita"
+        );
+        assert_eq!(estado.sessao.passos().0, passos, "sem passo vazio");
+        assert_eq!(
+            texto.matches("import QtQuick.LocalStorage 2.0").count(),
+            1,
+            "import único: {texto}"
+        );
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M58.2: o QML com escutas de armazenamento precisa montar
+    /// (trava de sintaxe via `qmllint`, coberta no relatório).
+    #[test]
+    fn m58_2_armazenamento_qml_gerado_monta() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("armazenamento-monta");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let chave_form = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("form"))
+            .expect("coluna form")
+            .chave
+            .clone();
+        let (chave_info, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "StorageInfo")
+                .expect("info");
+        let (chave_par, _) =
+            super::inserir_em(&mut estado, &chave_form, 99, "StoragePeer")
+                .expect("par");
+        super::vincular_gesto_em(&mut estado, &chave_info).expect("escuta montagem");
+        super::vincular_gesto_em(&mut estado, &chave_par).expect("escuta desmontagem");
+        let texto = std::fs::read_to_string(&pagina).expect("relê");
+        let destino = std::env::temp_dir().join("ci58.qml");
+        std::fs::write(&destino, &texto).expect("copia para lint");
+        assert!(texto.contains("onVolumeMounted"), "montagem presente");
+        assert!(texto.contains("volume.path"), "caminho presente");
+        assert!(texto.contains("volume.freeBytes"), "bytes presentes");
+        assert!(texto.contains("onVolumeUnmounted"), "desmontagem presente");
+        assert!(texto.contains("import QtQuick.LocalStorage 2.0"), "import presente");
+        let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+    }
+
+    /// M58.2: tipo fora do armazenamento homologado recusa em
+    /// português sem tocar no disco nem empilhar passo vazio.
+    #[test]
+    fn m58_2_tipo_nao_homologado_recusa() {
+        let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+        let origem = copia_amostra("armazenamento-recusa-fio");
+        let mut estado = estado_local(origem);
+        let pagina = estado.origem.join("pages/LoginPage.qml");
+        let antes = std::fs::read_to_string(&pagina).expect("lê");
+        let (desfazer_antes, _) = estado.sessao.passos();
+        let chave_botao = estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some("enterButton"))
+            .expect("botão")
+            .chave
+            .clone();
+        let e = super::vincular_gesto_em(&mut estado, &chave_botao).expect_err("sem gesto");
+        assert!(e.contains("sem gesto"), "{e}");
+        assert!(e.contains("StorageInfo"), "lista info: {e}");
+        assert!(e.contains("StoragePeer"), "lista par: {e}");
         assert_eq!(
             std::fs::read_to_string(&pagina).expect("relê"),
             antes,

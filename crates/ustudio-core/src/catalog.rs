@@ -419,12 +419,12 @@ mod testes {
     /// ThemeEffect; M53.1 soma OrientationSensor; M54.1 soma
     /// Magnetometer e Compass; M55.1 soma Gyroscope; M56.1 soma
     /// SmsModel e VoiceCallManager; M57.1 soma Battery e
-    /// ThermalMonitor).
+    /// ThermalMonitor; M58.1 soma StorageInfo e StoragePeer).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 62, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 64, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -952,6 +952,58 @@ mod testes {
             .expect("leitura térmica");
         assert_eq!(nome, "thermal");
         assert_eq!(campos, vec!["temperature".to_string()]);
+    }
+
+    /// M58.1: armazenamento é invisível do grupo `Sistema` —
+    /// barreira de bytes livres como número, chave `active` e
+    /// sinais de montagem declarados.
+    #[test]
+    fn armazenamento_tem_limites_e_sinais() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        for (tipo, rotulo) in [
+            ("StorageInfo", "Armazenamento"),
+            ("StoragePeer", "Par de armazenamento"),
+        ] {
+            assert!(
+                todos
+                    .iter()
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
+                "paleta tem {rotulo} no Sistema: {todos:?}"
+            );
+            assert!(!cat.aceita_filhos(tipo), "{tipo} sem filho");
+            let barreira = cat
+                .propriedade(tipo, "minimumFreeBytes")
+                .expect("barreira existe");
+            assert_eq!(barreira.tipo, "numero", "{tipo} barreira é número");
+            let chave = cat.propriedade(tipo, "active").expect("chave existe");
+            assert_eq!(chave.tipo, "bool", "{tipo} chave é bool");
+            assert!(
+                cat.suportado_em(tipo, "ubuntu-sdk-20.04.1")
+                    && cat.suportado_em(tipo, "ubuntu-touch-24.04-1.x"),
+                "{tipo} roda nos frameworks"
+            );
+        }
+        assert!(
+            cat.sinais_de("StorageInfo")
+                .contains(&"volumeMounted".to_string()),
+            "sinal de montagem"
+        );
+        assert!(
+            cat.sinais_de("StoragePeer")
+                .contains(&"volumeUnmounted".to_string()),
+            "sinal de desmontagem"
+        );
+        let (nome, campos) = cat
+            .parametro_de("StorageInfo", "volumeMounted")
+            .expect("volume montado");
+        assert_eq!(nome, "volume");
+        assert_eq!(campos, vec!["path".to_string(), "freeBytes".to_string()]);
+        let (nome, campos) = cat
+            .parametro_de("StoragePeer", "volumeUnmounted")
+            .expect("volume desmontado");
+        assert_eq!(nome, "volume");
+        assert_eq!(campos, vec!["path".to_string()]);
     }
 
     /// M53.1: orientação é invisível do grupo `Sistema` — taxa
