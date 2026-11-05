@@ -1,6 +1,6 @@
 type = "ThermalMonitor"
 label = "Monitor térmico"
-group = "Sistema"
+group = "Aparelho"
 aceita_filhos = false
 sinais = ["temperatureChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

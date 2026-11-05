@@ -2557,6 +2557,8 @@ StyledItem {
             if (achados.indexOf(m[1]) < 0 && m[1].indexOf("Ubuntu.") !== 0) achados.push(m[1]);
         return achados;
     }
+    // Módulos sem pacote conhecido: não inventa comando de instalação.
+    readonly property var desconhecidos: faltam.filter(function (m) { return !pacotes[m]; })
     readonly property bool nomeAntigo: /module "Ubuntu\.[^"]*" is not installed/.test(motivo)
 
     // Fundo pelo papel do tema (o MainView do app faria o mesmo).
@@ -2596,9 +2598,11 @@ StyledItem {
         }
         Label {
             width: parent.width
-            visible: raiz.faltam.length > 0
-            text: "Ela usa " + raiz.faltam.join(" e ")
-                  + (raiz.faltam.length > 1 ? ", que não estão instalados" : ", que não está instalado")
+            // Só os conhecidos: de módulo desconhecido não dá para garantir o aparelho.
+            readonly property var conhecidos: raiz.faltam.filter(function (m) { return raiz.pacotes[m]; })
+            visible: conhecidos.length > 0
+            text: "Ela usa " + conhecidos.join(" e ")
+                  + (conhecidos.length > 1 ? ", que não estão instalados" : ", que não está instalado")
                   + " neste computador. No aparelho funciona normalmente."
             color: theme.palette.normal.baseText
             wrapMode: Text.WordWrap
@@ -2606,14 +2610,24 @@ StyledItem {
         }
         Label {
             width: parent.width
-            visible: raiz.faltam.length > 0
+            visible: raiz.desconhecidos.length > 0
+            text: raiz.desconhecidos.join(" e ")
+                  + ": confira se o nome do módulo está certo; o uStudio não conhece um pacote que o instale."
+            color: theme.palette.normal.baseText
+            textSize: Label.Small
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+        }
+        Label {
+            width: parent.width
+            visible: raiz.faltam.length > raiz.desconhecidos.length
             text: "Para ver aqui, instale:"
             color: theme.palette.normal.baseText
             textSize: Label.Small
             horizontalAlignment: Text.AlignHCenter
         }
         Rectangle {
-            visible: raiz.faltam.length > 0
+            visible: raiz.faltam.length > raiz.desconhecidos.length
             width: parent.width
             height: comando.height + units.gu(2)
             radius: units.gu(0.5)
@@ -2625,7 +2639,7 @@ StyledItem {
                 text: {
                     var lista = [];
                     for (var i = 0; i < raiz.faltam.length; i++)
-                        lista.push(raiz.pacotes[raiz.faltam[i]] || raiz.faltam[i]);
+                        if (raiz.pacotes[raiz.faltam[i]]) lista.push(raiz.pacotes[raiz.faltam[i]]);
                     return "sudo apt install " + lista.join(" ");
                 }
                 font.family: "monospace"
@@ -13189,6 +13203,7 @@ pub(crate) mod tests {
         assert!(host.contains("qml-module-qtmultimedia"), "diz o pacote: {host}");
         assert!(host.contains("qml-module-qtbluetooth"), "Bluetooth: {host}");
         assert!(host.contains("nome antigo do toolkit"), "Ubuntu.Components: {host}");
+        assert!(host.contains("confira se o nome do módulo"), "módulo desconhecido: {host}");
         let _ = std::fs::remove_dir_all(&pasta);
     }
 

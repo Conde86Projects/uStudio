@@ -1,6 +1,6 @@
 type = "StorageInfo"
 label = "Armazenamento"
-group = "Sistema"
+group = "Aparelho"
 aceita_filhos = false
 sinais = ["volumeMounted"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

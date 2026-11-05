@@ -917,8 +917,8 @@ mod testes {
             assert!(
                 todos
                     .iter()
-                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
-                "paleta tem {rotulo} no Sistema: {todos:?}"
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Aparelho"),
+                "paleta tem {rotulo} no Aparelho: {todos:?}"
             );
             assert!(!cat.aceita_filhos(tipo), "{tipo} sem filho");
             let chave = cat.propriedade(tipo, "active").expect("chave existe");
@@ -969,8 +969,8 @@ mod testes {
             assert!(
                 todos
                     .iter()
-                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
-                "paleta tem {rotulo} no Sistema: {todos:?}"
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Aparelho"),
+                "paleta tem {rotulo} no Aparelho: {todos:?}"
             );
             assert!(!cat.aceita_filhos(tipo), "{tipo} sem filho");
             let barreira = cat

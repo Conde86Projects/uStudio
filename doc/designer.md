@@ -160,12 +160,13 @@ Se você arrastar um componente que não existe na versão do projeto, ele não 
 | **Listas** | ListView + ListItem com ListItemLayout, ações negativas (esquerda) e positivas (direita) |
 | **Feedback** | ActivityIndicator, ProgressBar, Dialog, Popover, Notification, HapticsEffect (vibração), ThemeEffect (toque tátil) |
 | **Mídia** | Audio, Video, Camera (viewfinder com `imageCapture` aninhado) |
-| **Sensores** | Accelerometer, PositionSource (GPS), AmbientLightSensor, OrientationSensor, ProximitySensor |
-| **Conectividade** | BluetoothDiscoveryModel, BluetoothSocket |
+| **Sensores** | Accelerometer, PositionSource (GPS), AmbientLightSensor, OrientationSensor, ProximitySensor, Compass, Magnetometer, Gyroscope |
+| **Conectividade** | BluetoothDiscoveryModel, BluetoothSocket, SmsModel, VoiceCallManager |
 | **Segurança** | Keychain, SecretStorage |
-| **Sistema** | Clipboard, ContentPeer, Lifecycle, Printer, PrintDialog, QuickAction, LockscreenHook |
+| **Aparelho** | Battery, ThermalMonitor, StorageInfo, StoragePeer |
+| **Sistema** | Clipboard, ContentPeer, Lifecycle, Printer, PrintDialog, QuickAction, LockscreenHook, MultiWindow, ConvergenceHook |
 
-Os de Sensores, Conectividade, Segurança e Sistema não desenham nada na tela: o canvas não os mostra, a Árvore sim. Quando a página usa um módulo que não está instalado no computador (QtMultimedia, QtSensors, QtBluetooth…), o canvas explica o que falta e como instalar, no lugar da página.
+Os de Sensores, Conectividade, Segurança, Aparelho e Sistema não desenham nada na tela: o canvas não os mostra, a Árvore sim. Quando a página usa um módulo que não está instalado no computador (QtMultimedia, QtSensors, QtBluetooth…), o canvas explica o que falta e como instalar, no lugar da página.
 
 Cada componente é **um arquivo `catalog/<Tipo>.toml`** com: tipo QML, rótulo em português, grupo, ícone, propriedades conhecidas (nome QML, rótulo, tipo e padrão), sinais, se aceita filhos, versões do UT, ficha de documentação e o **modelo de inserção** (o bloco QML que vai para o seu código quando você arrasta). Os padrões vêm do [padroes-ut.md](padroes-ut.md) (ex.: margens de 2 gu, `textSize` por nome, cores por papel do tema).
 
