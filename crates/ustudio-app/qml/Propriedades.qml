@@ -517,6 +517,11 @@ Column {
         return resposta(camada.chaveSel, r);
     }
 
+    // Grava o texto do campo; campo apagado volta ao padrão.
+    function aplicar(chave, nome, texto) {
+        return texto === "" ? voltarAoPadrao(chave, nome) : gravar(chave, nome, texto);
+    }
+
     // O ↺ apaga a linha, voltando ao padrão do catálogo.
     function voltarAoPadrao(chave, nome) {
         if (!ponte || !camada || chave === "") return false;
@@ -793,11 +798,8 @@ Column {
                     painel.registrar(linha);
                 }
                 function gravarPendente() {
-                    if (text !== "" && text !== gravado
-                            && painel.gravar(linha.chave, linha.nome, text)) {
-                        gravado = text;
-                    }
-                    if (text === gravado || text === "") painel.esquecer(linha);
+                    if (text !== gravado && painel.aplicar(linha.chave, linha.nome, text)) gravado = text;
+                    painel.esquecer(linha);
                 }
                 onAccepted: gravarPendente()
                 onParou: gravarPendente()
@@ -816,11 +818,12 @@ Column {
                 property string gravado: ""
                 Component.onCompleted: gravado = campoArq.text
                 function gravarPendente() {
-                    if (campoArq.text !== "" && campoArq.text !== gravado
-                            && painel.vincular(linha.chave, linha.nome, campoArq.text)) {
-                        gravado = campoArq.text;
+                    var t = campoArq.text;
+                    if (t !== gravado && (t === "" ? painel.voltarAoPadrao(linha.chave, linha.nome)
+                                                   : painel.vincular(linha.chave, linha.nome, t))) {
+                        gravado = t;
                     }
-                    if (campoArq.text === gravado || campoArq.text === "") painel.esquecer(linha);
+                    painel.esquecer(linha);
                 }
                 CampoTexto {
                     id: campoArq
@@ -1440,13 +1443,14 @@ Column {
     // Um lado das margens: campo pequeno em gu.
     component Lado: CampoTexto {
         property var lado: ({ nome: "", atual: "", padrao: "0" })
+        objectName: "lado:" + (lado ? lado.nome : "")
         width: 46
         height: 24
         text: lado ? lado.atual : ""
         exemplo: "0"
         onFocadoChanged: painel.campoEmFoco = focado
         function gravarLado() {
-            if (lado && text !== "" && text !== lado.atual) painel.gravar(painel.selecao, lado.nome, text);
+            if (lado && text !== lado.atual) painel.aplicar(painel.selecao, lado.nome, text);
         }
         onAccepted: gravarLado()
         onParou: gravarLado()

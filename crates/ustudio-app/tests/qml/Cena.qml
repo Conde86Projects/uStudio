@@ -20,7 +20,15 @@ Item {
         property string paginas: ""
         property var chamadas: []
         function registrar(c) { var l = chamadas.slice(); l.push(c); chamadas = l; }
-        function propriedades(chave) { return geracao >= 0 ? "text|Texto|texto|Texto|campo|||\n" : ""; }
+        function propriedades(chave) {
+            return geracao >= 0 ? "text|Texto|texto|Texto|campo|||\n"
+                + "anchors.leftMargin|Esquerda|medida|Margens|margens||0||20\n" : "";
+        }
+        function remover(chave, nome) {
+            registrar(chave + ":-" + nome);
+            versao = versao + 1;
+            return "ok|" + chave + "|rótulo";
+        }
         function renomear_id(chave, novo) { registrar(chave + ":id=" + novo); return "ok|" + chave + "|rótulo"; }
         function tema_cores() { return ""; }
         function sinais(chave) { return ""; }
@@ -57,6 +65,8 @@ Item {
         var c = achar(painel, function(f) { return f.objectName === "campo:text"; });
         return c ? achar(c, function(f) { return f.hasOwnProperty("acceptableInput"); }) : null;
     }
+    // O lado esquerdo da caixa de margens.
+    function margem() { return achar(painel, function(f) { return f.objectName === "lado:anchors.leftMargin"; }); }
     function desfazer() { return achar(raiz, function(f) { return f.text === "Desfazer"; }); }
     // O que o topo do painel mostra como objeto em edição ("" = nada visível).
     function objetoEditado() {

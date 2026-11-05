@@ -72,6 +72,24 @@ static bool cenario(const QString &cena, const QString &nome, const QStringList 
         QTest::qWait(100);
         raiz->setProperty("chaveSel", "us:A.qml#2");
         QTest::qWait(100);
+    } else if (nome == "apagar-volta-ao-padrao") {
+        digitar("Vai");
+        QTest::keyClick(&view, Qt::Key_Return);
+        QTest::keyClick(&view, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(&view, Qt::Key_Backspace);
+        QTest::keyClick(&view, Qt::Key_Return);
+        QTest::qWait(100);
+    } else if (nome == "apagar-margem") {
+        QQuickItem *margem = chamar(raiz, "margem");
+        if (!margem) {
+            printf("FAIL %s: campo da margem não achado\n", qPrintable(nome));
+            return false;
+        }
+        QTest::mouseClick(&view, Qt::LeftButton, {}, centro(margem));
+        QTest::keyClick(&view, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(&view, Qt::Key_Backspace);
+        QTest::keyClick(&view, Qt::Key_Return);
+        QTest::qWait(100);
     } else if (nome == "desfazer") {
         digitar("Vai");
         QTest::mouseClick(&view, Qt::LeftButton, {}, centro(desfazer));
@@ -128,6 +146,9 @@ int main(int argc, char **argv) {
     ok &= cenario(cena, "desfazer", {vai, "desfazer"});
     ok &= cenario(cena, "pausa-no-meio", {"us:A.qml#1:text=Va", vai});
     ok &= cenario(cena, "campo-recriado", {"us:A.qml#1:text=Va"});
+    // Apagar o valor volta ao padrão (tira a linha do QML).
+    ok &= cenario(cena, "apagar-volta-ao-padrao", {vai, "us:A.qml#1:-text"});
+    ok &= cenario(cena, "apagar-margem", {"us:A.qml#1:-anchors.leftMargin"});
     ok &= objetoEditado(cena);
     return ok ? 0 : 1;
 }

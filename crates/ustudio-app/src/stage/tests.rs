@@ -2655,6 +2655,28 @@ fn remover_apaga_a_linha() {
     assert!(!texto.contains("text: \"Vai\""), "apagou: {texto}");
 }
 
+/// Margem apagada no painel volta ao padrão: some do QML (antes ficava
+/// presa no último valor).
+#[test]
+fn remover_margem_volta_ao_padrao() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("remover-margem");
+    let mut estado = estado_local(origem);
+    let chave = estado
+        .todos
+        .iter()
+        .find(|i| i.id.as_deref() == Some("loginPage"))
+        .expect("página")
+        .chave
+        .clone();
+    let arquivo = estado.origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arquivo).expect("lê");
+    super::definir_em(&mut estado, &chave, "anchors.leftMargin", "20").expect("define");
+    assert!(std::fs::read_to_string(&arquivo).expect("lê").contains("leftMargin"), "gravou");
+    super::remover_em(&mut estado, &chave, "anchors.leftMargin").expect("remove");
+    assert_eq!(std::fs::read_to_string(&arquivo).expect("lê"), antes, "voltou como era");
+}
+
 /// T33: a função cria o `onClicked` vazio; repetir é ok sem gravar.
 #[test]
 fn funcao_cria_handler() {
