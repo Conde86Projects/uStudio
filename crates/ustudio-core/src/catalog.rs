@@ -419,12 +419,13 @@ mod testes {
     /// ThemeEffect; M53.1 soma OrientationSensor; M54.1 soma
     /// Magnetometer e Compass; M55.1 soma Gyroscope; M56.1 soma
     /// SmsModel e VoiceCallManager; M57.1 soma Battery e
-    /// ThermalMonitor; M58.1 soma StorageInfo e StoragePeer).
+    /// ThermalMonitor; M58.1 soma StorageInfo e StoragePeer;
+    /// M59.1 soma MultiWindow e ConvergenceHook).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 64, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 66, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -1004,6 +1005,68 @@ mod testes {
             .expect("volume desmontado");
         assert_eq!(nome, "volume");
         assert_eq!(campos, vec!["path".to_string()]);
+    }
+
+    /// M59.1: convergência é invisível do grupo `Sistema` —
+    /// limite de janelas como número, modo de foco nas opções do
+    /// catálogo, chave `active` e sinais de convergência e janela
+    /// declarados.
+    #[test]
+    fn convergencia_tem_limites_e_sinais() {
+        let cat = catalogo_repo();
+        let todos = cat.componentes();
+        for (tipo, rotulo) in [
+            ("MultiWindow", "Janela múltipla"),
+            ("ConvergenceHook", "Gancho de convergência"),
+        ] {
+            assert!(
+                todos
+                    .iter()
+                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
+                "paleta tem {rotulo} no Sistema: {todos:?}"
+            );
+            assert!(!cat.aceita_filhos(tipo), "{tipo} sem filho");
+            let limite = cat
+                .propriedade(tipo, "maxWindowCount")
+                .expect("limite existe");
+            assert_eq!(limite.tipo, "numero", "{tipo} limite é número");
+            let chave = cat.propriedade(tipo, "active").expect("chave existe");
+            assert_eq!(chave.tipo, "bool", "{tipo} chave é bool");
+            assert!(
+                cat.suportado_em(tipo, "ubuntu-sdk-20.04.1")
+                    && cat.suportado_em(tipo, "ubuntu-touch-24.04-1.x"),
+                "{tipo} roda nos frameworks"
+            );
+        }
+        let tela = cat
+            .propriedade("MultiWindow", "secondaryDisplay")
+            .expect("tela existe");
+        assert_eq!(tela.tipo, "nome", "tela é identificador");
+        let foco = cat
+            .propriedade("ConvergenceHook", "focusMode")
+            .expect("foco existe");
+        assert_eq!(foco.controle, "lista", "foco é lista");
+        assert!(!foco.opcoes.is_empty(), "foco tem opções");
+        assert!(
+            cat.sinais_de("MultiWindow")
+                .contains(&"windowCreated".to_string()),
+            "sinal de janela"
+        );
+        assert!(
+            cat.sinais_de("ConvergenceHook")
+                .contains(&"convergenceStateChanged".to_string()),
+            "sinal de convergência"
+        );
+        let (nome, campos) = cat
+            .parametro_de("MultiWindow", "windowCreated")
+            .expect("janela criada");
+        assert_eq!(nome, "window");
+        assert_eq!(campos, vec!["id".to_string()]);
+        let (nome, campos) = cat
+            .parametro_de("ConvergenceHook", "convergenceStateChanged")
+            .expect("estado de convergência");
+        assert_eq!(nome, "features");
+        assert_eq!(campos, vec!["isDesktopMode".to_string()]);
     }
 
     /// M53.1: orientação é invisível do grupo `Sistema` — taxa
