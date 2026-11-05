@@ -287,14 +287,28 @@ fn json_esc(texto: &str) -> String {
     saida
 }
 
-/// Hardware da página → grupo de política AppArmor (M60.1, D1/D4:
-/// só vocabulário do catálogo): ordem canônica do ticket.
-const POLITICAS_HARDWARE: [(&[&str], &str); 5] = [
+/// Hardware da página → grupo de política AppArmor (M60.1). Só grupos da
+/// lista oficial (docs.ubports.com, AppArmor Policy Groups): um grupo que
+/// não existe faz a revisão da loja recusar o pacote. Bluetooth é
+/// "reserved" (revisão manual); os demais são "common".
+const POLITICAS_HARDWARE: [(&[&str], &str); 6] = [
     (&["Camera"], "camera"),
     (&["BluetoothDiscoveryModel", "BluetoothSocket"], "bluetooth"),
     (&["PositionSource"], "location"),
-    (&["SmsModel", "VoiceCallManager"], "telephony"),
+    (
+        &[
+            "Accelerometer",
+            "AmbientLightSensor",
+            "Compass",
+            "Gyroscope",
+            "Magnetometer",
+            "OrientationSensor",
+            "ProximitySensor",
+        ],
+        "sensors",
+    ),
     (&["Audio"], "audio"),
+    (&["Video"], "video"),
 ];
 
 /// Grupos de política para os tipos presentes na página
@@ -1230,15 +1244,20 @@ mod tests {
             politicas_para_tipos(&["PositionSource"]),
             com(&["location"])
         );
-        assert_eq!(politicas_para_tipos(&["SmsModel"]), com(&["telephony"]));
-        assert_eq!(
-            politicas_para_tipos(&["VoiceCallManager"]),
-            com(&["telephony"])
-        );
+        // Não há grupo de telefonia na lista oficial (docs.ubports.com,
+        // AppArmor Policy Groups): inventar um faz a loja recusar o pacote.
+        assert_eq!(politicas_para_tipos(&["SmsModel"]), rede);
+        assert_eq!(politicas_para_tipos(&["VoiceCallManager"]), rede);
         assert_eq!(politicas_para_tipos(&["Audio"]), com(&["audio"]));
+        assert_eq!(politicas_para_tipos(&["Gyroscope"]), com(&["sensors"]));
+        assert_eq!(
+            politicas_para_tipos(&["Accelerometer", "Compass", "ProximitySensor"]),
+            com(&["sensors"])
+        );
+        assert_eq!(politicas_para_tipos(&["Video"]), com(&["video"]));
         assert_eq!(
             politicas_para_tipos(&["Audio", "VoiceCallManager", "Camera", "Camera", "Button"]),
-            com(&["camera", "telephony", "audio"])
+            com(&["camera", "audio"])
         );
     }
 
@@ -1283,11 +1302,7 @@ mod tests {
         let politicas = super::politicas_para_tipos(&["Camera", "SmsModel", "Button"]);
         assert_eq!(
             politicas,
-            vec![
-                "networking".to_string(),
-                "camera".to_string(),
-                "telephony".to_string()
-            ],
+            vec!["networking".to_string(), "camera".to_string()],
             "{politicas:?}"
         );
         let saidas =
@@ -1299,7 +1314,7 @@ mod tests {
         let valor: serde_json::Value = serde_json::from_str(&apparmor).expect("apparmor é JSON");
         assert_eq!(
             valor.get("policy_groups"),
-            Some(&serde_json::json!(["networking", "camera", "telephony"])),
+            Some(&serde_json::json!(["networking", "camera"])),
             "{apparmor}"
         );
         let manifesto =

@@ -5961,7 +5961,8 @@ fn validar_icone(texto: &str) -> Result<String, String> {
 }
 
 /// Import de sistema da notificação (M42.1).
-const IMPORT_NOTIFICACAO: &str = "import Ubuntu.Components 1.3";
+// O toolkit atual: `Ubuntu.Components` é só legado (doc/designer.md §4).
+const IMPORT_NOTIFICACAO: &str = "import Lomiri.Components 1.3";
 
 /// Garante o import de sistema no topo da página (M42.1, D1/D4: só
 /// texto genérico): após o último `import`, uma vez só. Devolve
@@ -5975,7 +5976,7 @@ pub fn garantir_import_notificacao_em(
     let texto = doc.text.clone();
     if texto
         .lines()
-        .any(|linha| linha.trim_start().starts_with("import Ubuntu.Components"))
+        .any(|linha| linha.trim_start().starts_with("import Lomiri.Components"))
     {
         return Ok(false);
     }
@@ -7462,7 +7463,7 @@ pub fn vincular_disparo_em(
     }
     if !texto
         .lines()
-        .any(|linha| linha.trim_start().starts_with("import Ubuntu.Components"))
+        .any(|linha| linha.trim_start().starts_with("import Lomiri.Components"))
     {
         let mut fim_ultimo = None;
         let mut comeco = 0;
@@ -7697,7 +7698,7 @@ pub fn vincular_salvamento(chave: &str, sinal: &str, rotina: &str) -> String {
 
 /// Import de sistema do clipboard (M44.2, mesmo módulo dos demais
 /// componentes visuais).
-const IMPORT_CLIPBOARD: &str = "import Ubuntu.Components 1.3";
+const IMPORT_CLIPBOARD: &str = "import Lomiri.Components 1.3";
 const IMPORT_MULTIMIDIA: &str = "import QtMultimedia 5.15";
 const IMPORT_BLUETOOTH: &str = "import QtBluetooth 5.15";
 // M49.2: QtSensors declara a versão 5.0 nos exemplos de todas as
@@ -7791,7 +7792,7 @@ pub fn vincular_clipboard_em(
     }
     if !texto
         .lines()
-        .any(|linha| linha.trim_start().starts_with("import Ubuntu.Components"))
+        .any(|linha| linha.trim_start().starts_with("import Lomiri.Components"))
     {
         let mut fim_ultimo = None;
         let mut comeco = 0;
@@ -18617,14 +18618,15 @@ pub(crate) mod tests {
         let texto = std::fs::read_to_string(&pagina).expect("relê");
         assert!(texto.contains("Notification {"), "molde");
         assert_eq!(
-            texto.matches("import Ubuntu.Components 1.3").count(),
+            texto.matches("import Lomiri.Components 1.3").count(),
             1,
             "import único no topo"
         );
+        assert!(!texto.contains("Ubuntu.Components"), "sem o toolkit antigo: {texto}");
         let bloco = bloco_midia(&texto, "Notification").expect("bloco");
         assert!(!bloco.contains("width:"), "sem largura");
         assert!(!bloco.contains("height:"), "sem altura");
-        super::desfazer_em(&mut estado).expect("desfaz import");
+        // A página já importa o Lomiri: só o molde vira passo.
         super::desfazer_em(&mut estado).expect("desfaz molde");
         assert_eq!(
             std::fs::read_to_string(&pagina).expect("relê2"),
@@ -18728,7 +18730,8 @@ pub(crate) mod tests {
             .clone();
         let (chave_nota, _) = super::inserir_em(&mut estado, &chave_form, 99, "Notification")
             .expect("notificação");
-        assert!(super::garantir_import_notificacao_em(&mut estado, &chave_nota).expect("importa"));
+        // A amostra já importa o Lomiri: nada a acrescentar.
+        assert!(!super::garantir_import_notificacao_em(&mut estado, &chave_nota).expect("importa"));
         let ligado = std::fs::read_to_string(&pagina).expect("relê");
         let (desfazer_antes, _) = estado.sessao.passos();
         assert!(!super::garantir_import_notificacao_em(&mut estado, &chave_nota).expect("repete"));
@@ -18776,10 +18779,11 @@ pub(crate) mod tests {
         let chamada = format!("{id_nota}.show();");
         assert_eq!(texto.matches(&chamada).count(), 1, "chamada única");
         assert_eq!(
-            texto.matches("import Ubuntu.Components 1.3").count(),
+            texto.matches("import Lomiri.Components 1.3").count(),
             1,
             "import composto"
         );
+        assert!(!texto.contains("Ubuntu.Components"), "sem o toolkit antigo: {texto}");
         assert!(texto.contains("onClicked: {"), "bloco de clique");
         assert!(texto.contains("print(\""), "original intacto");
         assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");
@@ -19538,10 +19542,11 @@ pub(crate) mod tests {
         let chamada = format!("{id_area}.setText(\"oi\");");
         assert_eq!(texto.matches(&chamada).count(), 1, "chamada única");
         assert_eq!(
-            texto.matches("import Ubuntu.Components 1.3").count(),
+            texto.matches("import Lomiri.Components 1.3").count(),
             1,
             "import composto"
         );
+        assert!(!texto.contains("Ubuntu.Components"), "sem o toolkit antigo: {texto}");
         assert!(texto.contains("onClicked: {"), "bloco de clique");
         assert!(texto.contains("print(\""), "original intacto");
         assert_eq!(estado.sessao.passos().0, desfazer_antes + 1, "um passo");

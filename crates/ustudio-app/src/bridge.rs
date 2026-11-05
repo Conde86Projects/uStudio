@@ -533,6 +533,16 @@ pub mod ponte {
             carga: QString,
         ) -> QString;
 
+        /// Faz o componente vibrar ao ser clicado (M52.2): o `efeito` é o
+        /// id de um `HapticsEffect` ou `ThemeEffect` da página;
+        /// `"ok|id|rotulo"` ou `"erro: …"`.
+        #[qinvokable]
+        fn vincular_haptico(
+            self: Pin<&mut Self>,
+            chave: QString,
+            efeito: QString,
+        ) -> QString;
+
         /// Vincula o atalho ao gatilho (M50.2):
         /// `"ok|id|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -1354,6 +1364,18 @@ impl ponte::Ponte {
 
     /// Vincula o atalho ao gatilho (M50.2): o QML mudou, o
     /// canvas recarrega para espelhar a fiação.
+    pub fn vincular_haptico(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        efeito: QString,
+    ) -> QString {
+        let r = crate::stage::vincular_haptico(&String::from(&chave), &String::from(&efeito));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
     pub fn vincular_atalho(
         mut self: Pin<&mut Self>,
         chave: QString,
