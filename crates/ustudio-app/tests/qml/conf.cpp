@@ -6,6 +6,7 @@
 #include <QQuickView>
 #include <QTest>
 #include <cstdio>
+#include <string>
 
 static int reprovado = 0;
 static QStringList avisos;
@@ -73,6 +74,26 @@ int main(int argc, char **argv) {
     relatar("baixar-pronto",
             estado ? estado->property("text").toString() : QString("sem item"),
             "verificado (4 MB)");
+    // 6: parar no meio de um número ("1" a caminho de "1024") não desfaz o
+    // que se digita; o erro aparece e some quando o valor fica válido.
+    {
+        chamar(raiz, "soAjustes");
+        QQuickItem *campoRam = qobject_cast<QQuickItem *>(chamar(raiz, "ramAjustes").value<QObject *>());
+        if (!campoRam) {
+            relatar("ajustes-pausa", "sem campo", "");
+        } else {
+            QPoint c = campoRam->mapToScene(QPointF(campoRam->width() / 2, campoRam->height() / 2)).toPoint();
+            QTest::mouseClick(&view, Qt::LeftButton, {}, c);
+            QTest::keyClick(&view, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(&view, '1');
+            QTest::qWait(1300);
+            QString meio = chamar(raiz, "estadoRam").toString();
+            for (char k : std::string("024")) QTest::keyClick(&view, k);
+            QTest::qWait(1300);
+            relatar("ajustes-pausa", meio + " / " + chamar(raiz, "estadoRam").toString(),
+                    "1|erro: RAM fora da faixa| / 1024||ram_padrao=1024");
+        }
+    }
     // 5: nenhum aviso do QML no caminho novo.
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;

@@ -76,12 +76,9 @@ Dialogo {
     function definir(chave, valor) {
         var r = ponte.definir(chave, valor);
         print("CONFIG: " + chave + "=" + valor + " -> " + r);
-        if (r !== "ok") {
-            erro = r;
-            abrir();
-            return;
-        }
-        erro = "";
+        // Inválido: mostra o erro e deixa o texto para a pessoa corrigir
+        // (o valor gravado continua o anterior).
+        erro = r === "ok" ? "" : r;
     }
 
     // Título de grupo com linha fina.
@@ -169,6 +166,7 @@ Dialogo {
             spacing: 4
             Text { text: "RAM (MB)"; color: estilo.textoSecundario }
             CampoTexto {
+                objectName: "ajusteRam"
                 width: 110
                 text: ramPadrao
                 exemplo: "3072"

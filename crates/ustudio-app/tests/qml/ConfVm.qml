@@ -6,11 +6,18 @@ import "../../qml" as Designer
 // interpretar protocolo interno no QML.
 Item {
     id: raiz
-    width: 640; height: 560
+    width: 640; height: 900
 
     QtObject {
         id: confFalsa
         property bool falhar: false
+        property var gravados: []
+        // Como a conf real: RAM abaixo de 1024 é recusada.
+        function definir(chave, valor) {
+            if (chave === "ram_padrao" && Number(valor) < 1024) return "erro: RAM fora da faixa";
+            var l = gravados.slice(); l.push(chave + "=" + valor); gravados = l;
+            return "ok";
+        }
         function valor(chave) {
             if (falhar && chave === "cpus_padrao") return "erro: falha";
             var mapa = {
@@ -74,6 +81,22 @@ Item {
         ajust.abrir();
         confFalsa.falhar = false;
         return ajust.erro + "|" + ajust.ramPadrao;
+    }
+    // RAM dos Ajustes: o campo e o que ele mostra agora.
+    function soAjustes() { disp.visible = false; ajust.abrir(); }
+    function ramAjustes() { return achar(ajust, function(f) { return f.objectName === "ajusteRam"; }); }
+    function estadoRam() {
+        var c = ramAjustes();
+        return (c ? c.text : "sem campo") + "|" + ajust.erro + "|" + confFalsa.gravados.join(",");
+    }
+    function achar(item, quer) {
+        for (var i = 0; i < item.children.length; i++) {
+            var f = item.children[i];
+            if (f.visible && quer(f)) return f;
+            var r = achar(f, quer);
+            if (r) return r;
+        }
+        return null;
     }
     function abrirAjustes() {
         ajust.abrir();
