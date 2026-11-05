@@ -44,7 +44,84 @@ fn decidir_boot(args: &[String]) -> DestinoBoot {
     }
 }
 
+/// O que a moldura da janela depende: o ambiente gráfico da pessoa.
+#[derive(Debug, Clone, Copy)]
+struct Ambiente<'a> {
+    /// `XDG_CURRENT_DESKTOP` (`ubuntu:GNOME`, `KDE`…).
+    desktop: &'a str,
+    /// `XDG_SESSION_TYPE` (`wayland`, `x11`).
+    sessao: &'a str,
+    /// Há XWayland (`DISPLAY`) para cair nele.
+    tem_x11: bool,
+    /// A moldura Adwaita para Qt (`qadwaitadecorations`) está instalada.
+    tem_adwaita: bool,
+    /// A pessoa já escolheu (`QT_QPA_PLATFORM`/`QT_WAYLAND_DECORATION`).
+    ja_definido: bool,
+}
+
+/// Variável que dá a moldura nativa, ou `None` quando o padrão já é nativo.
+/// Só o GNOME no Wayland precisa: ele não desenha moldura para apps Qt, e
+/// o Qt cairia na genérica dele. KDE desenha a Breeze; no X11 o gerenciador
+/// de janelas desenha; os outros compositores decidem sozinhos.
+fn moldura_para(amb: &Ambiente) -> Option<(&'static str, &'static str)> {
+    let gnome = amb.desktop.split(':').any(|d| d.eq_ignore_ascii_case("GNOME"));
+    if amb.ja_definido || amb.sessao != "wayland" || !gnome {
+        return None;
+    }
+    if amb.tem_adwaita {
+        Some(("QT_WAYLAND_DECORATION", "adwaita"))
+    } else if amb.tem_x11 {
+        Some(("QT_QPA_PLATFORM", "xcb"))
+    } else {
+        None
+    }
+}
+
+/// Lê o ambiente e ajusta a moldura antes de o Qt abrir a janela.
+fn ajustar_moldura() {
+    let var = |n: &str| std::env::var(n).unwrap_or_default();
+    let tem_adwaita = ["/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib"]
+        .iter()
+        .any(|base| {
+            std::fs::read_dir(format!("{base}/qt5/plugins/wayland-decoration-client"))
+                .map(|d| d.flatten().any(|f| f.file_name().to_string_lossy().contains("adwaita")))
+                .unwrap_or(false)
+        });
+    let desktop = var("XDG_CURRENT_DESKTOP");
+    let sessao = var("XDG_SESSION_TYPE");
+    let amb = Ambiente {
+        desktop: &desktop,
+        sessao: &sessao,
+        tem_x11: !var("DISPLAY").is_empty(),
+        tem_adwaita,
+        ja_definido: !var("QT_QPA_PLATFORM").is_empty() || !var("QT_WAYLAND_DECORATION").is_empty(),
+    };
+    if let Some((nome, valor)) = moldura_para(&amb) {
+        std::env::set_var(nome, valor);
+        // No XWayland a escala do GNOME só chega pelo Xft.dpi.
+        if valor == "xcb" && var("QT_SCALE_FACTOR").is_empty() {
+            let saida = std::process::Command::new("xrdb").arg("-query").output();
+            if let Some(f) = saida.ok().and_then(|o| escala_do_xft(&String::from_utf8_lossy(&o.stdout))) {
+                std::env::set_var("QT_SCALE_FACTOR", f);
+            }
+        }
+    }
+}
+
+/// Fator de escala a partir da saída do `xrdb -query` (`Xft.dpi`/96).
+fn escala_do_xft(recursos: &str) -> Option<String> {
+    let dpi: f64 = recursos
+        .lines()
+        .find_map(|l| l.strip_prefix("Xft.dpi:"))?
+        .trim()
+        .parse()
+        .ok()?;
+    let fator = dpi / 96.0;
+    (fator > 1.0).then(|| format!("{}", (fator * 100.0).round() / 100.0))
+}
+
 fn main() {
+    ajustar_moldura();
     let pasta = match decidir_boot(&std::env::args().collect::<Vec<_>>()) {
         DestinoBoot::Pasta(pasta) => pasta,
         DestinoBoot::Inicio => return ligar(),
@@ -100,6 +177,41 @@ fn ligar() {
 
 #[cfg(test)]
 mod testes {
+    use super::{escala_do_xft, moldura_para, Ambiente};
+
+    /// A moldura segue o ambiente: GNOME no Wayland usa a Adwaita para Qt
+    /// se houver, senão o XWayland (o GNOME desenha a barra igual à dos
+    /// apps GTK); KDE, X11 e os outros ficam como estão; o que a pessoa
+    /// definiu vence.
+    #[test]
+    fn moldura_por_ambiente() {
+        let gnome = Ambiente {
+            desktop: "ubuntu:GNOME",
+            sessao: "wayland",
+            tem_x11: true,
+            tem_adwaita: false,
+            ja_definido: false,
+        };
+        assert_eq!(moldura_para(&gnome), Some(("QT_QPA_PLATFORM", "xcb")));
+        let com_adwaita = Ambiente { tem_adwaita: true, ..gnome };
+        assert_eq!(moldura_para(&com_adwaita), Some(("QT_WAYLAND_DECORATION", "adwaita")));
+        assert_eq!(moldura_para(&Ambiente { tem_x11: false, ..gnome }), None, "sem XWayland");
+        assert_eq!(moldura_para(&Ambiente { desktop: "KDE", ..gnome }), None, "KDE desenha a Breeze");
+        assert_eq!(moldura_para(&Ambiente { sessao: "x11", ..gnome }), None, "X11 já é nativo");
+        assert_eq!(moldura_para(&Ambiente { ja_definido: true, ..gnome }), None, "a pessoa manda");
+    }
+
+    /// No XWayland o Qt 5 não lê a escala do GNOME: ela vem do `Xft.dpi`
+    /// (96 = 1×). Sem escala ou 1×, nada a fazer.
+    #[test]
+    fn escala_vem_do_xft_dpi() {
+        assert_eq!(escala_do_xft("Xft.antialias:\t1\nXft.dpi:\t192\n"), Some("2".into()));
+        assert_eq!(escala_do_xft("Xft.dpi:\t144\n"), Some("1.5".into()));
+        assert_eq!(escala_do_xft("Xft.dpi:\t96\n"), None);
+        assert_eq!(escala_do_xft(""), None);
+        assert_eq!(escala_do_xft("Xft.dpi:\tlixo\n"), None);
+    }
+
     /// M8.4: sem pasta cai na T1; pasta explícita vai ao canvas.
     #[test]
     fn boot_sem_pasta_cai_na_t1() {

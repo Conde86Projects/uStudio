@@ -33,3 +33,17 @@ qmlscene poc/canvas-t0-test.qml
 ```
 
 Provas do M0 e comandos usados: [poc/RESULTADOS.md](poc/RESULTADOS.md).
+
+### Moldura da janela
+
+O uStudio usa a moldura do seu ambiente:
+
+| Ambiente | Moldura |
+|---|---|
+| GNOME no Wayland (Ubuntu) | a do GNOME, igual à dos apps GTK (via XWayland, com a escala da tela lida do `Xft.dpi`); com o plugin `qadwaitadecorations` instalado, a Adwaita no Wayland |
+| KDE Plasma no Wayland | Breeze, desenhada pelo KWin |
+| Qualquer sessão X11 | a do gerenciador de janelas |
+| Outros compositores Wayland | o padrão do Qt |
+
+Quem define `QT_QPA_PLATFORM` ou `QT_WAYLAND_DECORATION` manda: o uStudio
+não mexe nessas variáveis.
