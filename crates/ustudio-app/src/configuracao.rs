@@ -194,7 +194,14 @@ fn verdade(valor: bool) -> String {
 
 /// Troca um campo validando (`Err` explica; nada muda quando recusa).
 pub fn definir(cfg: &mut Configuracao, chave: &str, valor: &str) -> Result<(), String> {
+    // Campo apagado volta ao padrão (como no painel de Propriedades).
+    let padrao = Configuracao::default();
+    let vazio = valor.trim().is_empty();
     match chave {
+        "pasta_projetos" if vazio => cfg.pasta_projetos = padrao.pasta_projetos,
+        "ram_padrao" if vazio => cfg.ram_padrao = padrao.ram_padrao,
+        "cpus_padrao" if vazio => cfg.cpus_padrao = padrao.cpus_padrao,
+        "clickable" if vazio => cfg.clickable = padrao.clickable,
         "pasta_projetos" => {
             if valor.trim().is_empty() {
                 return Err("pasta de projetos vazia".to_string());
@@ -589,12 +596,31 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// Apagar um campo dos Ajustes volta ao padrão, em vez de dar erro.
+    #[test]
+    fn campo_apagado_volta_ao_padrao() {
+        let padrao = Configuracao::default();
+        let mut cfg = Configuracao::default();
+        for (chave, valor) in [
+            ("pasta_projetos", "~/Apps"),
+            ("ram_padrao", "4096"),
+            ("cpus_padrao", "2"),
+            ("clickable", "/opt/clickable"),
+        ] {
+            definir(&mut cfg, chave, valor).expect(chave);
+        }
+        assert_ne!(cfg, padrao, "mudou");
+        for chave in ["pasta_projetos", "ram_padrao", "cpus_padrao", "clickable"] {
+            definir(&mut cfg, chave, " ").expect(chave);
+        }
+        assert_eq!(cfg, padrao, "apagar volta ao padrão");
+    }
+
     /// T7: cada regra recusa o inválido e aceita o válido sem tocar o resto.
     #[test]
     fn definir_valida_tudo() {
         let mut cfg = Configuracao::default();
         for (chave, ruim) in [
-            ("pasta_projetos", ""),
             ("idioma", "fr"),
             ("tema", "mormacil"),
             ("unidade", "pxx"),
@@ -603,7 +629,6 @@ mod testes {
             ("ram_padrao", "dez"),
             ("cpus_padrao", "0"),
             ("gpu", "metal"),
-            ("clickable", "  "),
             ("arch", "arm64"),
             ("inexiste", "x"),
         ] {
