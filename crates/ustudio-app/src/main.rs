@@ -99,13 +99,33 @@ fn ajustar_moldura() {
     if let Some((nome, valor)) = moldura_para(&amb) {
         std::env::set_var(nome, valor);
         // No XWayland a escala do GNOME só chega pelo Xft.dpi.
-        if valor == "xcb" && var("QT_SCALE_FACTOR").is_empty() {
-            let saida = std::process::Command::new("xrdb").arg("-query").output();
-            if let Some(f) = saida.ok().and_then(|o| escala_do_xft(&String::from_utf8_lossy(&o.stdout))) {
+        let saida = |cmd: &str, arg: &str| {
+            std::process::Command::new(cmd)
+                .arg(arg)
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+                .unwrap_or_default()
+        };
+        if valor == "xcb"
+            && var("QT_SCALE_FACTOR").is_empty()
+            && gnome_escala_xwayland(&saida("gnome-shell", "--version"))
+        {
+            if let Some(f) = escala_do_xft(&saida("xrdb", "-query")) {
                 std::env::set_var("QT_SCALE_FACTOR", f);
             }
         }
     }
+}
+
+/// O GNOME desta versão (`gnome-shell --version`) deixa o app do XWayland
+/// desenhar na escala da tela (GNOME 47+). Antes disso o GNOME amplia a
+/// janela sozinho, e o app não deve escalar.
+fn gnome_escala_xwayland(versao: &str) -> bool {
+    versao
+        .split_whitespace()
+        .last()
+        .and_then(|v| v.split('.').next()?.parse::<u32>().ok())
+        .is_some_and(|maior| maior >= 47)
 }
 
 /// Fator de escala a partir da saída do `xrdb -query` (`Xft.dpi`/96).
@@ -177,7 +197,7 @@ fn ligar() {
 
 #[cfg(test)]
 mod testes {
-    use super::{escala_do_xft, moldura_para, Ambiente};
+    use super::{escala_do_xft, gnome_escala_xwayland, moldura_para, Ambiente};
 
     /// A moldura segue o ambiente: GNOME no Wayland usa a Adwaita para Qt
     /// se houver, senão o XWayland (o GNOME desenha a barra igual à dos
@@ -210,6 +230,17 @@ mod testes {
         assert_eq!(escala_do_xft("Xft.dpi:\t96\n"), None);
         assert_eq!(escala_do_xft(""), None);
         assert_eq!(escala_do_xft("Xft.dpi:\tlixo\n"), None);
+    }
+
+    /// Só do GNOME 47 em diante o XWayland desenha na escala da tela; antes
+    /// o próprio GNOME amplia a janela, e escalar de novo dobraria.
+    #[test]
+    fn escala_so_no_gnome_47_ou_mais() {
+        assert!(gnome_escala_xwayland("GNOME Shell 51.0\n"));
+        assert!(gnome_escala_xwayland("GNOME Shell 47.2"));
+        assert!(!gnome_escala_xwayland("GNOME Shell 46.0"));
+        assert!(!gnome_escala_xwayland("GNOME Shell 42.9"));
+        assert!(!gnome_escala_xwayland(""), "sem versão, sem escala");
     }
 
     /// M8.4: sem pasta cai na T1; pasta explícita vai ao canvas.

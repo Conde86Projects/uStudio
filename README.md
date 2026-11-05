@@ -40,10 +40,11 @@ O uStudio usa a moldura do seu ambiente:
 
 | Ambiente | Moldura |
 |---|---|
-| GNOME no Wayland (Ubuntu) | a do GNOME, igual à dos apps GTK (via XWayland, com a escala da tela lida do `Xft.dpi`); com o plugin `qadwaitadecorations` instalado, a Adwaita no Wayland |
+| GNOME no Wayland (Ubuntu) | a do GNOME, igual à dos apps GTK (via XWayland; no GNOME 47+ com a escala da tela lida do `Xft.dpi`, antes disso o GNOME amplia a janela); com o plugin `qadwaitadecorations` instalado, a Adwaita no Wayland |
 | KDE Plasma no Wayland | Breeze, desenhada pelo KWin |
 | Qualquer sessão X11 | a do gerenciador de janelas |
 | Outros compositores Wayland | o padrão do Qt |
 
 Quem define `QT_QPA_PLATFORM` ou `QT_WAYLAND_DECORATION` manda: o uStudio
-não mexe nessas variáveis.
+não mexe nessas variáveis. Roteiro para conferir em cada ambiente:
+[docs/teste-ambientes.md](docs/teste-ambientes.md).
