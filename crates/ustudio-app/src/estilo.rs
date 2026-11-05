@@ -50,6 +50,9 @@ pub const MIGRADOS: &[&str] = &[
     "SelectionLayer.qml",
     "Tema.qml",
     "ItemMenu.qml",
+    "Seletor.qml",
+    "Chave.qml",
+    "IconeAlinhamento.qml",
     "Avisos.qml",
 ];
 

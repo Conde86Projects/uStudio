@@ -481,17 +481,6 @@ pub mod ponte {
             canais: QString,
         ) -> QString;
 
-        /// Vincula o clipboard ao gatilho (M44.2):
-        /// `"ok|id|rotulo"` ou `"erro: …"`.
-        #[qinvokable]
-        fn vincular_clipboard(
-            self: Pin<&mut Self>,
-            chave: QString,
-            area: QString,
-            modo: QString,
-            carga: QString,
-        ) -> QString;
-
         /// Vincula a câmera ao gatilho (M45.2):
         /// `"ok|id|rotulo"` ou `"erro: …"`.
         #[qinvokable]
@@ -511,28 +500,6 @@ pub mod ponte {
             descoberta: QString,
         ) -> QString;
 
-        /// Vincula a impressora ao gatilho (M47.2):
-        /// `"ok|id|rotulo"` ou `"erro: …"`.
-        #[qinvokable]
-        fn vincular_impressora(
-            self: Pin<&mut Self>,
-            chave: QString,
-            impressora: QString,
-            documento: QString,
-        ) -> QString;
-
-        /// Vincula o segredo ao gatilho (M48.2):
-        /// `"ok|id|rotulo"` ou `"erro: …"`.
-        #[qinvokable]
-        fn vincular_segredo(
-            self: Pin<&mut Self>,
-            chave: QString,
-            cofre: QString,
-            modo: QString,
-            chave_segredo: QString,
-            carga: QString,
-        ) -> QString;
-
         /// Faz o componente vibrar ao ser clicado (M52.2): o `efeito` é o
         /// id de um `HapticsEffect` ou `ThemeEffect` da página;
         /// `"ok|id|rotulo"` ou `"erro: …"`.
@@ -543,39 +510,10 @@ pub mod ponte {
             efeito: QString,
         ) -> QString;
 
-        /// Vincula o atalho ao gatilho (M50.2):
-        /// `"ok|id|rotulo"` ou `"erro: …"`.
-        #[qinvokable]
-        fn vincular_atalho(
-            self: Pin<&mut Self>,
-            chave: QString,
-            atalho: QString,
-        ) -> QString;
-
         /// Vincula a escuta gestual ao componente (M49.2):
         /// `"ok|id|rotulo"` ou `"erro: …"`.
         #[qinvokable]
         fn vincular_gesto(self: Pin<&mut Self>, chave: QString) -> QString;
-
-        /// Vincula o salvamento ao ciclo de vida (M43.2):
-        /// `"ok|sinal|rotulo"` ou `"erro: …"`.
-        #[qinvokable]
-        fn vincular_salvamento(
-            self: Pin<&mut Self>,
-            chave: QString,
-            sinal: QString,
-            rotina: QString,
-        ) -> QString;
-
-        /// Vincula o disparo à notificação (M42.2):
-        /// `"ok|id|rotulo"` ou `"erro: …"`.
-        #[qinvokable]
-        fn vincular_disparo(
-            self: Pin<&mut Self>,
-            chave: QString,
-            notificacao: QString,
-            metodo: QString,
-        ) -> QString;
 
         /// Vincula o asset à propriedade com caminho relativo (M17.2):
         /// `"ok|chave|rotulo"` ou `"erro: …"`.
@@ -1263,27 +1201,6 @@ impl ponte::Ponte {
         QString::from(&r)
     }
 
-    /// Vincula o clipboard ao gatilho (M44.2): o QML mudou, o
-    /// canvas recarrega para espelhar a fiação.
-    pub fn vincular_clipboard(
-        mut self: Pin<&mut Self>,
-        chave: QString,
-        area: QString,
-        modo: QString,
-        carga: QString,
-    ) -> QString {
-        let r = crate::stage::vincular_clipboard(
-            &String::from(&chave),
-            &String::from(&area),
-            &String::from(&modo),
-            &String::from(&carga),
-        );
-        if r.starts_with("ok|") {
-            recarregar(self.as_mut());
-        }
-        QString::from(&r)
-    }
-
     /// Vincula a câmera ao gatilho (M45.2): o QML mudou, o
     /// canvas recarrega para espelhar a fiação.
     pub fn vincular_camera(
@@ -1320,48 +1237,6 @@ impl ponte::Ponte {
         QString::from(&r)
     }
 
-    /// Vincula a impressora ao gatilho (M47.2): o QML mudou, o
-    /// canvas recarrega para espelhar a fiação.
-    pub fn vincular_impressora(
-        mut self: Pin<&mut Self>,
-        chave: QString,
-        impressora: QString,
-        documento: QString,
-    ) -> QString {
-        let r = crate::stage::vincular_impressora(
-            &String::from(&chave),
-            &String::from(&impressora),
-            &String::from(&documento),
-        );
-        if r.starts_with("ok|") {
-            recarregar(self.as_mut());
-        }
-        QString::from(&r)
-    }
-
-    /// Vincula o segredo ao gatilho (M48.2): o QML mudou, o
-    /// canvas recarrega para espelhar a fiação.
-    pub fn vincular_segredo(
-        mut self: Pin<&mut Self>,
-        chave: QString,
-        cofre: QString,
-        modo: QString,
-        chave_segredo: QString,
-        carga: QString,
-    ) -> QString {
-        let r = crate::stage::vincular_segredo(
-            &String::from(&chave),
-            &String::from(&cofre),
-            &String::from(&modo),
-            &String::from(&chave_segredo),
-            &String::from(&carga),
-        );
-        if r.starts_with("ok|") {
-            recarregar(self.as_mut());
-        }
-        QString::from(&r)
-    }
-
     /// Vincula o atalho ao gatilho (M50.2): o QML mudou, o
     /// canvas recarrega para espelhar a fiação.
     pub fn vincular_haptico(
@@ -1376,63 +1251,10 @@ impl ponte::Ponte {
         QString::from(&r)
     }
 
-    pub fn vincular_atalho(
-        mut self: Pin<&mut Self>,
-        chave: QString,
-        atalho: QString,
-    ) -> QString {
-        let r = crate::stage::vincular_atalho(
-            &String::from(&chave),
-            &String::from(&atalho),
-        );
-        if r.starts_with("ok|") {
-            recarregar(self.as_mut());
-        }
-        QString::from(&r)
-    }
-
     /// Vincula a escuta gestual ao componente (M49.2): o QML mudou,
     /// o canvas recarrega para espelhar a fiação.
     pub fn vincular_gesto(mut self: Pin<&mut Self>, chave: QString) -> QString {
         let r = crate::stage::vincular_gesto(&String::from(&chave));
-        if r.starts_with("ok|") {
-            recarregar(self.as_mut());
-        }
-        QString::from(&r)
-    }
-
-    /// Vincula o salvamento ao ciclo de vida (M43.2): o QML mudou, o
-    /// canvas recarrega para espelhar o gancho.
-    pub fn vincular_salvamento(
-        mut self: Pin<&mut Self>,
-        chave: QString,
-        sinal: QString,
-        rotina: QString,
-    ) -> QString {
-        let r = crate::stage::vincular_salvamento(
-            &String::from(&chave),
-            &String::from(&sinal),
-            &String::from(&rotina),
-        );
-        if r.starts_with("ok|") {
-            recarregar(self.as_mut());
-        }
-        QString::from(&r)
-    }
-
-    /// Vincula o disparo à notificação (M42.2): o QML mudou, o canvas
-    /// recarrega para espelhar o disparo.
-    pub fn vincular_disparo(
-        mut self: Pin<&mut Self>,
-        chave: QString,
-        notificacao: QString,
-        metodo: QString,
-    ) -> QString {
-        let r = crate::stage::vincular_disparo(
-            &String::from(&chave),
-            &String::from(&notificacao),
-            &String::from(&metodo),
-        );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }

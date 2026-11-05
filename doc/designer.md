@@ -156,17 +156,17 @@ Se você arrastar um componente que não existe na versão do projeto, ele não 
 | **Estrutura** | Page, PageHeader, Sections (abas no header), BottomEdge, AdaptivePageLayout (M5) |
 | **Layout** | Column, Row, Grid, Flickable/ScrollView, Item, LomiriShape |
 | **Básicos** | Label, Icon, Image, Button, AbstractButton |
-| **Entrada** | TextField, TextArea, Switch, CheckBox, Slider, OptionSelector, ComboButton, TouchArea, TouchPoint, MultiPointTouchArea, PinchArea |
+| **Entrada** | TextField, TextArea, Switch, CheckBox, Slider, OptionSelector, ComboButton, TouchPoint, MultiPointTouchArea, PinchArea |
 | **Listas** | ListView + ListItem com ListItemLayout, ações negativas (esquerda) e positivas (direita) |
-| **Feedback** | ActivityIndicator, ProgressBar, Dialog, Popover, Notification, HapticsEffect (vibração), ThemeEffect (toque tátil) |
+| **Feedback** | ActivityIndicator, ProgressBar, Dialog, Popover, HapticsEffect (vibração), ThemeEffect (toque tátil) |
 | **Mídia** | Audio, Video, Camera (viewfinder com `imageCapture` aninhado) |
 | **Sensores** | Accelerometer, PositionSource (GPS), AmbientLightSensor, OrientationSensor, ProximitySensor, Compass, Magnetometer, Gyroscope |
-| **Conectividade** | BluetoothDiscoveryModel, BluetoothSocket, SmsModel, VoiceCallManager |
-| **Segurança** | Keychain, SecretStorage |
-| **Aparelho** | Battery, ThermalMonitor, StorageInfo, StoragePeer |
-| **Sistema** | Clipboard, ContentPeer, Lifecycle, Printer, PrintDialog, QuickAction, LockscreenHook, MultiWindow, ConvergenceHook |
+| **Conectividade** | BluetoothDiscoveryModel, BluetoothSocket |
+| **Sistema** | ContentPeer (compartilhar e receber pelo ContentHub) |
 
-Os de Sensores, Conectividade, Segurança, Aparelho e Sistema não desenham nada na tela: o canvas não os mostra, a Árvore sim. Quando a página usa um módulo que não está instalado no computador (QtMultimedia, QtSensors, QtBluetooth…), o canvas explica o que falta e como instalar, no lugar da página.
+Os de Sensores, Conectividade e Sistema não desenham nada na tela: o canvas não os mostra, a Árvore sim. Quando a página usa um módulo que não está instalado no computador (QtMultimedia, QtSensors, QtBluetooth…), o canvas explica o que falta e como instalar, no lugar da página.
+
+Ficaram fora da Paleta, de propósito, componentes que não existem nas bibliotecas do Ubuntu Touch e que quebrariam a página: Notification, Keychain, SecretStorage, LockscreenHook, QuickAction, Printer, PrintDialog, Lifecycle, TouchArea, SmsModel, VoiceCallManager, Battery, ThermalMonitor, StorageInfo, StoragePeer, MultiWindow e ConvergenceHook (este e o MultiWindow dependiam de um módulo `Lomiri.Features`, que não existe). A Área de transferência existe, mas é um serviço único do Lomiri: use `Clipboard.push(…)` e `Clipboard.data` no código, não como objeto na página.
 
 Cada componente é **um arquivo `catalog/<Tipo>.toml`** com: tipo QML, rótulo em português, grupo, ícone, propriedades conhecidas (nome QML, rótulo, tipo e padrão), sinais, se aceita filhos, versões do UT, ficha de documentação e o **modelo de inserção** (o bloco QML que vai para o seu código quando você arrasta). Os padrões vêm do [padroes-ut.md](padroes-ut.md) (ex.: margens de 2 gu, `textSize` por nome, cores por papel do tema).
 
@@ -213,6 +213,8 @@ padrao = "Text.AlignLeft"
 | `controle` | `campo`, `medida` (gu/dp), `cor`, `interruptor`, `lista`, `alinhamento`, `estilo` (I/U/S), `margens`, `posicao`, `intervalo` |
 | `opcoes` | Valores da lista ou dos botões, na ordem em que aparecem |
 | `padrao` | O valor do componente quando a linha não existe (mostrado em cinza; `↺` volta a ele apagando a linha) |
+
+No topo do arquivo, `import = "import QtMultimedia 5.12"` diz o módulo que o componente pede: ao arrastar da Paleta, a linha entra na página junto com o componente (um passo só no desfazer). Os do toolkit (`Lomiri.Components`, `QtQuick`) não precisam. Use a versão que carrega no 20.04 (Qt 5.12) e no 24.04. Um teste carrega cada componente do catálogo no motor QML de verdade; tipo que não existe falha ali.
 
 **Adicionar um componente é criar um arquivo de catálogo, sem mexer no código do uStudio.** O canvas não precisa de desenho próprio: ele usa o componente real.
 

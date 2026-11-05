@@ -383,13 +383,28 @@ impl SessaoEdicao {
 
     /// Grava e marca o hash visto (a gravação da sessão não é mudança externa).
     fn gravar(&mut self, arquivo: &Path, texto: &str) -> Result<(), ErroSessao> {
-        std::fs::write(arquivo, texto).map_err(|e| ErroSessao::Disco(format!("gravar: {e}")))?;
+        gravar_atomico(arquivo, texto).map_err(|e| ErroSessao::Disco(format!("gravar: {e}")))?;
         self.visto.insert(
             arquivo.to_path_buf(),
             crate::observar::hash_bytes(texto.as_bytes()),
         );
         Ok(())
     }
+}
+
+/// Grava trocando o arquivo de uma vez: escreve um temporário na mesma
+/// pasta e renomeia por cima. Queda de energia ou disco cheio no meio
+/// deixam o original intacto, nunca cortado.
+pub fn gravar_atomico(arquivo: &Path, texto: &str) -> std::io::Result<()> {
+    let nome = arquivo.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let temporario = arquivo.with_file_name(format!(".{nome}.ustudio-tmp"));
+    let resultado = std::fs::write(&temporario, texto)
+        .and_then(|()| std::fs::File::open(&temporario)?.sync_all())
+        .and_then(|()| std::fs::rename(&temporario, arquivo));
+    if resultado.is_err() {
+        let _ = std::fs::remove_file(&temporario);
+    }
+    resultado
 }
 
 /// Lê o texto real do arquivo.
@@ -401,6 +416,27 @@ fn ler(arquivo: &Path) -> Result<String, ErroSessao> {
 mod tests {
     use super::*;
     use ustudio_core::qml_source::ObjectRef;
+
+    /// Gravar troca o arquivo de uma vez: sem temporário sobrando e, se a
+    /// gravação falhar no meio, o original fica intacto (nunca cortado).
+    #[test]
+    fn gravar_atomico_nao_corta_o_original() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ustudio-atomico-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("pasta");
+        let arq = dir.join("A.qml");
+        std::fs::write(&arq, "original\n").expect("original");
+        gravar_atomico(&arq, "novo\n").expect("grava");
+        assert_eq!(std::fs::read_to_string(&arq).expect("lê"), "novo\n");
+        assert_eq!(std::fs::read_dir(&dir).expect("lista").count(), 1, "sem temporário");
+        // Pasta sem escrita: o temporário não nasce, o original não muda.
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).expect("trava");
+        assert!(gravar_atomico(&arq, "perdido\n").is_err(), "recusa");
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("solta");
+        assert_eq!(std::fs::read_to_string(&arq).expect("relê"), "novo\n", "intacto");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     const A: &str = "import QtQuick 2.15\n\nItem {\n    id: a\n    width: 10\n}\n";
     const B: &str = "import QtQuick 2.15\n\nItem {\n    id: b\n    width: 10\n}\n";

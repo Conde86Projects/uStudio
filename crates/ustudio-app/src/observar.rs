@@ -43,10 +43,39 @@ pub fn hash_bytes(bytes: &[u8]) -> u64 {
 pub fn instantaneo(raiz: &Path) -> Result<HashMap<PathBuf, u64>, String> {
     let mut mapa = HashMap::new();
     for caminho in crate::stage::coletar_qml(raiz)? {
-        let bytes = std::fs::read(&caminho).map_err(|e| format!("ler: {e}"))?;
-        mapa.insert(caminho, hash_bytes(&bytes));
+        let h = hash_do_arquivo(&caminho).map_err(|e| format!("ler: {e}"))?;
+        mapa.insert(caminho, h);
     }
     Ok(mapa)
+}
+
+/// Resumo do arquivo, relido só quando a data de modificação ou o tamanho
+/// mudam: a passada de 1 s não lê o projeto inteiro à toa.
+/// shortcut: duas gravações no mesmo instante com o mesmo tamanho passam
+/// despercebidas até a próxima mudança; trocar por aviso do sistema
+/// (QFileSystemWatcher) se isso aparecer.
+pub fn hash_do_arquivo(caminho: &Path) -> std::io::Result<u64> {
+    use std::sync::Mutex;
+    use std::time::SystemTime;
+    // Caminho → (data, tamanho, resumo) da última leitura.
+    type Visto = HashMap<PathBuf, (SystemTime, u64, u64)>;
+    static CACHE: Mutex<Option<Visto>> = Mutex::new(None);
+    let meta = std::fs::metadata(caminho)?;
+    let marca = (meta.modified()?, meta.len());
+    if let Ok(mut guarda) = CACHE.lock() {
+        if let Some(&(data, tam, h)) = guarda.get_or_insert_with(HashMap::new).get(caminho) {
+            if (data, tam) == marca {
+                return Ok(h);
+            }
+        }
+    }
+    let h = hash_bytes(&std::fs::read(caminho)?);
+    if let Ok(mut guarda) = CACHE.lock() {
+        guarda
+            .get_or_insert_with(HashMap::new)
+            .insert(caminho.to_path_buf(), (marca.0, marca.1, h));
+    }
+    Ok(h)
 }
 
 /// Uma passada: compara, valida a sintaxe e diz o que fazer.
@@ -59,11 +88,7 @@ pub fn verificar(
     let mut arquivos = crate::stage::coletar_qml(raiz)?;
     arquivos.sort();
     for caminho in &arquivos {
-        let bytes = match std::fs::read(caminho) {
-            Ok(b) => b,
-            Err(e) => return Err(format!("ler: {e}")),
-        };
-        let h = hash_bytes(&bytes);
+        let h = hash_do_arquivo(caminho).map_err(|e| format!("ler: {e}"))?;
         atual.insert(caminho.clone(), h);
         if visto.get(caminho) != Some(&h) && mudado.is_none() {
             mudado = Some(caminho.clone());
@@ -99,6 +124,24 @@ pub fn verificar(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// O resumo do arquivo só é recalculado quando a data ou o tamanho
+    /// mudam; conteúdo novo com o mesmo tamanho também é visto.
+    #[test]
+    fn resumo_relido_so_quando_muda() {
+        let dir = std::env::temp_dir().join(format!("ustudio-resumo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("pasta");
+        let arq = dir.join("A.qml");
+        std::fs::write(&arq, "Item {}\n").expect("a");
+        let a = hash_do_arquivo(&arq).expect("hash");
+        assert_eq!(a, hash_bytes(b"Item {}\n"));
+        assert_eq!(hash_do_arquivo(&arq).expect("de novo"), a, "igual sem reler");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&arq, "Item {X}\n").expect("b");
+        assert_eq!(hash_do_arquivo(&arq).expect("mudou"), hash_bytes(b"Item {X}\n"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// Pasta temporária própria do teste (limpa no começo).
     fn pasta(nome: &str) -> PathBuf {

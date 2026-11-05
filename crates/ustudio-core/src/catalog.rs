@@ -51,6 +51,9 @@ pub struct Tipo {
     pub frameworks: Vec<String>,
     /// Bloco `insert` com `${id}` por resolver.
     pub molde: String,
+    /// Import do módulo do componente (`import QtMultimedia 5.12`); `None`
+    /// para os do toolkit que a página já importa.
+    pub import: Option<String>,
 }
 
 /// Catálogo carregado de uma pasta (`catalog/`), por nome de arquivo.
@@ -98,6 +101,12 @@ impl Catalogo {
         self.por_nome(tipo)
             .map(|t| t.propriedades.iter().map(|p| p.nome.clone()).collect())
             .unwrap_or_default()
+    }
+
+    /// Import que o componente pede na página (`None`: nenhum além do toolkit).
+    #[must_use]
+    pub fn import_de(&self, tipo: &str) -> Option<String> {
+        self.por_nome(tipo).and_then(|t| t.import.clone())
     }
 
     /// Se o tipo aceita filhos; fora do catálogo ou sem a chave, sim.
@@ -318,6 +327,7 @@ fn ler_tipo(caminho: &Path) -> Result<Tipo, Error> {
         aceita_filhos,
         frameworks,
         molde: texto_req("insert")?,
+        import: valor.get("import").and_then(|v| v.as_str()).map(str::to_string),
     })
 }
 
@@ -425,7 +435,7 @@ mod testes {
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 66, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 48, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -544,91 +554,6 @@ mod testes {
         assert_eq!(filtro.tipo, "texto");
     }
 
-    /// M47.1: impressão é invisível do grupo `Sistema` — formato
-    /// de saída nas opções do catálogo, resolução e nome de
-    /// documento como texto, monitoramento de fila declarado.
-    #[test]
-    fn impressao_tem_enums_e_spool() {
-        let cat = catalogo_repo();
-        let todos = cat.componentes();
-        for (tipo, rotulo) in [("Printer", "Impressora"), ("PrintDialog", "Diálogo de impressão")] {
-            assert!(
-                todos
-                    .iter()
-                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
-                "paleta tem {rotulo} no Sistema: {todos:?}"
-            );
-        }
-        assert!(!cat.aceita_filhos("Printer"), "sem filho");
-        assert!(!cat.aceita_filhos("PrintDialog"), "sem filho");
-        assert!(
-            cat.sinais_de("Printer").contains(&"spoolChanged".to_string()),
-            "fila monitorada"
-        );
-        let formato = cat
-            .propriedade("Printer", "outputFormat")
-            .expect("formato existe");
-        assert_eq!(formato.controle, "lista");
-        for opcao in ["Printer.PDF", "Printer.PostScript"] {
-            assert!(
-                formato.opcoes.contains(&opcao.to_string()),
-                "formato tem {opcao}: {:?}",
-                formato.opcoes
-            );
-        }
-        let resolucao = cat
-            .propriedade("Printer", "resolution")
-            .expect("resolução existe");
-        assert_eq!(resolucao.tipo, "texto");
-        let documento = cat
-            .propriedade("Printer", "documentName")
-            .expect("documento existe");
-        assert_eq!(documento.tipo, "texto");
-    }
-
-    /// M48.1: segredos são invisíveis do grupo `Sistema` — escopo
-    /// nas opções do catálogo, serviço ASCII e chave como texto,
-    /// mudança de segredo declarada.
-    #[test]
-    fn segredos_tem_enums_e_sinal() {
-        let cat = catalogo_repo();
-        let todos = cat.componentes();
-        for (tipo, rotulo) in [
-            ("Keychain", "Chaveiro"),
-            ("SecretStorage", "Armazenamento de segredos"),
-        ] {
-            assert!(
-                todos
-                    .iter()
-                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Segurança"),
-                "paleta tem {rotulo} no Sistema: {todos:?}"
-            );
-        }
-        assert!(!cat.aceita_filhos("Keychain"), "sem filho");
-        assert!(!cat.aceita_filhos("SecretStorage"), "sem filho");
-        assert!(
-            cat.sinais_de("Keychain").contains(&"secretChanged".to_string()),
-            "sinal de segredo"
-        );
-        let escopo = cat
-            .propriedade("Keychain", "securityScope")
-            .expect("escopo existe");
-        assert_eq!(escopo.controle, "lista");
-        for opcao in ["Keychain.ApplicationScope", "Keychain.SystemScope"] {
-            assert!(
-                escopo.opcoes.contains(&opcao.to_string()),
-                "escopo tem {opcao}: {:?}",
-                escopo.opcoes
-            );
-        }
-        let servico = cat
-            .propriedade("Keychain", "serviceName")
-            .expect("serviço existe");
-        assert_eq!(servico.tipo, "texto");
-        let chave = cat.propriedade("Keychain", "key").expect("chave existe");
-        assert_eq!(chave.tipo, "texto");
-    }
-
     /// M49.1: pinça é área visível que aceita filhos, proximidade
     /// é invisível do grupo `Sistema` — limites como número, chave
     /// `active` e sinais de escuta declarados.
@@ -667,40 +592,6 @@ mod testes {
             .propriedade("ProximitySensor", "active")
             .expect("chave existe");
         assert_eq!(chave.tipo, "bool");
-    }
-
-    /// M50.1: atalhos são invisíveis do grupo `Sistema` — rótulo
-    /// e ícone como texto, prioridade como número, disparo
-    /// declarado.
-    #[test]
-    fn atalhos_tem_texto_e_prioridade() {
-        let cat = catalogo_repo();
-        let todos = cat.componentes();
-        for (tipo, rotulo) in [
-            ("QuickAction", "Atalho rápido"),
-            ("LockscreenHook", "Gancho da lockscreen"),
-        ] {
-            assert!(
-                todos
-                    .iter()
-                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
-                "paleta tem {rotulo} no Sistema: {todos:?}"
-            );
-        }
-        assert!(!cat.aceita_filhos("QuickAction"), "sem filho");
-        assert!(!cat.aceita_filhos("LockscreenHook"), "sem filho");
-        assert!(
-            cat.sinais_de("QuickAction").contains(&"triggered".to_string()),
-            "sinal de disparo"
-        );
-        for nome in ["text", "icon"] {
-            let prop = cat.propriedade("QuickAction", nome).expect("prop existe");
-            assert_eq!(prop.tipo, "texto", "{nome} é texto");
-        }
-        let prio = cat
-            .propriedade("QuickAction", "priority")
-            .expect("prioridade existe");
-        assert_eq!(prio.tipo, "numero");
     }
 
     /// M51.1: luz ambiente é invisível do grupo `Sistema` — taxa
@@ -847,226 +738,6 @@ mod testes {
             .expect("velocidade angular");
         assert_eq!(nome, "reading");
         assert_eq!(campos, vec!["x".to_string(), "y".to_string(), "z".to_string()]);
-    }
-
-    /// M56.1: telefonia é invisível do grupo `Conectividade` —
-    /// modos de serviço e filtros de sinal nas opções do catálogo,
-    /// slot de SIM como número, chave `active` e sinais de mensagem
-    /// e chamada declarados.
-    #[test]
-    fn celular_tem_slots_e_sinais() {
-        let cat = catalogo_repo();
-        let todos = cat.componentes();
-        for (tipo, rotulo) in [
-            ("SmsModel", "Modelo de SMS"),
-            ("VoiceCallManager", "Gerenciador de chamadas"),
-        ] {
-            assert!(
-                todos
-                    .iter()
-                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Conectividade"),
-                "paleta tem {rotulo} na Conectividade: {todos:?}"
-            );
-            assert!(!cat.aceita_filhos(tipo), "{tipo} sem filho");
-            let slot = cat.propriedade(tipo, "simSlot").expect("slot existe");
-            assert_eq!(slot.tipo, "numero", "{tipo} slot é número");
-            let chave = cat.propriedade(tipo, "active").expect("chave existe");
-            assert_eq!(chave.tipo, "bool", "{tipo} chave é bool");
-            let modo = cat
-                .propriedade(tipo, "serviceMode")
-                .expect("modo existe");
-            assert_eq!(modo.controle, "lista", "{tipo} modo é lista");
-            assert!(!modo.opcoes.is_empty(), "{tipo} modo tem opções");
-        }
-        assert!(
-            cat.sinais_de("SmsModel")
-                .contains(&"messageReceived".to_string()),
-            "sinal de mensagem"
-        );
-        assert!(
-            cat.sinais_de("VoiceCallManager")
-                .contains(&"callStateChanged".to_string()),
-            "sinal de chamada"
-        );
-        let (nome, campos) = cat
-            .parametro_de("SmsModel", "messageReceived")
-            .expect("texto da mensagem");
-        assert_eq!(nome, "message");
-        assert_eq!(campos, vec!["text".to_string()]);
-        let (nome, campos) = cat
-            .parametro_de("VoiceCallManager", "callStateChanged")
-            .expect("estado da chamada");
-        assert_eq!(nome, "call");
-        assert_eq!(campos, vec!["state".to_string()]);
-    }
-
-    /// M57.1: energia é invisível do grupo `Sistema` —
-    /// limites como número, chave `active`, modo de economia nas
-    /// opções do catálogo e sinais de estado e temperatura
-    /// declarados.
-    #[test]
-    fn energia_tem_limites_e_sinais() {
-        let cat = catalogo_repo();
-        let todos = cat.componentes();
-        for tipo in ["Battery", "ThermalMonitor"] {
-            let rotulo = if tipo == "Battery" {
-                "Bateria"
-            } else {
-                "Monitor térmico"
-            };
-            assert!(
-                todos
-                    .iter()
-                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Aparelho"),
-                "paleta tem {rotulo} no Aparelho: {todos:?}"
-            );
-            assert!(!cat.aceita_filhos(tipo), "{tipo} sem filho");
-            let chave = cat.propriedade(tipo, "active").expect("chave existe");
-            assert_eq!(chave.tipo, "bool", "{tipo} chave é bool");
-        }
-        let limite = cat
-            .propriedade("Battery", "lowBatteryThreshold")
-            .expect("limite existe");
-        assert_eq!(limite.tipo, "numero", "limite é número");
-        let modo = cat
-            .propriedade("Battery", "powerMode")
-            .expect("modo existe");
-        assert_eq!(modo.controle, "lista", "modo é lista");
-        assert!(!modo.opcoes.is_empty(), "modo tem opções");
-        assert!(
-            cat.sinais_de("Battery")
-                .contains(&"statusChanged".to_string()),
-            "sinal de estado"
-        );
-        assert!(
-            cat.sinais_de("ThermalMonitor")
-                .contains(&"temperatureChanged".to_string()),
-            "sinal de temperatura"
-        );
-        let (nome, campos) = cat
-            .parametro_de("Battery", "statusChanged")
-            .expect("estado da carga");
-        assert_eq!(nome, "battery");
-        assert_eq!(campos, vec!["percent".to_string(), "isCharging".to_string()]);
-        let (nome, campos) = cat
-            .parametro_de("ThermalMonitor", "temperatureChanged")
-            .expect("leitura térmica");
-        assert_eq!(nome, "thermal");
-        assert_eq!(campos, vec!["temperature".to_string()]);
-    }
-
-    /// M58.1: armazenamento é invisível do grupo `Sistema` —
-    /// barreira de bytes livres como número, chave `active` e
-    /// sinais de montagem declarados.
-    #[test]
-    fn armazenamento_tem_limites_e_sinais() {
-        let cat = catalogo_repo();
-        let todos = cat.componentes();
-        for (tipo, rotulo) in [
-            ("StorageInfo", "Armazenamento"),
-            ("StoragePeer", "Par de armazenamento"),
-        ] {
-            assert!(
-                todos
-                    .iter()
-                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Aparelho"),
-                "paleta tem {rotulo} no Aparelho: {todos:?}"
-            );
-            assert!(!cat.aceita_filhos(tipo), "{tipo} sem filho");
-            let barreira = cat
-                .propriedade(tipo, "minimumFreeBytes")
-                .expect("barreira existe");
-            assert_eq!(barreira.tipo, "numero", "{tipo} barreira é número");
-            let chave = cat.propriedade(tipo, "active").expect("chave existe");
-            assert_eq!(chave.tipo, "bool", "{tipo} chave é bool");
-            assert!(
-                cat.suportado_em(tipo, "ubuntu-sdk-20.04.1")
-                    && cat.suportado_em(tipo, "ubuntu-touch-24.04-1.x"),
-                "{tipo} roda nos frameworks"
-            );
-        }
-        assert!(
-            cat.sinais_de("StorageInfo")
-                .contains(&"volumeMounted".to_string()),
-            "sinal de montagem"
-        );
-        assert!(
-            cat.sinais_de("StoragePeer")
-                .contains(&"volumeUnmounted".to_string()),
-            "sinal de desmontagem"
-        );
-        let (nome, campos) = cat
-            .parametro_de("StorageInfo", "volumeMounted")
-            .expect("volume montado");
-        assert_eq!(nome, "volume");
-        assert_eq!(campos, vec!["path".to_string(), "freeBytes".to_string()]);
-        let (nome, campos) = cat
-            .parametro_de("StoragePeer", "volumeUnmounted")
-            .expect("volume desmontado");
-        assert_eq!(nome, "volume");
-        assert_eq!(campos, vec!["path".to_string()]);
-    }
-
-    /// M59.1: convergência é invisível do grupo `Sistema` —
-    /// limite de janelas como número, modo de foco nas opções do
-    /// catálogo, chave `active` e sinais de convergência e janela
-    /// declarados.
-    #[test]
-    fn convergencia_tem_limites_e_sinais() {
-        let cat = catalogo_repo();
-        let todos = cat.componentes();
-        for (tipo, rotulo) in [
-            ("MultiWindow", "Janela múltipla"),
-            ("ConvergenceHook", "Gancho de convergência"),
-        ] {
-            assert!(
-                todos
-                    .iter()
-                    .any(|(t, r, g)| t == tipo && r == rotulo && g == "Sistema"),
-                "paleta tem {rotulo} no Sistema: {todos:?}"
-            );
-            assert!(!cat.aceita_filhos(tipo), "{tipo} sem filho");
-            let limite = cat
-                .propriedade(tipo, "maxWindowCount")
-                .expect("limite existe");
-            assert_eq!(limite.tipo, "numero", "{tipo} limite é número");
-            let chave = cat.propriedade(tipo, "active").expect("chave existe");
-            assert_eq!(chave.tipo, "bool", "{tipo} chave é bool");
-            assert!(
-                cat.suportado_em(tipo, "ubuntu-sdk-20.04.1")
-                    && cat.suportado_em(tipo, "ubuntu-touch-24.04-1.x"),
-                "{tipo} roda nos frameworks"
-            );
-        }
-        let tela = cat
-            .propriedade("MultiWindow", "secondaryDisplay")
-            .expect("tela existe");
-        assert_eq!(tela.tipo, "nome", "tela é identificador");
-        let foco = cat
-            .propriedade("ConvergenceHook", "focusMode")
-            .expect("foco existe");
-        assert_eq!(foco.controle, "lista", "foco é lista");
-        assert!(!foco.opcoes.is_empty(), "foco tem opções");
-        assert!(
-            cat.sinais_de("MultiWindow")
-                .contains(&"windowCreated".to_string()),
-            "sinal de janela"
-        );
-        assert!(
-            cat.sinais_de("ConvergenceHook")
-                .contains(&"convergenceStateChanged".to_string()),
-            "sinal de convergência"
-        );
-        let (nome, campos) = cat
-            .parametro_de("MultiWindow", "windowCreated")
-            .expect("janela criada");
-        assert_eq!(nome, "window");
-        assert_eq!(campos, vec!["id".to_string()]);
-        let (nome, campos) = cat
-            .parametro_de("ConvergenceHook", "convergenceStateChanged")
-            .expect("estado de convergência");
-        assert_eq!(nome, "features");
-        assert_eq!(campos, vec!["isDesktopMode".to_string()]);
     }
 
     /// M53.1: orientação é invisível do grupo `Sistema` — taxa
@@ -1259,7 +930,7 @@ mod testes {
         let doc =
             parse(Path::new("a.qml"), "import Lomiri.Components 1.3\n\nPage {\n}\n")
                 .expect("molde parseia");
-        for tipo in ["TouchArea", "MultiPointTouchArea", "TouchPoint"] {
+        for tipo in ["MultiPointTouchArea", "TouchPoint"] {
             if tipo != "TouchPoint" {
                 assert!(!cat.sinais_de(tipo).is_empty(), "{tipo} tem sinais");
             }

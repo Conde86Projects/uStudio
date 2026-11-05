@@ -1,6 +1,7 @@
 type = "Video"
 label = "Vídeo"
 group = "Mídia"
+import = "import QtMultimedia 5.12"
 aceita_filhos = false
 sinais = ["statusChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

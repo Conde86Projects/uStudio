@@ -9,15 +9,27 @@ use std::process::{Command, Stdio};
 
 use crate::stage::{coletar_qml, nome_arquivo, EstadoCanvas};
 
-/// Arquivo do PID do `clickable desktop` em execução.
-const PID_ARQUIVO: &str = "/tmp/ustudio-rodar.pid";
-/// Saída do `clickable desktop` (o Console lê daqui).
-const LOG_ARQUIVO: &str = "/tmp/ustudio-rodar.log";
+
+/// PID do processo em execução, na pasta privada da janela.
+fn pid_arquivo() -> &'static str {
+    static CAMINHO: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CAMINHO.get_or_init(|| {
+        crate::stage::pasta_privada().join("rodar.pid").to_string_lossy().to_string()
+    })
+}
+
+/// Saída do processo (o Console lê daqui), na pasta privada da janela.
+fn log_arquivo() -> &'static str {
+    static CAMINHO: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CAMINHO.get_or_init(|| {
+        crate::stage::pasta_privada().join("rodar.log").to_string_lossy().to_string()
+    })
+}
 
 /// Caminho do log ativo (o Console faz a cauda).
 #[must_use]
 pub fn caminho_log() -> &'static str {
-    LOG_ARQUIVO
+    log_arquivo()
 }
 
 /// Para o `clickable desktop` em execução (`"ok|parado (pid N)"`).
@@ -73,7 +85,7 @@ pub(crate) fn processo_morto(pid: u32) -> bool {
 
 /// Para pelo `PRONTO` (`"ok|…"` ou `"erro: …"`).
 pub fn parar() -> String {
-    match parar_em(PID_ARQUIVO) {
+    match parar_em(pid_arquivo()) {
         Ok(msg) => format!("ok|{msg}"),
         Err(e) => format!("erro: {e}"),
     }
@@ -132,7 +144,7 @@ const ESPERA_FALHA: u32 = 20;
 
 /// PID em execução (`None` quando ausente, ilegível ou morto).
 fn pid_vivo() -> Option<u32> {
-    pid_vivo_em(PID_ARQUIVO)
+    pid_vivo_em(pid_arquivo())
 }
 
 /// PID do arquivo, se o processo ainda vive (zumbi conta como morto).
@@ -164,14 +176,14 @@ fn vigiar(mut filho: std::process::Child) {
     let pid = filho.id();
     std::thread::spawn(move || {
         let codigo = filho.wait().ok().and_then(|s| s.code()).unwrap_or(143);
-        let ainda_nosso = std::fs::read_to_string(PID_ARQUIVO)
+        let ainda_nosso = std::fs::read_to_string(pid_arquivo())
             .map(|t| t.trim() == pid.to_string())
             .unwrap_or(false);
         if !ainda_nosso {
             return; // parado pelo ■ Parar (ou trocado): nada a avisar
         }
-        let _ = std::fs::remove_file(PID_ARQUIVO);
-        let cauda = ultimas_linhas(LOG_ARQUIVO, 1);
+        let _ = std::fs::remove_file(pid_arquivo());
+        let cauda = ultimas_linhas(log_arquivo(), 1);
         crate::processos::concluir_rodando(codigo, &cauda);
         if let Ok(mut f) = FECHOU.lock() {
             *f = Some(format!("fechou|{codigo}|{cauda}"));
@@ -230,7 +242,7 @@ pub fn rodar_em(
         .parent()
         .map(Path::to_path_buf)
         .ok_or("erro: sem raiz do projeto".to_string())?;
-    let log = std::fs::File::create(LOG_ARQUIVO).map_err(|e| format!("erro: log: {e}"))?;
+    let log = std::fs::File::create(log_arquivo()).map_err(|e| format!("erro: log: {e}"))?;
     if !tem_bin(bin) {
         return Err(format!("erro: sem {bin}: instale o clickable"));
     }
@@ -253,7 +265,7 @@ pub fn rodar_em(
         {
             None => {} // vivo por enquanto: continua observando
             Some(saida) => {
-                let cauda = ultimas_linhas(LOG_ARQUIVO, 3);
+                let cauda = ultimas_linhas(log_arquivo(), 3);
                 let codigo = saida.code().map_or("sinal".to_string(), |c| c.to_string());
                 let pasta = raiz.to_string_lossy().to_string();
                 if let Ok(id) = crate::processos::iniciar(&format!("{bin} desktop"), &pasta) {
@@ -265,13 +277,13 @@ pub fn rodar_em(
             }
         }
     }
-    std::fs::write(PID_ARQUIVO, filho.id().to_string()).map_err(|e| format!("erro: pid: {e}"))?;
+    std::fs::write(pid_arquivo(), filho.id().to_string()).map_err(|e| format!("erro: pid: {e}"))?;
     if let Ok(mut f) = FECHOU.lock() {
         *f = None;
     }
     let _ = crate::processos::iniciar(&format!("{bin} desktop"), &raiz.to_string_lossy());
     vigiar(filho);
-    Ok(LOG_ARQUIVO.to_string())
+    Ok(log_arquivo().to_string())
 }
 
 /// Últimas linhas do arquivo (uma linha quando vazio/ilegível).
@@ -343,7 +355,7 @@ mod tests {
     fn copia_amostra(nome: &str) -> PathBuf {
         let base = std::env::temp_dir().join(format!("ustudio-t42-{nome}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
-        let fonte = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample/qml");
+        let fonte = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/amostra/qml");
         copiar(&fonte, &base).expect("copia a amostra");
         base
     }
@@ -433,7 +445,7 @@ mod tests {
         let itens = crate::processos::listar_em(&arq, 10);
         assert_eq!(itens.len(), 1, "{itens:?}");
         assert_eq!(crate::processos::estado(&itens[0]), "rodando");
-        super::parar_em(PID_ARQUIVO).expect("para");
+        super::parar_em(pid_arquivo()).expect("para");
         let itens = crate::processos::listar_em(&arq, 10);
         assert_eq!(crate::processos::estado(&itens[0]), "falhou (143)");
         voltar_registro(antes);
@@ -506,7 +518,7 @@ mod tests {
             perm.set_mode(0o755);
             std::fs::set_permissions(&fecha, perm).expect("x");
         }
-        let _ = std::fs::remove_file(PID_ARQUIVO);
+        let _ = std::fs::remove_file(pid_arquivo());
         let origem = copia_amostra("fecha");
         let bin = fecha.to_str().expect("texto");
         rodar_em(&estado_em(origem.clone()), bin, None).expect("despacha");
@@ -521,7 +533,7 @@ mod tests {
         }
         assert_eq!(visto, "fechou|0|tchau");
         assert_eq!(estado(), "", "o aviso sai uma vez só");
-        assert!(!Path::new(PID_ARQUIVO).exists(), "pid limpo");
+        assert!(!Path::new(pid_arquivo()).exists(), "pid limpo");
         rodar_em(&estado_em(origem), bin, None).expect("roda de novo");
         assert!(parar().starts_with("ok|"), "para");
         std::thread::sleep(std::time::Duration::from_millis(300));
@@ -622,8 +634,8 @@ mod tests {
         let origem = copia_amostra("despacha");
         let log =
             rodar_em(&estado_em(origem.clone()), dorme.to_str().expect("texto"), None).expect("despacha");
-        assert_eq!(log, LOG_ARQUIVO);
-        let pid: u32 = std::fs::read_to_string(PID_ARQUIVO)
+        assert_eq!(log, log_arquivo());
+        let pid: u32 = std::fs::read_to_string(pid_arquivo())
             .expect("pid")
             .trim()
             .parse()
@@ -632,7 +644,7 @@ mod tests {
         let _ = std::process::Command::new("kill")
             .arg(pid.to_string())
             .output();
-        let _ = std::fs::remove_file(PID_ARQUIVO);
+        let _ = std::fs::remove_file(pid_arquivo());
         let erro =
             rodar_em(&estado_em(origem), cai.to_str().expect("texto"), None).expect_err("cai cedo");
         assert!(

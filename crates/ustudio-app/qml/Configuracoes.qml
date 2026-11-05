@@ -29,9 +29,6 @@ Dialogo {
     property bool desligarVms: true
     property string clickable: ""
     property string arch: ""
-    property string tamanhoFonte: ""
-    property bool salvamentoAutomatico: true
-    property string limiteTelemetria: ""
 
     // Tema Global (M9.1): a única fonte de tokens da ferramenta.
     Estilo {
@@ -48,9 +45,7 @@ Dialogo {
                       ponte.valor("pasta_imagens"), ponte.valor("ram_padrao"),
                       ponte.valor("cpus_padrao"), ponte.valor("gpu"),
                       ponte.valor("desligar_vms"), ponte.valor("clickable"),
-                      ponte.valor("arch"), ponte.valor("tamanho_fonte"),
-                      ponte.valor("salvamento_automatico"),
-                      ponte.valor("limite_telemetria")];
+                      ponte.valor("arch")];
         for (var i = 0; i < campos.length; i++) {
             if (campos[i].indexOf("erro: ") === 0) {
                 erro = campos[i];
@@ -71,9 +66,6 @@ Dialogo {
         desligarVms = campos[10] === "true";
         clickable = campos[11];
         arch = campos[12];
-        tamanhoFonte = campos[13];
-        salvamentoAutomatico = campos[14] === "true";
-        limiteTelemetria = campos[15];
         visible = true;
     }
 
@@ -161,19 +153,6 @@ Dialogo {
         marcado: salvarAuto
         onAlternado: { definir("salvar_auto", marcado ? "true" : "false"); salvarAuto = marcado; }
     }
-    Marcador {
-        text: "Salvamento automático global"
-        marcado: salvamentoAutomatico
-        onAlternado: { definir("salvamento_automatico", marcado ? "true" : "false"); salvamentoAutomatico = marcado; }
-    }
-    Text { text: "Tamanho da fonte (px)"; color: estilo.textoSecundario }
-    CampoTexto {
-        width: 80
-        text: tamanhoFonte
-        exemplo: "14"
-        onAccepted: definir("tamanho_fonte", text)
-        onParou: definir("tamanho_fonte", text)
-    }
 
     Grupo { text: "Emulador" }
     Text { text: "Pasta das imagens"; color: estilo.textoSecundario }
@@ -237,16 +216,6 @@ Dialogo {
         valor: arch
         opcoes: [{ valor: "all", nome: "Todas (all)" }, { valor: "amd64", nome: "amd64" }]
         onEscolhido: { definir("arch", valor); arch = valor; }
-    }
-
-    Grupo { text: "Telemetria" }
-    Text { text: "Teto de eventos guardados (0 = nada guarda)"; color: estilo.textoSecundario }
-    CampoTexto {
-        width: 110
-        text: limiteTelemetria
-        exemplo: "1000"
-        onAccepted: definir("limite_telemetria", text)
-        onParou: definir("limite_telemetria", text)
     }
 
     Grupo { text: "Ambiente" }

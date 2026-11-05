@@ -379,6 +379,8 @@ Seção da coluna direita (dobrada ao abrir) com duas verificações. O selo ao 
 | `loja-desktop` | `.desktop` com `[Desktop Entry]`, `Name`, `Exec`, `Icon` e `Type` |
 | `loja-icone` | o ícone apontado pelo `Icon` existe no disco |
 
+Permissões **reservadas** da lista oficial (Bluetooth, contatos, calendário, arquivos de música/foto/vídeo…) aparecem como lembrete `loja-reservada`: não barram o pacote nem o `ustudio check`, mas avisam que a OpenStore faz revisão manual desses apps.
+
 Cada aviso da loja mostra o `arquivo:linha` exato e "Por quê?". Não há "Corrigir": o conserto é no manifesto, no apparmor, no `.desktop` ou no ícone. Projeto criado pelo Novo projeto (T2) já nasce passando nas 7.
 
 ### T3.11 Avisos (Central de Alertas)

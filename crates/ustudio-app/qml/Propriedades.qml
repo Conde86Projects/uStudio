@@ -850,6 +850,7 @@ Column {
         Component {
             id: cLista
             Seletor {
+                nomear: painel.nomeDe
                 width: linha.width
                 valor: linha.item.atual
                 vazio: painel.padraoLimpo(linha.item.padrao)
@@ -872,6 +873,7 @@ Column {
                 spacing: 4
                 property bool hex: false
                 Seletor {
+                    nomear: painel.nomeDe
                     width: parent.width
                     valor: linha.item.atual
                     vazio: painel.padraoLimpo(linha.item.padrao)
@@ -909,7 +911,7 @@ Column {
                             width: parent.width / linha.opcoes.length
                             height: parent.height
                             color: ativo ? estilo.selecao : (toqueAl.containsMouse ? estilo.superficie : "transparent")
-                            Desenho {
+                            IconeAlinhamento {
                                 anchors.centerIn: parent
                                 qual: modelData
                                 cor: parent.ativo ? estilo.textoForte : estilo.textoSecundario
@@ -1105,6 +1107,7 @@ Column {
                             onParou: if (text !== "" && text !== modelData.texto) acoes.trocar(index, "texto", text)
                         }
                         Seletor {
+                            nomear: painel.nomeDe
                             width: 96
                             valor: modelData.destino
                             vazio: "destino"
@@ -1192,6 +1195,7 @@ Column {
                             onTextChanged: esquema.rascunho[index].nome = text
                         }
                         Seletor {
+                            nomear: painel.nomeDe
                             width: 110
                             valor: modelData.tipo
                             opcoes: [
@@ -1446,207 +1450,6 @@ Column {
         }
         onAccepted: gravarLado()
         onParou: gravarLado()
-    }
-
-    // Interruptor do uStudio.
-    component Chave: Rectangle {
-        property bool ligado: false
-        signal alternado()
-        width: 34
-        height: 18
-        radius: 9
-        color: ligado ? estilo.acento : estilo.superficie
-        Rectangle {
-            width: 14
-            height: 14
-            radius: 7
-            y: 2
-            x: parent.ligado ? parent.width - width - 2 : 2
-            color: estilo.textoForte
-            Behavior on x { NumberAnimation { duration: estilo.duracaoRapida } }
-        }
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: parent.alternado()
-        }
-    }
-
-    // Ícone de alinhamento desenhado em traços (sem depender de fonte).
-    component Desenho: Item {
-        property string qual: ""
-        property color cor: estilo.textoSecundario
-        readonly property bool vertical: qual.indexOf("Top") >= 0 || qual.indexOf("VCenter") >= 0
-                                         || qual.indexOf("Bottom") >= 0
-        width: 14
-        height: 12
-        Repeater {
-            model: parent.vertical ? 1 : 3
-            delegate: Rectangle {
-                readonly property var pai: parent
-                height: 2
-                radius: 1
-                color: pai.cor
-                y: pai.vertical ? (pai.qual.indexOf("Top") >= 0 ? 0
-                                   : (pai.qual.indexOf("Bottom") >= 0 ? pai.height - 2 : pai.height / 2 - 1))
-                                : index * 5
-                width: (pai.vertical || pai.qual.indexOf("Justify") >= 0 || index === 1)
-                       ? pai.width : pai.width * 0.6
-                x: pai.qual.indexOf("Right") >= 0 ? pai.width - width
-                   : (pai.qual.indexOf("HCenter") >= 0 ? (pai.width - width) / 2 : 0)
-            }
-        }
-        Rectangle {
-            visible: parent.vertical
-            anchors.fill: parent
-            color: "transparent"
-            border.color: parent.cor
-            opacity: 0.4
-        }
-    }
-
-    // Lista com o valor atual e um menu das opções (com amostra de cor).
-    component Seletor: Rectangle {
-        id: seletor
-        property string valor: ""
-        property string vazio: ""
-        property var opcoes: []
-        property string rodape: ""
-        signal escolhido(string valor)
-        signal rodapeEscolhido()
-        height: 28
-        radius: estilo.raioPequeno
-        color: estilo.campo
-        border.color: menu.visible ? estilo.acento : estilo.bordaCampo
-
-        function achar(v) {
-            for (var i = 0; i < opcoes.length; i++) if (opcoes[i].valor === v) return opcoes[i];
-            return null;
-        }
-        readonly property var escolhida: achar(valor)
-
-        Rectangle {
-            id: amostraAtual
-            visible: seletor.escolhida !== null && seletor.escolhida.amostra !== ""
-            anchors {
-                left: parent.left
-                leftMargin: 8
-                verticalCenter: parent.verticalCenter
-            }
-            width: 12
-            height: 12
-            radius: 2
-            color: visible ? seletor.escolhida.amostra : "transparent"
-            border.color: estilo.linha
-        }
-        Text {
-            anchors {
-                left: amostraAtual.visible ? amostraAtual.right : parent.left
-                leftMargin: 8
-                right: seta.left
-                rightMargin: 4
-                verticalCenter: parent.verticalCenter
-            }
-            text: seletor.escolhida ? seletor.escolhida.nome
-                  : (seletor.valor !== "" ? painel.nomeDe(seletor.valor) : seletor.vazio)
-            color: (seletor.escolhida || seletor.valor !== "") ? estilo.texto : estilo.textoApagado
-            elide: Text.ElideRight
-        }
-        Text {
-            id: seta
-            anchors {
-                right: parent.right
-                rightMargin: 8
-                verticalCenter: parent.verticalCenter
-            }
-            text: "▾"
-            color: estilo.textoSecundario
-        }
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: menu.open()
-        }
-        QQC.Popup {
-            id: menu
-            y: seletor.height + 2
-            width: Math.max(seletor.width, 180)
-            height: Math.min(itens.implicitHeight + 8, 320)
-            padding: 4
-            background: Rectangle {
-                color: estilo.cartao
-                border.color: estilo.linha
-                radius: estilo.raioPequeno
-            }
-            contentItem: Flickable {
-                clip: true
-                contentHeight: itens.implicitHeight
-                Column {
-                    id: itens
-                    width: parent.width
-                    Repeater {
-                        model: seletor.opcoes
-                        delegate: Rectangle {
-                            width: itens.width
-                            height: modelData.grupo ? 22 : 26
-                            color: modelData.grupo ? "transparent"
-                                   : (toqueOp.containsMouse ? estilo.superficie
-                                      : (modelData.valor === seletor.valor ? estilo.selecao : "transparent"))
-                            Rectangle {
-                                visible: !modelData.grupo && modelData.amostra !== ""
-                                x: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 12
-                                height: 12
-                                radius: 2
-                                color: visible ? modelData.amostra : "transparent"
-                                border.color: estilo.linha
-                            }
-                            Text {
-                                x: modelData.grupo ? 8 : (modelData.amostra !== "" ? 28 : 8)
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.grupo ? modelData.grupo : modelData.nome
-                                color: modelData.grupo ? estilo.textoApagado : estilo.texto
-                                font.pixelSize: modelData.grupo ? estilo.tamanhoMiudo : estilo.tamanhoMedio
-                            }
-                            MouseArea {
-                                id: toqueOp
-                                anchors.fill: parent
-                                enabled: !modelData.grupo
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    menu.close();
-                                    seletor.escolhido(modelData.valor);
-                                }
-                            }
-                        }
-                    }
-                    Rectangle {
-                        visible: seletor.rodape !== ""
-                        width: itens.width
-                        height: 26
-                        color: toqueRodape.containsMouse ? estilo.superficie : "transparent"
-                        Text {
-                            x: 8
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: seletor.rodape
-                            color: estilo.elo
-                        }
-                        MouseArea {
-                            id: toqueRodape
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                menu.close();
-                                seletor.rodapeEscolhido();
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     // Destinos de uma ação: Voltar e as páginas do projeto.

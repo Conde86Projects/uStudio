@@ -470,7 +470,7 @@ mod tests {
     #[test]
     fn abrir_amostra() {
         let raiz =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample");
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/amostra");
         let projeto = abrir(&raiz).expect("amostra abre");
         assert!(
             projeto.paginas.iter().any(|p| p == "LoginPage.qml"),

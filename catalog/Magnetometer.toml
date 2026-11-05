@@ -1,6 +1,7 @@
 type = "Magnetometer"
 label = "Magnetômetro"
 group = "Sensores"
+import = "import QtSensors 5.0"
 aceita_filhos = false
 sinais = ["readingChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

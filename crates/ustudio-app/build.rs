@@ -31,6 +31,9 @@ fn main() {
             .qml_file("qml/Marcador.qml")
             .qml_file("qml/ItemMenu.qml")
             .qml_file("qml/Avisos.qml")
+            .qml_file("qml/Seletor.qml")
+            .qml_file("qml/Chave.qml")
+            .qml_file("qml/IconeAlinhamento.qml")
             .qml_file("qml/Estilo.qml"),
     )
     .files([

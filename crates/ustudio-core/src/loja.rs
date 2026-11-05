@@ -256,6 +256,62 @@ fn avisa_hooks(valor: &serde_json::Value, texto: &str, raiz: &Path, avisos: &mut
     }
 }
 
+/// Grupos AppArmor "reserved" da lista oficial (docs.ubports.com, AppArmor
+/// Policy Groups): a OpenStore aceita, mas com revisão manual.
+const RESERVADOS: &[&str] = &[
+    "bluetooth",
+    "calendar",
+    "contacts",
+    "debug",
+    "document_files",
+    "document_files_read",
+    "history",
+    "music_files",
+    "music_files_read",
+    "picture_files",
+    "picture_files_read",
+    "video_files",
+    "video_files_read",
+];
+
+/// Lembretes que não barram a loja nem o pacote (regra `loja-reservada`):
+/// cada grupo reservado nos `.apparmor` da raiz, na linha em que aparece.
+#[must_use]
+pub fn lembretes(raiz: &Path) -> Vec<AvisoLoja> {
+    let Ok(entradas) = std::fs::read_dir(raiz) else {
+        return Vec::new();
+    };
+    let mut arquivos: Vec<_> = entradas
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "apparmor"))
+        .collect();
+    arquivos.sort();
+    let mut notas = Vec::new();
+    for caminho in arquivos {
+        let Ok(texto) = std::fs::read_to_string(&caminho) else {
+            continue;
+        };
+        let Ok(valor) = serde_json::from_str::<serde_json::Value>(&texto) else {
+            continue;
+        };
+        let grupos = valor.get("policy_groups").and_then(|v| v.as_array());
+        for grupo in grupos.into_iter().flatten().filter_map(|g| g.as_str()) {
+            if RESERVADOS.contains(&grupo) {
+                notas.push(AvisoLoja {
+                    arquivo: relativo(raiz, &caminho),
+                    linha: linha_de(&texto, grupo),
+                    regra: "loja-reservada",
+                    mensagem: format!(
+                        "permissão \"{grupo}\" é reservada: a OpenStore aceita, mas com revisão manual"
+                    ),
+                    saiba_mais: "docs.ubports.com: AppArmor Policy Groups",
+                });
+            }
+        }
+    }
+    notas
+}
+
 /// Regra `loja-apparmor`: JSON com `policy_groups` e `policy_version`.
 fn avisa_apparmor(raiz: &Path, caminho: &Path, avisos: &mut Vec<AvisoLoja>) {
     let arquivo = relativo(raiz, caminho);
@@ -374,6 +430,41 @@ mod tests {
             verificar(&base).iter().all(|a| !a.saiba_mais.is_empty()),
             "todo aviso cita a fonte"
         );
+    }
+
+    /// Permissão reservada (Bluetooth…) não barra a loja nem o pacote: vira
+    /// lembrete, porque a OpenStore faz revisão manual desses apps.
+    #[test]
+    fn reservada_vira_lembrete_sem_barrar() {
+        let base = std::env::temp_dir().join(format!("ustudio-reservada-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta");
+        for entrada in std::fs::read_dir(pasta("completo")).expect("completo") {
+            let caminho = entrada.expect("entrada").path();
+            if caminho.is_file() {
+                std::fs::copy(&caminho, base.join(caminho.file_name().expect("nome"))).expect("copia");
+            } else {
+                let destino = base.join(caminho.file_name().expect("nome"));
+                std::fs::create_dir_all(&destino).expect("pasta");
+                for f in std::fs::read_dir(&caminho).expect("sub") {
+                    let f = f.expect("f").path();
+                    std::fs::copy(&f, destino.join(f.file_name().expect("n"))).expect("copia");
+                }
+            }
+        }
+        std::fs::write(
+            base.join("amostra.apparmor"),
+            "{\n    \"policy_groups\": [\n        \"networking\",\n        \"bluetooth\"\n    ],\n    \"policy_version\": 20.04\n}\n",
+        )
+        .expect("apparmor");
+        assert!(verificar(&base).is_empty(), "não barra");
+        let notas = lembretes(&base);
+        assert_eq!(notas.len(), 1, "{notas:?}");
+        assert_eq!(notas[0].regra, "loja-reservada");
+        assert_eq!(notas[0].linha, 4, "aponta a linha");
+        assert!(notas[0].mensagem.contains("bluetooth"), "{}", notas[0].mensagem);
+        assert!(lembretes(&pasta("completo")).is_empty(), "comum não lembra");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// Projeto íntegro passa limpo.

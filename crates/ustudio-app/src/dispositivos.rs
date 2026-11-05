@@ -3434,7 +3434,7 @@ mod testes {
         assert!(pasta.is_dir());
         // 7. T6: o log chega e vira Botão clicável.
         let projeto = casa.join("app");
-        let amostra = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample");
+        let amostra = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/amostra");
         crate::console::copiar_dir(&amostra, &projeto).expect("copiar");
         let origem = projeto.join("qml");
         if crate::stage::PRONTO.get().is_none() {

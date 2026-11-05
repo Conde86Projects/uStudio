@@ -9,15 +9,27 @@ use std::process::{Command, Stdio};
 
 use crate::stage::EstadoCanvas;
 
-/// Arquivo do PID do `clickable build` em execução.
-const PID_ARQUIVO: &str = "/tmp/ustudio-empacotar.pid";
-/// Saída do `clickable build` (o Console lê daqui).
-const LOG_ARQUIVO: &str = "/tmp/ustudio-empacotar.log";
+
+/// PID do processo em execução, na pasta privada da janela.
+fn pid_arquivo() -> &'static str {
+    static CAMINHO: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CAMINHO.get_or_init(|| {
+        crate::stage::pasta_privada().join("empacotar.pid").to_string_lossy().to_string()
+    })
+}
+
+/// Saída do processo (o Console lê daqui), na pasta privada da janela.
+fn log_arquivo() -> &'static str {
+    static CAMINHO: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CAMINHO.get_or_init(|| {
+        crate::stage::pasta_privada().join("empacotar.log").to_string_lossy().to_string()
+    })
+}
 
 /// Caminho do log ativo (o Console faz a cauda).
 #[must_use]
 pub fn caminho_log() -> &'static str {
-    LOG_ARQUIVO
+    log_arquivo()
 }
 
 /// Para o `clickable build` em execução (`"ok|parado (pid N)"`).
@@ -61,7 +73,7 @@ pub fn parar_em(pid_arquivo: &str) -> Result<String, String> {
 
 /// Para pelo `PRONTO` (`"ok|…"` ou `"erro: …"`).
 pub fn parar() -> String {
-    match parar_em(PID_ARQUIVO) {
+    match parar_em(pid_arquivo()) {
         Ok(msg) => format!("ok|{msg}"),
         Err(e) => format!("erro: {e}"),
     }
@@ -79,7 +91,7 @@ const ESPERA_FALHA: u32 = 20;
 
 /// PID em execução (`None` quando ausente, ilegível ou morto).
 fn pid_vivo() -> Option<u32> {
-    let texto = std::fs::read_to_string(PID_ARQUIVO).ok()?;
+    let texto = std::fs::read_to_string(pid_arquivo()).ok()?;
     let pid: u32 = texto.trim().parse().ok()?;
     (!crate::rodar::processo_morto(pid)).then_some(pid)
 }
@@ -106,14 +118,14 @@ fn vigiar(mut filho: std::process::Child) {
     let pid = filho.id();
     std::thread::spawn(move || {
         let codigo = filho.wait().ok().and_then(|s| s.code()).unwrap_or(143);
-        let ainda_nosso = std::fs::read_to_string(PID_ARQUIVO)
+        let ainda_nosso = std::fs::read_to_string(pid_arquivo())
             .map(|t| t.trim() == pid.to_string())
             .unwrap_or(false);
         if !ainda_nosso {
             return; // parado de propósito (ou trocado): nada a avisar
         }
-        let _ = std::fs::remove_file(PID_ARQUIVO);
-        let cauda = crate::rodar::ultimas_linhas(LOG_ARQUIVO, 1);
+        let _ = std::fs::remove_file(pid_arquivo());
+        let cauda = crate::rodar::ultimas_linhas(log_arquivo(), 1);
         crate::processos::concluir_rodando(codigo, &cauda);
         if let Ok(mut f) = PRONTO.lock() {
             *f = Some(format!("pronto|{codigo}|{cauda}"));
@@ -140,7 +152,7 @@ pub fn empacotar_em(estado: &EstadoCanvas, bin: &str) -> Result<String, String> 
         .parent()
         .map(Path::to_path_buf)
         .ok_or("erro: sem raiz do projeto".to_string())?;
-    let log = std::fs::File::create(LOG_ARQUIVO).map_err(|e| format!("erro: log: {e}"))?;
+    let log = std::fs::File::create(log_arquivo()).map_err(|e| format!("erro: log: {e}"))?;
     if !crate::rodar::tem_bin(bin) {
         return Err(format!("erro: sem {bin}: instale o clickable"));
     }
@@ -163,7 +175,7 @@ pub fn empacotar_em(estado: &EstadoCanvas, bin: &str) -> Result<String, String> 
         {
             None => {} // vivo por enquanto: continua observando
             Some(saida) => {
-                let cauda = crate::rodar::ultimas_linhas(LOG_ARQUIVO, 3);
+                let cauda = crate::rodar::ultimas_linhas(log_arquivo(), 3);
                 let codigo = saida.code().map_or("sinal".to_string(), |c| c.to_string());
                 let pasta = raiz.to_string_lossy().to_string();
                 if let Ok(id) = crate::processos::iniciar(&format!("{bin} build"), &pasta) {
@@ -175,13 +187,13 @@ pub fn empacotar_em(estado: &EstadoCanvas, bin: &str) -> Result<String, String> 
             }
         }
     }
-    std::fs::write(PID_ARQUIVO, filho.id().to_string()).map_err(|e| format!("erro: pid: {e}"))?;
+    std::fs::write(pid_arquivo(), filho.id().to_string()).map_err(|e| format!("erro: pid: {e}"))?;
     if let Ok(mut f) = PRONTO.lock() {
         *f = None;
     }
     let _ = crate::processos::iniciar(&format!("{bin} build"), &raiz.to_string_lossy());
     vigiar(filho);
-    Ok(LOG_ARQUIVO.to_string())
+    Ok(log_arquivo().to_string())
 }
 
 /// Frameworks clickable aceitos pela fábrica de manifestos (M33.1):
@@ -919,7 +931,7 @@ mod tests {
             std::env::temp_dir().join(format!("ustudio-t15-{nome}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let fonte =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample/qml");
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/amostra/qml");
         copiar(&fonte, &base).expect("copia a amostra");
         base
     }
@@ -980,7 +992,7 @@ mod tests {
         let origem = copia_amostra("ok");
         let log = super::empacotar_em(&estado_em(origem), ok.to_str().expect("texto"))
             .expect("despacha");
-        assert_eq!(log, super::LOG_ARQUIVO);
+        assert_eq!(log, super::log_arquivo());
         let mut estado = String::new();
         for _ in 0..50 {
             estado = super::estado();
@@ -991,7 +1003,7 @@ mod tests {
         }
         assert!(estado.starts_with("pronto|0|"), "{estado}");
         assert!(estado.contains("build-ok"), "{estado}");
-        let cauda = std::fs::read_to_string(super::LOG_ARQUIVO).expect("log");
+        let cauda = std::fs::read_to_string(super::log_arquivo()).expect("log");
         assert!(cauda.contains("build-ok"), "{cauda}");
     }
 

@@ -1,6 +1,7 @@
 type = "HapticsEffect"
 label = "Efeito háptico"
 group = "Feedback"
+import = "import QtFeedback 5.0"
 aceita_filhos = false
 sinais = ["stateChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

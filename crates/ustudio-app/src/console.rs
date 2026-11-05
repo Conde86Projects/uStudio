@@ -359,7 +359,7 @@ mod testes {
         let base = std::env::temp_dir().join(nome);
         let _ = std::fs::remove_dir_all(&base);
         let fonte =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas/sample");
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/amostra");
         copiar_dir(&fonte, &base).expect("copia a amostra");
         base.join("qml")
     }
