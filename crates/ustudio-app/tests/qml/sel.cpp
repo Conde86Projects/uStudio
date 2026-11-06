@@ -68,6 +68,17 @@ int main(int argc, char **argv) {
     QTest::mouseRelease(&view, Qt::LeftButton, {}, QPoint(300, 32));
     QTest::qWait(50);
     relatar("arvore-dentro", chamar(raiz, "chamadasJ").split(",").last(), "mover us:A.qml#2 us:A.qml#1 2");
+    // Seta do "form" (1ª linha, canto direito da Árvore): recolhe os 2
+    // filhos; de novo, mostra. Selecionar um filho escondido abre o pai.
+    QTest::mouseClick(&view, Qt::LeftButton, {}, QPoint(376, 32));
+    QTest::qWait(30);
+    QString fechado = chamar(raiz, "visiveis");
+    QTest::mouseClick(&view, Qt::LeftButton, {}, QPoint(376, 32));
+    QTest::qWait(30);
+    QString aberto = chamar(raiz, "visiveis");
+    QTest::mouseClick(&view, Qt::LeftButton, {}, QPoint(376, 32));
+    QTest::qWait(30);
+    relatar("arvore-recolher", fechado + "|" + aberto + "|" + chamar(raiz, "selecionarCaixa"), "1|3|3");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

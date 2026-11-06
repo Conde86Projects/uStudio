@@ -46,6 +46,7 @@ Item {
 
     // Árvore ao lado da página (x 240): o botão direito pede o mesmo menu.
     Designer.Arvore {
+        id: arv
         objectName: "arvore"
         comTitulo: false
         x: 240
@@ -67,6 +68,8 @@ Item {
 
     property string menu: ""
     function estado() { return camada.chaveSel + "|" + raiz.menu; }
+    function visiveis() { return arv.ocultas.filter(function (o) { return !o; }).length; }
+    function selecionarCaixa() { camada.chaveSel = ""; camada.selecionar("us:A.qml#2"); return visiveis(); }
     function chamadasJ() { return ponteFalsa.chamadas.join(","); }
     function excluir() {
         var ok = camada.excluirSelecionado();

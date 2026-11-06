@@ -41,6 +41,53 @@ Column {
         return saida;
     }
 
+    // ── Recolher e expandir ─────────────────────────────────────────
+    // A seta à direita de quem tem filhos esconde ou mostra o que está
+    // dentro. Guardado pelo id (sem id, pela chave), que não muda quando
+    // outro componente sai ou entra.
+    property var fechados: ({})
+    function marca(i) {
+        var p = lista[i].texto.split(" · ")[0];
+        return p.indexOf("(sem id)") >= 0 ? lista[i].chave : p;
+    }
+    function temFilhos(i) { return i + 1 < lista.length && lista[i + 1].prof > lista[i].prof; }
+    function alternar(i) {
+        var f = Object.assign({}, fechados);
+        if (f[marca(i)]) delete f[marca(i)];
+        else f[marca(i)] = true;
+        fechados = f;
+    }
+    // Linhas escondidas por um pai recolhido (uma passada na lista).
+    readonly property var ocultas: {
+        var saida = [];
+        var ate = -1;   // profundidade do recolhido em vigor
+        for (var i = 0; i < lista.length; i++) {
+            var dentro = ate >= 0 && lista[i].prof > ate;
+            if (!dentro) ate = -1;
+            saida.push(dentro);
+            if (!dentro && fechados[marca(i)] && temFilhos(i)) ate = lista[i].prof;
+        }
+        return saida;
+    }
+    // O selecionado no canvas sempre aparece: os pais recolhidos abrem.
+    Connections {
+        target: camada
+        function onChaveSelChanged() {
+            var i = -1;
+            for (var k = 0; k < arvore.lista.length; k++)
+                if (arvore.lista[k].chave === camada.chaveSel) i = k;
+            if (i < 0 || !arvore.ocultas[i]) return;
+            var f = Object.assign({}, arvore.fechados);
+            for (var j = i - 1, prof = arvore.lista[i].prof; j >= 0; j--) {
+                if (arvore.lista[j].prof < prof) {
+                    delete f[arvore.marca(j)];
+                    prof = arvore.lista[j].prof;
+                }
+            }
+            arvore.fechados = f;
+        }
+    }
+
     // ── Arrastar para mudar de lugar ────────────────────────────────
     // Soltar na metade de cima de uma linha põe antes dela; na de baixo,
     // depois; no meio de um contêiner (Column, Row…), dentro, no fim.
@@ -119,6 +166,8 @@ Column {
         // Linha `id · Tipo` (sem id: `Tipo (sem id)`), recuada pelo nível.
         delegate: Rectangle {
             readonly property int linha: index
+            // Column não reserva espaço para quem está invisível.
+            visible: !arvore.ocultas[index]
             property bool escolhido: camada && camada.chaveSel === modelData.chave
             property var partes: modelData.texto.split(" · ")
             width: arvore.width
@@ -142,7 +191,7 @@ Column {
                 anchors {
                     left: parent.left
                     leftMargin: 6 + modelData.prof * 14
-                    right: parent.right
+                    right: seta.left
                     verticalCenter: parent.verticalCenter
                 }
                 text: partes[0].indexOf("(sem id)") >= 0 || partes.length < 2
@@ -184,6 +233,27 @@ Column {
                         print("ÁRVORE: " + modelData.chave);
                         if (mouse.button === Qt.RightButton) arvore.menuPedido(toque, mouse.x, mouse.y);
                     }
+                }
+            }
+
+            // ▾ aberto / ▸ recolhido (só em quem tem filhos). Fica por cima
+            // da área da linha: o clique aqui não seleciona.
+            Text {
+                id: seta
+                objectName: "seta:" + modelData.chave
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                width: 16
+                horizontalAlignment: Text.AlignHCenter
+                text: arvore.temFilhos(index) ? (arvore.fechados[arvore.marca(index)] ? "▸" : "▾") : ""
+                color: estilo.textoSecundario
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    enabled: arvore.temFilhos(index)
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: arvore.alternar(index)
                 }
             }
         }
