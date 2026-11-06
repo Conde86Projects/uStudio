@@ -56,6 +56,10 @@ pub mod ponte {
         #[qinvokable]
         fn abrir_projeto(self: Pin<&mut Self>, caminho: QString) -> QString;
 
+        /// Pasta do projeto aberto no canvas (`""` sem projeto).
+        #[qinvokable]
+        fn raiz_aberta(self: Pin<&mut Self>) -> QString;
+
         /// Subpastas para o seletor do Abrir… (`"ok|abs|sub…"` ou `"erro: …"`).
         #[qinvokable]
         fn pastas(self: Pin<&mut Self>, caminho: QString) -> QString;
@@ -649,6 +653,16 @@ impl ponte::Ponte {
             Ok(id) if crate::notificacoes::dispensar_aviso(id) => QString::from("ok"),
             _ => QString::from("erro: sem aviso"),
         }
+    }
+
+    /// Pasta do projeto aberto no canvas (`""` sem projeto).
+    pub fn raiz_aberta(self: Pin<&mut Self>) -> QString {
+        let raiz = crate::stage::PRONTO
+            .get()
+            .and_then(|m| m.lock().ok())
+            .and_then(|estado| raiz_projeto(&estado.origem))
+            .map(|r| std::fs::canonicalize(&r).unwrap_or(r)); // como nos recentes
+        QString::from(&raiz.map(|r| r.to_string_lossy().into_owned()).unwrap_or_default())
     }
 
     pub fn abrir_pagina(mut self: Pin<&mut Self>, nome: QString) -> QString {

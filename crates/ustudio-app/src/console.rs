@@ -255,18 +255,7 @@ mod testes {
     /// o jornal), com a linha de argv primeiro para conferir a chamada.
     fn ssh_falso(base: &Path) -> PathBuf {
         let ssh = base.join("ssh");
-        std::fs::write(
-            &ssh,
-            "#!/bin/sh\necho \"$@\"\necho 'LoginPage.qml:15: ReferenceError: quebrou'\necho 'tudo ok'\n",
-        )
-        .expect("stub");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perm = std::fs::metadata(&ssh).expect("meta").permissions();
-            perm.set_mode(0o755);
-            std::fs::set_permissions(&ssh, perm).expect("x");
-        }
+        crate::teste_util::executavel(&ssh, "#!/bin/sh\necho \"$@\"\necho 'LoginPage.qml:15: ReferenceError: quebrou'\necho 'tudo ok'\n");
         ssh
     }
 

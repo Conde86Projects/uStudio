@@ -7,6 +7,8 @@ pub mod ambiente;
 // O criar_projeto da ponte leva um parâmetro por campo do formulário.
 #[allow(clippy::too_many_arguments)]
 pub mod bridge;
+#[cfg(test)]
+pub mod teste_util;
 pub mod notificacoes;
 pub mod configuracao;
 pub mod console;
@@ -157,8 +159,7 @@ fn main() {
             // Aberto pela linha de comando também entra nos recentes (a captura
             // de teste, sem janela, não conta).
             if !std::env::args().any(|a| a.starts_with("--captura")) {
-                let absoluta = std::fs::canonicalize(&pasta).unwrap_or_else(|_| pasta.clone());
-                crate::recentes::tocar(&absoluta.to_string_lossy());
+                crate::recentes::tocar(&pasta.to_string_lossy());
             }
             let Some(pagina) = projeto.home.or_else(|| projeto.paginas.first().cloned()) else {
                 let e = "sem páginas em qml/pages".to_string();
@@ -201,6 +202,8 @@ fn ligar() {
     if let Some(app) = app.as_mut() {
         app.exec();
     }
+    // A pasta da sessão mora na RAM (XDG_RUNTIME_DIR): não sobra ao fechar.
+    let _ = std::fs::remove_dir_all(stage::pasta_privada());
 }
 
 #[cfg(test)]

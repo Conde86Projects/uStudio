@@ -13,7 +13,6 @@ Item {
         function recentes() {
             return "/casa/MeuApp|MeuApp|1\n/casa/Velho|Velho|0";
         }
-        function podar() { return "ok|1 removidos"; }
     }
     QtObject {
         id: ponteFalsa
@@ -74,7 +73,6 @@ Item {
         ini.aoAmbiente();
         return ponteFalsa.chamadas.join(",");
     }
-    function podarConta() { return inicioFalso.podar(); }
     function seletorAbre() {
         ini.abrir();
         ini.abrirSeletor();

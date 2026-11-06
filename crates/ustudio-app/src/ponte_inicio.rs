@@ -1,4 +1,4 @@
-//! Ponte do início (T1, #38): lista e poda os projetos recentes.
+//! Ponte do início (T1, #38): recentes, miniaturas e o seletor de pasta.
 
 use core::pin::Pin;
 
@@ -32,11 +32,8 @@ pub mod ponte_inicio {
         #[qinvokable]
         fn miniatura(self: Pin<&mut Self>, caminho: QString) -> QString;
 
-        /// Poda os inválidos (`"ok|N removidos"`).
-        #[qinvokable]
-        fn podar(self: Pin<&mut Self>) -> QString;
-
-        /// Abre o seletor de pasta do sistema (`"ok"`) ou `"sem-nativo"`.
+        /// Abre o seletor de pasta do sistema (`"ok"`), `"ocupado"` se já
+        /// está aberto, ou `"sem-nativo"`.
         #[qinvokable]
         fn escolher_pasta(self: Pin<&mut Self>) -> QString;
 
@@ -95,16 +92,12 @@ impl crate::ponte_inicio::ponte_inicio::PonteInicio {
         }
         QString::from(&arq.to_string_lossy().into_owned())
     }
-
-    /// Poda os inválidos (`"ok|N removidos"`).
-    pub fn podar(self: Pin<&mut Self>) -> QString {
-        let saidos = crate::recentes::podar();
-        QString::from(&format!("ok|{saidos} removidos"))
-    }
 }
 
 /// Resposta do seletor nativo, preenchida pela thread que o espera.
 static ESCOLHA: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+/// Um seletor por vez: o clique duplo no Abrir… não abre dois.
+static ABERTO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 impl crate::ponte_inicio::ponte_inicio::PonteInicio {
     /// Abre o seletor de pasta do sistema numa thread (a janela não trava).
@@ -113,6 +106,10 @@ impl crate::ponte_inicio::ponte_inicio::PonteInicio {
         let Some(cmd) = seletor_nativo(&desktop, existe_programa) else {
             return QString::from("sem-nativo");
         };
+        use std::sync::atomic::Ordering;
+        if ABERTO.swap(true, Ordering::SeqCst) {
+            return QString::from("ocupado");
+        }
         if let Ok(mut e) = ESCOLHA.lock() {
             *e = None;
         }
@@ -126,6 +123,7 @@ impl crate::ponte_inicio::ponte_inicio::PonteInicio {
             if let Ok(mut e) = ESCOLHA.lock() {
                 *e = Some(pasta.map_or("cancelado".into(), |p| format!("ok|{p}")));
             }
+            ABERTO.store(false, Ordering::SeqCst);
         });
         QString::from("ok")
     }

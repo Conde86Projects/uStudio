@@ -2179,16 +2179,7 @@ mod testes {
         // `qemu-img` falso: só materializa o overlay.
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).expect("bin");
-        std::fs::write(bin.join("qemu-img"), "#!/bin/sh\ntouch \"$8\"\n").expect("falso");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perm = std::fs::metadata(bin.join("qemu-img"))
-                .expect("meta")
-                .permissions();
-            perm.set_mode(0o755);
-            std::fs::set_permissions(bin.join("qemu-img"), perm).expect("chmod");
-        }
+        crate::teste_util::executavel(&bin.join("qemu-img"), "#!/bin/sh\ntouch \"$8\"\n");
         let caminho = std::env::var_os("PATH").unwrap_or_default();
         let novo = format!("{}:{}", bin.display(), Path::new(&caminho).display());
         std::env::set_var("PATH", &novo);
@@ -2911,20 +2902,7 @@ mod testes {
         std::fs::write(pasta_disp(&base, "cai").join("disk.qcow2"), b"falso").expect("overlay");
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).expect("bin");
-        std::fs::write(
-            bin.join("qemu-system-x86_64"),
-            "#!/bin/bash\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nexit 3\n",
-        )
-        .expect("falso");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perm = std::fs::metadata(bin.join("qemu-system-x86_64"))
-                .expect("meta")
-                .permissions();
-            perm.set_mode(0o755);
-            std::fs::set_permissions(bin.join("qemu-system-x86_64"), perm).expect("chmod");
-        }
+        crate::teste_util::executavel(&bin.join("qemu-system-x86_64"), "#!/bin/bash\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nexit 3\n");
         let qemu_antigo = std::env::var_os("USTUDIO_QEMU");
         std::env::set_var("USTUDIO_QEMU", bin.join("qemu-system-x86_64"));
         let dir = dir_imagens(&base, "");
@@ -2974,20 +2952,7 @@ mod testes {
         std::fs::write(pasta_disp(&base, "falha").join("disk.qcow2"), b"falso").expect("overlay");
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).expect("bin");
-        std::fs::write(
-            bin.join("qemu-falso"),
-            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nfor a in \"$@\"; do\n  case \"$a\" in unix:*) p=${a#unix:}; touch \"${p%%,*}\";;\n  esac\ndone\nexit 3\n",
-        )
-        .expect("falso");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perm = std::fs::metadata(bin.join("qemu-falso"))
-                .expect("meta")
-                .permissions();
-            perm.set_mode(0o755);
-            std::fs::set_permissions(bin.join("qemu-falso"), perm).expect("chmod");
-        }
+        crate::teste_util::executavel(&bin.join("qemu-falso"), "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nfor a in \"$@\"; do\n  case \"$a\" in unix:*) p=${a#unix:}; touch \"${p%%,*}\";;\n  esac\ndone\nexit 3\n");
         let runtime_antigo = std::env::var_os("XDG_RUNTIME_DIR");
         std::env::set_var("XDG_RUNTIME_DIR", &base);
         let qemu_antigo = std::env::var_os("USTUDIO_QEMU");
@@ -3043,20 +3008,7 @@ mod testes {
         // ~ms, a 1ª varredura só chega em ~2 s, guiada pelo toque do A.
         // A toca o socket a +1,2 s e sai; B nasce tardio a +2,2 s e vira
         // o dorminhoco com a marca — a 2ª varredura (+1 s) o encontra.
-        std::fs::write(
-            bin.join("qemu-falso"),
-            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nsh -c 'sleep 1.2; : > \"$SOCK_TO_TOUCH\"' &\nsh -c 'sleep 2.2; M=$(cat \"$BASE_TARDIO/mark\"); touch \"$BASE_TARDIO/nascido\"; exec sleep 300 \"$M\"' &\nexit 3\n",
-        )
-        .expect("falso");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perm = std::fs::metadata(bin.join("qemu-falso"))
-                .expect("meta")
-                .permissions();
-            perm.set_mode(0o755);
-            std::fs::set_permissions(bin.join("qemu-falso"), perm).expect("chmod");
-        }
+        crate::teste_util::executavel(&bin.join("qemu-falso"), "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nsh -c 'sleep 1.2; : > \"$SOCK_TO_TOUCH\"' &\nsh -c 'sleep 2.2; M=$(cat \"$BASE_TARDIO/mark\"); touch \"$BASE_TARDIO/nascido\"; exec sleep 300 \"$M\"' &\nexit 3\n");
         let runtime_antigo = std::env::var_os("XDG_RUNTIME_DIR");
         std::env::set_var("XDG_RUNTIME_DIR", &base);
         let qemu_antigo = std::env::var_os("USTUDIO_QEMU");
@@ -3138,20 +3090,7 @@ mod testes {
         std::fs::create_dir_all(&bin).expect("bin");
         // Fica vivo com a marca visível (`sleep` filho do `sh`: a cmdline
         // do líder guarda o `-name`) até o `parar` levar o grupo.
-        std::fs::write(
-            bin.join("qemu-falso"),
-            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nfor a in \"$@\"; do\n  case \"$a\" in unix:*) p=${a#unix:}; : > \"${p%%,*}\";;\n  esac\ndone\nsleep 300\n",
-        )
-        .expect("falso");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perm = std::fs::metadata(bin.join("qemu-falso"))
-                .expect("meta")
-                .permissions();
-            perm.set_mode(0o755);
-            std::fs::set_permissions(bin.join("qemu-falso"), perm).expect("chmod");
-        }
+        crate::teste_util::executavel(&bin.join("qemu-falso"), "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nfor a in \"$@\"; do\n  case \"$a\" in unix:*) p=${a#unix:}; : > \"${p%%,*}\";;\n  esac\ndone\nsleep 300\n");
         let marca = format!("ustudio-{disp}");
         let runtime_antigo = std::env::var_os("XDG_RUNTIME_DIR");
         std::env::set_var("XDG_RUNTIME_DIR", &base);
@@ -3207,20 +3146,7 @@ mod testes {
         let marca = format!("ustudio-{disp}");
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).expect("bin");
-        std::fs::write(
-            bin.join("qemu-falso"),
-            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nfor a in \"$@\"; do\n  case \"$a\" in unix:*) p=${a#unix:}; : > \"${p%%,*}\";;\n  esac\ndone\nsleep 300\n",
-        )
-        .expect("falso");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perm = std::fs::metadata(bin.join("qemu-falso"))
-                .expect("meta")
-                .permissions();
-            perm.set_mode(0o755);
-            std::fs::set_permissions(bin.join("qemu-falso"), perm).expect("chmod");
-        }
+        crate::teste_util::executavel(&bin.join("qemu-falso"), "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nfor a in \"$@\"; do\n  case \"$a\" in unix:*) p=${a#unix:}; : > \"${p%%,*}\";;\n  esac\ndone\nsleep 300\n");
         let runtime_antigo = std::env::var_os("XDG_RUNTIME_DIR");
         std::env::set_var("XDG_RUNTIME_DIR", &base);
         let qemu_antigo = std::env::var_os("USTUDIO_QEMU");
@@ -3258,20 +3184,9 @@ mod testes {
         let marca = format!("M10ARVORE-{}-{unico}", std::process::id());
         let base = base_temp(&format!("ustudio-m102-arvore-{unico}"));
         let stub = base.join("arvore.sh");
-        std::fs::write(
-            &stub,
-            format!(
+        crate::teste_util::executavel(&stub, &format!(
                 "#!/bin/sh\nsh -c 'sleep 300' \"{marca}-FILHO\" &\nexec sh -c 'sleep 300' \"{marca}-LIDER\"\n"
-            ),
-        )
-        .expect("stub");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perm = std::fs::metadata(&stub).expect("meta").permissions();
-            perm.set_mode(0o755);
-            std::fs::set_permissions(&stub, perm).expect("chmod");
-        }
+            ));
         // O pai do `setsid -f` sai de imediato: o `wait` volta na hora e
         // colhe o zumbi (sem ele o clippy acusa `spawn` sem `wait`).
         let mut _filho = std::process::Command::new("setsid")
@@ -3350,23 +3265,13 @@ mod testes {
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).expect("bin");
         let args_log = base.join("args.txt");
-        std::fs::write(
-            bin.join("qemu-system-x86_64"),
-            format!(
+        crate::teste_util::executavel(
+            &bin.join("qemu-system-x86_64"),
+            &format!(
                 "#!/bin/bash\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\necho \"$@\" > {}\nshift $#\nexec -a ustudio-{nome} sleep 30\n",
                 args_log.display()
             ),
-        )
-        .expect("falso");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perm = std::fs::metadata(bin.join("qemu-system-x86_64"))
-                .expect("meta")
-                .permissions();
-            perm.set_mode(0o755);
-            std::fs::set_permissions(bin.join("qemu-system-x86_64"), perm).expect("chmod");
-        }
+        );
         std::env::set_var("USTUDIO_QEMU", bin.join("qemu-system-x86_64"));
         let mut ppm = b"P6\n2 3\n255\n".to_vec();
         ppm.extend_from_slice(&[

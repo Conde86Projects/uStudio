@@ -972,14 +972,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).expect("pasta");
         let arq = base.join(nome);
-        std::fs::write(&arq, corpo).expect("script");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perm = std::fs::metadata(&arq).expect("meta").permissions();
-            perm.set_mode(0o755);
-            std::fs::set_permissions(&arq, perm).expect("x");
-        }
+        crate::teste_util::executavel(&arq, corpo);
         arq
     }
 

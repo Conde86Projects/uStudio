@@ -431,14 +431,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).expect("pasta");
         let dorme = base.join("dorme");
-        std::fs::write(&dorme, "#!/bin/sh\nsleep 30\n").expect("script");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perm = std::fs::metadata(&dorme).expect("meta").permissions();
-            perm.set_mode(0o755);
-            std::fs::set_permissions(&dorme, perm).expect("x");
-        }
+        crate::teste_util::executavel(&dorme, "#!/bin/sh\nsleep 30\n");
         let origem = copia_amostra("gancho");
         let arq = reg.join("console-processos.jsonl");
         super::rodar_em(&estado_em(origem), dorme.to_str().expect("texto"), None).expect("despacha");
@@ -510,14 +503,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).expect("pasta");
         let fecha = base.join("fecha");
-        std::fs::write(&fecha, "#!/bin/sh\nsleep 3\necho tchau\n").expect("script");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perm = std::fs::metadata(&fecha).expect("meta").permissions();
-            perm.set_mode(0o755);
-            std::fs::set_permissions(&fecha, perm).expect("x");
-        }
+        crate::teste_util::executavel(&fecha, "#!/bin/sh\nsleep 3\necho tchau\n");
         let _ = std::fs::remove_file(pid_arquivo());
         let origem = copia_amostra("fecha");
         let bin = fecha.to_str().expect("texto");
@@ -619,18 +605,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).expect("pasta");
         let dorme = base.join("dorme");
-        std::fs::write(&dorme, "#!/bin/sh\nsleep 30\n").expect("script");
+        crate::teste_util::executavel(&dorme, "#!/bin/sh\nsleep 30\n");
         let cai = base.join("cai");
-        std::fs::write(&cai, "#!/bin/sh\necho quebrou-tudo\nexit 3\n").expect("script");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            for bin in [&dorme, &cai] {
-                let mut perm = std::fs::metadata(bin).expect("meta").permissions();
-                perm.set_mode(0o755);
-                std::fs::set_permissions(bin, perm).expect("x");
-            }
-        }
+        crate::teste_util::executavel(&cai, "#!/bin/sh\necho quebrou-tudo\nexit 3\n");
         let origem = copia_amostra("despacha");
         let log =
             rodar_em(&estado_em(origem.clone()), dorme.to_str().expect("texto"), None).expect("despacha");

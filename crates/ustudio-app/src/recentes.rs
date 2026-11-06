@@ -74,31 +74,15 @@ pub fn tocar(item: &str) -> Vec<String> {
 
 /// Variante testável do `tocar` sobre o arquivo dado.
 pub fn tocar_em(arquivo: &std::path::Path, item: &str) -> Vec<String> {
+    // Um projeto, um cartão: `App/`, `./App` e links viram o mesmo caminho.
+    let item = &std::fs::canonicalize(item)
+        .map_or_else(|_| item.to_string(), |c| c.to_string_lossy().into_owned());
     let mut itens = ler_de(arquivo);
     itens.retain(|i| i != item);
     itens.insert(0, item.to_string());
     itens.truncate(MAXIMO);
     let _ = salvar_em(arquivo, &itens);
     itens
-}
-
-/// Remove as pastas que não existem mais; devolve quantos saíram.
-pub fn podar() -> usize {
-    match caminho() {
-        Ok(arquivo) => podar_em(&arquivo),
-        Err(_) => 0,
-    }
-}
-
-/// Variante testável do `podar` sobre o arquivo dado.
-pub fn podar_em(arquivo: &std::path::Path) -> usize {
-    let itens = ler_de(arquivo);
-    let vivos: Vec<String> = itens.iter().filter(|i| existe(i)).cloned().collect();
-    let saidos = itens.len() - vivos.len();
-    if saidos > 0 {
-        let _ = salvar_em(arquivo, &vivos);
-    }
-    saidos
 }
 
 /// Tira um projeto da lista (o "remover da lista" do Início).
@@ -137,7 +121,7 @@ pub fn miniatura(caminho: &str) -> Option<std::path::PathBuf> {
     let home = std::env::var_os("HOME")?;
     let cache = std::env::var_os("XDG_CACHE_HOME")
         .map_or_else(|| std::path::PathBuf::from(home).join(".cache"), std::path::PathBuf::from);
-    Some(cache.join("ustudio/miniaturas").join(format!("{}.png", caminho.trim_matches('/').replace('/', "_"))))
+    Some(cache.join("ustudio/miniaturas").join(format!("{}.png", caminho.trim_matches('/').replace('_', "__").replace('/', "_"))))
 }
 
 /// Nome de exibição (último componente; caminho cru quando vazio).
@@ -197,6 +181,18 @@ mod tests {
         assert_eq!(itens.iter().filter(|i| *i == "/proj/app05").count(), 1);
     }
 
+    /// O mesmo projeto escrito de dois jeitos vira um cartão só.
+    #[test]
+    fn tocar_junta_o_mesmo_projeto() {
+        let arq = arquivo("mesmo");
+        let pasta = arq.with_file_name("App");
+        std::fs::create_dir_all(&pasta).expect("pasta");
+        let limpo = pasta.to_string_lossy().into_owned();
+        tocar_em(&arq, &format!("{limpo}/"));
+        let itens = tocar_em(&arq, &limpo);
+        assert_eq!(itens.len(), 1, "{itens:?}");
+    }
+
     /// Remover tira só o item pedido; o que não está na lista não muda nada.
     #[test]
     fn remover_tira_so_o_pedido() {
@@ -214,6 +210,7 @@ mod tests {
         let um = miniatura("/casa/eu/Um").expect("caminho");
         assert!(um.ends_with("ustudio/miniaturas/casa_eu_Um.png"), "{um:?}");
         assert_ne!(Some(um), miniatura("/casa/eu/Dois"));
+        assert_ne!(miniatura("/a/b_c"), miniatura("/a_b/c"), "nomes não colidem");
         assert_eq!(quando("/nao/existe"), 0);
         let base = arquivo("quando");
         let paginas = base.with_file_name("qml/pages");
@@ -232,25 +229,6 @@ mod tests {
             carregar_de(&texto),
             vec!["/a/Um".to_string(), "/b/Dois".to_string()]
         );
-    }
-
-    /// Poda remove a pasta apagada e conta; mantém pasta sem `clickable.yaml`
-    /// (o abrir recusa explicando, sem travar).
-    #[test]
-    fn podar_remove_pasta_apagada() {
-        let arq = arquivo("podar");
-        let base = arq.parent().expect("pasta");
-        std::fs::create_dir_all(base.join("vivo")).expect("vivo");
-        std::fs::create_dir_all(base.join("morto")).expect("morto");
-        let vivo = base.join("vivo").to_string_lossy().to_string();
-        let morto = base.join("morto").to_string_lossy().to_string();
-        let solto = base.join("sem-yaml").to_string_lossy().to_string();
-        std::fs::create_dir_all(&solto).expect("sem yaml");
-        salvar_em(&arq, &[vivo.clone(), morto.clone(), solto.clone()]).expect("salva");
-        std::fs::remove_dir_all(&morto).expect("apaga");
-        assert_eq!(podar_em(&arq), 1);
-        let itens = carregar_de(&std::fs::read_to_string(&arq).expect("lê"));
-        assert_eq!(itens, vec![vivo, solto]);
     }
 
     /// Nome é o último componente; `~` e barra final não quebram.

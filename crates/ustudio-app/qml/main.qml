@@ -416,7 +416,7 @@ Window {
     // Volta ao Início guardando antes a miniatura da página aberta (o
     // cartão do projeto nos recentes mostra a tela de verdade).
     function abrirInicio() {
-        var atual = ini.recentes().split("\n")[0].split("|")[0];
+        var atual = ponte.raiz_aberta();
         var arquivo = (fonte !== "" && modo === "canvas" && atual !== "") ? ini.miniatura(atual) : "";
         if (arquivo === "" || !palco.grabToImage(function (r) {
                 r.saveToFile(arquivo);

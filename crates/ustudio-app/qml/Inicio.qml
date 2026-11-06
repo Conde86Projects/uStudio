@@ -50,8 +50,9 @@ Rectangle {
     // ele, o seletor do uStudio.
     function abrirNativo() {
         erro = "";
-        if (inicio && inicio.escolher_pasta() === "ok") esperaNativo.start();
-        else abrirSeletor();
+        var r = inicio ? inicio.escolher_pasta() : "sem-nativo";
+        if (r === "ok") esperaNativo.start();
+        else if (r !== "ocupado") abrirSeletor();   // ocupado: o seletor já está na tela
     }
     Timer {
         id: esperaNativo
