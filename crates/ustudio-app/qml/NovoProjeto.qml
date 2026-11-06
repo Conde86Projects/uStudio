@@ -27,6 +27,8 @@ Dialogo {
     property string erro: ""
     property bool appIdManual: false
     property bool gerando: false
+    // O projeto foi criado e já está no canvas (o Início sai da frente).
+    signal criado()
 
     function abrir(qual) {
         modelo = qual || "vazio";
@@ -66,6 +68,7 @@ Dialogo {
             : "Projeto criado e aberto no canvas.";
         erro = "";
         fechar();
+        criado();
     }
 
     Text { text: "Nome do app"; color: estilo.textoSecundario }

@@ -427,6 +427,8 @@ Window {
     }
 
     function irPara(qual) {
+        // Sem projeto aberto não há o que desenhar: o Designer fica parado.
+        if (qual === "designer" && fonte === "") return;
         if (qual !== "inicio") telaInicio.fechar();
         if (qual !== "dispositivos") dispositivos.fechar();
         if (qual === "inicio" && !telaInicio.visible) abrirInicio();
@@ -475,13 +477,17 @@ Window {
                         color: estilo.acento
                     }
                     BotaoPlano {
+                        // Designer sem projeto: apagado, e a dica diz o porquê.
+                        readonly property bool semProjeto: modelData.qual === "designer" && fonte === ""
                         anchors.centerIn: parent
                         width: 40
                         height: 40
                         text: modelData.icone
                         font.pixelSize: estilo.tamanhoGrande
-                        corTexto: janela.vista === modelData.qual ? estilo.acento : estilo.textoSecundario
-                        dica: modelData.nome
+                        corTexto: semProjeto ? estilo.textoApagado
+                                 : (janela.vista === modelData.qual ? estilo.acento : estilo.textoSecundario)
+                        opacity: semProjeto ? 0.5 : 1
+                        dica: semProjeto ? "Designer: abra ou crie um projeto primeiro" : modelData.nome
                         onClicked: janela.irPara(modelData.qual)
                     }
                 }
@@ -1188,6 +1194,7 @@ Window {
         ponte: ponte
         lista: lista
         camada: camada
+        onCriado: telaInicio.fechar()
     }
 
     PonteDispositivos {
@@ -1230,11 +1237,13 @@ Window {
         ponte: ponte
         inicio: ini
         camada: camada
-        aoNovo: function() { telaInicio.fechar(); novo.abrir(); }
-        aoModelo: function(qual) { telaInicio.fechar(); novo.abrir(qual); }
+        // Diálogos abrem por cima do Início: cancelar volta para ele, e não
+        // para um designer vazio. Só o projeto criado tira o Início da frente.
+        aoNovo: function() { novo.abrir(); }
+        aoModelo: function(qual) { novo.abrir(qual); }
         aoDispositivos: function() { telaInicio.fechar(); dispositivos.abrir(); }
-        aoAjustes: function() { telaInicio.fechar(); ajustes.abrir(); }
-        aoAmbiente: function() { telaInicio.fechar(); ambiente.abrir(); }
+        aoAjustes: function() { ajustes.abrir(); }
+        aoAmbiente: function() { ambiente.abrir(); }
     }
 
     // Cores do projeto (T3.7): as do `qml/Theme.qml`.
@@ -1277,6 +1286,8 @@ Window {
             bottom: parent.bottom
         }
         aoVer: function(nome) { emulador.abrir(nome); }
+        // Saiu dos Dispositivos sem projeto aberto: volta ao Início.
+        onVisibleChanged: if (!visible && fonte === "" && !telaInicio.visible) telaInicio.abrir()
         ponte: disp
         camada: camada
         conf: conf
