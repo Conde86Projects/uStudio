@@ -4,6 +4,7 @@ Roteiro manual para um live USB ou máquina virtual. Leva uns 5 minutos por
 ambiente. Em cada um, abra o uStudio com:
 
 ```bash
+cargo build --release -p ustudio-app
 ./target/release/ustudio-app poc/canvas/sample
 ```
 

@@ -1,6 +1,6 @@
 # uStudio: estúdio de apps para Ubuntu Touch
 
-> Status: **rascunho para revisão** · 2026-10-20 · roda em **Linux**
+> Roda em **Linux**. A especificação acompanha o código: cada mudança atualiza estes documentos.
 
 O uStudio junta três coisas que hoje não existem juntas para quem faz apps de Ubuntu Touch:
 
@@ -13,7 +13,7 @@ O uStudio junta três coisas que hoje não existem juntas para quem faz apps de 
 - **Tudo tem nome.** Todo componente na tela mostra o `id` e o tipo (`enterButton · Button`), e um clique leva à linha do código.
 - **Padrões oficiais por padrão.** Cores, medidas, fontes e animações seguem o Suru ([padroes-ut.md](padroes-ut.md)), e um verificador avisa quando o app foge deles.
 
-A referência de produto é o FlutterLow (`C:\Users\merli\Projetos\FlutterLow`): canvas de celular, paleta, storyboard calculado pelas funções, Modo Teste e busca. O uStudio reaproveita essas ideias para **QML + Lomiri UI Toolkit**, editando o código diretamente.
+A referência de produto é o FlutterLow: canvas de celular, paleta, storyboard calculado pelas funções, Modo Teste e busca. O uStudio reaproveita essas ideias para **QML + Lomiri UI Toolkit**, editando o código diretamente.
 
 ## Documentos
 
@@ -66,14 +66,7 @@ As duas trilhas são independentes até a junção. Cada uma é útil sozinha: o
 
 ## Roadmap
 
-| Marco | Entrega | Pronto quando |
-|---|---|---|
-| **M0 — Provas de conceito** | Script do emulador + canvas mínimo | Lomiri boota no KVM; um `.click` QML instala e abre; o toque funciona; uma página QML real carrega no canvas com seleção por clique |
-| **M1 — Motor de edição** | `qml-source` + CLI `ustudio edit` (set-prop, insert, move, delete, rename) | Todas as operações rodam em apps reais da OpenStore sem mudar nenhum byte fora do trecho editado |
-| **M2 — Designer** | Canvas, Árvore, Propriedades, paleta, cores, storyboard, editor de código, Verificador | Abrir um projeto existente, trocar cores e arrastar componentes sem tocar no editor de texto |
-| **M3 — Emulador no app** | Dispositivos, ligar/desligar, Console e logs | Criar o "Fairphone 5 virtual" e ver a tela de bloqueio sem terminal |
-| **M4 — Rodar** | ▶ no Designer: compila, instala, abre e segue os logs | Do clique até o app aberto em ≤ 20 s |
-| **M5 — Extras** | Rotação, sensores simulados, vários dispositivos, AdaptivePageLayout | — |
+O plano inicial era de seis marcos (M0 a M5: provas de conceito, motor de edição, Designer, emulador no app, ▶ Rodar e extras); o trabalho seguiu em marcos menores até o M53. Daqui em diante o trabalho anda por versões, acompanhadas nas [issues do GitHub](https://github.com/Conde86Projects/uStudio/issues).
 
 ## Questões da suíte (todas decididas)
 

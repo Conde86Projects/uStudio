@@ -7,7 +7,7 @@
 ## Índice
 
 1. [Mapa de navegação entre telas](#1-mapa-de-navegação-entre-telas)
-2. [▶ Rodar: do Designer ao emulador](#2-rodar-do-designer-ao-emulador)
+2. [▶ Rodar: do Designer ao emulador](#2--rodar-do-designer-ao-emulador)
 3. [Trocar a cor de um botão → linha do código muda](#3-trocar-a-cor-de-um-botão--linha-do-código-muda)
 4. [Arrastar um botão → bloco inserido no código](#4-arrastar-um-botão--bloco-inserido-no-código)
 5. [Editei no VS Code → o canvas atualiza](#5-editei-no-vs-code--o-canvas-atualiza)
@@ -32,15 +32,16 @@ flowchart LR
     T0 -- Continuar --> T1[T1 Início]
 
     T1 -- "+ Novo projeto" --> T2[[T2 Novo projeto]]
-    T1 -- "cartão / Abrir pasta… / Exemplo" --> T3
-    T1 -- "Dispositivos · Ver" --> T4
+    T1 -- "modelo (App vazio, Login, Lista, Abas)" --> T2
+    T1 -- "cartão / Abrir…" --> T3
+    T1 -- "Verificar ambiente" --> T0
     T2 -- Criar --> T3
     T2 -- Cancelar --> T1
 
     subgraph T3 [T3 Designer]
         direction TB
         P31[T3.1 Páginas] --> CV
-        P32[T3.2 Árvore] --> P34
+        P32[T3.2 Árvore] -- "clique / botão direito" --> P34
         P33[T3.3 Paleta] -- arrastar --> CV
         CV[T3.6 Canvas] -- clique --> P34[T3.4 Propriedades]
         P34 --> P35[T3.5 Funções]
@@ -57,7 +58,6 @@ flowchart LR
 
     T3 -- "▶ Rodar" --> RUN{{fluxo 2}}
     RUN --> T5
-    T3 -- "Fechar projeto" --> T1
 
     T4[T4 Dispositivos] -- "+ Criar" --> T41[[T4.1 Criar dispositivo]]
     T41 -- Concluir --> T4

@@ -32,6 +32,15 @@ Teste visual do Qt (manual — confirma que a janela aparece na tela):
 qmlscene poc/canvas-t0-test.qml
 ```
 
+Compilar e abrir o uStudio (abre no Início; com a pasta de um projeto no fim,
+abre direto no Designer):
+
+```bash
+cargo build --release -p ustudio-app
+./target/release/ustudio-app
+./target/release/ustudio-app poc/canvas/sample
+```
+
 Provas do M0 e comandos usados: [poc/RESULTADOS.md](poc/RESULTADOS.md).
 
 ### Moldura da janela
