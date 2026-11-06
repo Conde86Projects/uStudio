@@ -12,7 +12,8 @@ Item {
         id: ponteFalsa
         property var chamadas: []
         property int versao: 0
-        function arvore() { return "0|us:A.qml#1|form · Column\n1|us:A.qml#2|caixa · Rectangle\n1|us:A.qml#3|entrar · Button"; }
+        property string arvoreTexto: "0|us:A.qml#1|form · Column\n1|us:A.qml#2|caixa · Rectangle\n1|us:A.qml#3|entrar · Button"
+        function arvore() { return arvoreTexto; }
         function mover(obj, pai, indice) {
             chamadas = chamadas.concat(["mover " + obj + " " + pai + " " + indice]);
             return "ok|" + obj + "|entrar · Button";
@@ -70,6 +71,29 @@ Item {
     function estado() { return camada.chaveSel + "|" + raiz.menu; }
     function visiveis() { return arv.ocultas.filter(function (o) { return !o; }).length; }
     function selecionarCaixa() { camada.chaveSel = ""; camada.selecionar("us:A.qml#2"); return visiveis(); }
+    // Página de verdade: Page > PageHeader + Column > TextField. Soltar
+    // antes do cabeçalho (filho da Page) é recusado; na borda da Column,
+    // vira "dentro". Mudar a estrutura esquece os recolhidos sem id.
+    // (Em dois passos: a Column só reposiciona as linhas no quadro seguinte.)
+    function regrasPreparar() {
+        arv.fechados = ({});
+        ponteFalsa.arvoreTexto = "0|us:B#0|pagina · Page\n1|us:B#1|PageHeader (sem id)\n1|us:B#2|form · Column\n2|us:B#3|campo · TextField";
+        ponteFalsa.versao++;
+    }
+    function regrasMedir() {
+        arv.arrastado = 3;
+        arv.mirar(10, 26 * 1 + 3);
+        var cab = arv.alvo + ":" + arv.zona;
+        arv.mirar(10, 26 * 2 + 3);
+        var form = arv.alvo + ":" + arv.zona;
+        arv.arrastado = -1;
+        arv.alvo = -1;
+        arv.alternar(1);
+        var antes = Object.keys(arv.fechados).join(",");
+        ponteFalsa.arvoreTexto = "0|us:B#0|pagina · Page\n1|us:B#1|form · Column\n2|us:B#2|campo · TextField\n1|us:B#3|PageHeader (sem id)";
+        ponteFalsa.versao++;
+        return cab + "|" + form + "|" + antes + "|" + Object.keys(arv.fechados).join(",");
+    }
     function chamadasJ() { return ponteFalsa.chamadas.join(","); }
     function excluir() {
         var ok = camada.excluirSelecionado();

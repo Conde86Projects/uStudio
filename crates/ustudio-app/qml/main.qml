@@ -1159,7 +1159,11 @@ Window {
     // (painel, código) a tecla fica com o campo.
     Shortcut {
         sequence: StandardKey.Delete
-        enabled: modo === "canvas" && camada.chaveSel !== "" && !busca.visible
+        // Só com o designer à vista: atrás do Início ou de um diálogo a
+        // pessoa não veria o que sumiu.
+        enabled: modo === "canvas" && vista === "designer" && camada.chaveSel !== ""
+                 && !busca.visible && !ajustes.visible && !novo.visible && !ambiente.visible
+                 && !coresProjeto.visible && !emulador.visible
                  && !(janela.activeFocusItem && janela.activeFocusItem.hasOwnProperty("cursorPosition"))
         onActivated: camada.excluirSelecionado()
     }

@@ -46,6 +46,18 @@ Column {
     // dentro. Guardado pelo id (sem id, pela chave), que não muda quando
     // outro componente sai ou entra.
     property var fechados: ({})
+    // Sem id, a marca é a posição no arquivo: quando a estrutura muda
+    // (mover, excluir, inserir), essas marcas já apontam para outro.
+    property string estrutura: ""
+    onListaChanged: {
+        var agora = lista.map(function (n) { return n.prof + n.texto; }).join("/");
+        if (estrutura !== "" && agora !== estrutura) {
+            var f = {};
+            for (var k in fechados) if (k.indexOf("us:") !== 0) f[k] = true;
+            fechados = f;
+        }
+        estrutura = agora;
+    }
     function marca(i) {
         var p = lista[i].texto.split(" · ")[0];
         return p.indexOf("(sem id)") >= 0 ? lista[i].chave : p;
@@ -90,9 +102,9 @@ Column {
 
     // ── Arrastar para mudar de lugar ────────────────────────────────
     // Soltar na metade de cima de uma linha põe antes dela; na de baixo,
-    // depois; no meio de um contêiner (Column, Row…), dentro, no fim.
+    // depois; no meio de um contêiner, dentro, no fim. Contêiner é o mesmo
+    // do canvas (`camada.ehContem`: Column, Row e os Layouts).
     readonly property var lista: camada ? nos(ponte.versao) : []
-    readonly property var conteineres: ["Column", "Row", "Flow", "Grid", "Item", "Rectangle"]
     property int arrastado: -1
     property int alvo: -1
     property string zona: ""   // "antes", "depois" ou "dentro"
@@ -137,9 +149,14 @@ Column {
         var t = linha.linha;
         if (noArrastado(t)) return;
         var f = (y - linha.y) / linha.height;
-        var podeDentro = conteineres.indexOf(tipoDe(t)) >= 0;
+        var podeDentro = camada.ehContem(tipoDe(t));
         var z = podeDentro && f > 0.3 && f < 0.7 ? "dentro" : (f < 0.5 ? "antes" : "depois");
-        if (z !== "dentro" && paiDe(t) < 0) return;   // a raiz não tem irmãos
+        // Antes/depois só entre irmãos de um contêiner (não na Page, não na raiz).
+        var pai = paiDe(t);
+        if (z !== "dentro" && (pai < 0 || !camada.ehContem(tipoDe(pai)))) {
+            if (!podeDentro) return;
+            z = "dentro";
+        }
         alvo = t;
         zona = z;
     }

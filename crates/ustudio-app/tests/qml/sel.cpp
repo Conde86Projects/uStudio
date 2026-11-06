@@ -79,6 +79,9 @@ int main(int argc, char **argv) {
     QTest::mouseClick(&view, Qt::LeftButton, {}, QPoint(376, 32));
     QTest::qWait(30);
     relatar("arvore-recolher", fechado + "|" + aberto + "|" + chamar(raiz, "selecionarCaixa"), "1|3|3");
+    chamar(raiz, "regrasPreparar");
+    QTest::qWait(50);
+    relatar("arvore-regras", chamar(raiz, "regrasMedir"), "-1:|2:dentro|us:B#1|");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }
