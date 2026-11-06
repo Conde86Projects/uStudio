@@ -4,6 +4,8 @@
 //! teste por ambiente (`USTUDIO_TEST_*`) ficam no POC.
 
 pub mod ambiente;
+// O criar_projeto da ponte leva um parâmetro por campo do formulário.
+#[allow(clippy::too_many_arguments)]
 pub mod bridge;
 pub mod notificacoes;
 pub mod configuracao;
@@ -152,6 +154,12 @@ fn main() {
             crate::bridge::definir_erro_inicial(&e);
         }
         Ok(projeto) => {
+            // Aberto pela linha de comando também entra nos recentes (a captura
+            // de teste, sem janela, não conta).
+            if !std::env::args().any(|a| a.starts_with("--captura")) {
+                let absoluta = std::fs::canonicalize(&pasta).unwrap_or_else(|_| pasta.clone());
+                crate::recentes::tocar(&absoluta.to_string_lossy());
+            }
             let Some(pagina) = projeto.home.or_else(|| projeto.paginas.first().cloned()) else {
                 let e = "sem páginas em qml/pages".to_string();
                 eprintln!("{e}");

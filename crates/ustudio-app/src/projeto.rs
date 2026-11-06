@@ -285,7 +285,12 @@ pub struct NovoProjeto {
     pub tema: String,
     /// Perfil do canvas (`fp5`, `fp4`, `mimameid`, `algiz`, `mimir`).
     pub aparelho: String,
+    /// Página de partida: um de [`MODELOS`] (`vazio` = em branco).
+    pub modelo: String,
 }
+
+/// Modelos de página inicial que a tela de Início oferece.
+pub const MODELOS: [&str; 4] = ["vazio", "login", "lista", "abas"];
 
 /// Página inicial de todo projeto novo (o assistente só oferece em branco).
 pub const PAGINA_INICIAL: &str = "Inicial.qml";
@@ -313,6 +318,9 @@ pub fn criar(raiz: &std::path::Path, params: &NovoProjeto) -> Result<Projeto, St
     }
     nome_aparelho(&params.aparelho)
         .ok_or_else(|| format!("aparelho desconhecido: {}", params.aparelho))?;
+    if !MODELOS.contains(&params.modelo.as_str()) {
+        return Err(format!("modelo desconhecido: {}", params.modelo));
+    }
     if raiz.exists() {
         let vazio = std::fs::read_dir(raiz)
             .map(|mut e| e.next().is_none())
@@ -373,14 +381,40 @@ pub fn criar(raiz: &std::path::Path, params: &NovoProjeto) -> Result<Projeto, St
     );
     std::fs::write(raiz.join("qml/Main.qml"), principal)
         .map_err(|e| format!("gravar qml/Main.qml: {e}"))?;
-    let inicial = format!(
-        "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {{\n    id: inicialPage\n\n    header: PageHeader {{\n        title: i18n.tr(\"{nome}\")\n    }}\n\n    Column {{\n        anchors {{\n            left: parent.left\n            right: parent.right\n            top: inicialPage.header.bottom\n            margins: units.gu(2)\n        }}\n        spacing: units.gu(2)\n    }}\n}}\n",
-        nome = nome,
-    );
+    let inicial = pagina_do_modelo(&params.modelo, nome);
     std::fs::write(paginas.join(PAGINA_INICIAL), inicial)
         .map_err(|e| format!("gravar {PAGINA_INICIAL}: {e}"))?;
     gravar_designer(raiz, Some(PAGINA_INICIAL), &[])?;
     abrir(raiz)
+}
+
+/// Texto da página inicial conforme o modelo (só componentes do Lomiri 1.3).
+fn pagina_do_modelo(modelo: &str, nome: &str) -> String {
+    let cabeca = "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {\n    id: inicialPage\n\n";
+    let titulo = format!("        title: i18n.tr(\"{nome}\")\n");
+    let coluna = |filhos: &str| {
+        format!(
+            "    Column {{\n        anchors {{\n            left: parent.left\n            right: parent.right\n            top: inicialPage.header.bottom\n            margins: units.gu(2)\n        }}\n        spacing: units.gu(2)\n{filhos}    }}\n"
+        )
+    };
+    let corpo = match modelo {
+        "login" => format!(
+            "    header: PageHeader {{\n{titulo}    }}\n\n{}",
+            coluna(concat!(
+                "\n        TextField {\n            id: emailField\n            width: parent.width\n            placeholderText: i18n.tr(\"E-mail\")\n        }\n",
+                "\n        TextField {\n            id: senhaField\n            width: parent.width\n            placeholderText: i18n.tr(\"Senha\")\n            echoMode: TextInput.Password\n        }\n",
+                "\n        Button {\n            id: entrarButton\n            width: parent.width\n            text: i18n.tr(\"Entrar\")\n            color: theme.palette.normal.positive\n        }\n",
+            ))
+        ),
+        "lista" => format!(
+            "    header: PageHeader {{\n{titulo}    }}\n\n    ListView {{\n        id: lista\n        anchors {{\n            left: parent.left\n            right: parent.right\n            top: inicialPage.header.bottom\n            bottom: parent.bottom\n        }}\n        model: ListModel {{\n            ListElement {{ titulo: \"Primeiro item\" }}\n            ListElement {{ titulo: \"Segundo item\" }}\n            ListElement {{ titulo: \"Terceiro item\" }}\n        }}\n        delegate: ListItem {{\n            ListItemLayout {{\n                title.text: titulo\n            }}\n        }}\n    }}\n"
+        ),
+        "abas" => format!(
+            "    header: PageHeader {{\n{titulo}        extension: Sections {{\n            id: abas\n            model: [i18n.tr(\"Início\"), i18n.tr(\"Busca\"), i18n.tr(\"Perfil\")]\n        }}\n    }}\n\n    Label {{\n        id: conteudo\n        anchors.centerIn: parent\n        text: abas.model[abas.selectedIndex]\n    }}\n"
+        ),
+        _ => format!("    header: PageHeader {{\n{titulo}    }}\n\n{}", coluna("")),
+    };
+    format!("{cabeca}{corpo}}}\n")
 }
 
 /// `nome.autor` em minúsculas, sem espaços (como exige o clickable).
@@ -554,6 +588,7 @@ mod tests {
             framework: "ubuntu-touch-24.04-1.x".to_string(),
             tema: "SuruDark".to_string(),
             aparelho: "fp5".to_string(),
+            modelo: "vazio".to_string(),
         };
         let projeto = criar(&base, &params).expect("cria");
         assert_eq!(projeto.paginas, vec!["Inicial.qml".to_string()]);
@@ -592,6 +627,7 @@ mod tests {
             framework: "ubuntu-sdk-20.04.1".to_string(),
             tema: "Ambiance".to_string(),
             aparelho: "mimameid".to_string(),
+            modelo: "vazio".to_string(),
         };
         criar(&base, &params).expect("cria");
         let clicavel = std::fs::read_to_string(base.join("clickable.yaml")).expect("yaml existe");
@@ -638,6 +674,7 @@ mod tests {
                 framework: "ubuntu-sdk-20.04.1".to_string(),
                 tema: "Ambiance".to_string(),
                 aparelho: "mimameid".to_string(),
+                modelo: "vazio".to_string(),
             };
             let erro = criar(&base, &params).expect_err(app_id);
             assert!(erro.contains("nome.autor"), "{app_id}: {erro}");
@@ -659,6 +696,7 @@ mod tests {
             framework: "ubuntu-sdk-20.04.1".to_string(),
             tema: "Ambiance".to_string(),
             aparelho: "mimameid".to_string(),
+            modelo: "vazio".to_string(),
         };
         let erro = criar(&base, &boa).expect_err("pasta cheia recusa");
         assert!(erro.contains("não está vazia"), "{erro}");

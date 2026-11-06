@@ -47,6 +47,50 @@ fn inserir_poe_o_import_do_componente_num_passo() {
 /// motor QML de verdade (o teste de texto não pega tipo inventado).
 /// Pula o que depende de módulo ausente neste computador.
 #[test]
+fn todo_modelo_de_projeto_monta_no_qml() {
+    let Some(qmlscene) = ["/usr/lib/qt5/bin/qmlscene", "/usr/lib/x86_64-linux-gnu/qt5/bin/qmlscene"]
+        .into_iter()
+        .find(|c| Path::new(c).exists())
+    else {
+        eprintln!("sem qmlscene: teste pulado");
+        return;
+    };
+    for modelo in crate::projeto::MODELOS {
+        let base = std::env::temp_dir().join(format!("ustudio-modelo-{modelo}"));
+        let _ = std::fs::remove_dir_all(&base);
+        let params = crate::projeto::NovoProjeto {
+            nome: "Modelo".to_string(),
+            app_id: "modelo.teste".to_string(),
+            framework: "ubuntu-sdk-20.04.1".to_string(),
+            tema: "SuruDark".to_string(),
+            aparelho: "fp5".to_string(),
+            modelo: modelo.to_string(),
+        };
+        crate::projeto::criar(&base, &params).expect(modelo);
+        let paginas = base.join("qml/pages");
+        let texto = std::fs::read_to_string(paginas.join("Inicial.qml")).expect("lê");
+        ustudio_core::qml_source::parse(&paginas.join("Inicial.qml"), &texto).unwrap_or_else(|e| panic!("{modelo}: {e:?}"));
+        let casca = paginas.join("Casca.qml");
+        std::fs::write(
+            &casca,
+            "import QtQuick 2.12\nLoader {\n    source: \"Inicial.qml\"\n    onStatusChanged: if (status === Loader.Error) console.log(\"NAO_MONTOU\")\n    Timer { interval: 300; running: true; onTriggered: Qt.quit() }\n}\n",
+        )
+        .expect("casca");
+        let saida = std::process::Command::new(qmlscene)
+            .arg(&casca)
+            .env("QT_QPA_PLATFORM", "offscreen")
+            .output()
+            .expect("qmlscene");
+        let log = String::from_utf8_lossy(&saida.stderr).to_string();
+        assert!(
+            !log.contains("NAO_MONTOU") && !log.contains("is not a type") && !log.contains("ReferenceError"),
+            "{modelo} não montou: {log}"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+#[test]
 fn todo_componente_do_catalogo_monta_no_qml() {
     use ustudio_core::catalog::Catalogo;
     let qmlscene = [
@@ -883,6 +927,7 @@ fn trocar_origem_abre_criado() {
         framework: "ubuntu-sdk-20.04.1".to_string(),
         tema: "Ambiance".to_string(),
         aparelho: "mimameid".to_string(),
+        modelo: "vazio".to_string(),
     };
     crate::projeto::criar(&base, &params).expect("cria");
     trocar_origem(&base.join("qml"), "qml/pages/Inicial.qml").expect("troca");

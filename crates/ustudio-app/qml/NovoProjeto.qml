@@ -22,11 +22,14 @@ Dialogo {
     property string ut: "24.04"
     property string tema: "SuruDark"
     property string aparelho: "fp5"
+    // Página de partida (vazio, login, lista, abas): o Início escolhe.
+    property string modelo: "vazio"
     property string erro: ""
     property bool appIdManual: false
     property bool gerando: false
 
-    function abrir() {
+    function abrir(qual) {
+        modelo = qual || "vazio";
         erro = "";
         appIdManual = false;
         if (pasta.text === "") pasta.text = "~/uStudio/" + (nome.text === "" ? "MeuApp" : nome.text);
@@ -50,7 +53,7 @@ Dialogo {
             erro = "Dê um nome ao app.";
             return;
         }
-        var r = ponte.criar_projeto(nome.text, appId.text, ut, tema, aparelho, pasta.text);
+        var r = ponte.criar_projeto(nome.text, appId.text, ut, tema, aparelho, pasta.text, modelo);
         print("NOVO: " + r);
         if (r.indexOf("ok|") !== 0) {
             erro = r;
@@ -79,6 +82,19 @@ Dialogo {
         width: parent.width
         exemplo: "meuapp.seunome"
         onTextChanged: if (!gerando) appIdManual = true
+    }
+
+    Text { text: "Começar com"; color: estilo.textoSecundario }
+    Escolha {
+        width: parent.width
+        valor: novo.modelo
+        opcoes: [
+            { valor: "vazio", nome: "App vazio" },
+            { valor: "login", nome: "Login" },
+            { valor: "lista", nome: "Lista" },
+            { valor: "abas", nome: "Abas" }
+        ]
+        onEscolhido: novo.modelo = valor
     }
 
     Text { text: "Versão do Ubuntu Touch"; color: estilo.textoSecundario }

@@ -297,7 +297,7 @@ Window {
     property string captura: argumento("--captura")
 
     function abrirTela(nome) {
-        if (nome === "inicio") telaInicio.abrir();
+        if (nome === "inicio") abrirInicio();
         else if (nome === "ambiente") ambiente.abrir();
         else if (nome === "novo") novo.abrir();
         else if (nome === "busca") busca.abrir();
@@ -413,10 +413,23 @@ Window {
     property string vista: telaInicio.visible ? "inicio"
                          : (dispositivos.visible ? "dispositivos" : "designer")
 
+    // Volta ao Início guardando antes a miniatura da página aberta (o
+    // cartão do projeto nos recentes mostra a tela de verdade).
+    function abrirInicio() {
+        var atual = ini.recentes().split("\n")[0].split("|")[0];
+        var arquivo = (fonte !== "" && modo === "canvas" && atual !== "") ? ini.miniatura(atual) : "";
+        if (arquivo === "" || !palco.grabToImage(function (r) {
+                r.saveToFile(arquivo);
+                telaInicio.abrir();
+            })) {
+            telaInicio.abrir();
+        }
+    }
+
     function irPara(qual) {
         if (qual !== "inicio") telaInicio.fechar();
         if (qual !== "dispositivos") dispositivos.fechar();
-        if (qual === "inicio" && !telaInicio.visible) telaInicio.abrir();
+        if (qual === "inicio" && !telaInicio.visible) abrirInicio();
         if (qual === "dispositivos" && !dispositivos.visible) dispositivos.abrir();
     }
 
@@ -566,7 +579,7 @@ Window {
                         QQC.Action { text: "Console (Ctrl+J)"; onTriggered: consola.visivel = !consola.visivel }
                         QQC.Action { text: "Configurações"; onTriggered: ajustes.abrir() }
                         QQC.Action { text: "Verificar ambiente"; onTriggered: ambiente.abrir() }
-                        QQC.Action { text: "Início"; onTriggered: telaInicio.abrir() }
+                        QQC.Action { text: "Início"; onTriggered: abrirInicio() }
                     }
                 }
                 BotaoPlano {
@@ -1218,6 +1231,7 @@ Window {
         inicio: ini
         camada: camada
         aoNovo: function() { telaInicio.fechar(); novo.abrir(); }
+        aoModelo: function(qual) { telaInicio.fechar(); novo.abrir(qual); }
         aoDispositivos: function() { telaInicio.fechar(); dispositivos.abrir(); }
         aoAjustes: function() { telaInicio.fechar(); ajustes.abrir(); }
         aoAmbiente: function() { telaInicio.fechar(); ambiente.abrir(); }

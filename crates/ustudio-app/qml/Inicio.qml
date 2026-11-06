@@ -15,6 +15,8 @@ Rectangle {
     property var camada
 
     property var aoNovo
+    // Novo projeto já com o modelo escolhido (vazio, login, lista, abas).
+    property var aoModelo
     property var aoDispositivos
     property var aoAjustes
     property var aoAmbiente
@@ -42,6 +44,27 @@ Rectangle {
     function fechar() {
         escolhendo = false;
         visible = false;
+    }
+
+    // Abrir… usa o seletor de pasta do sistema (Nautilus, Dolphin…); sem
+    // ele, o seletor do uStudio.
+    function abrirNativo() {
+        erro = "";
+        if (inicio && inicio.escolher_pasta() === "ok") esperaNativo.start();
+        else abrirSeletor();
+    }
+    Timer {
+        id: esperaNativo
+        interval: 200
+        repeat: true
+        onTriggered: {
+            var r = inicio.pasta_escolhida();
+            if (r === "") return;
+            stop();
+            if (r.indexOf("ok|") !== 0) return;
+            pastaAtual = r.slice(3);
+            confirmarPasta();
+        }
     }
 
     function abrirSeletor() {
@@ -93,7 +116,10 @@ Rectangle {
             if (partes[i] === "") continue;
             var c = partes[i].split("|");
             if (c.length < 3) continue;
-            itens.push({ caminho: c[0], nome: c[1], existe: c[2] === "1" });
+            itens.push({ caminho: c[0], nome: c[1], existe: c[2] === "1",
+                         pagina: c.length > 3 ? c[3] : "",
+                         quando: c.length > 4 ? parseInt(c[4], 10) : 0,
+                         miniatura: c.length > 5 ? c[5] : "" });
         }
         linhas = itens;
         erro = "";
@@ -113,81 +139,153 @@ Rectangle {
         }
     }
 
+    // "hoje 14:05", "ontem" ou a data.
+    function quandoTexto(seg) {
+        if (!seg) return "";
+        var d = new Date(seg * 1000);
+        var hoje = new Date();
+        var ontem = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1);
+        if (d.toDateString() === hoje.toDateString())
+            return "hoje " + Qt.formatTime(d, "hh:mm");
+        if (d.toDateString() === ontem.toDateString()) return "ontem";
+        return Qt.formatDate(d, "dd/MM/yyyy");
+    }
+
+    function esquecer(caminho) {
+        if (inicio && inicio.esquecer) inicio.esquecer(caminho);
+        atualizar();
+    }
+
+    // Busca nos recentes (nome ou caminho).
+    property string filtro: ""
+    readonly property var visiveis: linhas.filter(function (l) {
+        var q = filtro.toLowerCase();
+        return q === "" || l.nome.toLowerCase().indexOf(q) >= 0
+            || l.caminho.toLowerCase().indexOf(q) >= 0;
+    })
+
+    readonly property var modelos: [
+        { id: "vazio", nome: "App vazio" },
+        { id: "login", nome: "Login" },
+        { id: "lista", nome: "Lista" },
+        { id: "abas", nome: "Abas" }
+    ]
+
     // Clique no fundo não passa para o Designer embaixo.
     MouseArea {
         anchors.fill: parent
     }
 
-    Flickable {
-        anchors.fill: parent
-        contentWidth: width
-        contentHeight: conteudo.height + 64
-        clip: true
-
-        // Faixa escura atrás do título, como a barra do Designer.
+    // Coluna das ações, como a tela inicial dos editores de imagem.
+    Rectangle {
+        id: coluna
+        width: 200
+        height: parent.height
+        color: estilo.fundoBarra
         Rectangle {
-            width: parent.width
-            height: conteudo.y + cabecalho.height + 28
-            color: estilo.fundoBarra
-            Rectangle {
-                anchors.bottom: parent.bottom
-                width: parent.width
-                height: 1
-                color: estilo.linha
-            }
+            anchors.right: parent.right
+            width: 1
+            height: parent.height
+            color: estilo.linha
         }
 
         Column {
-            id: conteudo
-            x: 40
-            y: 32
-            width: Math.min(parent.width - 80, 960)
-            spacing: 14
-
-            // Título e ações principais.
-            Item {
-                id: cabecalho
+            x: 14
+            y: 18
+            width: parent.width - 28
+            spacing: 6
+            Text {
+                text: "uStudio"
+                color: estilo.textoForte
+                font.bold: true
+                font.pixelSize: estilo.tamanhoGrande
+            }
+            Item { width: 1; height: 10 }
+            BotaoPlano {
                 width: parent.width
-                height: 56
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
-                    Text {
-                        text: "uStudio"
-                        color: estilo.textoForte
-                        font.pixelSize: estilo.tamanhoTitulo
-                        font.bold: true
-                    }
-                    Text {
-                        text: "Crie apps para Ubuntu Touch vendo a tela de verdade."
-                        color: estilo.textoSecundario
-                    }
-                }
-                Row {
-                    anchors {
-                        right: parent.right
-                        verticalCenter: parent.verticalCenter
-                    }
-                    spacing: 8
-                    BotaoPlano {
-                        text: "Abrir…"
-                        onClicked: tela.abrirSeletor()
-                    }
-                    BotaoPlano {
-                        text: "+ Novo projeto"
-                        primario: true
-                        onClicked: { if (aoNovo) aoNovo(); }
-                    }
+                aEsquerda: true
+                primario: true
+                text: "+ Novo projeto"
+                onClicked: { if (aoNovo) aoNovo(); }
+            }
+            BotaoPlano {
+                width: parent.width
+                aEsquerda: true
+                text: "▤ Abrir…"
+                onClicked: tela.abrirNativo()
+            }
+            Item { width: 1; height: 14 }
+            Rectangle {
+                width: parent.width
+                height: navInicio.height
+                radius: estilo.raioPequeno
+                color: estilo.superficie
+                BotaoPlano {
+                    id: navInicio
+                    width: parent.width
+                    aEsquerda: true
+                    text: "⌂ Início"
                 }
             }
-
-            // Respiro abaixo da faixa do título.
-            Item {
-                width: 1
-                height: 22
+            BotaoPlano {
+                width: parent.width
+                aEsquerda: true
+                corTexto: estilo.textoSecundario
+                text: "▣ Dispositivos"
+                onClicked: { if (aoDispositivos) aoDispositivos(); }
             }
+            BotaoPlano {
+                width: parent.width
+                aEsquerda: true
+                corTexto: estilo.textoSecundario
+                text: "✔ Ambiente"
+                onClicked: { if (aoAmbiente) aoAmbiente(); }
+            }
+        }
+        BotaoPlano {
+            x: 14
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 14
+            width: parent.width - 28
+            aEsquerda: true
+            corTexto: estilo.textoSecundario
+            text: "⚙ Configurações"
+            onClicked: { if (aoAjustes) aoAjustes(); }
+        }
+    }
 
-            // Seletor de pasta do Abrir…
+    Flickable {
+        anchors {
+            left: coluna.right
+            right: parent.right
+            top: parent.top
+            bottom: parent.bottom
+        }
+        contentWidth: width
+        contentHeight: conteudo.height + 48
+        clip: true
+
+        Column {
+            id: conteudo
+            x: 28
+            y: 22
+            width: Math.min(parent.width - 56, 1100)
+            spacing: 10
+
+            Text {
+                text: linhas.length > 0 ? "Bem-vindo de volta" : "Bem-vindo ao uStudio"
+                color: estilo.textoForte
+                font.bold: true
+                font.pixelSize: estilo.tamanhoGrande
+            }
+            Text {
+                text: linhas.length > 0 ? "Comece um app ou continue de onde parou."
+                                        : "Crie apps para Ubuntu Touch vendo a tela de verdade."
+                color: estilo.textoSecundario
+            }
+            Item { width: 1; height: 6 }
+
+            // Seletor de pasta do uStudio (quando o sistema não tem um).
             Rectangle {
                 visible: escolhendo
                 width: parent.width
@@ -237,10 +335,107 @@ Rectangle {
             }
 
             Text {
-                text: "Recentes"
-                color: estilo.texto
-                font.bold: true
-                font.pixelSize: estilo.tamanhoGrande
+                text: "Começar com um modelo"
+                color: estilo.textoSecundario
+                font.pixelSize: estilo.tamanhoMiudo
+            }
+            Row {
+                id: fileiraModelos
+                width: parent.width
+                spacing: 12
+                Repeater {
+                    model: tela.modelos
+                    delegate: Rectangle {
+                        objectName: "modelo:" + modelData.id
+                        width: Math.min(170, (fileiraModelos.width - 36) / 4)
+                        height: 104
+                        radius: estilo.raioMedio
+                        color: toqueModelo.containsMouse ? estilo.superficie : estilo.cartao
+                        border.color: toqueModelo.containsMouse ? estilo.elo : estilo.linha
+
+                        // Desenho do modelo: cabeçalho e o que vem na página.
+                        Rectangle {
+                            id: desenho
+                            x: 10
+                            y: 10
+                            width: parent.width - 20
+                            height: 58
+                            radius: estilo.raioPequeno
+                            color: estilo.fundoCanvas
+                            border.color: modelData.id === "vazio" ? estilo.bordaCampo : "transparent"
+                            Column {
+                                visible: modelData.id === "login"
+                                x: 10; y: 10
+                                width: parent.width - 20
+                                spacing: 6
+                                Rectangle { width: parent.width; height: 8; radius: 2; color: estilo.bordaCampo }
+                                Rectangle { width: parent.width * 0.6; height: 10; radius: 2; color: estilo.acento }
+                            }
+                            Column {
+                                visible: modelData.id === "lista"
+                                x: 10; y: 10
+                                width: parent.width - 20
+                                spacing: 6
+                                Repeater {
+                                    model: 3
+                                    Rectangle { width: desenho.width - 20; height: 7; radius: 2; color: estilo.bordaCampo }
+                                }
+                            }
+                            Row {
+                                visible: modelData.id === "abas"
+                                x: 8
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 8
+                                spacing: 4
+                                Repeater {
+                                    model: 3
+                                    Rectangle {
+                                        width: (desenho.width - 24) / 3
+                                        height: 8
+                                        radius: 2
+                                        color: index === 0 ? estilo.acento : estilo.bordaCampo
+                                    }
+                                }
+                            }
+                        }
+                        Text {
+                            x: 10
+                            anchors.top: desenho.bottom
+                            anchors.topMargin: 10
+                            text: modelData.nome
+                            color: estilo.texto
+                        }
+                        MouseArea {
+                            id: toqueModelo
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: { if (aoModelo) aoModelo(modelData.id); }
+                        }
+                    }
+                }
+            }
+
+            Item { width: 1; height: 8 }
+
+            // Alinhado à borda direita dos modelos (não solto no fim da tela).
+            Item {
+                width: fileiraModelos.childrenRect.width
+                height: buscaRecentes.height
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Recentes"
+                    color: estilo.textoSecundario
+                    font.pixelSize: estilo.tamanhoMiudo
+                }
+                CampoTexto {
+                    id: buscaRecentes
+                    anchors.right: parent.right
+                    width: 220
+                    visible: linhas.length > 0
+                    exemplo: "buscar nos recentes…"
+                    onTextChanged: tela.filtro = text
+                }
             }
 
             Text {
@@ -251,7 +446,7 @@ Rectangle {
                 wrapMode: Text.Wrap
             }
 
-            // Recentes em cartões.
+            // Recentes em cartões com a miniatura da página.
             Flow {
                 id: lista
                 objectName: "linhasInicio"
@@ -259,19 +454,57 @@ Rectangle {
                 spacing: 12
 
                 Repeater {
-                    model: linhas
+                    model: tela.visiveis
                     delegate: Rectangle {
-                        width: 220
-                        height: 92
+                        width: 210
+                        height: 236
                         radius: estilo.raioMedio
-                        color: toqueCartao.containsMouse ? estilo.superficie : estilo.cartao
+                        color: toqueCartao.containsMouse && modelData.existe ? estilo.superficie : estilo.cartao
                         border.color: toqueCartao.containsMouse && modelData.existe ? estilo.elo : estilo.linha
 
+                        Rectangle {
+                            id: quadro
+                            x: 10
+                            y: 10
+                            width: parent.width - 20
+                            height: 150
+                            radius: estilo.raioPequeno
+                            color: estilo.fundoCanvas
+                            clip: true
+                            Image {
+                                id: mini
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                visible: modelData.existe && modelData.miniatura !== ""
+                                source: visible ? "file://" + modelData.miniatura + "?v=" + modelData.quando : ""
+                                fillMode: Image.PreserveAspectFit
+                                cache: false
+                                asynchronous: true
+                            }
+                            // Sem miniatura ainda: o contorno do aparelho.
+                            Rectangle {
+                                visible: modelData.existe && !mini.visible
+                                anchors.centerIn: parent
+                                width: 60
+                                height: 120
+                                radius: estilo.raioMedio
+                                color: "transparent"
+                                border.color: estilo.bordaCampo
+                            }
+                            Text {
+                                visible: !modelData.existe
+                                anchors.centerIn: parent
+                                text: "pasta não encontrada"
+                                color: estilo.textoApagado
+                                font.pixelSize: estilo.tamanhoMiudo
+                            }
+                        }
                         Column {
-                            x: 14
-                            y: 14
-                            width: parent.width - 28
-                            spacing: 4
+                            x: 12
+                            anchors.top: quadro.bottom
+                            anchors.topMargin: 10
+                            width: parent.width - 24
+                            spacing: 3
                             Text {
                                 width: parent.width
                                 text: modelData.nome
@@ -280,25 +513,38 @@ Rectangle {
                                 elide: Text.ElideRight
                             }
                             Text {
+                                visible: modelData.existe
                                 width: parent.width
-                                text: modelData.caminho
-                                color: estilo.textoSecundario
+                                text: [modelData.pagina, tela.quandoTexto(modelData.quando)]
+                                      .filter(function (t) { return t !== ""; }).join(" · ")
+                                color: estilo.textoApagado
                                 font.pixelSize: estilo.tamanhoMiudo
-                                elide: Text.ElideMiddle
+                                elide: Text.ElideRight
                             }
                             Text {
-                                visible: !modelData.existe
-                                text: "pasta não encontrada"
-                                color: estilo.estadoCritico
+                                width: parent.width
+                                text: modelData.caminho
+                                color: estilo.textoApagado
                                 font.pixelSize: estilo.tamanhoMiudo
+                                elide: Text.ElideMiddle
                             }
                         }
                         MouseArea {
                             id: toqueCartao
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
+                            cursorShape: modelData.existe ? Qt.PointingHandCursor : Qt.ArrowCursor
                             onClicked: tela.abrirRecente(modelData.caminho, modelData.existe)
+                        }
+                        BotaoPlano {
+                            visible: !modelData.existe
+                            anchors.right: parent.right
+                            anchors.rightMargin: 6
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 6
+                            text: "remover da lista"
+                            corTexto: estilo.elo
+                            onClicked: tela.esquecer(modelData.caminho)
                         }
                     }
                 }
@@ -311,29 +557,6 @@ Rectangle {
                 text: erro
                 color: estilo.estadoCritico
                 wrapMode: Text.Wrap
-            }
-
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: estilo.linha
-            }
-
-            // Atalhos.
-            Row {
-                spacing: 8
-                BotaoPlano {
-                    text: "▣ Dispositivos"
-                    onClicked: { if (aoDispositivos) aoDispositivos(); }
-                }
-                BotaoPlano {
-                    text: "✔ Verificar ambiente"
-                    onClicked: { if (aoAmbiente) aoAmbiente(); }
-                }
-                BotaoPlano {
-                    text: "⚙ Configurações"
-                    onClicked: { if (aoAjustes) aoAjustes(); }
-                }
             }
         }
     }

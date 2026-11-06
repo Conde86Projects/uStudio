@@ -322,6 +322,7 @@ pub mod ponte {
             tema: QString,
             aparelho: QString,
             pasta: QString,
+            modelo: QString,
         ) -> QString;
 
         /// Texto da página (`"erro: …"` se falhar).
@@ -895,6 +896,7 @@ impl ponte::Ponte {
         tema: QString,
         aparelho: QString,
         pasta: QString,
+        modelo: QString,
     ) -> QString {
         let framework = match String::from(&versao_ut).as_str() {
             "24.04" => "ubuntu-touch-24.04-1.x",
@@ -916,6 +918,7 @@ impl ponte::Ponte {
             framework: framework.to_string(),
             tema: String::from(&tema),
             aparelho: String::from(&aparelho),
+            modelo: String::from(&modelo),
         };
         let raiz = std::path::PathBuf::from(&pasta);
         if let Err(e) = crate::projeto::criar(&raiz, &params) {

@@ -101,6 +101,45 @@ pub fn podar_em(arquivo: &std::path::Path) -> usize {
     saidos
 }
 
+/// Tira um projeto da lista (o "remover da lista" do Início).
+pub fn remover(item: &str) {
+    if let Ok(arquivo) = caminho() {
+        remover_em(&arquivo, item);
+    }
+}
+
+/// Variante testável do `remover` sobre o arquivo dado.
+pub fn remover_em(arquivo: &std::path::Path, item: &str) {
+    let mut itens = ler_de(arquivo);
+    let antes = itens.len();
+    itens.retain(|i| i != item);
+    if itens.len() != antes {
+        let _ = salvar_em(arquivo, &itens);
+    }
+}
+
+/// Quando o projeto foi mexido por último: a página mais nova em
+/// `qml/pages` (segundos desde 1970; 0 se não der para ler).
+pub fn quando(caminho: &str) -> u64 {
+    std::fs::read_dir(std::path::Path::new(caminho).join("qml/pages"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.metadata().ok()?.modified().ok())
+        .filter_map(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .max()
+        .unwrap_or(0)
+}
+
+/// Arquivo da miniatura do projeto (`~/.cache/ustudio/miniaturas/…png`).
+pub fn miniatura(caminho: &str) -> Option<std::path::PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    let cache = std::env::var_os("XDG_CACHE_HOME")
+        .map_or_else(|| std::path::PathBuf::from(home).join(".cache"), std::path::PathBuf::from);
+    Some(cache.join("ustudio/miniaturas").join(format!("{}.png", caminho.trim_matches('/').replace('/', "_"))))
+}
+
 /// Nome de exibição (último componente; caminho cru quando vazio).
 pub fn nome_de(caminho: &str) -> String {
     let limpo = caminho.trim_end_matches('/');
@@ -156,6 +195,31 @@ mod tests {
         assert_eq!(itens.len(), MAXIMO);
         assert_eq!(itens[0], "/proj/app05");
         assert_eq!(itens.iter().filter(|i| *i == "/proj/app05").count(), 1);
+    }
+
+    /// Remover tira só o item pedido; o que não está na lista não muda nada.
+    #[test]
+    fn remover_tira_so_o_pedido() {
+        let arq = arquivo("remover");
+        salvar_em(&arq, &["/a/Um".to_string(), "/b/Dois".to_string()]).expect("salva");
+        remover_em(&arq, "/a/Um");
+        remover_em(&arq, "/nao/esta");
+        let itens = carregar_de(&std::fs::read_to_string(&arq).expect("lê"));
+        assert_eq!(itens, vec!["/b/Dois".to_string()]);
+    }
+
+    /// Cada projeto tem a sua miniatura; projeto sem páginas não tem data.
+    #[test]
+    fn miniatura_e_quando() {
+        let um = miniatura("/casa/eu/Um").expect("caminho");
+        assert!(um.ends_with("ustudio/miniaturas/casa_eu_Um.png"), "{um:?}");
+        assert_ne!(Some(um), miniatura("/casa/eu/Dois"));
+        assert_eq!(quando("/nao/existe"), 0);
+        let base = arquivo("quando");
+        let paginas = base.with_file_name("qml/pages");
+        std::fs::create_dir_all(&paginas).expect("pasta");
+        std::fs::write(paginas.join("A.qml"), "x").expect("grava");
+        assert!(quando(&base.parent().expect("pai").to_string_lossy()) > 0);
     }
 
     /// Grava e relê byte a byte.
