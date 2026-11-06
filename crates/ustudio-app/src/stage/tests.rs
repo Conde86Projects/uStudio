@@ -2720,6 +2720,28 @@ fn renomear_id_troca_e_recusa() {
     assert!(!e.is_empty(), "erro explica");
 }
 
+/// Mover um contêiner para dentro dele mesmo (ou de um filho) é recusado
+/// sem tocar no arquivo (a Árvore deixa soltar em qualquer linha).
+#[test]
+fn mover_para_dentro_de_si_recusa() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("mover-si");
+    let mut estado = estado_local(origem);
+    let chave_de = |estado: &EstadoCanvas, id: &str| {
+        estado.todos.iter().find(|i| i.id.as_deref() == Some(id)).map(|i| i.chave.clone()).expect(id)
+    };
+    let arquivo = estado.origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arquivo).expect("lê");
+    let form = chave_de(&estado, "form");
+    let e = super::mover_em(&mut estado, &form, &form, 0).expect_err("em si");
+    assert!(e.contains("dentro dele mesmo"), "{e}");
+    // Para dentro de um filho também (o form está dentro do loginPage).
+    let pagina = chave_de(&estado, "loginPage");
+    let e = super::mover_em(&mut estado, &pagina, &form, 0).expect_err("no filho");
+    assert!(e.contains("dentro dele mesmo"), "{e}");
+    assert_eq!(std::fs::read_to_string(&arquivo).expect("lê"), antes, "intacto");
+}
+
 /// Excluir tira o componente da página (com os filhos) num passo que o
 /// Desfazer volta; a raiz da página não sai.
 #[test]

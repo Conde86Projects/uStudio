@@ -187,7 +187,7 @@ Planejado e ainda não implementado: o seletor de versão do UT (`24.04 ▾`). O
 | Elemento | O que faz | Leva para |
 |---|---|---|
 | Linha `id · Tipo` | Seleciona o elemento; mostra **o id que está no código** e o tipo Lomiri, recuada pelo nível. Objetos sem id aparecem como `Tipo (sem id)`; o selecionado fica destacado | T3.4 |
-| Arrastar linha | Reordena ou muda de pai (só para tipos que aceitam filhos) | — |
+| Arrastar linha | Muda o componente de lugar no arquivo. Soltar na metade de cima de uma linha põe **antes** dela; na metade de baixo, **depois** (linha laranja); no meio de um contêiner (Column, Row, Flow, Grid, Item, Rectangle), **dentro**, no fim (moldura laranja). Não solta dentro dele mesmo nem ao lado da raiz da página. Um passo do Desfazer | — |
 | Duplo clique | Renomeia o id no arquivo, com as referências do mesmo arquivo; em objeto sem id, oferece "Dar nome…" | — |
 | Botão direito | Seleciona e abre o **menu do componente**, o mesmo do canvas (T3.6): Excluir (Delete), Ver no código, Desfazer, Refazer e ↑ Pai. Copiar id ou QML e Envolver em Column/Row ainda não existem | T3.8 em "Ver no código" |
 

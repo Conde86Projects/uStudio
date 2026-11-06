@@ -12,7 +12,11 @@ Item {
         id: ponteFalsa
         property var chamadas: []
         property int versao: 0
-        function arvore() { return "0|us:A.qml#1|form · Column\n1|us:A.qml#2|caixa · Rectangle"; }
+        function arvore() { return "0|us:A.qml#1|form · Column\n1|us:A.qml#2|caixa · Rectangle\n1|us:A.qml#3|entrar · Button"; }
+        function mover(obj, pai, indice) {
+            chamadas = chamadas.concat(["mover " + obj + " " + pai + " " + indice]);
+            return "ok|" + obj + "|entrar · Button";
+        }
         function descrever(c) {
             return c === "us:A.qml#1" ? "form · Column · A.qml:10" : "caixa · Rectangle · A.qml:12";
         }
@@ -63,6 +67,7 @@ Item {
 
     property string menu: ""
     function estado() { return camada.chaveSel + "|" + raiz.menu; }
+    function chamadasJ() { return ponteFalsa.chamadas.join(","); }
     function excluir() {
         var ok = camada.excluirSelecionado();
         return ok + "|" + camada.chaveSel + "|" + ponteFalsa.chamadas.join(",") + "|" + camada.mensagem;

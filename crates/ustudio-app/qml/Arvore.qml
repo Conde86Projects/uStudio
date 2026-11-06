@@ -41,16 +41,102 @@ Column {
         return saida;
     }
 
+    // ── Arrastar para mudar de lugar ────────────────────────────────
+    // Soltar na metade de cima de uma linha põe antes dela; na de baixo,
+    // depois; no meio de um contêiner (Column, Row…), dentro, no fim.
+    readonly property var lista: camada ? nos(ponte.versao) : []
+    readonly property var conteineres: ["Column", "Row", "Flow", "Grid", "Item", "Rectangle"]
+    property int arrastado: -1
+    property int alvo: -1
+    property string zona: ""   // "antes", "depois" ou "dentro"
+
+    // Linha do pai na lista: -1 é a raiz; -2, pai sem marca (não dá).
+    function paiDe(i) {
+        for (var j = i - 1; j >= 0; j--) {
+            if (lista[j].prof < lista[i].prof)
+                return lista[i].prof - lista[j].prof === 1 ? j : -2;
+        }
+        return -1;
+    }
+    // Posição entre os irmãos (o índice que o `mover` espera).
+    function posicaoDe(i) {
+        var n = 0;
+        for (var j = paiDe(i) + 1; j < i; j++) if (lista[j].prof === lista[i].prof) n++;
+        return n;
+    }
+    function filhosDe(c) {
+        var n = 0;
+        for (var j = c + 1; j < lista.length && lista[j].prof > lista[c].prof; j++)
+            if (lista[j].prof === lista[c].prof + 1) n++;
+        return n;
+    }
+    // A linha está no arrastado ou dentro dele (soltar ali não faz sentido).
+    function noArrastado(t) {
+        if (t < arrastado) return false;
+        for (var j = arrastado + 1; j <= t; j++) if (lista[j].prof <= lista[arrastado].prof) return false;
+        return true;
+    }
+    function tipoDe(i) {
+        var p = lista[i].texto.split(" · ");
+        return p[0].indexOf("(sem id)") >= 0 ? p[0].replace(" (sem id)", "") : (p[1] || "");
+    }
+
+    // Onde cairia o arrastado com o ponteiro em (x, y) da Árvore.
+    function mirar(x, y) {
+        alvo = -1;
+        zona = "";
+        var linha = arvore.childAt(x, y);
+        if (!linha || linha.linha === undefined || arrastado < 0) return;
+        var t = linha.linha;
+        if (noArrastado(t)) return;
+        var f = (y - linha.y) / linha.height;
+        var podeDentro = conteineres.indexOf(tipoDe(t)) >= 0;
+        var z = podeDentro && f > 0.3 && f < 0.7 ? "dentro" : (f < 0.5 ? "antes" : "depois");
+        if (z !== "dentro" && paiDe(t) < 0) return;   // a raiz não tem irmãos
+        alvo = t;
+        zona = z;
+    }
+
+    function soltar() {
+        if (arrastado < 0 || alvo < 0) return false;
+        var pai = zona === "dentro" ? alvo : paiDe(alvo);
+        var indice = zona === "dentro" ? filhosDe(alvo)
+                   : posicaoDe(alvo) + (zona === "depois" ? 1 : 0);
+        var r = ponte.mover(lista[arrastado].chave, lista[pai].chave, indice);
+        print("ÁRVORE mover: " + r);
+        if (r.indexOf("ok|") !== 0) {
+            camada.mensagem = r;
+            return false;
+        }
+        var partes = r.split("|");
+        camada.pendente = partes[1];
+        camada.mensagem = partes[2] + " (movido)";
+        return true;
+    }
+
     Repeater {
-        model: camada ? nos(ponte.versao) : []
+        model: arvore.lista
         // Linha `id · Tipo` (sem id: `Tipo (sem id)`), recuada pelo nível.
         delegate: Rectangle {
+            readonly property int linha: index
             property bool escolhido: camada && camada.chaveSel === modelData.chave
             property var partes: modelData.texto.split(" · ")
             width: arvore.width
             height: 24
             radius: estilo.raioPequeno
             color: escolhido ? estilo.selecao : (toque.containsMouse ? estilo.superficie : "transparent")
+            opacity: arvore.arrastado === index ? 0.5 : 1
+            border.color: arvore.alvo === index && arvore.zona === "dentro" ? estilo.acento : "transparent"
+
+            // Linha laranja de onde vai cair (antes/depois desta linha).
+            Rectangle {
+                visible: arvore.alvo === index && arvore.zona !== "dentro"
+                y: arvore.zona === "antes" ? -1 : parent.height - 1
+                x: 6 + modelData.prof * 14
+                width: parent.width - x
+                height: 2
+                color: estilo.acento
+            }
 
             Text {
                 anchors {
@@ -71,7 +157,29 @@ Column {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
+                // A rolagem do painel não rouba o arrasto.
+                preventStealing: true
+                property real apertouY: 0
+                // O Qt ainda manda o clique depois de soltar: esse não seleciona.
+                property bool arrastou: false
+                onPressed: { apertouY = mouse.y; arrastou = false; }
+                onPositionChanged: {
+                    if (!(mouse.buttons & Qt.LeftButton)) return;
+                    if (arvore.arrastado < 0 && Math.abs(mouse.y - apertouY) < 6) return;
+                    arvore.arrastado = index;
+                    var p = toque.mapToItem(arvore, mouse.x, mouse.y);
+                    arvore.mirar(p.x, p.y);
+                }
+                onReleased: {
+                    if (arvore.arrastado < 0) return;
+                    arrastou = true;
+                    arvore.soltar();
+                    arvore.arrastado = -1;
+                    arvore.alvo = -1;
+                    arvore.zona = "";
+                }
                 onClicked: {
+                    if (arrastou) return;
                     if (camada && camada.selecionar(modelData.chave)) {
                         print("ÁRVORE: " + modelData.chave);
                         if (mouse.button === Qt.RightButton) arvore.menuPedido(toque, mouse.x, mouse.y);

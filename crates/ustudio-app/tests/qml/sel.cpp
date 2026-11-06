@@ -53,6 +53,21 @@ int main(int argc, char **argv) {
     QTest::mouseClick(&view, Qt::RightButton, {}, QPoint(300, 58));
     QTest::qWait(50);
     relatar("arvore-direito", chamar(raiz, "estado"), "us:A.qml#2|arvore:form");
+    // Arrastar "entrar" (3ª linha, y 72) até a metade de cima de "caixa"
+    // (2ª linha, y ~49): vai para antes dela, posição 0 dentro do form.
+    raiz->setProperty("menu", "");
+    QTest::mousePress(&view, Qt::LeftButton, {}, QPoint(300, 84));
+    for (int y = 84; y >= 50; y -= 4) QTest::mouseMove(&view, QPoint(300, y));
+    QTest::mouseRelease(&view, Qt::LeftButton, {}, QPoint(300, 50));
+    QTest::qWait(50);
+    relatar("arvore-arrastar", chamar(raiz, "chamadasJ").split(",").last(), "mover us:A.qml#3 us:A.qml#1 0");
+    // Arrastar "caixa" (2ª linha, y 58) até o meio do "form" (Column, y 32):
+    // vai para dentro dele, no fim (o form tem 2 filhos).
+    QTest::mousePress(&view, Qt::LeftButton, {}, QPoint(300, 58));
+    for (int y = 58; y >= 32; y -= 2) QTest::mouseMove(&view, QPoint(300, y));
+    QTest::mouseRelease(&view, Qt::LeftButton, {}, QPoint(300, 32));
+    QTest::qWait(50);
+    relatar("arvore-dentro", chamar(raiz, "chamadasJ").split(",").last(), "mover us:A.qml#2 us:A.qml#1 2");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

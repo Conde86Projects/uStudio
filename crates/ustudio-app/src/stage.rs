@@ -3231,6 +3231,15 @@ pub fn mover_em(
     if alvo_obj.caminho != _alvo_pai.caminho {
         return Err("mover entre arquivos fica para o M3".to_string());
     }
+    // O novo pai não pode ser o próprio objeto nem algo dentro dele.
+    let pai_de = |n: usize| (0..doc.objects.len()).find(|p| doc.objeto(*p).children.contains(&n));
+    let mut acima = Some(pai);
+    while let Some(p) = acima {
+        if p == obj {
+            return Err("não dá para mover um componente para dentro dele mesmo".to_string());
+        }
+        acima = pai_de(p);
+    }
     let marcados = marcados_no_staging(estado, &relativo, pai)?;
     let filhos: Vec<usize> = doc.objeto(pai).children.clone();
     let mut real = indice_real(&filhos, &marcados, indice_visual);
