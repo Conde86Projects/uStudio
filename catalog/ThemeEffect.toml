@@ -1,6 +1,8 @@
 type = "ThemeEffect"
 label = "Efeito do tema"
 group = "Feedback"
+descricao = "Vibração curta e padrão do sistema (toque, aviso)."
+doc = "https://github.com/qt/qtfeedback/blob/master/src/imports/feedback/qdeclarativethemeeffect.cpp"
 import = "import QtFeedback 5.0"
 aceita_filhos = false
 sinais = ["effectChanged"]

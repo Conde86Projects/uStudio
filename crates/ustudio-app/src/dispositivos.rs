@@ -655,13 +655,15 @@ pub fn listar_em(base: &Path) -> Vec<Dispositivo> {
 /// URL do CI da UBports por canal (as mesmas do `poc/emulator/fetch-image.sh`).
 pub fn url_imagem(canal: &str) -> Result<String, String> {
     const BASE: &str = "https://ci.ubports.com/job/ubuntu-touch-rootfs/job";
-    const ARQ: &str = "lastSuccessfulBuild/artifact/ubuntu-touch-pdk-img-amd64-raw.xz";
-    let ramo = match canal {
-        "noble" => "main",
-        "focal" => "ubports%252Ffocal",
-        _ => return Err(format!("canal desconhecido (noble|focal): {canal}")),
-    };
-    Ok(format!("{BASE}/{ramo}/{ARQ}"))
+    const ARQ: &str = "lastSuccessfulBuild/artifact/ubuntu-touch-pdk-img-amd64.raw.xz";
+    match canal {
+        // O `main` parou de gerar a imagem PDK; a estável 24.04-1.x gera.
+        "noble" => Ok(format!("{BASE}/ubports%252F24.04-1.x/{ARQ}")),
+        "focal" => Err("a UBports não publica mais a imagem PDK do 20.04 (focal) no CI: \
+                        use o 24.04 ou instale uma imagem local"
+            .to_string()),
+        _ => Err(format!("canal desconhecido (noble|focal): {canal}")),
+    }
 }
 
 /// Percentual concluído (0 sem total; satura em 100).
@@ -929,6 +931,47 @@ pub fn baixar_iniciar_em(imgs: &Path, canal: &str, url: &str) -> Result<String, 
         }
     });
     Ok(canal.to_string())
+}
+
+/// Imagens baixadas (T4 Gerir imagens): `(canal, bytes)` de cada canal
+/// com a base pronta, na ordem noble, focal.
+pub fn imagens_em(imgs: &Path) -> Vec<(String, u64)> {
+    ["noble", "focal"]
+        .iter()
+        .filter(|c| imagem_pronta(imgs, c))
+        .map(|c| {
+            let bytes = std::fs::read_dir(pasta_canal(imgs, c))
+                .map(|ls| ls.flatten().filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum())
+                .unwrap_or(0);
+            ((*c).to_string(), bytes)
+        })
+        .collect()
+}
+
+/// Recusa mexer na imagem que algum dispositivo usa: o disco dele (overlay)
+/// é a diferença sobre essa base.
+fn imagem_livre(base: &Path, canal: &str) -> Result<(), String> {
+    if canal != "noble" && canal != "focal" {
+        return Err(format!("canal desconhecido (noble|focal): {canal}"));
+    }
+    let usam: Vec<String> = listar_em(base).into_iter().filter(|d| d.canal == canal).map(|d| d.nome).collect();
+    if usam.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("a imagem {canal} é usada por {}: apague esses dispositivos antes", usam.join(", ")))
+    }
+}
+
+/// Apaga a imagem do canal (a pasta inteira, com o estado do download).
+pub fn apagar_imagem_em(base: &Path, imgs: &Path, canal: &str) -> Result<(), String> {
+    imagem_livre(base, canal)?;
+    std::fs::remove_dir_all(pasta_canal(imgs, canal)).map_err(|e| format!("apagar a imagem {canal}: {e}"))
+}
+
+/// Baixa de novo a versão atual do canal (mesmo caminho do primeiro download).
+pub fn atualizar_imagem_em(base: &Path, imgs: &Path, canal: &str, url: &str) -> Result<String, String> {
+    imagem_livre(base, canal)?;
+    baixar_iniciar_em(imgs, canal, url)
 }
 
 /// Estado do download (`"pct|detalhe"`, `"ok|verificado…"`, `"erro: …"` ou
@@ -1324,6 +1367,23 @@ pub fn parar_em(base: &Path, nome: &str) -> Result<Estado, String> {
     Ok(Estado::Desligado)
 }
 
+/// Desliga todos os ligados, em paralelo (T7 "Desligar VMs ao sair").
+/// Devolve os nomes que pararam; o que falha fica ligado, sem travar a saída.
+pub fn desligar_todos_em(base: &Path) -> Vec<String> {
+    let ligados: Vec<String> = listar_em(base)
+        .into_iter()
+        .map(|d| d.nome)
+        .filter(|nome| pid_vivo(base, nome).is_some())
+        .collect();
+    std::thread::scope(|s| {
+        let tarefas: Vec<_> = ligados
+            .iter()
+            .map(|nome| s.spawn(move || parar_em(base, nome).ok().map(|_| nome.clone())))
+            .collect();
+        tarefas.into_iter().filter_map(|t| t.join().ok().flatten()).collect()
+    })
+}
+
 /// Salva a foto via QMP (só ligado).
 pub fn foto_em(base: &Path, nome: &str, rotulo: &str) -> Result<(), String> {
     valido_foto(rotulo)?;
@@ -1338,18 +1398,104 @@ pub fn foto_em(base: &Path, nome: &str, rotulo: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Restaura a foto via QMP (só parado: volta `Ligando` pelo `ligar`).
+/// Fotos guardadas no disco do dispositivo (nomes, na ordem em que foram
+/// tiradas); sem disco ainda, nenhuma. `-U` lê mesmo com a VM ligada.
+pub fn fotos_em(base: &Path, nome: &str) -> Result<Vec<String>, String> {
+    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    let disco = pasta_disp(base, nome).join("disk.qcow2");
+    if !disco.is_file() {
+        return Ok(Vec::new());
+    }
+    let saida = std::process::Command::new("qemu-img")
+        .args(["snapshot", "-U", "-l"])
+        .arg(&disco)
+        .output()
+        .map_err(|_| "sem qemu-img: instale o qemu-utils".to_string())?;
+    if !saida.status.success() {
+        return Err(format!("ler as fotos: {}", String::from_utf8_lossy(&saida.stderr).trim()));
+    }
+    // Tabela do qemu-img: "ID  TAG  VM SIZE …"; a TAG é a 2ª coluna.
+    Ok(String::from_utf8_lossy(&saida.stdout)
+        .lines()
+        .filter(|l| l.split_whitespace().next().is_some_and(|id| id.chars().all(|c| c.is_ascii_digit())))
+        .filter_map(|l| l.split_whitespace().nth(1).map(str::to_string))
+        .collect())
+}
+
+/// Volta o disco a uma foto (só parado; o próximo ligar sobe nela). O QMP
+/// não serve aqui: com a VM parada não há socket, então vai pelo `qemu-img`.
 pub fn voltar_em(base: &Path, nome: &str, rotulo: &str) -> Result<(), String> {
     valido_foto(rotulo)?;
     ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
     if pid_vivo(base, nome).is_some() {
         return Err(format!("pare o {nome} antes de restaurar a foto"));
     }
-    qmp_comando(
-        &sock_qmp(nome),
-        &format!(r#"{{"execute": "loadvm", "arguments": {{"name": "{rotulo}"}}}}"#),
+    if !fotos_em(base, nome)?.iter().any(|f| f == rotulo) {
+        return Err(format!("{nome} não tem a foto {rotulo}"));
+    }
+    let saida = std::process::Command::new("qemu-img")
+        .args(["snapshot", "-a", rotulo])
+        .arg(pasta_disp(base, nome).join("disk.qcow2"))
+        .output()
+        .map_err(|_| "sem qemu-img: instale o qemu-utils".to_string())?;
+    if saida.status.success() {
+        Ok(())
+    } else {
+        Err(format!("voltar à foto: {}", String::from_utf8_lossy(&saida.stderr).trim()))
+    }
+}
+
+/// Troca RAM e CPUs (só parado: valem no próximo ligar).
+pub fn recursos_em(base: &Path, nome: &str, ram_mb: u32, cpus: u32) -> Result<(), String> {
+    let mut disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    if pid_vivo(base, nome).is_some() {
+        return Err(format!("pare o {nome} antes de mudar os recursos"));
+    }
+    disp.ram_mb = crate::configuracao::validar_ram_mb(ram_mb)?;
+    disp.cpus = crate::configuracao::validar_cpus(cpus)?;
+    crate::sessao::gravar_atomico(&pasta_disp(base, nome).join("dispositivo.json"), &texto_dispositivo(&disp))
+        .map_err(|e| format!("gravar {nome}: {e}"))
+}
+
+/// Visualizadores VNC conhecidos, na ordem de preferência, com os
+/// argumentos para a tela `:n` (porta 5900 + n).
+const VISUALIZADORES: [(&str, &str); 5] = [
+    ("remmina", "-c vnc://127.0.0.1:{porta}"),
+    ("krdc", "vnc://127.0.0.1:{porta}"),
+    ("vncviewer", "127.0.0.1:{n}"),
+    ("gvncviewer", "127.0.0.1:{n}"),
+    ("vinagre", "127.0.0.1:{porta}"),
+];
+
+/// Comando da janela separada (T5 ⧉) com o primeiro visualizador que
+/// `existe`; `None` sem nenhum.
+pub fn comando_janela(vnc: u32, existe: impl Fn(&str) -> bool) -> Option<Vec<String>> {
+    VISUALIZADORES.iter().find(|(bin, _)| existe(bin)).map(|(bin, args)| {
+        let args = args.replace("{porta}", &(5900 + vnc).to_string()).replace("{n}", &vnc.to_string());
+        std::iter::once((*bin).to_string()).chain(args.split(' ').map(str::to_string)).collect()
+    })
+}
+
+/// Abre a tela do dispositivo ligado num visualizador VNC do sistema, em
+/// janela própria (o QEMU sobe sem janela; a tela sai só pelo VNC).
+pub fn abrir_janela_em(base: &Path, nome: &str) -> Result<String, String> {
+    let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    if pid_vivo(base, nome).is_none() {
+        return Err(format!("ligue o {nome} para abrir a tela em outra janela"));
+    }
+    let cmd = comando_janela(disp.vnc, crate::rodar::tem_bin).ok_or(
+        "sem visualizador VNC: instale o Remmina, o KRDC ou o TigerVNC (vncviewer)",
     )?;
-    Ok(())
+    let mut filho = std::process::Command::new(&cmd[0])
+        .args(&cmd[1..])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("abrir {}: {e}", cmd[0]))?;
+    // Colhe o processo quando ele fechar (sem zumbi), sem travar a tela.
+    std::thread::spawn(move || filho.wait());
+    Ok(cmd[0].clone())
 }
 
 /// Resolução confirmada do perfil (não chutamos, `doc/dispositivos.md`).
@@ -1911,17 +2057,17 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M7.5: URLs do CI por canal; canal estranho recusa.
+    /// M7.5: URL do CI por canal (o 24.04 sai do job 24.04-1.x, com o nome
+    /// que o CI publica); o 20.04 saiu do CI e recusa explicando.
     #[test]
     fn url_imagem_por_canal() {
         let noble = super::url_imagem("noble").expect("noble");
-        assert!(noble.contains("/main/"), "{noble}");
-        assert!(
-            noble.ends_with("ubuntu-touch-pdk-img-amd64-raw.xz"),
-            "{noble}"
+        assert_eq!(
+            noble,
+            "https://ci.ubports.com/job/ubuntu-touch-rootfs/job/ubports%252F24.04-1.x/lastSuccessfulBuild/artifact/ubuntu-touch-pdk-img-amd64.raw.xz"
         );
-        let focal = super::url_imagem("focal").expect("focal");
-        assert!(focal.contains("focal"), "{focal}");
+        let focal = super::url_imagem("focal").expect_err("focal fora do CI");
+        assert!(focal.contains("20.04"), "{focal}");
         super::url_imagem("outro").expect_err("canal");
     }
 
@@ -2165,6 +2311,10 @@ mod testes {
     /// T4: instala a imagem local e o overlay sai do `qemu-img` falso no PATH.
     #[test]
     fn instalar_imagem_e_overlay() {
+        // Troca o PATH do processo: em série com quem roda programas.
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let base = base_temp("ustudio-t4-imagem");
         let falsa = base.join("base-falsa.raw");
         std::fs::write(&falsa, b"raw falsa").expect("falsa");
@@ -3118,6 +3268,120 @@ mod testes {
         if let Some(pid) = procurar_pid(&marca) {
             super::matar_grupo(pid);
         }
+        match qemu_antigo {
+            Some(v) => std::env::set_var("USTUDIO_QEMU", v),
+            None => std::env::remove_var("USTUDIO_QEMU"),
+        }
+        match runtime_antigo {
+            Some(v) => std::env::set_var("XDG_RUNTIME_DIR", v),
+            None => std::env::remove_var("XDG_RUNTIME_DIR"),
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T4 ⋮: fotos do disco (lista e volta com o dispositivo parado, pelo
+    /// `qemu-img`) e recursos (RAM/CPUs) trocados com ele parado.
+    #[test]
+    fn fotos_e_recursos() {
+        // Outros testes trocam o PATH por um `qemu-img` falso: em série.
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let base = base_temp(&format!("ustudio-t4-fotos-{}", std::process::id()));
+        disp_novo(&base, "fp5");
+        assert!(super::fotos_em(&base, "fp5").expect("sem disco").is_empty());
+        super::voltar_em(&base, "fp5", "antes").expect_err("sem disco");
+        super::recursos_em(&base, "fp5", 2048, 2).expect("recursos");
+        let d = super::ler_em(&base, "fp5").expect("relê");
+        assert_eq!((d.ram_mb, d.cpus, d.canal.as_str()), (2048, 2, "noble"));
+        super::recursos_em(&base, "fp5", 100, 2).expect_err("RAM baixa");
+        super::recursos_em(&base, "fantasma", 2048, 2).expect_err("fora do registro");
+        if !crate::rodar::tem_bin("qemu-img") {
+            eprintln!("sem qemu-img: fotos não testadas");
+            return;
+        }
+        let disco = pasta_disp(&base, "fp5").join("disk.qcow2");
+        let img = |args: &[&str]| {
+            let ok = std::process::Command::new("qemu-img").args(args).arg(&disco).status().expect("qemu-img").success();
+            assert!(ok, "qemu-img {args:?}");
+        };
+        // `create` recebe o tamanho depois do arquivo.
+        let ok = std::process::Command::new("qemu-img").args(["create", "-q", "-f", "qcow2"]).arg(&disco).arg("1M").status().expect("cria").success();
+        assert!(ok);
+        img(&["snapshot", "-c", "antes"]);
+        img(&["snapshot", "-c", "depois"]);
+        assert_eq!(super::fotos_em(&base, "fp5").expect("lista"), vec!["antes", "depois"]);
+        super::voltar_em(&base, "fp5", "antes").expect("volta parado");
+        super::voltar_em(&base, "fp5", "nenhuma").expect_err("foto que não existe");
+        super::voltar_em(&base, "fp5", "a b").expect_err("rótulo");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T5 ⧉: o primeiro visualizador VNC instalado, com a porta da tela;
+    /// sem nenhum, nada.
+    #[test]
+    fn janela_separada_escolhe_visualizador() {
+        let so = |nomes: &'static [&'static str]| move |b: &str| nomes.contains(&b);
+        assert_eq!(comando_janela(2, so(&["vinagre", "remmina"])).expect("remmina"), ["remmina", "-c", "vnc://127.0.0.1:5902"]);
+        assert_eq!(comando_janela(1, so(&["vncviewer"])).expect("tiger"), ["vncviewer", "127.0.0.1:1"]);
+        assert!(comando_janela(1, so(&[])).is_none());
+        let base = base_temp(&format!("ustudio-t5-janela-{}", std::process::id()));
+        disp_novo(&base, "fp5");
+        let e = abrir_janela_em(&base, "fp5").expect_err("parado");
+        assert!(e.contains("ligue"), "{e}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T4 Gerir imagens: lista as baixadas com o tamanho; apagar e atualizar
+    /// recusam a imagem que um dispositivo usa (o disco dele depende dela).
+    #[test]
+    fn gerir_imagens() {
+        let base = base_temp(&format!("ustudio-t4-imagens-{}", std::process::id()));
+        let imgs = base.join("images");
+        for canal in ["noble", "focal"] {
+            std::fs::create_dir_all(imgs.join(canal)).expect("canal");
+            std::fs::write(imgs.join(canal).join("base.raw"), vec![0u8; 2048]).expect("base");
+        }
+        disp_novo(&base, "fp5"); // usa noble
+        let lista = super::imagens_em(&imgs);
+        assert_eq!(lista, vec![("noble".to_string(), 2048), ("focal".to_string(), 2048)]);
+        let e = super::apagar_imagem_em(&base, &imgs, "noble").expect_err("em uso");
+        assert!(e.contains("fp5"), "{e}");
+        let e = super::atualizar_imagem_em(&base, &imgs, "noble", "http://127.0.0.1:9/x").expect_err("em uso");
+        assert!(e.contains("fp5"), "{e}");
+        super::apagar_imagem_em(&base, &imgs, "focal").expect("apaga");
+        assert!(!imgs.join("focal").exists());
+        assert_eq!(super::imagens_em(&imgs).len(), 1);
+        super::apagar_imagem_em(&base, &imgs, "outro").expect_err("canal desconhecido");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T7 "Desligar VMs ao sair": só os ligados param (cada um em paralelo);
+    /// o desligado fica de fora da lista.
+    #[test]
+    fn desligar_todos_para_so_os_ligados() {
+        let _serie = crate::stage::tests::SERIE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let unico = std::process::id();
+        let (ligado, parado) = (format!("ligado-{unico}"), format!("parado-{unico}"));
+        let base = base_temp(&format!("ustudio-t7-sair-{unico}"));
+        disp_novo(&base, &ligado);
+        disp_novo(&base, &parado);
+        std::fs::write(pasta_disp(&base, &ligado).join("disk.qcow2"), b"falso").expect("overlay");
+        let bin = base.join("bin");
+        std::fs::create_dir_all(&bin).expect("bin");
+        // Falso que sai sozinho em 3 s, como um QEMU que atende o powerdown.
+        crate::teste_util::executavel(&bin.join("qemu-falso"), "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nfor a in \"$@\"; do\n  case \"$a\" in unix:*) p=${a#unix:}; : > \"${p%%,*}\";;\n  esac\ndone\nsleep 3\n");
+        let runtime_antigo = std::env::var_os("XDG_RUNTIME_DIR");
+        std::env::set_var("XDG_RUNTIME_DIR", &base);
+        let qemu_antigo = std::env::var_os("USTUDIO_QEMU");
+        std::env::set_var("USTUDIO_QEMU", bin.join("qemu-falso"));
+        let dir = dir_imagens(&base, "");
+        super::ligar_em(&base, &ligado, "software", &dir).expect("liga");
+        let parados = super::desligar_todos_em(&base);
+        assert_eq!(parados, vec![ligado.clone()]);
+        assert!(super::pid_vivo(&base, &ligado).is_none(), "desligou");
         match qemu_antigo {
             Some(v) => std::env::set_var("USTUDIO_QEMU", v),
             None => std::env::remove_var("USTUDIO_QEMU"),

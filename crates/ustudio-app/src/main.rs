@@ -201,6 +201,13 @@ fn ligar() {
     }
     if let Some(app) = app.as_mut() {
         app.exec();
+        // "Desligar VMs ao sair" (T7): só a janela de verdade, não a captura.
+        if !std::env::args().any(|a| a.starts_with("--captura"))
+            && configuracao::carregar().is_ok_and(|c| c.desligar_vms) {
+            if let Ok(base) = dispositivos::pasta_base() {
+                let _ = dispositivos::desligar_todos_em(&base);
+            }
+        }
     }
     // A pasta da sessão mora na RAM (XDG_RUNTIME_DIR): não sobra ao fechar.
     let _ = std::fs::remove_dir_all(stage::pasta_privada());

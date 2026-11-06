@@ -1,6 +1,8 @@
 type = "Flickable"
 label = "Área rolável"
 group = "Layout"
+descricao = "Área que rola com o dedo quando o conteúdo é maior que ela."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-flickable.html"
 aceita_filhos = true
 sinais = ["movementStarted", "movementEnded", "flickStarted", "flickEnded", "dragStarted", "dragEnded"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

@@ -1,6 +1,8 @@
 type = "MultiPointTouchArea"
 label = "Toque multiponto"
 group = "Entrada"
+descricao = "Área que acompanha vários dedos ao mesmo tempo."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-multipointtoucharea.html"
 aceita_filhos = true
 sinais = ["pressed", "updated", "released", "canceled", "gestureStarted"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

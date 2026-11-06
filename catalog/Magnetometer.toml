@@ -1,6 +1,8 @@
 type = "Magnetometer"
 label = "Magnetômetro"
 group = "Sensores"
+descricao = "Lê o campo magnético em volta do aparelho."
+doc = "https://doc.qt.io/qt-5/qml-qtsensors-magnetometer.html"
 import = "import QtSensors 5.0"
 aceita_filhos = false
 sinais = ["readingChanged"]

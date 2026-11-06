@@ -48,6 +48,31 @@ pub mod ponte_disp {
         #[qinvokable]
         fn baixar_estado(self: Pin<&mut Self>, canal: QString) -> QString;
 
+        /// Gerir imagens (T4): `listar` (`"canal|bytes"` por linha),
+        /// `apagar` ou `atualizar` o canal (`"ok|…"` ou `"erro: …"`).
+        #[qinvokable]
+        fn imagens(self: Pin<&mut Self>, acao: QString, canal: QString) -> QString;
+
+        /// Menu ⋮ do dispositivo (T4): `ver` (`"ram|cpus"`), `fotos` (nomes por linha), `foto`
+        /// (salva `valor`, ligado), `voltar` (à foto `valor`, parado) e
+        /// `recursos` (`valor` = `"ram|cpus"`, parado). `"ok|…"` ou `"erro: …"`.
+        #[qinvokable]
+        fn menu(self: Pin<&mut Self>, acao: QString, nome: QString, valor: QString) -> QString;
+
+        /// Abre a tela num visualizador VNC do sistema (T5 ⧉; `"ok|programa"`).
+        #[qinvokable]
+        fn janela(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Começa a instalar o `.click` no dispositivo e abrir o app (T5;
+        /// `"ok"` ou `"erro: …"`; o resultado sai em `instalar_estado`).
+        #[qinvokable]
+        fn instalar_click(self: Pin<&mut Self>, nome: QString, caminho: QString) -> QString;
+
+        /// Resultado da instalação: `""` enquanto roda, depois `"ok|app-id"`
+        /// ou `"erro: …"` (uma vez).
+        #[qinvokable]
+        fn instalar_estado(self: Pin<&mut Self>) -> QString;
+
         /// Liga (`"ok|Ligando"` ou `"erro: …"`; pode demorar com o QEMU).
         #[qinvokable]
         fn ligar(self: Pin<&mut Self>, nome: QString) -> QString;

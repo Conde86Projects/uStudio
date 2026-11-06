@@ -178,6 +178,17 @@ pub mod ponte {
         #[qinvokable]
         fn tema_paleta_definir(self: Pin<&mut Self>, nome: QString, valor: QString) -> QString;
 
+        /// Abrir URL, Definir estado ou JavaScript livre no sinal (T3.5,
+        /// `tipo` = `url`|`estado`|`js`; `"ok|chave|rotulo"` ou `"erro: …"`).
+        #[qinvokable]
+        fn acao(
+            self: Pin<&mut Self>,
+            chave: QString,
+            sinal: QString,
+            tipo: QString,
+            valor: QString,
+        ) -> QString;
+
         /// Fia o sinal à abertura/fechamento do diálogo (M30.2, `"ok|chave|rotulo"` ou `"erro: …"`).
         #[qinvokable]
         fn dialogo_acao(
@@ -225,6 +236,10 @@ pub mod ponte {
         /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).
         #[qinvokable]
         fn componentes(self: Pin<&mut Self>) -> QString;
+
+        /// Ficha da paleta (`"descricao|doc|rótulos"`, `""` se não existe).
+        #[qinvokable]
+        fn ficha(self: Pin<&mut Self>, tipo: QString) -> QString;
 
         /// Propriedades editáveis da chave, uma por linha:
         /// `"nome|rotulo|tipo|secao|controle|opcoes|padrao|forma|atual"`.
@@ -352,6 +367,11 @@ pub mod ponte {
         /// Salva o texto (`"ok"` ou `"erro: …"` com a linha).
         #[qinvokable]
         fn codigo_salvar(self: Pin<&mut Self>, texto: QString) -> QString;
+
+        /// Arquivos do projeto no Código (T3.8): `acao` = `listar`, `ler`,
+        /// `salvar` ou `diff` (`"ok|…"` ou `"erro: …"`).
+        #[qinvokable]
+        fn codigo_arquivo(self: Pin<&mut Self>, acao: QString, arquivo: QString, texto: QString) -> QString;
 
         /// Importa a mídia externa para `<raiz>/assets/` (M17.1):
         /// `"ok|assets/<nome>"` ou `"erro: …"` (a #78 vincula no painel).
@@ -1024,6 +1044,21 @@ impl ponte::Ponte {
         QString::from(&r)
     }
 
+    /// Arquivos do projeto no Código (T3.8); gravar um `.qml` recarrega.
+    pub fn codigo_arquivo(
+        mut self: Pin<&mut Self>,
+        acao: QString,
+        arquivo: QString,
+        texto: QString,
+    ) -> QString {
+        let (acao, arquivo) = (String::from(&acao), String::from(&arquivo));
+        let r = crate::stage::codigo_arquivo(&acao, &arquivo, &String::from(&texto));
+        if acao == "salvar" && arquivo.ends_with(".qml") && r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
     /// Importa a mídia externa para `<raiz>/assets/` (M17.1, sem
     /// recarregar: nenhum `.qml` muda na importação).
     pub fn importar_asset(self: Pin<&mut Self>, fonte: QString) -> QString {
@@ -1502,6 +1537,11 @@ impl ponte::Ponte {
         }
     }
 
+    /// Ficha da paleta (T3.3).
+    pub fn ficha(self: Pin<&mut Self>, tipo: QString) -> QString {
+        QString::from(&crate::stage::ficha(&String::from(&tipo)))
+    }
+
     /// Busca global (T38).
     pub fn busca(self: Pin<&mut Self>, consulta: QString) -> QString {
         QString::from(&crate::stage::busca(&String::from(&consulta)))
@@ -1584,6 +1624,26 @@ impl ponte::Ponte {
         QString::from(&r)
     }
 
+    /// Abrir URL, Definir estado ou JavaScript livre (T3.5).
+    pub fn acao(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        sinal: QString,
+        tipo: QString,
+        valor: QString,
+    ) -> QString {
+        let r = crate::stage::acao(
+            &String::from(&chave),
+            &String::from(&sinal),
+            &String::from(&tipo),
+            &String::from(&valor),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
     /// Fia o sinal à abertura/fechamento do diálogo (M30.2).
     pub fn dialogo_acao(
         mut self: Pin<&mut Self>,
@@ -1648,8 +1708,10 @@ impl ponte::Ponte {
             .and_then(|p| Some((p.tela?, p.polegadas?)))
             .filter(|_| area.0 > 0 && area.1 > 0)
             .map(|(tela, pol)| crate::rodar::janela_do_aparelho(tela, pol, area));
+        // O clickable das Configurações (T7); vazio já volta a `clickable`.
+        let cfg = crate::configuracao::carregar().unwrap_or_default();
         let r = match crate::stage::PRONTO.get().and_then(|m| m.lock().ok()) {
-            Some(guarda) => match crate::rodar::rodar_em(&guarda, "clickable", janela.as_ref()) {
+            Some(guarda) => match crate::rodar::rodar_em(&guarda, &cfg.clickable, janela.as_ref()) {
                 Ok(log) => format!("ok|{log}"),
                 Err(e) => e,
             },
@@ -1670,8 +1732,9 @@ impl ponte::Ponte {
 
     /// Empacota com `clickable build` (M15.1).
     pub fn empacotar(self: Pin<&mut Self>) -> QString {
+        let cfg = crate::configuracao::carregar().unwrap_or_default();
         let r = match crate::stage::PRONTO.get().and_then(|m| m.lock().ok()) {
-            Some(guarda) => match crate::empacotar::empacotar_em(&guarda, "clickable") {
+            Some(guarda) => match crate::empacotar::empacotar_em(&guarda, &cfg.clickable, &cfg.arch) {
                 Ok(log) => format!("ok|{log}"),
                 Err(e) => e,
             },
@@ -1795,6 +1858,9 @@ fn recarregar_lista(mut ponte: Pin<&mut ponte::Ponte>) {
     ponte.as_mut().set_paginas(QString::from(&paginas));
     ponte.as_mut().set_pagina_atual(QString::from(&atual));
 }
+
+/// Resultado da instalação do `.click` (T5), lido uma vez pela tela.
+static INSTALANDO: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 impl crate::ponte_disp::ponte_disp::PonteDispositivos {
     /// Base do registro (`Err` vira `"erro: …"` no QML).
@@ -1933,6 +1999,116 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             Ok(id) => QString::from(&format!("ok|{id}")),
             Err(e) => QString::from(&format!("erro: {e}")),
         }
+    }
+
+    /// Janela separada (T5 ⧉): a tela num visualizador VNC do sistema.
+    pub fn janela(self: Pin<&mut Self>, nome: QString) -> QString {
+        let r = Self::base().and_then(|base| crate::dispositivos::abrir_janela_em(&base, &String::from(&nome)));
+        QString::from(&match r {
+            Ok(p) => format!("ok|{p}"),
+            Err(e) => format!("erro: {e}"),
+        })
+    }
+
+    /// Soltar `.click` (T5): instala e abre numa thread (o `pkcon` demora);
+    /// o comando entra na aba Comandos do Console.
+    pub fn instalar_click(self: Pin<&mut Self>, nome: QString, caminho: QString) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let porta = match crate::dispositivos::ssh_de(&base, &String::from(&nome)) {
+            Ok(p) => p,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let caminho = std::path::PathBuf::from(String::from(&caminho));
+        if let Ok(mut r) = INSTALANDO.lock() {
+            *r = None;
+        }
+        std::thread::spawn(move || {
+            let comando = format!("ssh -p {porta} phablet@127.0.0.1 pkcon install-local {}", caminho.display());
+            let pasta = caminho.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+            let id = crate::processos::iniciar(&comando, &pasta).ok();
+            let r = crate::console::instalar_click_em("ssh", porta, &caminho);
+            if let (Some(id), Ok(arq)) = (id, crate::processos::caminho_registro()) {
+                let (codigo, resumo) = match &r {
+                    Ok(app) => (0, format!("instalado e aberto: {app}")),
+                    Err(e) => (1, e.clone()),
+                };
+                let _ = crate::processos::concluir_em(&arq, &id, codigo, &resumo);
+            }
+            if let Ok(mut fim) = INSTALANDO.lock() {
+                *fim = Some(match r {
+                    Ok(app) => format!("ok|{app}"),
+                    Err(e) => format!("erro: {e}"),
+                });
+            }
+        });
+        QString::from("ok")
+    }
+
+    /// Resultado da última instalação (uma vez; `""` enquanto roda).
+    pub fn instalar_estado(self: Pin<&mut Self>) -> QString {
+        QString::from(&INSTALANDO.lock().ok().and_then(|mut r| r.take()).unwrap_or_default())
+    }
+
+    /// Menu ⋮ do dispositivo (T4): fotos, salvar foto, voltar, recursos.
+    pub fn menu(self: Pin<&mut Self>, acao: QString, nome: QString, valor: QString) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let (nome, valor) = (String::from(&nome), String::from(&valor));
+        let r = match String::from(&acao).as_str() {
+            "ver" => crate::dispositivos::listar_em(&base)
+                .into_iter()
+                .find(|d| d.nome == nome)
+                .map(|d| format!("{}|{}", d.ram_mb, d.cpus))
+                .ok_or_else(|| format!("fora do registro: {nome}")),
+            "fotos" => crate::dispositivos::fotos_em(&base, &nome).map(|f| f.join("\n")),
+            "foto" => crate::dispositivos::foto_em(&base, &nome, &valor).map(|()| valor),
+            "voltar" => crate::dispositivos::voltar_em(&base, &nome, &valor).map(|()| valor),
+            "recursos" => {
+                let mut p = valor.split('|').map(|n| n.trim().parse::<u32>());
+                match (p.next(), p.next()) {
+                    (Some(Ok(ram)), Some(Ok(cpus))) => {
+                        crate::dispositivos::recursos_em(&base, &nome, ram, cpus).map(|()| nome)
+                    }
+                    _ => Err(format!("RAM e CPUs precisam ser números: {valor}")),
+                }
+            }
+            outra => Err(format!("ação desconhecida: {outra}")),
+        };
+        QString::from(&match r {
+            Ok(t) => format!("ok|{t}"),
+            Err(e) => format!("erro: {e}"),
+        })
+    }
+
+    /// Gerir imagens (T4): listar, apagar ou atualizar o canal.
+    pub fn imagens(self: Pin<&mut Self>, acao: QString, canal: QString) -> QString {
+        let base = match Self::base() {
+            Ok(base) => base,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        let cfg = crate::configuracao::carregar().unwrap_or_default();
+        let imgs = crate::dispositivos::dir_imagens(&base, &cfg.pasta_imagens);
+        let canal = String::from(&canal);
+        let r = match String::from(&acao).as_str() {
+            "listar" => Ok(crate::dispositivos::imagens_em(&imgs)
+                .iter()
+                .map(|(c, b)| format!("{c}|{b}"))
+                .collect::<Vec<_>>()
+                .join("\n")),
+            "apagar" => crate::dispositivos::apagar_imagem_em(&base, &imgs, &canal).map(|()| canal),
+            "atualizar" => crate::dispositivos::url_imagem(&canal)
+                .and_then(|url| crate::dispositivos::atualizar_imagem_em(&base, &imgs, &canal, &url)),
+            outra => Err(format!("ação desconhecida: {outra}")),
+        };
+        QString::from(&match r {
+            Ok(t) => format!("ok|{t}"),
+            Err(e) => format!("erro: {e}"),
+        })
     }
 
     /// Estado do download (`"pct|detalhe"`, `"ok|…"`, `"erro: …"` ou `""`).

@@ -1,6 +1,8 @@
 type = "Image"
 label = "Imagem"
 group = "Básicos"
+descricao = "Mostra uma imagem de um arquivo ou endereço."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-image.html"
 aceita_filhos = false
 sinais = ["statusChanged", "progressChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

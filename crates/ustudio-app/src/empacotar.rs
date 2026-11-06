@@ -79,11 +79,12 @@ pub fn parar() -> String {
     }
 }
 
-/// Comando do empacotar para o `sh -c`: build na raiz do projeto.
+/// Comando do empacotar para o `sh -c`: build na raiz do projeto, na
+/// arquitetura das Configurações (`all` ou `amd64`).
 #[must_use]
-pub fn comando_empacotar(bin: &str) -> String {
-    let bin = format!("'{}'", bin.replace('\'', "'\\''"));
-    format!("exec {bin} build")
+pub fn comando_empacotar(bin: &str, arch: &str) -> String {
+    let aspas = |t: &str| format!("'{}'", t.replace('\'', "'\\''"));
+    format!("exec {} build --arch {}", aspas(bin), aspas(arch))
 }
 
 /// Espera curta para falha imediata (2 s em fatias de 100 ms).
@@ -136,7 +137,7 @@ fn vigiar(mut filho: std::process::Child) {
 /// Empacota com `bin build` na raiz destacado (M15.1). Devolve o log.
 ///
 /// Falha cedo (morto em 2 s) vira erro com a última linha da saída.
-pub fn empacotar_em(estado: &EstadoCanvas, bin: &str) -> Result<String, String> {
+pub fn empacotar_em(estado: &EstadoCanvas, bin: &str, arch: &str) -> Result<String, String> {
     crate::rodar::checar_tudo(estado).map_err(|e| {
         if e.starts_with("erro: ") {
             e
@@ -158,7 +159,7 @@ pub fn empacotar_em(estado: &EstadoCanvas, bin: &str) -> Result<String, String> 
     }
     let mut filho = Command::new("sh")
         .arg("-c")
-        .arg(comando_empacotar(bin))
+        .arg(comando_empacotar(bin, arch))
         .current_dir(&raiz)
         .stdin(Stdio::null())
         .stdout(Stdio::from(
@@ -981,9 +982,9 @@ mod tests {
     fn empacota_com_stub_e_avisa_pronto() {
         let _bloqueio = BLOQUEIO.lock().unwrap();
         // Dorme além da janela de falha imediata (2 s) e sai zerado.
-        let ok = stub("ok", "#!/bin/sh\nsleep 3\necho build-ok\n");
+        let ok = stub("ok", "#!/bin/sh\nsleep 3\necho build-ok \"$@\"\n");
         let origem = copia_amostra("ok");
-        let log = super::empacotar_em(&estado_em(origem), ok.to_str().expect("texto"))
+        let log = super::empacotar_em(&estado_em(origem), ok.to_str().expect("texto"), "amd64")
             .expect("despacha");
         assert_eq!(log, super::log_arquivo());
         let mut estado = String::new();
@@ -997,7 +998,8 @@ mod tests {
         assert!(estado.starts_with("pronto|0|"), "{estado}");
         assert!(estado.contains("build-ok"), "{estado}");
         let cauda = std::fs::read_to_string(super::log_arquivo()).expect("log");
-        assert!(cauda.contains("build-ok"), "{cauda}");
+        // A arquitetura das Configurações chega ao clickable.
+        assert!(cauda.contains("build-ok build --arch amd64"), "{cauda}");
     }
 
     /// M15.1: binário ausente recusa explicando, sem despachar nada.
@@ -1006,7 +1008,7 @@ mod tests {
         let _bloqueio = BLOQUEIO.lock().unwrap();
         let origem = copia_amostra("sem-bin");
         let erro =
-            super::empacotar_em(&estado_em(origem), "/bin/inexistente-xyz").expect_err("sem bin");
+            super::empacotar_em(&estado_em(origem), "/bin/inexistente-xyz", "all").expect_err("sem bin");
         assert!(erro.starts_with("erro: sem "), "{erro}");
     }
 
@@ -1016,7 +1018,7 @@ mod tests {
         let _bloqueio = BLOQUEIO.lock().unwrap();
         let cai = stub("cai", "#!/bin/sh\necho quebrou-tudo\nexit 3\n");
         let origem = copia_amostra("falha");
-        let erro = super::empacotar_em(&estado_em(origem), cai.to_str().expect("texto"))
+        let erro = super::empacotar_em(&estado_em(origem), cai.to_str().expect("texto"), "all")
             .expect_err("morre cedo");
         assert!(erro.contains("saiu cedo (código 3)"), "{erro}");
         assert!(erro.contains("quebrou-tudo"), "{erro}");

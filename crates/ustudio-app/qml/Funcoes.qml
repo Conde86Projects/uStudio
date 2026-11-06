@@ -147,6 +147,92 @@ Column {
         }
     }
 
+    // ── Outras ações (T3.5), no mesmo sinal do Navegar ────────────────
+    Text {
+        visible: funcoes.temSinal()
+        text: "Ações"
+        font.bold: true
+        color: estilo.textoForte
+    }
+
+    // Diálogos e balões da página com id (o `open()` precisa do id).
+    function dialogos() {
+        if (!funcoes.temSinal() || !ponte) return [];
+        var v = ponte.versao;   // relê a cada gravação
+        return ponte.arvore().split("\n").map(function (l) { return l.split("|").slice(2).join("|"); })
+            .filter(function (t) { return /^\w+ · (Dialog|Popover)$/.test(t); })
+            .map(function (t) { return t.split(" · ")[0]; });
+    }
+    Repeater {
+        model: funcoes.dialogos()
+        delegate: BotaoPlano {
+            width: funcoes.width
+            height: 30
+            color: estilo.linha
+            text: "▢ Abrir " + modelData
+            onClicked: funcoes.resultado(ponte.dialogo_acao(camada.chaveSel, funcoes.linhas()[0], modelData, "open"),
+                                         "Abre " + modelData + ".")
+        }
+    }
+
+    // URL, estado ou JavaScript: escolhe o tipo, escreve e Enter (ou +).
+    property string tipoAcao: "url"
+    readonly property var tiposAcao: [
+        { q: "url", nome: "URL", exemplo: "https://…", feito: "Abre o endereço." },
+        { q: "estado", nome: "Estado", exemplo: "nome do estado", feito: "Troca o estado da página." },
+        { q: "js", nome: "JavaScript", exemplo: "console.log(\"oi\")", feito: "Código acrescentado." }
+    ]
+    function tipoDe(q) { return tiposAcao.filter(function (t) { return t.q === q; })[0]; }
+    Row {
+        visible: funcoes.temSinal()
+        spacing: 4
+        Repeater {
+            model: funcoes.tiposAcao
+            delegate: BotaoPlano {
+                objectName: "tipoAcao:" + modelData.q
+                height: 26
+                text: modelData.nome
+                font.bold: funcoes.tipoAcao === modelData.q
+                corTexto: funcoes.tipoAcao === modelData.q ? estilo.acento : estilo.textoSecundario
+                onClicked: funcoes.tipoAcao = modelData.q
+            }
+        }
+    }
+    Row {
+        visible: funcoes.temSinal()
+        spacing: 4
+        CampoTexto {
+            id: valorAcao
+            objectName: "valorAcao"
+            width: funcoes.width - 34
+            exemplo: funcoes.tipoDe(funcoes.tipoAcao).exemplo
+            onAccepted: funcoes.adicionarAcao()
+        }
+        BotaoPlano {
+            width: 30
+            height: 26
+            text: "+"
+            onClicked: funcoes.adicionarAcao()
+        }
+    }
+    function adicionarAcao() {
+        if (valorAcao.text.trim() === "") return;
+        if (resultado(ponte.acao(camada.chaveSel, linhas()[0], tipoAcao, valorAcao.text),
+                      tipoDe(tipoAcao).feito))
+            valorAcao.text = "";
+    }
+    // Mensagem e reseleção depois de gravar; devolve se deu certo.
+    function resultado(r, feito) {
+        print("AÇÃO: " + r);
+        if (r.indexOf("ok|") !== 0) {
+            camada.mensagem = r;
+            return false;
+        }
+        camada.pendente = r.split("|")[1];
+        camada.mensagem = feito;
+        return true;
+    }
+
     function temSinal() {
         return camada && camada.chaveSel !== "" && funcoes.linhas().length > 0;
     }

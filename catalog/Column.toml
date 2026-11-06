@@ -1,6 +1,8 @@
 type = "Column"
 label = "Coluna"
 group = "Layout"
+descricao = "Empilha os filhos de cima para baixo, com espaço entre eles."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-column.html"
 aceita_filhos = true
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
 insert = '''

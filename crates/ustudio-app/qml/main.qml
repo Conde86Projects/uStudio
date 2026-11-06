@@ -171,6 +171,17 @@ Window {
         camada.mensagem = r === "ok" ? "Tema do app: " + nome + "." : r;
     }
 
+    // Preferências do Designer (T7). Lidas ao abrir e de novo quando as
+    // Configurações fecham, para valer sem reiniciar.
+    property bool salvarAuto: true
+    property string unidade: "gu"
+    property bool etiquetasSempre: false
+    function lerPreferencias() {
+        salvarAuto = conf.valor("salvar_auto") !== "false";
+        unidade = conf.valor("unidade") === "px" ? "px" : "gu";
+        etiquetasSempre = conf.valor("etiquetas") === "true";
+    }
+
     // Colunas do Designer com largura fixa (não esticam com o monitor): a
     // que você arrastar fica guardada nas Configurações.
     function larguraSalva(chave, padrao) {
@@ -320,6 +331,7 @@ Window {
     }
 
     Component.onCompleted: {
+        lerPreferencias();
         var tamanho = argumento("--tamanho").split("x");
         if (tamanho.length === 2) {
             width = parseInt(tamanho[0], 10);
@@ -1041,6 +1053,7 @@ Window {
                             anchors.fill: parent
                             visible: modo === "canvas"
                             ponte: ponte
+                            etiquetasSempre: janela.etiquetasSempre
                             onMenuPedido: janela.menuDoComponente(camada, x, y)
                         }
 
@@ -1076,6 +1089,7 @@ Window {
                             aberto: false
                             ponte: ponte
                             camada: camada
+                            salvarAuto: janela.salvarAuto
                         }
                     }
                 }
@@ -1111,6 +1125,8 @@ Window {
                             ponte: ponte
                             camada: camada
                             codigo: codigo
+                            salvarAuto: janela.salvarAuto
+                            unidade: janela.unidade
                         }
                     }
                     // Aba Funções do painel (T3.5).
@@ -1158,7 +1174,7 @@ Window {
     // Delete exclui o componente selecionado no canvas; num campo de texto
     // (painel, código) a tecla fica com o campo.
     Shortcut {
-        sequence: StandardKey.Delete
+        sequences: [StandardKey.Delete]
         // Só com o designer à vista: atrás do Início ou de um diálogo a
         // pessoa não veria o que sumiu.
         enabled: modo === "canvas" && vista === "designer" && camada.chaveSel !== ""
@@ -1342,6 +1358,7 @@ Window {
         ponte: conf
         camada: camada
         ambiente: ambiente
+        onVisibleChanged: if (!visible) janela.lerPreferencias()
     }
 
     Dispositivos {

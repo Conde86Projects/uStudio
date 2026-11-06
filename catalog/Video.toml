@@ -1,6 +1,8 @@
 type = "Video"
 label = "Vídeo"
 group = "Mídia"
+descricao = "Toca um vídeo a partir de um arquivo ou endereço."
+doc = "https://doc.qt.io/qt-5/qml-qtmultimedia-video.html"
 import = "import QtMultimedia 5.12"
 aceita_filhos = false
 sinais = ["statusChanged"]

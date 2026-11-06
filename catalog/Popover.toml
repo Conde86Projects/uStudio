@@ -1,6 +1,8 @@
 type = "Popover"
 label = "Balão"
 group = "Feedback"
+descricao = "Balão que abre perto de um botão com opções ou detalhes."
+doc = "https://ubports.gitlab.io/docs/api-docs/lomiriuserinterfacetoolkit/qml-lomiri-components-popups-popover.html"
 import = "import Lomiri.Components.Popups 1.3"
 aceita_filhos = true
 sinais = ["visibleChanged"]

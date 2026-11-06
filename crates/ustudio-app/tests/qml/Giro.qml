@@ -26,6 +26,11 @@ Item {
         function toque(nome, x, y, baixo) { registrar(toques, x + "|" + y + "|" + baixo); return "ok"; }
         function tecla(nome, codigo, baixo) { return "ok"; }
         function pasta_capturas() { return "ok|/tmp"; }
+        property string instalado: ""
+        property string janelaDe: ""
+        function instalar_click(nome, caminho) { instalado = nome + " " + caminho; return "ok"; }
+        function instalar_estado() { return instalado === "" ? "" : "ok|meuapp.eu_meuapp_1.0.0"; }
+        function janela(nome) { janelaDe = nome; return "ok|remmina"; }
         function pinca(nome, cx, cy, dx, dy) {
             ultimoPinca = cx + "|" + cy + "|" + dx + "|" + dy;
             return "ok";
@@ -57,5 +62,10 @@ Item {
         camada: camadaFalsa
     }
     function abrir() { emu.abrir("giro"); }
+    // Soltar (as URLs de um arrasto do gerenciador de arquivos) e a janela ⧉.
+    function soltarClick() { emu.soltar(["file:///tmp/notas.txt", "file:///tmp/Meu%20App.click"]); return ponteFalsa.instalado; }
+    function soltarNada() { emu.soltar(["file:///tmp/notas.txt"]); return emu.erro; }
+    function mensagem() { return camadaFalsa.mensagem; }
+    function janela() { emu.janela(); return ponteFalsa.janelaDe + "|" + camadaFalsa.mensagem; }
     function girar() { emu.girar(); }
 }

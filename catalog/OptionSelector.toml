@@ -1,6 +1,8 @@
 type = "OptionSelector"
 label = "Seletor de opções"
 group = "Entrada"
+descricao = "Lista de opções em que só uma fica escolhida."
+doc = "https://ubports.gitlab.io/docs/api-docs/lomiriuserinterfacetoolkit/qml-lomiri-components-optionselector.html"
 aceita_filhos = false
 sinais = ["delegateClicked", "selectedIndexChanged", "expansionCompleted", "triggered"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

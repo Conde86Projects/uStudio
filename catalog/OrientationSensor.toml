@@ -1,6 +1,8 @@
 type = "OrientationSensor"
 label = "Sensor de orientação"
 group = "Sensores"
+descricao = "Diz se o aparelho está em pé, deitado ou de cabeça para baixo."
+doc = "https://doc.qt.io/qt-5/qml-qtsensors-orientationsensor.html"
 import = "import QtSensors 5.0"
 aceita_filhos = false
 sinais = ["readingChanged"]

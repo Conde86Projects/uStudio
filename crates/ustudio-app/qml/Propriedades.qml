@@ -45,6 +45,18 @@ Column {
     // campo soltar o foco.
     property int revisao: 0
     property bool campoEmFoco: false
+    // Preferências do Designer (T7), vindas do main.qml: gravar ao parar
+    // de digitar e a unidade de um número puro numa medida.
+    property bool salvarAuto: true
+    property string unidade: "gu"
+    // A unidade do valor escrito (gu ou px); sem valor, a das Configurações.
+    function unidadeDe(forma, atual) {
+        return forma === "gu" ? "gu" : (forma === "literal" && atual !== "" ? "px" : unidade);
+    }
+    // Número puro numa medida em px vai como `16px` (o motor grava 16).
+    function comUnidade(u, texto) {
+        return u === "px" && /^\s*-?\d+([.,]\d+)?\s*$/.test(texto) ? texto.trim() + "px" : texto;
+    }
     property bool recargaPendente: false
     function pedirRecarga() {
         if (campoEmFoco) recargaPendente = true;
@@ -122,7 +134,7 @@ Column {
             if (text !== "" && text !== gravado && painel.renomear(text)) gravado = text;
         }
         onAccepted: gravarPendente()
-        onParou: gravarPendente()
+        onParou: if (painel.salvarAuto) gravarPendente()
     }
 
     // Abas.
@@ -659,8 +671,8 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 Text {
                     text: linha.grupo === "estilo" ? "Estilo"
-                          : (linha.grupo === "margens" ? "em gu"
-                          : (linha.grupo === "recuo" ? "Margens internas, em gu" : linha.item.texto))
+                          : (linha.grupo === "margens" ? "Cada lado"
+                          : (linha.grupo === "recuo" ? "Margens internas" : linha.item.texto))
                     color: estilo.textoSecundario
                     font.pixelSize: estilo.tamanhoMiudo
                     elide: Text.ElideRight
@@ -789,7 +801,7 @@ Column {
                 text: linha.item.forma === "expressao" ? "" : linha.item.atual
                 exemplo: linha.opcoes.length === 0 && linha.item.opcoes.length > 0
                          ? linha.item.opcoes.join(", ") : painel.padraoLimpo(linha.item.padrao)
-                sufixo: linha.item.tipo === "medida" ? "gu" : ""
+                sufixo: linha.item.tipo === "medida" ? painel.unidadeDe(linha.item.forma, linha.item.atual) : ""
                 property string gravado: ""
                 Component.onCompleted: gravado = text
                 onFocadoChanged: painel.campoEmFoco = focado
@@ -798,11 +810,12 @@ Column {
                     painel.registrar(linha);
                 }
                 function gravarPendente() {
-                    if (text !== gravado && painel.aplicar(linha.chave, linha.nome, text)) gravado = text;
+                    var valor = linha.item.tipo === "medida" ? painel.comUnidade(sufixo, text) : text;
+                    if (text !== gravado && painel.aplicar(linha.chave, linha.nome, valor)) gravado = text;
                     painel.esquecer(linha);
                 }
                 onAccepted: gravarPendente()
-                onParou: gravarPendente()
+                onParou: if (painel.salvarAuto) gravarPendente()
             }
         }
 
@@ -836,7 +849,7 @@ Column {
                         painel.registrar(linha);
                     }
                     onAccepted: arquivo.gravarPendente()
-                    onParou: arquivo.gravarPendente()
+                    onParou: if (painel.salvarAuto) arquivo.gravarPendente()
                 }
                 Row {
                     spacing: 4
@@ -890,7 +903,7 @@ Column {
                     width: parent.width
                     exemplo: "#rrggbb"
                     onAccepted: { if (text !== "") painel.gravar(linha.chave, linha.nome, "\"" + text + "\""); }
-                    onParou: { if (text !== "") painel.gravar(linha.chave, linha.nome, "\"" + text + "\""); }
+                    onParou: if (painel.salvarAuto) { if (text !== "") painel.gravar(linha.chave, linha.nome, "\"" + text + "\""); }
                 }
             }
         }
@@ -1099,7 +1112,7 @@ Column {
                             exemplo: "ícone"
                             onFocadoChanged: painel.campoEmFoco = focado
                             onAccepted: if (text !== modelData.icone) acoes.trocar(index, "icone", text)
-                            onParou: if (text !== "" && text !== modelData.icone) acoes.trocar(index, "icone", text)
+                            onParou: if (painel.salvarAuto && text !== "" && text !== modelData.icone) acoes.trocar(index, "icone", text)
                         }
                         CampoTexto {
                             width: acoes.width - 64 - 96 - 28 - 12
@@ -1107,7 +1120,7 @@ Column {
                             exemplo: "texto"
                             onFocadoChanged: painel.campoEmFoco = focado
                             onAccepted: if (text !== modelData.texto) acoes.trocar(index, "texto", text)
-                            onParou: if (text !== "" && text !== modelData.texto) acoes.trocar(index, "texto", text)
+                            onParou: if (painel.salvarAuto && text !== "" && text !== modelData.texto) acoes.trocar(index, "texto", text)
                         }
                         Seletor {
                             nomear: painel.nomeDe
@@ -1440,20 +1453,22 @@ Column {
         }
     }
 
-    // Um lado das margens: campo pequeno em gu.
+    // Um lado das margens: campo pequeno com a unidade do valor (gu ou px).
     component Lado: CampoTexto {
         property var lado: ({ nome: "", atual: "", padrao: "0" })
         objectName: "lado:" + (lado ? lado.nome : "")
-        width: 46
+        width: 60
         height: 24
+        sufixo: lado ? painel.unidadeDe(lado.forma, lado.atual) : painel.unidade
         text: lado ? lado.atual : ""
         exemplo: "0"
-        onFocadoChanged: painel.campoEmFoco = focado
+        // Sem gravar ao parar de digitar, sair do campo grava (não se perde).
+        onFocadoChanged: { painel.campoEmFoco = focado; if (!focado && !painel.salvarAuto) gravarLado(); }
         function gravarLado() {
-            if (lado && text !== lado.atual) painel.aplicar(painel.selecao, lado.nome, text);
+            if (lado && text !== lado.atual) painel.aplicar(painel.selecao, lado.nome, painel.comUnidade(sufixo, text));
         }
         onAccepted: gravarLado()
-        onParou: gravarLado()
+        onParou: if (painel.salvarAuto) gravarLado()
     }
 
     // Destinos de uma ação: Voltar e as páginas do projeto.

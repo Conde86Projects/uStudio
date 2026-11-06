@@ -1,6 +1,8 @@
 type = "PinchArea"
 label = "Área de pinça"
 group = "Entrada"
+descricao = "Área que reconhece o gesto de pinça para ampliar ou girar."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-pincharea.html"
 aceita_filhos = true
 sinais = ["pinchUpdated"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

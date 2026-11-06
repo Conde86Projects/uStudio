@@ -90,6 +90,29 @@ static bool cenario(const QString &cena, const QString &nome, const QStringList 
         QTest::keyClick(&view, Qt::Key_Backspace);
         QTest::keyClick(&view, Qt::Key_Return);
         QTest::qWait(100);
+    } else if (nome == "sem-salvar-auto") {
+        // "Salvar automático" desligado: a pausa não grava; trocar a seleção sim.
+        raiz->setProperty("salvarAuto", false);
+        digitar("Va");
+        QTest::qWait(1300);
+        for (char c : std::string("i")) QTest::keyClick(&view, c);
+        QTest::qWait(1300);
+        raiz->setProperty("chaveSel", "us:A.qml#2");
+        QTest::qWait(100);
+    } else if (nome == "margem-px") {
+        // Unidade px nas Configurações: número puro na margem vai como px.
+        raiz->setProperty("unidade", "px");
+        QTest::qWait(50);
+        QQuickItem *margem = chamar(raiz, "margem");
+        if (!margem) {
+            printf("FAIL %s: campo da margem não achado\n", qPrintable(nome));
+            return false;
+        }
+        QTest::mouseClick(&view, Qt::LeftButton, {}, centro(margem));
+        QTest::keyClick(&view, Qt::Key_A, Qt::ControlModifier);
+        for (char c : std::string("16")) QTest::keyClick(&view, c);
+        QTest::keyClick(&view, Qt::Key_Return);
+        QTest::qWait(100);
     } else if (nome == "desfazer") {
         digitar("Vai");
         QTest::mouseClick(&view, Qt::LeftButton, {}, centro(desfazer));
@@ -149,6 +172,8 @@ int main(int argc, char **argv) {
     // Apagar o valor volta ao padrão (tira a linha do QML).
     ok &= cenario(cena, "apagar-volta-ao-padrao", {vai, "us:A.qml#1:-text"});
     ok &= cenario(cena, "apagar-margem", {"us:A.qml#1:-anchors.leftMargin"});
+    ok &= cenario(cena, "sem-salvar-auto", {vai});
+    ok &= cenario(cena, "margem-px", {"us:A.qml#1:anchors.leftMargin=16px"});
     ok &= objetoEditado(cena);
     return ok ? 0 : 1;
 }

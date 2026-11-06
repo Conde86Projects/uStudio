@@ -1,6 +1,8 @@
 type = "ListItem"
 label = "Item de lista"
 group = "Listas"
+descricao = "Linha de lista com toque, divisória e ações ao deslizar."
+doc = "https://ubports.gitlab.io/docs/api-docs/lomiriuserinterfacetoolkit/qml-lomiri-components-listitem.html"
 aceita_filhos = true
 sinais = ["clicked", "pressAndHold", "swipedChanged", "contentMovementStarted", "contentMovementEnded"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

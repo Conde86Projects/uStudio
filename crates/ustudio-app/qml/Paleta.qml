@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import QtQuick.Controls 2.15 as QQC
 
 // Paleta (T31): peças do catálogo; arrastar solta um fantasma que segue o
 // mouse e insere no canvas (a casca roteia as coordenadas até a camada).
@@ -27,6 +28,94 @@ Column {
         text: (aberto ? "▾ " : "▸ ") + "Paleta"
         font.bold: true
         onClicked: paleta.aberto = !paleta.aberto
+    }
+
+    // ── Ficha do componente (T3.3) ──────────────────────────────────
+    // Abre 0,5 s depois de parar o mouse numa peça, ao lado da paleta; fica
+    // aberta enquanto o mouse está na peça ou na ficha (para clicar no link).
+    property var fichaPeca: null
+    function pairar(peca, dentro) {
+        if (dentro) {
+            fichaPeca = peca;
+            fecharFicha.stop();
+            if (ficha.opened) ficha.mostrar(); else abrirFicha.restart();
+        } else {
+            abrirFicha.stop();
+            fecharFicha.restart();
+        }
+    }
+    Timer { id: abrirFicha; interval: 500; onTriggered: ficha.mostrar() }
+    Timer { id: fecharFicha; interval: 300; onTriggered: if (!sobreFicha.containsMouse) ficha.close() }
+    QQC.Popup {
+        id: ficha
+        objectName: "ficha"
+        property var dados: ["", "", ""]
+        property string rotulo: ""
+        function mostrar() {
+            if (!paleta.ponte || !paleta.fichaPeca) return;
+            var f = paleta.ponte.ficha(paleta.fichaPeca.tipo);
+            if (f === "") return;
+            dados = f.split("|");
+            rotulo = paleta.fichaPeca.rotulo + " · " + paleta.fichaPeca.tipo;
+            x = paleta.width + 8;
+            y = paleta.fichaPeca.mapToItem(paleta, 0, 0).y;
+            open();
+        }
+        padding: 10
+        closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
+        background: Rectangle {
+            color: estilo.cartao
+            border.color: estilo.linha
+            radius: estilo.raioPequeno
+        }
+        contentItem: MouseArea {
+            id: sobreFicha
+            hoverEnabled: true
+            acceptedButtons: Qt.NoButton
+            implicitWidth: 260
+            implicitHeight: conteudoFicha.implicitHeight
+            onContainsMouseChanged: if (!containsMouse) fecharFicha.restart()
+            Column {
+                id: conteudoFicha
+                width: parent.width
+                spacing: 6
+                Text {
+                    width: parent.width
+                    text: ficha.rotulo
+                    font.bold: true
+                    color: estilo.textoForte
+                    elide: Text.ElideRight
+                }
+                Text {
+                    width: parent.width
+                    text: ficha.dados[0]
+                    color: estilo.texto
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    width: parent.width
+                    visible: ficha.dados[2] !== ""
+                    text: "Propriedades: " + ficha.dados[2]
+                    color: estilo.textoSecundario
+                    font.pixelSize: estilo.tamanhoMiudo
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    objectName: "fichaDoc"
+                    visible: ficha.dados[1] !== ""
+                    text: "Documentação oficial ↗"
+                    color: estilo.acento
+                    font.underline: linkDoc.containsMouse
+                    MouseArea {
+                        id: linkDoc
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Qt.openUrlExternally(ficha.dados[1])
+                    }
+                }
+            }
+        }
     }
 
     // Peças do catálogo: `{tipo, rotulo, grupo}` na ordem do catálogo.
@@ -148,6 +237,7 @@ Column {
                         color: toque.containsMouse ? estilo.superficie : "transparent"
 
                         property string tipo: modelData.tipo
+                        property string rotulo: modelData.rotulo
 
                         Text {
                             anchors {
@@ -170,13 +260,17 @@ Column {
                             preventStealing: true
                             property real x0: 0
                             property real y0: 0
+                            onContainsMouseChanged: paleta.pairar(parent, containsMouse)
                             onPressed: {
+                                abrirFicha.stop();
+                                ficha.close();
                                 x0 = mouse.x;
                                 y0 = mouse.y;
                                 var p = mapToItem(janela.contentItem, mouse.x, mouse.y);
                                 janela.iniciarArrasto(parent.tipo, p.x, p.y);
                             }
                             onPositionChanged: {
+                                if (!pressed) return;   // só pairando: a ficha cuida
                                 var p = mapToItem(janela.contentItem, mouse.x, mouse.y);
                                 janela.moverArrasto(p.x, p.y);
                             }

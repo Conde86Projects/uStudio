@@ -1,6 +1,8 @@
 type = "BottomEdge"
 label = "Borda inferior"
 group = "Estrutura"
+descricao = "Conteúdo que sobe ao arrastar a borda de baixo da tela."
+doc = "https://ubports.gitlab.io/docs/api-docs/lomiriuserinterfacetoolkit/qml-lomiri-components-bottomedge.html"
 aceita_filhos = false
 sinais = ["commitStarted", "commitCompleted", "collapseStarted", "collapseCompleted", "statusChanged", "dragProgressChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

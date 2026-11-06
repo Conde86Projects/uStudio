@@ -2733,6 +2733,18 @@ fn gerar_host(destino: &Path, pagina: &str, base: &str) -> Result<(), String> {
 /// Catálogo de componentes do repo.
 pub const CATALOGO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../catalog");
 
+/// Ficha da paleta (T3.3): `"descricao|doc|rótulos"` com as quatro primeiras
+/// propriedades; `""` para tipo fora do catálogo.
+pub fn ficha(tipo: &str) -> String {
+    let Ok(cat) = ustudio_core::catalog::Catalogo::carregar(std::path::Path::new(CATALOGO)) else {
+        return String::new();
+    };
+    cat.por_nome(tipo).map_or_else(String::new, |t| {
+        let props: Vec<&str> = t.propriedades.iter().take(4).map(|p| p.rotulo.as_str()).collect();
+        format!("{}|{}|{}", t.descricao, t.doc.as_deref().unwrap_or(""), props.join(", "))
+    })
+}
+
 /// Resolve a chave e confere tipo+id no arquivo atual (protege de ruína).
 fn alvo_por_chave(
     estado: &EstadoCanvas,
@@ -3901,6 +3913,15 @@ fn formatar_valor(categoria: &str, texto: &str) -> Result<String, String> {
             if limpo.starts_with("units.") {
                 return Ok(limpo.to_string());
             }
+            // Com a unidade px (Configurações), o painel manda `16px`: em
+            // QML, px é o número puro.
+            if let Some(px) = limpo.strip_suffix("px") {
+                let numero = px.trim().replace(',', ".");
+                return numero
+                    .parse::<f64>()
+                    .map(|_| numero.clone())
+                    .map_err(|_| format!("medida inválida: {texto} (ex.: 16px)"));
+            }
             let numero = limpo.replace(',', ".");
             numero
                 .parse::<f64>()
@@ -4870,12 +4891,23 @@ pub fn navegar_em(
     sinal: &str,
     destino: &str,
 ) -> Result<(String, String), String> {
-    use ustudio_core::catalog::Catalogo;
-    use ustudio_core::qml_source::EditOp;
     if sinal.is_empty() {
         return Err("sinal vazio".to_string());
     }
     let codigo = codigo_navegar(destino)?;
+    completar_handler(estado, chave, sinal, codigo)
+}
+
+/// Acrescenta `codigo` ao handler do sinal (cria se não houver); a linha já
+/// presente não grava de novo. Devolve a chave e o rótulo.
+fn completar_handler(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    sinal: &str,
+    codigo: String,
+) -> Result<(String, String), String> {
+    use ustudio_core::catalog::Catalogo;
+    use ustudio_core::qml_source::EditOp;
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
     let handler_nome = Catalogo::nome_handler(sinal);
     let ja_tem = doc
@@ -4898,6 +4930,72 @@ pub fn navegar_em(
         .cloned()
         .ok_or("função sumiu do mapa".to_string())?;
     Ok((chave.to_string(), rotulo))
+}
+
+/// Código de uma ação de função (T3.5): `url` abre no navegador do sistema,
+/// `estado` troca o `state` da raiz da página, `js` é o código como veio.
+fn codigo_acao(raiz: Option<&str>, tipo: &str, valor: &str) -> Result<String, String> {
+    let valor = valor.trim();
+    match tipo {
+        "url" => {
+            if valor.contains('"') || valor.contains('\\') {
+                return Err("endereço com aspas ou barra invertida".to_string());
+            }
+            if !["http://", "https://", "mailto:", "tel:"].iter().any(|p| valor.starts_with(p)) {
+                return Err(format!("endereço precisa começar com http://, https://, mailto: ou tel: ({valor})"));
+            }
+            Ok(format!("Qt.openUrlExternally(\"{valor}\")"))
+        }
+        "estado" => {
+            if valor.is_empty() {
+                return Err("nome do estado vazio".to_string());
+            }
+            if valor.contains('"') || valor.contains('\\') || valor.contains('\n') {
+                return Err("nome do estado com aspas ou quebra de linha".to_string());
+            }
+            let raiz = raiz.ok_or("dê um id à raiz da página para trocar o estado dela")?;
+            Ok(format!("{raiz}.state = \"{valor}\""))
+        }
+        "js" => {
+            if valor.is_empty() {
+                return Err("código vazio".to_string());
+            }
+            let teste = format!("Item {{\n    Component.onCompleted: {{\n{valor}\n    }}\n}}\n");
+            ustudio_core::qml_source::parse(Path::new("acao.qml"), &teste)
+                .map_err(|e| format!("erro de sintaxe no JavaScript: {e}"))?;
+            Ok(valor.to_string())
+        }
+        _ => Err(format!("ação desconhecida (url|estado|js): {tipo}")),
+    }
+}
+
+/// Abrir URL, Definir estado ou JavaScript livre no handler do sinal (T3.5).
+pub fn acao_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    sinal: &str,
+    tipo: &str,
+    valor: &str,
+) -> Result<(String, String), String> {
+    if sinal.is_empty() {
+        return Err("sinal vazio".to_string());
+    }
+    let (_, doc, _) = alvo_por_chave(estado, chave)?;
+    let raiz = doc.objects.first().and_then(|o| o.id.clone());
+    let codigo = codigo_acao(raiz.as_deref(), tipo, valor)?;
+    completar_handler(estado, chave, sinal, codigo)
+}
+
+/// Ação pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
+pub fn acao(chave: &str, sinal: &str, tipo: &str, valor: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match acao_em(&mut guarda, chave, sinal, tipo, valor) {
+        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
 }
 
 /// Navegar/Voltar pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
@@ -4946,12 +5044,11 @@ pub fn dialogo_acao_em(
     metodo: &str,
 ) -> Result<(String, String), String> {
     use ustudio_core::catalog::Catalogo;
-    use ustudio_core::qml_source::EditOp;
     if sinal.is_empty() {
         return Err("sinal vazio".to_string());
     }
     let codigo = codigo_dialogo(id_dialogo, metodo)?;
-    let (alvo, doc, obj) = alvo_por_chave(estado, chave_origem)?;
+    let (_, doc, obj) = alvo_por_chave(estado, chave_origem)?;
     let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
     let tipo_origem = doc.objeto(obj).type_name.clone();
     if !cat.sinais_de(&tipo_origem).iter().any(|s| s == sinal) {
@@ -4964,27 +5061,7 @@ pub fn dialogo_acao_em(
     if !matches!(tipo_alvo.as_str(), "Dialog" | "Popover") {
         return Err(format!("não é diálogo (Dialog|Popover): {tipo_alvo}"));
     }
-    let handler_nome = Catalogo::nome_handler(sinal);
-    let ja_tem = doc
-        .objeto(obj)
-        .handlers
-        .iter()
-        .find(|h| h.signal == handler_nome)
-        .is_some_and(|h| h.code.contains(&codigo));
-    if !ja_tem {
-        let op = EditOp::SetHandler {
-            obj: doc.referencia(obj),
-            signal: handler_nome,
-            code: codigo,
-        };
-        aplicar_e_gravar(estado, &alvo, &doc, &op)?;
-    }
-    let rotulo = estado
-        .mapa
-        .get(chave_origem)
-        .cloned()
-        .ok_or("função sumiu do mapa".to_string())?;
-    Ok((chave_origem.to_string(), rotulo))
+    completar_handler(estado, chave_origem, sinal, codigo)
 }
 
 /// Fia pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
@@ -5645,6 +5722,109 @@ pub fn codigo_salvar(texto: &str) -> String {
     };
     match codigo_salvar_em(&mut guarda, texto) {
         Ok(()) => "ok".to_string(),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+// ── Arquivos do projeto no painel Código (T3.8) ───────────────────────
+
+/// Arquivos que o painel Código mostra, relativos à raiz: os do clickable
+/// na raiz (`clickable.yaml`, manifesto, apparmor, desktop) e todo `.qml`.
+pub fn codigo_arquivos_em(estado: &EstadoCanvas) -> Result<Vec<String>, String> {
+    let raiz = raiz_projeto(estado)?;
+    let mut lista: Vec<String> = std::fs::read_dir(&raiz)
+        .map_err(|e| format!("ler a pasta do projeto: {e}"))?
+        .filter_map(Result::ok)
+        .filter(|e| e.path().is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| {
+            n == "clickable.yaml"
+                || n.starts_with("manifest.json")
+                || [".apparmor", ".desktop"].iter().any(|x| n.ends_with(x))
+        })
+        .collect();
+    lista.sort();
+    let mut qmls = Vec::new();
+    let mut pendentes = vec![estado.origem.clone()];
+    while let Some(dir) = pendentes.pop() {
+        for e in std::fs::read_dir(&dir).map_err(|e| format!("ler {}: {e}", dir.display()))?.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                pendentes.push(p);
+            } else if p.extension().is_some_and(|x| x == "qml") {
+                if let Ok(rel) = p.strip_prefix(&raiz) {
+                    qmls.push(rel.to_string_lossy().into_owned());
+                }
+            }
+        }
+    }
+    qmls.sort();
+    lista.extend(qmls);
+    Ok(lista)
+}
+
+/// Caminho absoluto de um arquivo da lista; o que não está nela recusa
+/// (nada de `../` nem caminho de fora do projeto).
+fn arquivo_do_projeto(estado: &EstadoCanvas, rel: &str) -> Result<PathBuf, String> {
+    if !codigo_arquivos_em(estado)?.iter().any(|a| a == rel) {
+        return Err(format!("fora dos arquivos do projeto: {rel}"));
+    }
+    Ok(raiz_projeto(estado)?.join(rel))
+}
+
+/// Texto de um arquivo do projeto.
+pub fn codigo_ler_arquivo_em(estado: &EstadoCanvas, rel: &str) -> Result<String, String> {
+    std::fs::read_to_string(arquivo_do_projeto(estado, rel)?).map_err(|e| format!("ler {rel}: {e}"))
+}
+
+/// Grava um arquivo do projeto: `.qml` pela sessão (desfazer e checagem de
+/// sintaxe); os outros direto (gravação atômica), com JSON validado antes.
+pub fn codigo_salvar_arquivo_em(estado: &mut EstadoCanvas, rel: &str, texto: &str) -> Result<(), String> {
+    let caminho = arquivo_do_projeto(estado, rel)?;
+    if rel.ends_with(".qml") {
+        estado.sessao.substituir(&caminho, texto).map_err(|e| e.to_string())?;
+        reestagiar(estado)?;
+        return Ok(());
+    }
+    if (rel.starts_with("manifest.json") && !rel.ends_with(".in")) || rel.ends_with(".apparmor") {
+        serde_json::from_str::<serde_json::Value>(texto)
+            .map_err(|e| format!("JSON inválido em {rel}: linha {} ({e})", e.line()))?;
+    }
+    crate::sessao::gravar_atomico(&caminho, texto).map_err(|e| format!("gravar {rel}: {e}"))
+}
+
+/// `git diff` do arquivo (`""` = sem mudanças); projeto sem git explica.
+pub fn codigo_diff_em(estado: &EstadoCanvas, rel: &str) -> Result<String, String> {
+    let caminho = arquivo_do_projeto(estado, rel)?;
+    let raiz = raiz_projeto(estado)?;
+    let saida = std::process::Command::new("git")
+        .args(["-C"])
+        .arg(&raiz)
+        .args(["diff", "--no-color", "--"])
+        .arg(&caminho)
+        .output()
+        .map_err(|_| "sem git: instale o git para ver as mudanças".to_string())?;
+    if !saida.status.success() {
+        return Err("o projeto não usa git (sem histórico para comparar)".to_string());
+    }
+    Ok(String::from_utf8_lossy(&saida.stdout).into_owned())
+}
+
+/// Os quatro pelo `PRONTO`: `"ok|…"` ou `"erro: …"`.
+pub fn codigo_arquivo(acao: &str, rel: &str, texto: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    let r = match acao {
+        "listar" => codigo_arquivos_em(&guarda).map(|l| l.join("\n")),
+        "ler" => codigo_ler_arquivo_em(&guarda, rel),
+        "salvar" => codigo_salvar_arquivo_em(&mut guarda, rel, texto).map(|()| String::new()),
+        "diff" => codigo_diff_em(&guarda, rel),
+        _ => Err(format!("ação desconhecida: {acao}")),
+    };
+    match r {
+        Ok(t) => format!("ok|{t}"),
         Err(e) => format!("erro: {e}"),
     }
 }

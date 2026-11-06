@@ -4,7 +4,8 @@ import com.ustudio.app 1.0
 
 // Emulador (T5): tela do virtual via `screendump`, toque e botões.
 // O ciclo de vida (ligar/parar) mora no Dispositivos (#19); aqui é ver,
-// tocar, girar, energia, volume e captura (evidência do fluxo 11).
+// tocar, girar, energia, volume e captura (evidência do fluxo 11), soltar
+// um `.click` para instalar e abrir, e a tela em outra janela (⧉).
 Dialogo {
     id: emu
     // Tema Global: a única fonte de tokens da ferramenta.
@@ -97,6 +98,45 @@ Dialogo {
         return Math.sqrt(dx * dx + dy * dy);
     }
 
+    // ── Soltar `.click` e janela separada (T5) ─────────────────────────
+    property string instalando: ""
+    function soltar(urls) {
+        var url = "";
+        for (var i = 0; i < urls.length; i++)
+            if (String(urls[i]).toLowerCase().slice(-6) === ".click") url = String(urls[i]);
+        if (url === "") {
+            erro = "Solte um arquivo .click.";
+            return;
+        }
+        var caminho = decodeURIComponent(url.replace(/^file:\/\//, ""));
+        var r = ponte.instalar_click(nome, caminho);
+        if (r !== "ok") {
+            erro = r;
+            return;
+        }
+        erro = "";
+        instalando = caminho.split("/").pop();
+        esperaInstalar.start();
+    }
+    Timer {
+        id: esperaInstalar
+        interval: 500
+        repeat: true
+        onTriggered: {
+            var r = ponte.instalar_estado();
+            if (r === "") return;
+            stop();
+            emu.instalando = "";
+            if (r.indexOf("ok|") === 0) camada.mensagem = "Instalado e aberto: " + r.slice(3) + ".";
+            else emu.erro = r;
+        }
+    }
+    function janela() {
+        var r = ponte.janela(nome);
+        if (r.indexOf("ok|") === 0) camada.mensagem = "Tela de " + nome + " aberta no " + r.slice(3) + ".";
+        else erro = r;
+    }
+
     function fechar() {
         visible = false;
         relogio.stop();
@@ -186,6 +226,24 @@ Dialogo {
 
             // Contêiner da tela (o teste de giro mede a moldura dois níveis
             // acima da imagem).
+            // Soltar um `.click` (do gerenciador de arquivos) instala e abre.
+            DropArea {
+                id: soltarClick
+                objectName: "soltarClick"
+                anchors.fill: parent
+                z: 10
+                keys: ["text/uri-list"]
+                onDropped: emu.soltar(drop.urls)
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 22
+                    visible: soltarClick.containsDrag
+                    color: "transparent"
+                    border.color: estilo.acento
+                    border.width: 3
+                }
+            }
+
             Item {
                 anchors.fill: parent
 
@@ -285,7 +343,23 @@ Dialogo {
                 dica: "Captura"
                 onClicked: emu.capturar()
             }
+            BotaoPlano {
+                objectName: "janelaSeparada"
+                width: 36
+                height: 36
+                text: "⧉"
+                dica: "Abrir a tela em outra janela"
+                onClicked: emu.janela()
+            }
         }
+    }
+
+    Text {
+        visible: nome !== ""
+        width: parent.width
+        text: emu.instalando !== "" ? "Instalando " + emu.instalando + "…" : "⤓ Solte um .click na tela para instalar e abrir."
+        color: estilo.textoSecundario
+        wrapMode: Text.Wrap
     }
 
     Text {

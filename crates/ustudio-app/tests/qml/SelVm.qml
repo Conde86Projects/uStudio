@@ -64,10 +64,13 @@ Item {
         height: parent.height
         alvo: pagina
         ponte: ponteFalsa
+        etiquetasSempre: raiz.sempre
         onMenuPedido: raiz.menu = camada.pais().map(function (p) { return p.nome; }).join(",")
     }
 
     property string menu: ""
+    property bool sempre: false
+    function etiquetas() { return camada.etiquetas.map(function (e) { return e.texto; }).join(","); }
     function estado() { return camada.chaveSel + "|" + raiz.menu; }
     function visiveis() { return arv.ocultas.filter(function (o) { return !o; }).length; }
     function selecionarCaixa() { camada.chaveSel = ""; camada.selecionar("us:A.qml#2"); return visiveis(); }

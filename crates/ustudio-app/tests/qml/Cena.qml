@@ -12,6 +12,9 @@ Item {
     property alias pendente: camadaFalsa.pendente
     // Mudar a geração recria os campos do painel (como uma recarga).
     property alias geracao: ponteFalsa.geracao
+    // Preferências das Configurações (T7) que o main.qml repassa ao painel.
+    property alias salvarAuto: painel.salvarAuto
+    property alias unidade: painel.unidade
 
     QtObject {
         id: ponteFalsa

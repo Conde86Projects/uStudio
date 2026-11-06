@@ -2,10 +2,12 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15 as QQC
 import Lomiri.Components 1.3
 
-// Editor de código (T37): texto da página aberta, salva no disco (o
-// observador recarrega), pula para a linha do objeto e seleciona o objeto
-// da linha do cursor. Autosave após 1,5 s parado; conflito com edição
-// externa pede escolha explícita.
+// Editor de código (T37/T3.8): texto da página aberta ou de outro arquivo
+// do projeto (lista Arquivos), salva no disco (o observador recarrega),
+// pula para a linha do objeto e seleciona o objeto da linha do cursor.
+// Copiar, Abrir pasta, editor externo e Ver mudanças (`git diff`). Autosave após 1,5 s parado (se "Salvar automático"
+// estiver ligado nas Configurações) e Ctrl+S; conflito com edição externa
+// pede escolha explícita.
 Column {
     id: codigo
     spacing: 4
@@ -19,6 +21,8 @@ Column {
     property string base: ""
     property bool sujo: false
     property bool conflito: false
+    // "Salvar automático" das Configurações (T7); desligado, só Salvar e Ctrl+S.
+    property bool salvarAuto: true
     // Página mostrada (o Rodar pode mostrar outra sem trocar a aberta).
     property string pagina: ""
 
@@ -34,10 +38,30 @@ Column {
         color: estilo.texto
     }
 
-    Row {
+    // Arquivo mostrado: "" = a página (a aberta ou a do Rodar); senão o
+    // caminho relativo de outro arquivo do projeto (T3.8).
+    property string arquivo: ""
+    property bool comArquivos: false
+    // `git diff` à vista no lugar do texto ("" = editor).
+    property string diff: ""
+    property bool vendoDiff: false
+
+    Flow {
         width: parent.width
         spacing: 8
         Text {
+            height: 28
+            verticalAlignment: Text.AlignVCenter
+            objectName: "codigoArquivo"
+            text: codigo.relAtual().split("/").pop()
+            color: estilo.textoForte
+            font.bold: true
+            elide: Text.ElideMiddle
+            width: Math.min(implicitWidth, codigo.width * 0.5)
+        }
+        Text {
+            height: 28
+            verticalAlignment: Text.AlignVCenter
             text: sujo ? "● editado" : "salvo"
             color: estilo.texto
             opacity: 0.7
@@ -50,20 +74,74 @@ Column {
         }
         BotaoPlano {
             height: 28
+            text: "Copiar"
+            onClicked: codigo.copiar()
+        }
+        BotaoPlano {
+            visible: codigo.arquivo === ""
+            height: 28
             text: "◉ Selecionar"
             onClicked: codigo.selecionarDoCodigo()
         }
     }
 
+    // Arquivos do projeto (QML, manifesto, apparmor, desktop, clickable.yaml).
+    BotaoPlano {
+        width: parent.width
+        height: 24
+        aEsquerda: true
+        text: (codigo.comArquivos ? "▾ " : "▸ ") + "Arquivos"
+        corTexto: estilo.textoSecundario
+        onClicked: codigo.comArquivos = !codigo.comArquivos
+    }
+    Column {
+        id: listaArquivos
+        width: parent.width
+        visible: codigo.comArquivos
+        Repeater {
+            model: codigo.comArquivos ? codigo.arquivos() : []
+            delegate: BotaoPlano {
+                objectName: "arquivo:" + modelData
+                width: listaArquivos.width
+                height: 22
+                aEsquerda: true
+                text: "  " + modelData
+                corTexto: modelData === codigo.relAtual() ? estilo.acento : estilo.texto
+                onClicked: codigo.abrirArquivo(modelData)
+            }
+        }
+    }
+
     Item {
         width: parent.width
-        height: parent.height - 80
+        // O resto da coluna: o rodapé e o aviso de conflito ficam embaixo.
+        height: Math.max(80, codigo.height - y - rodape.height - 8
+                         - (codigo.conflito ? avisoConflito.height + linhaConflito.height + 8 : 0))
         Rectangle {
             anchors.fill: parent
             color: estilo.campo
         }
+        // Ver mudanças: o diff no lugar do texto, só leitura.
+        Flickable {
+            visible: codigo.vendoDiff
+            anchors.fill: parent
+            clip: true
+            contentWidth: textoDiff.width
+            contentHeight: textoDiff.paintedHeight
+            QQC.ScrollBar.vertical: QQC.ScrollBar { policy: QQC.ScrollBar.AlwaysOn }
+            TextEdit {
+                id: textoDiff
+                objectName: "textoDiff"
+                readOnly: true
+                selectByMouse: true
+                font.family: "monospace"
+                color: estilo.texto
+                text: codigo.diff === "" ? "Sem mudanças desde o último commit." : codigo.diff
+            }
+        }
         Flickable {
             id: vista
+            visible: !codigo.vendoDiff
             anchors.fill: parent
             clip: true
         contentWidth: texto.width
@@ -74,6 +152,7 @@ Column {
         QQC.ScrollBar.vertical: QQC.ScrollBar { policy: QQC.ScrollBar.AlwaysOn }
         TextEdit {
             id: texto
+            objectName: "editorTexto"
             // Largura natural do texto (não depende da própria largura).
             width: Math.max(vista.width, implicitWidth)
             wrapMode: TextEdit.NoWrap
@@ -82,13 +161,35 @@ Column {
             selectByMouse: true
             onTextChanged: {
                 codigo.sujo = (text !== codigo.base);
-                autoSalvar.restart();
+                if (codigo.salvarAuto) autoSalvar.restart();
             }
         }
         }
     }
 
+    Flow {
+        id: rodape
+        width: parent.width
+        spacing: 8
+        BotaoPlano {
+            height: 26
+            text: "Abrir pasta"
+            onClicked: codigo.abrirFora(codigo.raiz())
+        }
+        BotaoPlano {
+            height: 26
+            text: "Abrir no editor externo"
+            onClicked: codigo.abrirFora(codigo.raiz() + "/" + codigo.relAtual())
+        }
+        BotaoPlano {
+            height: 26
+            text: codigo.vendoDiff ? "Voltar ao código" : "Ver mudanças"
+            onClicked: codigo.verMudancas()
+        }
+    }
+
     Text {
+        id: avisoConflito
         width: parent.width
         visible: codigo.conflito
         text: "Mudou fora do Designer."
@@ -97,6 +198,7 @@ Column {
     }
 
     Row {
+        id: linhaConflito
         width: parent.width
         spacing: 8
         visible: codigo.conflito
@@ -114,9 +216,15 @@ Column {
             text: "Recarregar"
             onClicked: {
                 codigo.conflito = false;
-                codigo.ler();
+                codigo.reler();
             }
         }
+    }
+
+    Shortcut {
+        sequence: StandardKey.Save
+        enabled: codigo.aberto && codigo.visible
+        onActivated: codigo.salvar()
     }
 
     Timer {
@@ -135,7 +243,7 @@ Column {
                 return;
             }
             codigo.conflito = false;
-            codigo.ler();
+            codigo.reler();
         }
     }
 
@@ -143,6 +251,75 @@ Column {
     function baseDaUrl(url) {
         var u = String(url);
         return u.slice(u.lastIndexOf("/") + 1);
+    }
+
+    // ── Arquivos (T3.8) ─────────────────────────────────────────────
+    function arquivos() {
+        if (!ponte) return [];
+        var r = ponte.codigo_arquivo("listar", "", "");
+        return r.indexOf("ok|") === 0 ? r.slice(3).split("\n").filter(function (a) { return a !== ""; }) : [];
+    }
+    // Caminho relativo do que está à vista (a página: achada na lista).
+    function relAtual() {
+        if (arquivo !== "") return arquivo;
+        var nome = nomePagina();
+        var achado = arquivos().filter(function (a) { return a.split("/").pop() === nome; })[0];
+        return achado || nome;
+    }
+    // A página à vista: a aberta (o `pagina` dela é o Host do canvas) ou a
+    // que o Rodar mostrou.
+    function nomePagina() {
+        return ponte && pagina === baseDaUrl(ponte.pagina) ? ponte.pagina_atual : pagina;
+    }
+    function raiz() { return ponte ? ponte.raiz_aberta() : ""; }
+    function abrirFora(caminho) {
+        if (caminho === "") return;
+        Qt.openUrlExternally("file://" + caminho.split("/").map(encodeURIComponent).join("/"));
+    }
+    // Página do projeto abre no canvas (o editor segue); outro arquivo
+    // aparece aqui mesmo.
+    function abrirArquivo(rel) {
+        if (sujo && !salvar()) return false;
+        vendoDiff = false;
+        var nome = rel.split("/").pop();
+        var paginas = ponte.paginas.split("\n");
+        if (rel.indexOf("qml/pages/") === 0 && paginas.indexOf(nome) >= 0) {
+            arquivo = "";
+            if (nome === ponte.pagina_atual) return ler();
+            var a = ponte.abrir_pagina(nome);
+            if (a !== "ok") { camada.mensagem = a; return false; }
+            return ler();
+        }
+        var r = ponte.codigo_arquivo("ler", rel, "");
+        if (r.indexOf("ok|") !== 0) {
+            camada.mensagem = r;
+            return false;
+        }
+        arquivo = rel;
+        base = r.slice(3);
+        texto.text = base;
+        sujo = false;
+        autoSalvar.stop();
+        return true;
+    }
+    function reler() { return arquivo === "" ? ler() : abrirArquivo(arquivo); }
+    function copiar() {
+        var c = texto.cursorPosition;
+        texto.selectAll();
+        texto.copy();
+        texto.deselect();
+        texto.cursorPosition = c;
+        camada.mensagem = relAtual().split("/").pop() + " copiado.";
+    }
+    function verMudancas() {
+        if (vendoDiff) { vendoDiff = false; return; }
+        var r = ponte.codigo_arquivo("diff", relAtual(), "");
+        if (r.indexOf("ok|") !== 0) {
+            camada.mensagem = r;
+            return;
+        }
+        diff = r.slice(3);
+        vendoDiff = true;
     }
 
     function ler() {
@@ -153,6 +330,8 @@ Column {
             camada.mensagem = r;
             return false;
         }
+        arquivo = "";
+        vendoDiff = false;
         pagina = baseDaUrl(ponte.pagina);
         base = r;
         texto.text = r;
@@ -169,6 +348,8 @@ Column {
             camada.mensagem = r;
             return false;
         }
+        arquivo = "";
+        vendoDiff = false;
         pagina = nome;
         base = r;
         texto.text = r;
@@ -179,6 +360,20 @@ Column {
 
     function salvar() {
         if (!ponte || !sujo) return true;
+        if (arquivo !== "") {
+            var ra = ponte.codigo_arquivo("salvar", arquivo, texto.text);
+            print("CÓDIGO: " + arquivo + " " + ra);
+            if (ra.indexOf("ok|") !== 0) {
+                camada.mensagem = ra;
+                var ma = ra.match(/linha (\d+)/);
+                if (ma) gotoLinha(parseInt(ma[1], 10));
+                return false;
+            }
+            base = texto.text;
+            sujo = false;
+            camada.mensagem = arquivo.split("/").pop() + " salvo.";
+            return true;
+        }
         if (pagina !== "" && pagina !== baseDaUrl(ponte.pagina)) {
             camada.mensagem = "Mostrando " + pagina + ": corrija no disco e abra a página.";
             return false;

@@ -88,7 +88,7 @@ Os recentes guardam o caminho limpo da pasta (`App/`, `./App` e links viram o me
 
 Abrir um recente ou criar um projeto funciona também com o app aberto puro (sem projeto na linha de comando): o primeiro projeto cria a sessão de edição.
 
-**Chega-se aqui por:** abrir o app · barra lateral 🏠 · fechar projeto em T3.
+**Chega-se aqui por:** abrir o app · barra lateral 🏠.
 
 ---
 
@@ -167,7 +167,7 @@ A janela abre com 85% da tela (mínimo 960 × 600) e se adapta ao tamanho:
 | 🔍 Buscar (Ctrl+K) | Busca global (T3.9) | elemento, página ou cor encontrada |
 | ↶ Desfazer | Desfaz a última edição, em qualquer arquivo; o que estiver digitado em Propriedades é gravado antes | — |
 | </> Código | Abre e fecha o painel do código real ao lado do canvas (T3.8) | T3.8 |
-| ▶ Rodar | Compila os arquivos do disco, instala e abre no dispositivo selecionado | T5 + T6 (veja o [fluxo ▶ Rodar](fluxos.md#2-rodar-do-designer-ao-emulador)) |
+| ▶ Rodar | Compila os arquivos do disco, instala e abre no dispositivo selecionado | T5 + T6 (veja o [fluxo ▶ Rodar](fluxos.md#2--rodar-do-designer-ao-emulador)) |
 
 Planejado e ainda não implementado: o seletor de versão do UT (`24.04 ▾`). O tema do app fica no menu ☀/☾ da barra do canvas (T3.7).
 
@@ -175,12 +175,13 @@ Planejado e ainda não implementado: o seletor de versão do UT (`24.04 ▾`). O
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
-| Nome da página | Abre a página no canvas; a aberta aparece em azul | T3.6 |
+| Nome da página | Abre a página no canvas; a aberta aparece em laranja | T3.6 |
 | ⌂ | Marca a página inicial (`initialPage`). Ainda não há indicação de qual é a inicial na lista | — |
 | [nova página] + | Cria página com nome válido de arquivo QML (`NovaPage`) | T3.6 com a página nova |
 | × | Apaga a página (não apaga a última) | — |
-| Menu ⋮ | Renomear (atualiza todas as funções "Navegar para"), Duplicar, Apagar (avisa quem navega para ela) | — |
-| Aba Componentes | Mesma lista, para componentes reutilizáveis (`qml/components/*.qml`) | — |
+| ✎ | Renomeia a página: o nome vira campo, Enter confirma, ✎ de novo cancela; cada `pageStack.push` para ela é atualizado | — |
+
+Planejado e ainda não implementado: Duplicar página, aviso de quem navega para a página apagada e a aba Componentes (`qml/components/*.qml`).
 
 ### T3.2 Árvore
 
@@ -189,7 +190,6 @@ Planejado e ainda não implementado: o seletor de versão do UT (`24.04 ▾`). O
 | Linha `id · Tipo` | Seleciona o elemento; mostra **o id que está no código** e o tipo Lomiri, recuada pelo nível. Objetos sem id aparecem como `Tipo (sem id)`; o selecionado fica destacado | T3.4 |
 | ▾ / ▸ | À direita de quem tem filhos: recolhe (▸) ou mostra (▾) o que está dentro. Só muda a Árvore, não o arquivo; guardado pelo `id` durante a sessão (componente sem `id` volta aberto quando a estrutura da página muda). Selecionar no canvas um componente escondido abre os pais dele | — |
 | Arrastar linha | Muda o componente de lugar no arquivo. Soltar na metade de cima de uma linha põe **antes** dela; na metade de baixo, **depois** (linha laranja); no meio de um contêiner (Column, Row, ColumnLayout, RowLayout, a mesma regra do canvas), **dentro**, no fim (moldura laranja). Antes/depois só vale entre irmãos de um contêiner (não ao lado do cabeçalho, na Page); na borda de um contêiner, vira dentro. Não solta dentro dele mesmo. Um passo do Desfazer | — |
-| Duplo clique | Renomeia o id no arquivo, com as referências do mesmo arquivo; em objeto sem id, oferece "Dar nome…" | — |
 | Botão direito | Seleciona e abre o **menu do componente**, o mesmo do canvas (T3.6): Excluir (Delete), Ver no código, Desfazer, Refazer e ↑ Pai. Copiar id ou QML e Envolver em Column/Row ainda não existem | T3.8 em "Ver no código" |
 
 ### T3.3 Paleta
@@ -197,9 +197,9 @@ Planejado e ainda não implementado: o seletor de versão do UT (`24.04 ▾`). O
 | Elemento | O que faz | Leva para |
 |---|---|---|
 | buscar peça… | Filtra por nome em português ou tipo QML ("botão", "Button"); com texto, mostra as peças de todos os grupos | — |
-| Grupos | Os `group` do catálogo, cada um dobra (▾/▸); Básicos começa aberto. Hoje: Básicos, Entrada, Estrutura, Layout ([designer.md §4](designer.md#4-catálogo-de-componentes-mvp)) | — |
-| Item | Arrastar para o canvas ou para a Árvore: o bloco do catálogo (`Button { id: button1 … }`) é **inserido no seu `.qml`** dentro do contêiner e na posição em que você soltou, com a indentação dos irmãos | T3.4 com o novo elemento |
-| Passar o mouse | Ficha do componente: o que faz, propriedades principais e link para a doc | — |
+| Grupos | Os `group` do catálogo, cada um dobra (▾/▸); Básicos começa aberto. Hoje: Básicos, Entrada, Estrutura, Layout, Listas, Feedback, Mídia, Sensores, Conectividade e Sistema ([designer.md §5](designer.md#5-catálogo-de-componentes-mvp)) | — |
+| Item | Arrastar para o canvas: o bloco do catálogo (`Button { id: button1 … }`) é **inserido no seu `.qml`** dentro do contêiner e na posição em que você soltou, com a indentação dos irmãos | T3.4 com o novo elemento |
+| Passar o mouse | Depois de meio segundo, a **ficha** ao lado da paleta: rótulo e tipo, o que o componente faz, as quatro primeiras propriedades e "Documentação oficial ↗" (Lomiri ou Qt, aberto no navegador). Fica aberta enquanto o mouse está na peça ou nela; começar a arrastar fecha. Texto e link vêm do catálogo (`descricao` e `doc` de cada `catalog/<Tipo>.toml`) | navegador |
 
 ### T3.4 Propriedades
 
@@ -241,11 +241,12 @@ O painel de ajuste do objeto selecionado. Ele se monta pelo **tipo** do objeto (
 | Elemento | O que faz | Leva para |
 |---|---|---|
 | Ícone e tipo (`T Rótulo`) | O tipo do objeto, com o rótulo em português do catálogo | — |
-| Campo do id | O `id` do objeto. Trocar aqui renomeia com segurança em todos os arquivos | [fluxo 8](fluxos.md#8-renomear-um-id-com-segurança) |
+| Campo do id | O `id` do objeto. Trocar aqui renomeia o `id` e as referências a ele no mesmo arquivo | [fluxo 8](fluxos.md#8-renomear-um-id-com-segurança) |
 | `</>` | Abre o código já rolado na linha do objeto | T3.8 |
-| `⋯` | Duplicar, apagar, envolver em Column/Row/Item, copiar o bloco QML | — |
 | Abas | **Propriedades** (este painel), **Funções** (T3.5, os sinais e o que fazem), **Código** (o bloco QML só deste objeto, editável) | T3.5 / T3.8 |
 | buscar propriedade… | Filtra as seções pelo rótulo em português ou pelo nome QML (`cor`, `color`, `margem`, `anchors`); com texto, mostra só as linhas que batem, de todas as seções | — |
+
+Excluir fica no menu do botão direito (T3.6). Duplicar, envolver em Column/Row/Item e copiar o bloco QML ainda não existem.
 
 **Seções.** Cada seção dobra (▾/▸) e lembra o estado por tipo. A lista completa, componente por componente, está em [propriedades.md](propriedades.md); a tabela abaixo é o resumo. A ordem é sempre a mesma: o estilo do tema primeiro, as propriedades próprias do tipo, depois as que todo objeto tem.
 
@@ -288,7 +289,7 @@ O painel de ajuste do objeto selecionado. Ele se monta pelo **tipo** do objeto (
 | `{}` | Vincular: troca o valor fixo por uma expressão (outra propriedade, `emailField.text`, condição) | Expressão: mostrada somente leitura, com "Editar no código" ou "Substituir por valor fixo" ([designer.md §2.3](designer.md#23-valores-que-o-painel-entende-e-valores-que-ele-só-mostra)) |
 | ⚠ | O Verificador tem aviso para essa linha (px em fonte, cor fixa onde há papel do tema) | T3.10 |
 
-**Gravar.** Campo de texto ou número grava sozinho: 1 s depois de parar de digitar, no Enter, ao trocar a seleção e antes do Desfazer. Interruptor, lista e botões gravam na hora. Gravações seguidas da mesma propriedade são **um passo só** do desfazer. Sem nada selecionado, o painel diz "Selecione um objeto no canvas ou na árvore".
+**Gravar.** Campo de texto ou número grava sozinho: 1 s depois de parar de digitar, no Enter, ao trocar a seleção e antes do Desfazer. Interruptor, lista e botões gravam na hora. Com "Salvar automático" desligado (T7), a pausa não grava: vale o Enter, sair do campo, trocar a seleção e o Desfazer. Gravações seguidas da mesma propriedade são **um passo só** do desfazer. Sem nada selecionado, o painel diz "Selecione um objeto no canvas ou na árvore".
 
 **Só em celular / tablet.** O Ubuntu Touch não tem "tipo de aparelho"; tem largura (convergência, [padroes-ut.md §4](padroes-ut.md)). "Só em celular" grava `visible: <raiz>.width < units.gu(80)`, e "Só em tablet", o contrário; marcar os dois apaga a linha.
 
@@ -299,15 +300,19 @@ O painel de ajuste do objeto selecionado. Ele se monta pelo **tipo** do objeto (
 | Elemento | O que faz | Leva para |
 |---|---|---|
 | Sinal (`onClicked`, `onTextChanged`…) | Lista os sinais do tipo, vindos do catálogo | — |
-| + função | Navegar para · Voltar · Abrir diálogo · Abrir URL · Definir estado · JavaScript livre | — |
-| Navegar para `<Página>` | Cria a seta no Storyboard | T3.6 Storyboard mostra a seta |
-| Ordem | Várias funções por sinal, executadas em ordem | — |
+| Ao `<sinal>`… | Cria o handler vazio do sinal, para completar no código | — |
+| Navegar: → `<Página>` / ↩ Voltar | `pageStack.push(Qt.resolvedUrl("…"))` ou `pageStack.pop()`; cria a seta no Storyboard | T3.6 Storyboard mostra a seta |
+| Ações: ▢ Abrir `<diálogo>` | Um botão por `Dialog`/`Popover` da página com `id`; grava `<id>.open()` | — |
+| Ações: URL | `Qt.openUrlExternally("…")`; aceita `http://`, `https://`, `mailto:` e `tel:` | — |
+| Ações: Estado | `<raiz>.state = "…"` na raiz da página (que precisa de `id`) | — |
+| Ações: JavaScript | O código como veio, conferido antes de gravar (erro de sintaxe recusa) | — |
+| Ordem | As ações vão para o handler do primeiro sinal do tipo (o mesmo do Navegar), uma linha por ação, na ordem em que foram criadas; repetir a mesma não duplica. Cada ação é um passo do Desfazer | — |
 
 ### T3.6 Área central: Canvas, Storyboard e Modo Teste
 
 | Aba | O que mostra | Interações | Leva para |
 |---|---|---|---|
-| **Canvas** | A página atual **renderizada com os componentes Lomiri reais e com o tema do projeto** (o `theme.name` do `Main.qml`: SuruDark escuro, Ambiance claro, com cabeçalho, campos, letras e fundo pelos papéis do tema), dentro da moldura do aparelho | Clique seleciona (camada de seleção por cima); arrastar move ou reordena; soltar da paleta adiciona; etiqueta `id · Tipo` ao passar o mouse; **botão direito** seleciona e abre o menu do componente; **Delete** exclui o selecionado | T3.4 |
+| **Canvas** | A página atual **renderizada com os componentes Lomiri reais e com o tema do projeto** (o `theme.name` do `Main.qml`: SuruDark escuro, Ambiance claro, com cabeçalho, campos, letras e fundo pelos papéis do tema), dentro da moldura do aparelho | Clique seleciona (camada de seleção por cima); arrastar move ou reordena; soltar da paleta adiciona; etiqueta `id · Tipo` ao passar o mouse (com "Mostrar etiquetas" em T7, todas ficam à vista; pai e primeiro filho no mesmo canto viram uma etiqueta só, `form · Column › emailField · TextField`); **botão direito** seleciona e abre o menu do componente; **Delete** exclui o selecionado | T3.4 |
 | **Storyboard** | Todas as páginas em miniatura, com setas calculadas das funções; alertas de página inalcançável, sem saída ou destino quebrado | Arrastar pelo título move; clicar na miniatura abre a página; clicar no botão da seta seleciona o botão que navega | Canvas da página / T3.4 do botão |
 | **Modo Teste** | O app rodando no próprio uStudio (QML real, sem VM), começando na página inicial | Usar como no celular; navegação real (`pageStack`); `Esc` volta ao Canvas | — |
 
@@ -331,26 +336,35 @@ Fica no menu `☀/☾ ▾` da barra do canvas, ao lado do aparelho (não ocupa m
 O **seu arquivo de verdade**, editável. É o mesmo arquivo que o Designer altera; não é uma prévia. Fica num painel opcional ao lado do canvas: abre e fecha pelo `</> Código` da barra superior, abre sozinho ao pedir "ver no código" ou quando ▶ Rodar acha erro de sintaxe, e rola para os dois lados (linha longa não é cortada).
 
 ```
-┌ Arquivos ──────────┬─ qml/pages/LoginPage.qml ─────────────── ● salvo  [Copiar] ┐
-│ clickable.yaml     │ 12        Button {                                         │
-│ manifest.json.in   │ 13 ▌          id: enterButton          ← clicável → canvas │
-│ meuapp.apparmor    │ 14            text: i18n.tr("Entrar")                      │
-│ qml/Main.qml       │ 15 ▌          color: theme.palette.normal.positive  ← mudou│
-│ qml/Theme.qml      │ 16            onClicked: pageStack.push(Qt.resolvedUrl(…)) │
-│ ▸ qml/pages/       │ 17        }                                                │
-├────────────────────┴────────────────────────────────────────────────────────────┤
-│ [Abrir pasta]  [Abrir no editor externo]  [Ver mudanças (git diff)]              │
-└─────────────────────────────────────────────────────────────────────────────────┘
+┌ Código ───────────────────────────────────────────────────────────┐
+│ LoginPage.qml  salvo   Salvar   Copiar   ◉ Selecionar             │
+│ ▾ Arquivos                                                        │
+│   clickable.yaml                                                  │
+│   manifest.json                                                   │
+│   meuapp.apparmor                                                 │
+│   qml/Main.qml                                                    │
+│   qml/pages/LoginPage.qml                                         │
+│ 12        Button {                                                │
+│ 13            id: enterButton                                     │
+│ 14            text: i18n.tr("Entrar")                             │
+│ 15        }                                                       │
+│ Abrir pasta   Abrir no editor externo   Ver mudanças              │
+└───────────────────────────────────────────────────────────────────┘
 ```
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
-| Lista de arquivos | Os arquivos do projeto (QML, manifest, apparmor, clickable.yaml) | — |
-| Linha destacada | O objeto selecionado; a linha alterada pela última edição pisca rapidamente | — |
+| Nome e estado | O arquivo à vista e "salvo" ou "● editado" | — |
+| Copiar | Põe o arquivo inteiro na área de transferência | — |
+| ◉ Selecionar | Seleciona no canvas o objeto da linha do cursor (só nas páginas) | T3.6 + T3.4 |
+| ▸ Arquivos | Os arquivos do projeto: `clickable.yaml`, manifesto, apparmor e `.desktop` da raiz, e todo `.qml`. Uma página abre no canvas e o código acompanha; os outros abrem aqui mesmo. Gravar um `.qml` passa pelo Desfazer e pela checagem de sintaxe; o manifesto e o apparmor precisam ser JSON válido; o resto grava como está | T3.6 (páginas) |
 | Clicar num objeto | Seleciona ele no canvas | T3.6 + T3.4 |
-| Digitar | Edita o arquivo; grava ao parar de digitar (meio segundo) ou com `Ctrl+S`; o canvas recarrega. Com erro de sintaxe, o canvas mostra a última versão boa e uma faixa com o erro | T3.6 |
-| Ver mudanças | `git diff` do arquivo, se o projeto usar git | — |
-| Abrir no editor externo | Abre a pasta no editor padrão. As mudanças feitas lá chegam ao Designer sozinhas | — |
+| Digitar | Edita o arquivo; grava 1,5 s depois de parar de digitar (se "Salvar automático" estiver ligado em T7), no botão Salvar ou com `Ctrl+S`; o canvas recarrega. Com erro de sintaxe, o canvas mostra a última versão boa e uma faixa com o erro | T3.6 |
+| Abrir pasta | A pasta do projeto no gerenciador de arquivos do sistema | — |
+| Abrir no editor externo | O arquivo à vista no programa padrão do sistema para ele. As mudanças feitas lá chegam ao Designer sozinhas | — |
+| Ver mudanças | `git diff` do arquivo no lugar do texto (só leitura; "Voltar ao código" volta). Projeto sem git explica | — |
+
+Planejado e ainda não implementado: destacar a linha do objeto selecionado e piscar a linha da última edição.
 
 ### T3.9 Busca (Ctrl+K)
 
@@ -422,10 +436,10 @@ O botão `⚠ Avisos` da barra superior abre a gaveta à direita; o número ao l
 ┌──┬──────────────────────────────────────────────────────────────────────┐
 │  │ Dispositivos                                   [+ Criar dispositivo] │
 │  │ ┌──────────────────────────────────────────────────────────────────┐ │
-│  │ │ ● fp5      Fairphone 5      24.04-1.4   3 GB  [■ Parar] [⤢ Ver] ⋮│ │
-│  │ │ ○ volla22  Volla Phone 22   20.04       3 GB  [▶ Ligar]         ⋮│ │
+│  │ │ ● fp5      Fairphone 5      pronto        [■ Parar] [⤢ Ver]  ⋮│ │
+│  │ │ ○ volla22  Volla Phone 22   desligado     [▶ Ligar]          ⋮│ │
 │  │ └──────────────────────────────────────────────────────────────────┘ │
-│  │ Imagens baixadas: noble-stable 2.1 GB · focal-stable 1.9 GB  [Gerir]  │
+│  │ Imagens baixadas: 24.04 noble 3.2 GB  [Gerir]                        │
 └──┴──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -435,8 +449,8 @@ O botão `⚠ Avisos` da barra superior abre a gaveta à direita; o número ao l
 | ▶ Ligar | `ustudio device start` | T5 (abre quando ficar Pronto) + T6 |
 | ■ Parar | Desligamento limpo via QMP (`system_powerdown`), com força após um timeout | — |
 | ⤢ Ver | Mostra a tela do dispositivo | T5 |
-| ⋮ | Editar recursos (RAM/CPU), Salvar snapshot, Restaurar snapshot, Restaurar de fábrica (apaga o overlay e pede confirmação), Apagar dispositivo (pede confirmação) | — |
-| Gerir imagens | Lista, atualiza ou apaga imagens baixadas | — |
+| ⋮ | **Editar recursos…** (RAM e CPUs, já preenchidos; com ele parado, valem no próximo ligar). **Salvar foto…** (só ligado; nome com letras, números, `-` e `_`). **Voltar a uma foto…** (só parado; escolhe na lista e confirma; o disco volta a como estava, pelo `qemu-img snapshot -a`). **Restaurar de fábrica…** e **Apagar dispositivo…** (só parado; os dois pedem confirmação) | — |
+| Imagens baixadas · Gerir | A linha mostra as imagens e o tamanho. Gerir lista cada uma com **Atualizar** (baixa de novo a versão atual) e **Apagar** (pede um segundo clique). Uma imagem que algum dispositivo usa não sai nem atualiza: o disco dele depende dela | — |
 
 **Chega-se aqui por:** barra lateral 📱 · ▶ Rodar sem nenhum dispositivo (oferece criar um).
 
@@ -445,7 +459,7 @@ O botão `⚠ Avisos` da barra superior abre a gaveta à direita; o número ao l
 | Passo | Conteúdo | Próximo |
 |---|---|---|
 | 1. Aparelho | Lista dos perfis promovidos (★ Fairphone 5, Fairphone 4, OnePlus Nord N100, Volla 22, Volla Quintus, Volla Tablet) + "Perfil personalizado…" | 2 |
-| 2. Sistema | Versão e canal (24.04 estável/rc/daily, 20.04); baixa a imagem se faltar, com barra de progresso e verificação | 3 |
+| 2. Sistema | Versão (24.04 noble ou 20.04 focal); baixa a imagem se faltar, com barra de progresso e verificação. O 24.04 vem do CI da UBports (`ubuntu-touch-rootfs`, ramo `ubports/24.04-1.x`); a UBports não publica mais a imagem do 20.04, então ela só funciona com uma imagem local | 3 |
 | 3. Recursos | Nome, RAM, CPUs, "ligar ao terminar" | T4 (ou T5 se "ligar ao terminar") |
 
 ---
@@ -461,8 +475,9 @@ O botão `⚠ Avisos` da barra superior abre a gaveta à direita; o número ao l
 │ │    tela do Ubuntu Touch       │ │  🔉 volume −
 │ │    (Lomiri, toque pelo mouse) │ │  ⟳ girar
 │ │                               │ │  📷 captura
-│ │                               │ │  ⤓ arrastar .click aqui
-│ └───────────────────────────────┘ │  ⧉ janela separada
+│ │                               │ │  ⧉ janela separada
+│ └───────────────────────────────┘ │
+  ⤓ Solte um .click na tela para instalar e abrir.
 └───────────────────────────────────┘
 ```
 
@@ -473,8 +488,8 @@ O botão `⚠ Avisos` da barra superior abre a gaveta à direita; o número ao l
 | 🔊 🔉 | Teclas de volume via QMP | — |
 | ⟳ | Gira a vista retrato↔paisagem (toque remapeado) | — |
 | 📷 | Salva PNG da tela em `~/Imagens/uStudio/` | — |
-| Soltar `.click` | `ustudio install` + `launch` | T6 mostra os comandos |
-| ⧉ | Abre a janela GTK do QEMU (desempenho máximo, sem moldura) | — |
+| Soltar `.click` | Arrastar um `.click` do gerenciador de arquivos para a tela (moldura laranja ao passar) instala no dispositivo pelo SSH (`pkcon install-local`) e abre o app (`lomiri-app-launch` com o app-id do `click info`). A linha de baixo diz "Instalando…" e, no fim, a barra de mensagens diz o app aberto ou o erro | T6 mostra o comando |
+| ⧉ | Abre a tela do dispositivo ligado em outra janela, num visualizador VNC do sistema (Remmina, KRDC, TigerVNC `vncviewer`, `gvncviewer` ou Vinagre, o primeiro que existir). O QEMU sobe sem janela própria; a tela sai só pelo VNC. Sem visualizador, diz qual instalar | — |
 
 **Chega-se aqui por:** T4 ⤢ Ver ou ▶ Ligar · ▶ Rodar no Designer.
 
@@ -506,9 +521,9 @@ $ ssh phablet@127.0.0.1 -p 22201 lomiri-app-launch meuapp…   ✓ 0,6 s
 | Seção | Opções |
 |---|---|
 | Geral | Pasta padrão de projetos, idioma (pt-BR/en), tema do uStudio (claro/escuro) |
-| Designer | Unidade padrão (gu/px), mostrar etiquetas `id · Tipo` sempre, salvar automático |
-| Emulador | Pasta das imagens, RAM/CPU padrão, GPU (virgl/software), desligar VMs ao sair |
-| Build | Caminho do clickable, `--arch` padrão (all/amd64) |
+| Designer | **Unidade** (gu/px): a de um número puro digitado numa medida sem valor (com px, `16` grava `16`; com gu, `units.gu(16)`); o campo mostra a unidade do valor que já está no arquivo. **Mostrar etiquetas `id · Tipo`** de todos os componentes no canvas (desligado, só a do mouse). **Salvar automático**: Propriedades e Código gravam ao parar de digitar; desligado, só Enter, Salvar ou `Ctrl+S` |
+| Emulador | Pasta das imagens, RAM/CPU padrão, GPU (virgl/software), **desligar VMs ao sair** (ao fechar o uStudio, os dispositivos ligados recebem o desligamento limpo, todos de uma vez) |
+| Build | Caminho do clickable (usado pelo ▶ Rodar, pelo Empacotar e pela verificação T0), `--arch` do Empacotar (`clickable build --arch all` ou `amd64`) |
 | Ambiente | Verificar ambiente → T0 |
 
-Abre por cima da tela atual (no Início, fechar volta para ele). Cada campo grava ao parar de digitar ou no Enter. **Campo apagado volta ao padrão** (pasta `~/uStudio`, 3072 MB, 4 CPUs, `clickable`). Valor fora da regra (ex.: RAM abaixo de 1024) mostra o erro no pé da janela e deixa o texto no campo para corrigir; enquanto isso vale o último valor gravado.
+Abre por cima da tela atual (no Início, fechar volta para ele). Cada campo grava ao parar de digitar ou no Enter, e vale ao fechar a janela, sem reiniciar o uStudio. **Campo apagado volta ao padrão** (pasta `~/uStudio`, 3072 MB, 4 CPUs, `clickable`). Valor fora da regra (ex.: RAM abaixo de 1024) mostra o erro no pé da janela e deixa o texto no campo para corrigir; enquanto isso vale o último valor gravado.

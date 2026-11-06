@@ -1,6 +1,8 @@
 type = "Gyroscope"
 label = "Giroscópio"
 group = "Sensores"
+descricao = "Lê a velocidade de giro do aparelho nos três eixos."
+doc = "https://doc.qt.io/qt-5/qml-qtsensors-gyroscope.html"
 import = "import QtSensors 5.0"
 aceita_filhos = false
 sinais = ["readingChanged"]

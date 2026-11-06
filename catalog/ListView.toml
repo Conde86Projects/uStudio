@@ -1,6 +1,8 @@
 type = "ListView"
 label = "Lista"
 group = "Listas"
+descricao = "Lista rolável que repete um modelo para cada item."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-listview.html"
 aceita_filhos = false
 sinais = ["currentIndexChanged", "movementStarted", "movementEnded", "flickEnded"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

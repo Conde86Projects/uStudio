@@ -1,6 +1,8 @@
 type = "LomiriShape"
 label = "Forma Lomiri"
 group = "Layout"
+descricao = "Forma arredondada no estilo Suru, com cor ou imagem dentro."
+doc = "https://ubports.gitlab.io/docs/api-docs/lomiriuserinterfacetoolkit/qml-lomiri-components-lomirishape.html"
 aceita_filhos = true
 sinais = []
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

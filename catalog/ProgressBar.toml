@@ -1,6 +1,8 @@
 type = "ProgressBar"
 label = "Barra de progresso"
 group = "Feedback"
+descricao = "Barra que mostra quanto de uma tarefa já foi feito."
+doc = "https://ubports.gitlab.io/docs/api-docs/lomiriuserinterfacetoolkit/qml-lomiri-components-progressbar.html"
 aceita_filhos = false
 sinais = ["valueChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

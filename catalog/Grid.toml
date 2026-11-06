@@ -1,6 +1,8 @@
 type = "Grid"
 label = "Grade"
 group = "Layout"
+descricao = "Põe os filhos em linhas e colunas."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-grid.html"
 aceita_filhos = true
 sinais = ["positioningComplete"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

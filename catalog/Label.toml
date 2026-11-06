@@ -1,6 +1,8 @@
 type = "Label"
 label = "Rótulo"
 group = "Básicos"
+descricao = "Texto com as fontes e tamanhos do Ubuntu Touch."
+doc = "https://ubports.gitlab.io/docs/api-docs/lomiriuserinterfacetoolkit/qml-lomiri-components-label.html"
 aceita_filhos = false
 sinais = ["linkActivated"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

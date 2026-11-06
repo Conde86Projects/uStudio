@@ -1,6 +1,8 @@
 type = "AmbientLightSensor"
 label = "Sensor de luz ambiente"
 group = "Sensores"
+descricao = "Diz se o ambiente está escuro, claro ou ao sol."
+doc = "https://doc.qt.io/qt-5/qml-qtsensors-ambientlightsensor.html"
 import = "import QtSensors 5.0"
 aceita_filhos = false
 sinais = ["readingChanged"]

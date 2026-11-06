@@ -20,7 +20,7 @@ O que o painel de Propriedades ([telas.md T3.4](telas.md#t34-propriedades)) most
 |---|---|---|
 | `texto` | Entre aspas (mantém `i18n.tr` se já existir) | `text: i18n.tr("Entrar")` |
 | `numero` | Número puro | `maximumLineCount: 2` |
-| `medida` | Número vira grid unit; `units.dp(…)` passa como está | `spacing: units.gu(2)` |
+| `medida` | Número vira grid unit (com a unidade px nas Configurações, ou `16px`, fica o número puro); `units.dp(…)` passa como está | `spacing: units.gu(2)` |
 | `cor` | Papel do tema, `LomiriColors`, cor do projeto ou hex | `color: theme.palette.normal.positive` |
 | `bool` | `true` / `false` | `checked: true` |
 | `nome` | Valor da API, sem aspas | `elide: Text.ElideRight` |

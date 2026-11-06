@@ -1,0 +1,11 @@
+#!/bin/bash
+# Ações das Funções (diálogo, URL, estado, JavaScript) no motor QML real.
+# Uso: bash crates/ustudio-app/tests/qml/testar-fun.sh
+set -euo pipefail
+AQUI=$(cd "$(dirname "$0")" && pwd)
+SAIDA=${TMPDIR:-/tmp}/ustudio-teste-fun
+mkdir -p "$SAIDA"
+g++ -std=c++17 -fPIC "$AQUI/fun.cpp" -o "$SAIDA/fun" \
+    $(pkg-config --cflags --libs Qt5Quick Qt5Test Qt5Qml Qt5Gui)
+QT_QPA_PLATFORM=offscreen "$SAIDA/fun" "$AQUI/FunVm.qml" 2>&1 | grep -E "^(PASS|FAIL)|rror"
+exit "${PIPESTATUS[0]}"

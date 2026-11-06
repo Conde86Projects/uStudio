@@ -1,6 +1,8 @@
 type = "Compass"
 label = "Bússola"
 group = "Sensores"
+descricao = "Diz para onde o aparelho aponta em relação ao norte."
+doc = "https://doc.qt.io/qt-5/qml-qtsensors-compass.html"
 import = "import QtSensors 5.0"
 aceita_filhos = false
 sinais = ["readingChanged"]

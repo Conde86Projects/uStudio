@@ -1,6 +1,8 @@
 type = "TouchPoint"
 label = "Ponto de toque"
 group = "Entrada"
+descricao = "Um dedo dentro de uma área de toque multiponto."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-touchpoint.html"
 aceita_filhos = false
 sinais = []
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

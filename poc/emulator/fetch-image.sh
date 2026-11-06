@@ -12,8 +12,9 @@ while [ $# -gt 0 ]; do
     esac
 done
 case "$CANAL" in
-    noble) RAMO=main ;;
-    focal) RAMO='ubports%252Ffocal' ;;
+    # O `main` parou de gerar a imagem PDK; o 20.04 saiu do CI.
+    noble) RAMO='ubports%252F24.04-1.x' ;;
+    focal) echo "a UBports não publica mais a imagem PDK do 20.04 no CI"; exit 1 ;;
     *) echo "canal: noble|focal"; exit 1 ;;
 esac
 

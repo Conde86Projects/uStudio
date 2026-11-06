@@ -82,6 +82,20 @@ int main(int argc, char **argv) {
     chamar(raiz, "regrasPreparar");
     QTest::qWait(50);
     relatar("arvore-regras", chamar(raiz, "regrasMedir"), "-1:|2:dentro|us:B#1|");
+    // Passar o mouse no canvas mostra a etiqueta `id · Tipo` do item; com
+    // "Mostrar etiquetas" ligado, aparecem as de todos (e a do mouse some).
+    QTest::mouseMove(&view, QPoint(48, 38));
+    QTest::qWait(20);
+    QTest::mouseMove(&view, QPoint(50, 40));
+    QTest::qWait(50);
+    QObject *etq = raiz->findChild<QObject *>("etiquetaMouse");
+    relatar("etiqueta-mouse",
+            etq ? etq->property("visible").toString() + ":" + etq->property("texto").toString() : "sem",
+            "true:caixa · Rectangle");
+    raiz->setProperty("sempre", true);
+    QTest::qWait(500);
+    relatar("etiquetas-sempre", chamar(raiz, "etiquetas") + "|" + (etq ? etq->property("visible").toString() : ""),
+            "form · Column › caixa · Rectangle|false");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

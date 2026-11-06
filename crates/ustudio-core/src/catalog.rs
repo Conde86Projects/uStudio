@@ -54,6 +54,10 @@ pub struct Tipo {
     /// Import do módulo do componente (`import QtMultimedia 5.12`); `None`
     /// para os do toolkit que a página já importa.
     pub import: Option<String>,
+    /// O que o componente faz, numa frase (ficha da paleta, T3.3).
+    pub descricao: String,
+    /// Página da documentação oficial (Lomiri ou Qt).
+    pub doc: Option<String>,
 }
 
 /// Catálogo carregado de uma pasta (`catalog/`), por nome de arquivo.
@@ -223,7 +227,8 @@ impl Catalogo {
     }
 
     /// Tipo pelo nome QML (`Button`), se algum TOML o declara.
-    fn por_nome(&self, tipo: &str) -> Option<&Tipo> {
+    #[must_use]
+    pub fn por_nome(&self, tipo: &str) -> Option<&Tipo> {
         self.tipos.values().find(|t| t.nome == tipo)
     }
 }
@@ -328,6 +333,8 @@ fn ler_tipo(caminho: &Path) -> Result<Tipo, Error> {
         frameworks,
         molde: texto_req("insert")?,
         import: valor.get("import").and_then(|v| v.as_str()).map(str::to_string),
+        descricao: valor.get("descricao").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+        doc: valor.get("doc").and_then(|v| v.as_str()).map(str::to_string),
     })
 }
 
@@ -834,6 +841,13 @@ mod testes {
             assert!(!tipo.rotulo.is_empty(), "{nome}: sem rotulo");
             assert!(!tipo.grupo.is_empty(), "{nome}: sem grupo");
             assert!(!tipo.molde.is_empty(), "{nome}: sem molde");
+            // Ficha da paleta (T3.3): o que faz e o link da documentação oficial.
+            assert!(!tipo.descricao.is_empty(), "{nome}: sem descricao");
+            assert!(!tipo.descricao.contains('|'), "{nome}: descricao com |");
+            assert!(
+                tipo.doc.as_deref().is_some_and(|d| d.starts_with("https://")),
+                "{nome}: sem doc https"
+            );
             let bloco = tipo.molde.replace("${id}", "x1");
             let texto = format!("Item {{\n{bloco}\n}}\n");
             crate::qml_source::parse(Path::new("molde.qml"), &texto)

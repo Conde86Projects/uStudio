@@ -49,7 +49,7 @@ ustudio-core (Rust)
 | Virtualização | QEMU + KVM | Nativo no Linux, rápido, e a UBports publica imagens para ele | VirtualBox (sem virtio-gpu nem toque) |
 | GPU | `virtio-vga-gl` + `-display egl-headless` (virgl) | O Lomiri usa Mir e precisa de GL; no Linux o virgl funciona | llvmpipe (fica só como fallback quando não há GPU) |
 | Controle | QMP | API oficial do QEMU: energia, snapshots, entrada, eventos | monitor de texto |
-| Tela no app | VNC local → `QQuickPaintedItem` | Fica dentro da janela do uStudio, com moldura e botões | janela GTK do QEMU (fica como "abrir em janela separada" para máximo desempenho) |
+| Tela no app | VNC local → `QQuickPaintedItem` | Fica dentro da janela do uStudio, com moldura e botões | visualizador VNC do sistema em janela própria (o ⧉ da T5: Remmina, KRDC, TigerVNC…) |
 | Toque | `virtio-multitouch-pci` + eventos via QMP `input-send-event` | O mouse do canvas vira toque de verdade; com Ctrl, faz pinça com dois dedos | ponteiro de mouse (o Lomiri trataria como desktop) |
 | Canal com o convidado | SSH pela porta encaminhada | A imagem tem sshd; root por chave ed25519 instalada via recovery (`init=/bin/bash`), porta 2222 | agente via virtio-serial (plano B) |
 | Discos | Base somente leitura + overlay qcow2 | "Restaurar de fábrica" = apagar o overlay; vários dispositivos dividem a base | cópia completa por dispositivo |

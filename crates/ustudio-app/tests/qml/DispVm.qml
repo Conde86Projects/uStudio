@@ -11,7 +11,20 @@ Item {
     QtObject {
         id: ponteFalsa
         property string proximoEstado: ""
-        function listar() { return ""; }
+        property string lista: ""
+        property var chamadas: []
+        function listar() { return lista; }
+        function imagens(acao, canal) {
+            if (acao === "listar") return "ok|noble|2147483648";
+            chamadas = chamadas.concat(["imagens " + acao + " " + canal]);
+            return "ok|" + canal;
+        }
+        function menu(acao, nome, valor) {
+            if (acao === "ver") return "ok|3072|4";
+            if (acao === "fotos") return "ok|antes\ndepois";
+            chamadas = chamadas.concat(["menu " + acao + " " + nome + " " + valor]);
+            return "ok|" + valor;
+        }
         function baixar_imagem(c) { return "ok|" + c; }
         function baixar_estado(c) { return proximoEstado; }
         function criar(n, p, c, r, u) { return "ok"; }
@@ -31,6 +44,13 @@ Item {
         ponteFalsa.proximoEstado = s;
         disp.progresso();
     }
+    // Um dispositivo parado na lista (menu ⋮ e Gerir imagens).
+    function preparar() {
+        ponteFalsa.lista = "fp5|Fairphone 5|Desligado|";
+        disp.visible = true;
+        disp.atualizar();
+    }
+    function chamadas() { return ponteFalsa.chamadas.join(","); }
     function verErro() {
         return disp.erro;
     }

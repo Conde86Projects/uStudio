@@ -1,6 +1,8 @@
 type = "TextField"
 label = "Campo de texto"
 group = "Entrada"
+descricao = "Campo de uma linha para digitar texto, e-mail ou senha."
+doc = "https://ubports.gitlab.io/docs/api-docs/lomiriuserinterfacetoolkit/qml-lomiri-components-textfield.html"
 aceita_filhos = false
 sinais = ["accepted"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

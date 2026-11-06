@@ -271,6 +271,10 @@ fn formatar_nome_e_medida_sem_aspas() {
         "units.dp(1)"
     );
     assert!(formatar_valor("medida", "largo").is_err());
+    // Unidade px das Configurações (T7): o painel manda `16px`, vai número puro.
+    assert_eq!(formatar_valor("medida", "16px").unwrap(), "16");
+    assert_eq!(formatar_valor("medida", "1,5 px").unwrap(), "1.5");
+    assert!(formatar_valor("medida", "px").is_err());
     assert_eq!(formatar_valor("texto", "Oi").unwrap(), "\"Oi\"");
 }
 
@@ -11639,4 +11643,107 @@ fn renomear_pagina_home_e_recusas() {
         let e = super::renomear_em(&mut estado, de, para).expect_err(pista);
         assert!(e.contains(pista), "{de}→{para}: {e}");
     }
+}
+
+/// T3.3: a ficha da paleta traz o que faz, o link e as primeiras propriedades.
+#[test]
+fn ficha_da_paleta() {
+    let f = super::ficha("Button");
+    let p: Vec<&str> = f.split('|').collect();
+    assert_eq!(p.len(), 3, "{f}");
+    assert!(p[0].starts_with("Botão de ação"), "{f}");
+    assert!(p[1].starts_with("https://ubports.gitlab.io/"), "{f}");
+    assert!(p[2].starts_with("Cor de fundo, "), "{f}");
+    assert_eq!(super::ficha("NaoExiste"), "");
+}
+
+/// T3.5: Abrir URL, Definir estado (na raiz da página) e JavaScript livre
+/// completam o handler; repetir não duplica; entrada ruim recusa.
+#[test]
+fn acoes_url_estado_js() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("acoes");
+    let mut estado = estado_local(origem);
+    let chave = estado
+        .todos
+        .iter()
+        .find(|i| i.id.as_deref() == Some("enterButton"))
+        .expect("botão entrar")
+        .chave
+        .clone();
+    let arq = estado.origem.join("pages/LoginPage.qml");
+    super::acao_em(&mut estado, &chave, "clicked", "url", "https://ubports.com").expect("url");
+    super::acao_em(&mut estado, &chave, "clicked", "url", "https://ubports.com").expect("repete");
+    super::acao_em(&mut estado, &chave, "clicked", "estado", "enviando").expect("estado");
+    super::acao_em(&mut estado, &chave, "clicked", "js", "console.log(\"oi\")").expect("js");
+    let texto = std::fs::read_to_string(&arq).expect("lê");
+    assert_eq!(
+        texto.matches("Qt.openUrlExternally(\"https://ubports.com\")").count(),
+        1,
+        "{texto}"
+    );
+    assert!(texto.contains("loginPage.state = \"enviando\""), "{texto}");
+    assert!(texto.contains("console.log(\"oi\")"), "{texto}");
+    for (tipo, valor, pista) in [
+        ("url", "ubports.com", "http"),
+        ("url", "https://a\"b", "aspas"),
+        ("estado", "", "vazio"),
+        ("estado", "a\"b", "aspas"),
+        ("js", "  ", "vazio"),
+        ("js", "foo(", "sintaxe"),
+        ("outro", "x", "desconhecida"),
+    ] {
+        let e = super::acao_em(&mut estado, &chave, "clicked", tipo, valor).expect_err(pista);
+        assert!(e.contains(pista), "{tipo} {valor}: {e}");
+    }
+}
+
+/// T3.8: arquivos do projeto no painel Código — lista, lê, grava (QML pela
+/// sessão, com desfazer; os outros direto, JSON validado) e recusa caminho
+/// de fora da lista.
+#[test]
+fn codigo_arquivos_do_projeto() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("arquivos");
+    let mut estado = estado_local(origem);
+    let lista = super::codigo_arquivos_em(&estado).expect("lista");
+    for quer in ["clickable.yaml", "manifest.json", "sample.ustudio.apparmor", "sample.ustudio.desktop", "qml/Main.qml", "qml/pages/LoginPage.qml"] {
+        assert!(lista.iter().any(|a| a == quer), "{quer} em {lista:?}");
+    }
+    assert!(!lista.iter().any(|a| a.ends_with(".md") || a.starts_with("assets")), "{lista:?}");
+    let yaml = super::codigo_ler_arquivo_em(&estado, "clickable.yaml").expect("lê yaml");
+    super::codigo_salvar_arquivo_em(&mut estado, "clickable.yaml", &format!("{yaml}# nota\n")).expect("grava yaml");
+    let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+    assert!(std::fs::read_to_string(raiz.join("clickable.yaml")).expect("lê").ends_with("# nota\n"));
+    let e = super::codigo_salvar_arquivo_em(&mut estado, "manifest.json", "{ quebrado").expect_err("json");
+    assert!(e.contains("JSON"), "{e}");
+    let main = super::codigo_ler_arquivo_em(&estado, "qml/Main.qml").expect("lê main");
+    super::codigo_salvar_arquivo_em(&mut estado, "qml/Main.qml", &format!("{main}// nota\n")).expect("grava qml");
+    super::desfazer_em(&mut estado).expect("o QML entra no desfazer");
+    assert_eq!(super::codigo_ler_arquivo_em(&estado, "qml/Main.qml").expect("relê"), main);
+    for fora in ["../fora.txt", "/etc/passwd", "LEIA.md"] {
+        super::codigo_ler_arquivo_em(&estado, fora).expect_err(fora);
+    }
+}
+
+/// T3.8: Ver mudanças é o `git diff` do arquivo; sem git, explica.
+#[test]
+fn codigo_git_diff() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("diff");
+    let mut estado = estado_local(origem);
+    let raiz = estado.origem.parent().expect("raiz").to_path_buf();
+    let e = super::codigo_diff_em(&estado, "clickable.yaml").expect_err("sem git");
+    assert!(e.contains("git"), "{e}");
+    let git = |args: &[&str]| {
+        std::process::Command::new("git").args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args).current_dir(&raiz).output().expect("git")
+    };
+    git(&["init", "-q"]);
+    git(&["add", "."]);
+    git(&["commit", "-q", "-m", "base"]);
+    assert_eq!(super::codigo_diff_em(&estado, "clickable.yaml").expect("diff"), "");
+    let yaml = super::codigo_ler_arquivo_em(&estado, "clickable.yaml").expect("lê");
+    super::codigo_salvar_arquivo_em(&mut estado, "clickable.yaml", &format!("{yaml}# nota\n")).expect("grava");
+    let d = super::codigo_diff_em(&estado, "clickable.yaml").expect("diff");
+    assert!(d.contains("+# nota"), "{d}");
 }

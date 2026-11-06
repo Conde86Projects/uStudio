@@ -1,6 +1,8 @@
 type = "BluetoothDiscoveryModel"
 label = "Descoberta Bluetooth"
 group = "Conectividade"
+descricao = "Procura aparelhos Bluetooth por perto e lista o que achou."
+doc = "https://doc.qt.io/qt-5/qml-qtbluetooth-bluetoothdiscoverymodel.html"
 import = "import QtBluetooth 5.12"
 aceita_filhos = false
 sinais = ["deviceDiscovered", "serviceDiscovered"]

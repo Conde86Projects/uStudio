@@ -176,6 +176,8 @@ Exemplo de modelo de inserção do Button:
 type = "Button"
 label = "Botão"
 group = "Básicos"
+descricao = "Botão de ação com texto ou ícone; reage ao toque pelo clicked."
+doc = "https://ubports.gitlab.io/docs/api-docs/lomiriuserinterfacetoolkit/qml-lomiri-components-button.html"
 insert = '''
 Button {
     id: ${id}
@@ -213,6 +215,8 @@ padrao = "Text.AlignLeft"
 | `controle` | `campo`, `medida` (gu/dp), `cor`, `interruptor`, `lista`, `alinhamento`, `estilo` (I/U/S), `margens`, `posicao`, `intervalo` |
 | `opcoes` | Valores da lista ou dos botões, na ordem em que aparecem |
 | `padrao` | O valor do componente quando a linha não existe (mostrado em cinza; `↺` volta a ele apagando a linha) |
+
+`descricao` (o que o componente faz, numa frase) e `doc` (a página oficial, do Lomiri ou do Qt) formam a ficha que a Paleta mostra ao passar o mouse (T3.3); um teste exige os dois em todo componente.
 
 No topo do arquivo, `import = "import QtMultimedia 5.12"` diz o módulo que o componente pede: ao arrastar da Paleta, a linha entra na página junto com o componente (um passo só no desfazer). Os do toolkit (`Lomiri.Components`, `QtQuick`) não precisam. Use a versão que carrega no 20.04 (Qt 5.12) e no 24.04. Um teste carrega cada componente do catálogo no motor QML de verdade; tipo que não existe falha ali.
 

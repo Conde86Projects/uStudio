@@ -107,6 +107,62 @@ pub fn executar_no_convidado(ssh_bin: &str, porta: u16, comando: &str) -> Result
     Ok(texto)
 }
 
+/// Opções do `ssh` para o convidado (porta do dispositivo, sem senha).
+fn args_ssh(porta: u16) -> Vec<String> {
+    [
+        "-p", &porta.to_string(), "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
+        "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "phablet@127.0.0.1",
+    ]
+    .iter()
+    .map(|a| (*a).to_string())
+    .collect()
+}
+
+/// Comando remoto da instalação: o `.click` chega pelo stdin; o `click info`
+/// devolve o manifesto (JSON) para achar o app-id.
+pub const INSTALAR_REMOTO: &str = "f=/tmp/ustudio-instalar.click; cat > $f && \
+    pkcon install-local --allow-untrusted -y $f >/dev/null && click info $f";
+
+/// Instala o `.click` no convidado e abre o app (T5: soltar `.click`).
+/// Devolve o app-id aberto (`pacote_app_versão`). O `ssh` é injetável.
+pub fn instalar_click_em(ssh_bin: &str, porta: u16, click: &Path) -> Result<String, String> {
+    if click.extension().is_none_or(|x| x != "click") {
+        return Err(format!("não é um .click: {}", click.display()));
+    }
+    let arquivo = std::fs::File::open(click).map_err(|e| format!("abrir {}: {e}", click.display()))?;
+    let saida = std::process::Command::new(ssh_bin)
+        .args(args_ssh(porta))
+        .arg(INSTALAR_REMOTO)
+        .stdin(arquivo)
+        .output()
+        .map_err(|e| format!("ssh: sem {ssh_bin} ({e})"))?;
+    if !saida.status.success() {
+        let erro = String::from_utf8_lossy(&saida.stderr);
+        return Err(format!("instalar: {}", erro.trim().lines().last().unwrap_or("convidado fora do ar (ligue o dispositivo)")));
+    }
+    let info: serde_json::Value = serde_json::from_slice(&saida.stdout)
+        .map_err(|e| format!("instalou, mas o click info não veio em JSON: {e}"))?;
+    let texto = |c: &str| info.get(c).and_then(|v| v.as_str()).map(str::to_string);
+    let (Some(nome), Some(versao)) = (texto("name"), texto("version")) else {
+        return Err("instalou, mas o manifesto não tem name/version".to_string());
+    };
+    let app = info
+        .get("hooks")
+        .and_then(|h| h.as_object())
+        .and_then(|h| h.iter().find(|(_, v)| v.get("desktop").is_some()).map(|(k, _)| k.clone()))
+        .ok_or("instalou, mas o manifesto não tem hook com desktop para abrir")?;
+    let app_id = format!("{nome}_{app}_{versao}");
+    let abriu = std::process::Command::new(ssh_bin)
+        .args(args_ssh(porta))
+        .arg(format!("lomiri-app-launch {app_id}"))
+        .output()
+        .map_err(|e| format!("ssh: sem {ssh_bin} ({e})"))?;
+    if !abriu.status.success() {
+        return Err(format!("instalou {app_id}, mas não abriu: {}", String::from_utf8_lossy(&abriu.stderr).trim()));
+    }
+    Ok(app_id)
+}
+
 /// Arquivo do histórico do Shell (`~/.config/ustudio/shell-historico`).
 pub fn caminho_historico() -> Result<std::path::PathBuf, String> {
     let casa = std::env::var("HOME").map_err(|_| "sem pasta HOME".to_string())?;
@@ -292,6 +348,33 @@ mod testes {
         let e =
             super::executar_no_convidado("/bin/inexistente-xyz", 22201, "ls").expect_err("sem ssh");
         assert!(e.contains("ssh"), "{e}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// T5: soltar `.click` instala pelo ssh (arquivo no stdin, `pkcon`) e
+    /// abre o app pelo app-id que o `click info` devolve.
+    #[test]
+    fn instala_e_abre_click() {
+        let base = std::env::temp_dir().join(format!("ustudio-t5-click-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta");
+        let recebido = base.join("recebido");
+        let ssh = base.join("ssh");
+        crate::teste_util::executavel(&ssh, &format!(
+            "#!/bin/sh\necho \"$@\" >> '{log}'\ncase \"$*\" in\n  *pkcon*) cat > '{rec}'; echo '{{\"name\": \"meuapp.eu\", \"version\": \"1.0.0\", \"hooks\": {{\"meuapp\": {{\"desktop\": \"m.desktop\"}}}}}}';;\n  *) echo abriu;;\nesac\n",
+            log = base.join("chamadas").display(),
+            rec = recebido.display()
+        ));
+        let click = base.join("meuapp.eu_1.0.0_all.click");
+        std::fs::write(&click, b"bytes do click").expect("click");
+        let id = super::instalar_click_em(ssh.to_str().expect("texto"), 22201, &click).expect("instala");
+        assert_eq!(id, "meuapp.eu_meuapp_1.0.0");
+        assert_eq!(std::fs::read(&recebido).expect("stdin"), b"bytes do click");
+        let chamadas = std::fs::read_to_string(base.join("chamadas")).expect("chamadas");
+        assert!(chamadas.contains("-p 22201"), "{chamadas}");
+        assert!(chamadas.contains("lomiri-app-launch meuapp.eu_meuapp_1.0.0"), "{chamadas}");
+        super::instalar_click_em(ssh.to_str().expect("texto"), 22201, &base.join("x.txt")).expect_err(".click");
+        super::instalar_click_em(ssh.to_str().expect("texto"), 22201, &base.join("falta.click")).expect_err("ausente");
         let _ = std::fs::remove_dir_all(&base);
     }
 

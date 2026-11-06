@@ -1,6 +1,8 @@
 type = "Accelerometer"
 label = "Acelerômetro"
 group = "Sensores"
+descricao = "Lê a aceleração do aparelho nos eixos x, y e z (sacudir, inclinar)."
+doc = "https://doc.qt.io/qt-5/qml-qtsensors-accelerometer.html"
 import = "import QtSensors 5.0"
 aceita_filhos = false
 sinais = ["readingChanged"]

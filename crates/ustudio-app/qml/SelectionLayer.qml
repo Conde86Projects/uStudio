@@ -34,6 +34,84 @@ MouseArea {
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     signal menuPedido(real x, real y)
 
+    // ── Etiquetas `id · Tipo` (T3.6) ────────────────────────────────
+    // Ao passar o mouse, a do componente embaixo; com "Mostrar etiquetas
+    // id · Tipo" (T7), a de todos.
+    hoverEnabled: true
+    property bool etiquetasSempre: false
+    property var sobMouse: null
+    onExited: sobMouse = null
+    function rotuloDe(item) {
+        var p = ponte.descrever(item.objectName).split(" · ");
+        return p[0].indexOf("(sem id)") >= 0 || p.length < 2 ? p[0] : p[0] + " · " + p[1];
+    }
+    function etiquetaDe(item) {
+        var q = item.mapToItem(selecao, 0, 0);
+        return { x: q.x, y: q.y, texto: rotuloDe(item) };
+    }
+    function todasEtiquetas(item, lista) {
+        for (var i = 0; i < item.children.length; i++) {
+            var f = item.children[i];
+            if (!f || !f.visible) continue;
+            if (temMarca(f) && f.width > 0 && f.height > 0) {
+                // Pai e primeiro filho no mesmo canto: uma etiqueta só,
+                // do pai para o filho (senão a do filho cobre a do pai).
+                var e = etiquetaDe(f);
+                var mesma = lista.filter(function (o) {
+                    return Math.abs(o.x - e.x) < 2 && Math.abs(o.y - e.y) < 2;
+                })[0];
+                if (mesma) mesma.texto += " › " + e.texto;
+                else lista.push(e);
+            }
+            todasEtiquetas(f, lista);
+        }
+        return lista;
+    }
+    property var etiquetas: []
+    // shortcut: relê as posições a cada 0,4 s com a opção ligada (layout
+    // assíncrono do canvas); páginas com centenas de itens pedem um sinal.
+    Timer {
+        interval: 400
+        repeat: true
+        triggeredOnStart: true
+        running: selecao.etiquetasSempre && selecao.visible && selecao.alvo !== null
+        onTriggered: selecao.etiquetas = selecao.todasEtiquetas(selecao.alvo, [])
+        onRunningChanged: if (!running) selecao.etiquetas = []
+    }
+    component Etiqueta: Rectangle {
+        property string texto: ""
+        z: 150
+        width: rotulo.implicitWidth + 8
+        height: rotulo.implicitHeight + 2
+        radius: estilo.raioPequeno
+        color: estilo.acento
+        Text {
+            id: rotulo
+            anchors.centerIn: parent
+            text: parent.texto
+            color: estilo.textoForte
+            font.pixelSize: estilo.tamanhoMiudo
+        }
+    }
+    Repeater {
+        model: selecao.etiquetas
+        delegate: Etiqueta {
+            objectName: "etiqueta:" + modelData.texto
+            x: modelData.x
+            y: Math.max(0, modelData.y - height)
+            texto: modelData.texto
+        }
+    }
+    Etiqueta {
+        objectName: "etiquetaMouse"
+        readonly property var dados: selecao.sobMouse && !selecao.movendo && !selecao.etiquetasSempre
+                                     ? selecao.etiquetaDe(selecao.sobMouse) : null
+        visible: dados !== null
+        x: dados ? dados.x : 0
+        y: dados ? Math.max(0, dados.y - height) : 0
+        texto: dados ? dados.texto : ""
+    }
+
     Rectangle {
         id: moldura
         visible: false
@@ -378,6 +456,10 @@ MouseArea {
     }
 
     onPositionChanged: {
+        if (!pressed) {
+            sobMouse = (alvo && ponte) ? escolher(alvo, mouse.x, mouse.y) : null;
+            return;
+        }
         if (!arrastado) return;
         if (!movendo) {
             var dx = mouse.x - apertouX;

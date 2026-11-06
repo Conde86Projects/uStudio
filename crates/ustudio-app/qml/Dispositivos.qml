@@ -1,9 +1,11 @@
 import QtQuick 2.15
+import QtQuick.Controls 2.15 as QQC
 import Lomiri.Components 1.3
 import com.ustudio.app 1.0
 
 // Device Manager (T4): tela inteira ao lado da barra lateral. Lista os
-// virtuais (ligar, parar, ver, restaurar, apagar); criar é o diálogo T4.1
+// virtuais (ligar, parar, ver e o menu ⋮: recursos, fotos, restaurar,
+// apagar) e as imagens baixadas (Gerir); criar é o diálogo T4.1
 // (aparelho → sistema e imagem → recursos).
 Rectangle {
     id: disp
@@ -70,6 +72,80 @@ Rectangle {
         }
         erro = "";
         linhas = r === "" ? [] : r.split("\n");
+        lerImagens();
+    }
+
+    // ── Imagens baixadas (Gerir) ─────────────────────────────────────
+    property var imagens: []
+    property string confirmarApagar: ""
+    function lerImagens() {
+        var r = ponte.imagens ? ponte.imagens("listar", "") : "ok|";
+        imagens = r.indexOf("ok|") !== 0 || r === "ok|" ? []
+            : r.slice(3).split("\n").map(function (l) { var p = l.split("|"); return { canal: p[0], bytes: Number(p[1]) }; });
+    }
+    function nomeCanal(c) { return c === "noble" ? "24.04 noble" : (c === "focal" ? "20.04 focal" : c); }
+    function tamanho(b) {
+        return b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB" : Math.round(b / 1048576) + " MB";
+    }
+    function imagem(acao, canal) {
+        var r = ponte.imagens(acao, canal);
+        print("IMAGENS: " + r);
+        confirmarApagar = "";
+        if (r.indexOf("ok|") !== 0) {
+            erroGerir = r;
+            return;
+        }
+        erroGerir = "";
+        camada.mensagem = acao === "apagar" ? "Imagem " + nomeCanal(canal) + " apagada."
+                        : "Baixando de novo " + nomeCanal(canal) + " (acompanhe em Criar dispositivo).";
+        lerImagens();
+    }
+    property string erroGerir: ""
+
+    // ── Menu ⋮ (T4): pede o que falta num diálogo e confirma ──────────
+    property string pedido: ""
+    property string pedidoNome: ""
+    property var fotos: []
+    property string fotoEscolhida: ""
+    property string erroPedido: ""
+    function pedir(qual, nome) {
+        pedido = qual;
+        pedidoNome = nome;
+        erroPedido = "";
+        fotoEscolhida = "";
+        if (qual === "recursos") {
+            var v = ponte.menu("ver", nome, "");
+            var p = v.indexOf("ok|") === 0 ? v.slice(3).split("|") : ["", ""];
+            campoRam.text = p[0];
+            campoCpus.text = p[1];
+        } else if (qual === "foto") {
+            campoFoto.text = "";
+        } else if (qual === "voltar") {
+            var f = ponte.menu("fotos", nome, "");
+            fotos = f.indexOf("ok|") === 0 && f !== "ok|" ? f.slice(3).split("\n") : [];
+            if (f.indexOf("erro: ") === 0) erroPedido = f;
+        }
+        pedindo.visible = true;
+    }
+    function confirmarPedido() {
+        var r;
+        if (pedido === "restaurar" || pedido === "apagar") r = ponte[pedido](pedidoNome);
+        else if (pedido === "recursos") r = ponte.menu("recursos", pedidoNome, campoRam.text + "|" + campoCpus.text);
+        else if (pedido === "foto") r = ponte.menu("foto", pedidoNome, campoFoto.text.trim());
+        else r = ponte.menu("voltar", pedidoNome, fotoEscolhida);
+        print("DISPOSITIVO: " + pedido + " " + r);
+        if (r.indexOf("erro: ") === 0 || r.indexOf("erro ") === 0) {
+            erroPedido = r;
+            return;
+        }
+        pedindo.visible = false;
+        camada.mensagem = ({ recursos: "Recursos de " + pedidoNome + " trocados (valem no próximo ligar).",
+                             foto: "Foto salva em " + pedidoNome + ".",
+                             voltar: pedidoNome + " volta à foto " + fotoEscolhida + " no próximo ligar.",
+                             restaurar: pedidoNome + " restaurado de fábrica.",
+                             apagar: pedidoNome + " apagado." })[pedido];
+        atualizar();
+        lerImagens();
     }
 
     function operar(qual, nome) {
@@ -281,20 +357,70 @@ Rectangle {
                                     onClicked: { if (disp.aoVer) disp.aoVer(partes[0]); }
                                 }
                                 BotaoPlano {
-                                    text: "⟲"
+                                    id: botaoMenu
+                                    objectName: "menu:" + partes[0]
+                                    text: "⋮"
                                     corTexto: estilo.textoSecundario
-                                    dica: "Restaurar de fábrica"
-                                    onClicked: operar("restaurar", partes[0])
-                                }
-                                BotaoPlano {
-                                    text: "×"
-                                    corTexto: estilo.textoSecundario
-                                    dica: "Apagar"
-                                    onClicked: operar("apagar", partes[0])
+                                    dica: "Mais ações"
+                                    onClicked: menuDisp.open()
+                                    QQC.Menu {
+                                        id: menuDisp
+                                        y: botaoMenu.height + 4
+                                        background: Rectangle {
+                                            implicitWidth: 240
+                                            color: estilo.cartao
+                                            border.color: estilo.linha
+                                        }
+                                        ItemMenu {
+                                            text: "Editar recursos…"
+                                            enabled: !ligado
+                                            onTriggered: disp.pedir("recursos", partes[0])
+                                        }
+                                        ItemMenu {
+                                            text: "Salvar foto…"
+                                            enabled: ligado
+                                            onTriggered: disp.pedir("foto", partes[0])
+                                        }
+                                        ItemMenu {
+                                            text: "Voltar a uma foto…"
+                                            enabled: !ligado
+                                            onTriggered: disp.pedir("voltar", partes[0])
+                                        }
+                                        ItemMenu {
+                                            text: "Restaurar de fábrica…"
+                                            perigo: true
+                                            enabled: !ligado
+                                            onTriggered: disp.pedir("restaurar", partes[0])
+                                        }
+                                        ItemMenu {
+                                            text: "Apagar dispositivo…"
+                                            perigo: true
+                                            enabled: !ligado
+                                            onTriggered: disp.pedir("apagar", partes[0])
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+                }
+            }
+
+            // Imagens baixadas (T4): uma linha e o Gerir.
+            Row {
+                spacing: 12
+                Text {
+                    objectName: "linhaImagens"
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Imagens baixadas: " + (disp.imagens.length === 0 ? "nenhuma"
+                          : disp.imagens.map(function (i) { return disp.nomeCanal(i.canal) + " " + disp.tamanho(i.bytes); }).join(" · "))
+                    color: estilo.textoSecundario
+                }
+                BotaoPlano {
+                    objectName: "gerirImagens"
+                    visible: disp.imagens.length > 0
+                    text: "Gerir"
+                    onClicked: { disp.confirmarApagar = ""; gerindo.visible = true; }
                 }
             }
 
@@ -419,6 +545,148 @@ Rectangle {
                 text: "Criar"
                 primario: true
                 onClicked: disp.criar()
+            }
+        ]
+    }
+
+    // Menu ⋮: recursos, fotos e as confirmações de restaurar/apagar.
+    Dialogo {
+        id: pedindo
+        objectName: "pedindo"
+        anchors.fill: parent
+        titulo: ({ recursos: "Recursos de ", foto: "Salvar foto de ", voltar: "Voltar a uma foto de ",
+                   restaurar: "Restaurar de fábrica: ", apagar: "Apagar " })[disp.pedido] + disp.pedidoNome
+        onPedeFechar: visible = false
+
+        Row {
+            visible: disp.pedido === "recursos"
+            spacing: 16
+            Column {
+                spacing: 4
+                Text { text: "RAM (MB)"; color: estilo.textoSecundario }
+                CampoTexto { id: campoRam; objectName: "campoRecursosRam"; width: 110; exemplo: "3072" }
+            }
+            Column {
+                spacing: 4
+                Text { text: "CPUs"; color: estilo.textoSecundario }
+                CampoTexto { id: campoCpus; objectName: "campoRecursosCpus"; width: 80; exemplo: "4" }
+            }
+        }
+        Text {
+            visible: disp.pedido === "recursos"
+            width: parent.width
+            text: "Valem no próximo ligar."
+            color: estilo.textoSecundario
+            wrapMode: Text.Wrap
+        }
+        Column {
+            visible: disp.pedido === "foto"
+            width: parent.width
+            spacing: 4
+            Text { text: "Nome da foto (letras, números, - e _)"; color: estilo.textoSecundario }
+            CampoTexto { id: campoFoto; objectName: "campoFoto"; width: parent.width; exemplo: "antes-do-teste" }
+        }
+        Text {
+            visible: disp.pedido === "voltar" && disp.fotos.length === 0 && disp.erroPedido === ""
+            width: parent.width
+            text: "Nenhuma foto ainda. Ligue o dispositivo e use Salvar foto."
+            color: estilo.textoSecundario
+            wrapMode: Text.Wrap
+        }
+        Repeater {
+            model: disp.pedido === "voltar" ? disp.fotos : []
+            delegate: BotaoPlano {
+                objectName: "foto:" + modelData
+                width: parent ? parent.width : 200
+                aEsquerda: true
+                text: (disp.fotoEscolhida === modelData ? "● " : "○ ") + modelData
+                onClicked: disp.fotoEscolhida = modelData
+            }
+        }
+        Text {
+            visible: disp.pedido === "voltar" || disp.pedido === "restaurar" || disp.pedido === "apagar"
+            width: parent.width
+            text: disp.pedido === "voltar" ? "O disco volta a como estava na foto; o que mudou depois dela se perde."
+                : disp.pedido === "restaurar" ? "O disco volta ao da imagem: apps instalados, fotos e dados somem."
+                : "O dispositivo, o disco e as fotos dele saem de vez."
+            color: estilo.texto
+            wrapMode: Text.Wrap
+        }
+        Text {
+            visible: disp.erroPedido !== ""
+            width: parent.width
+            text: disp.erroPedido
+            color: estilo.estadoCritico
+            wrapMode: Text.Wrap
+        }
+
+        acoes: [
+            BotaoPlano {
+                text: "Cancelar"
+                onClicked: pedindo.visible = false
+            },
+            BotaoPlano {
+                objectName: "confirmarPedido"
+                text: ({ recursos: "Salvar", foto: "Salvar foto", voltar: "Voltar à foto",
+                         restaurar: "Restaurar", apagar: "Apagar" })[disp.pedido] || "OK"
+                primario: true
+                enabled: disp.pedido !== "voltar" || disp.fotoEscolhida !== ""
+                onClicked: disp.confirmarPedido()
+            }
+        ]
+    }
+
+    // Gerir imagens (T4): atualizar (baixa de novo) ou apagar cada uma.
+    Dialogo {
+        id: gerindo
+        objectName: "gerindo"
+        anchors.fill: parent
+        titulo: "Imagens baixadas"
+        onPedeFechar: visible = false
+
+        Repeater {
+            model: disp.imagens
+            delegate: Row {
+                spacing: 8
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 200
+                    text: disp.nomeCanal(modelData.canal) + " · " + disp.tamanho(modelData.bytes)
+                    color: estilo.texto
+                }
+                BotaoPlano {
+                    objectName: "atualizar:" + modelData.canal
+                    text: "Atualizar"
+                    onClicked: disp.imagem("atualizar", modelData.canal)
+                }
+                BotaoPlano {
+                    objectName: "apagarImagem:" + modelData.canal
+                    text: disp.confirmarApagar === modelData.canal ? "Confirmar apagar" : "Apagar"
+                    corTexto: estilo.estadoCritico
+                    onClicked: {
+                        if (disp.confirmarApagar === modelData.canal) disp.imagem("apagar", modelData.canal);
+                        else disp.confirmarApagar = modelData.canal;
+                    }
+                }
+            }
+        }
+        Text {
+            width: parent.width
+            text: "A imagem que um dispositivo usa não sai nem atualiza: o disco dele depende dela."
+            color: estilo.textoSecundario
+            wrapMode: Text.Wrap
+        }
+        Text {
+            visible: disp.erroGerir !== ""
+            width: parent.width
+            text: disp.erroGerir
+            color: estilo.estadoCritico
+            wrapMode: Text.Wrap
+        }
+        acoes: [
+            BotaoPlano {
+                text: "Fechar"
+                onClicked: gerindo.visible = false
             }
         ]
     }

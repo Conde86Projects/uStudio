@@ -1,6 +1,8 @@
 type = "Sections"
 label = "Seções"
 group = "Estrutura"
+descricao = "Abas de texto para trocar de seção, normalmente no cabeçalho."
+doc = "https://ubports.gitlab.io/docs/api-docs/lomiriuserinterfacetoolkit/qml-lomiri-components-sections.html"
 aceita_filhos = false
 sinais = ["selectedIndexChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]

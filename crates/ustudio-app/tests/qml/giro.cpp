@@ -312,6 +312,24 @@ int main(int argc, char **argv) {
     printf("INFO girar-ms=%.1f assenta-ms=%lld grabs-fps=%.1f (offscreen/software)\n", chamadaMs,
            (long long)assentaMs, fps);
 
+    // T5: soltar `.click` instala no dispositivo aberto e avisa ao terminar.
+    {
+        auto texto = [&](const char *f) {
+            QVariant v;
+            QMetaObject::invokeMethod(raiz, f, Q_RETURN_ARG(QVariant, v));
+            return v.toString();
+        };
+        QString nada = texto("soltarNada");
+        relatar("soltar-sem-click", nada == "Solte um arquivo .click.", nada);
+        QString inst = texto("soltarClick");
+        relatar("soltar-click", inst == "giro /tmp/Meu App.click", inst);
+        QTest::qWait(700);
+        QString msg = texto("mensagem");
+        relatar("click-instalado", msg == "Instalado e aberto: meuapp.eu_meuapp_1.0.0.", msg);
+        QString jan = texto("janela");
+        relatar("janela-separada", jan == "giro|Tela de giro aberta no remmina.", jan);
+    }
+
     if (!avisos.isEmpty()) printf("  avisos do QML: %s\n", qPrintable(avisos.join(" | ")));
     relatar("sem-avisos", avisos.isEmpty());
     return reprovado == 0 ? 0 : 1;

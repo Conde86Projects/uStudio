@@ -1,6 +1,8 @@
 type = "Audio"
 label = "Áudio"
 group = "Mídia"
+descricao = "Toca um som ou música a partir de um arquivo ou endereço."
+doc = "https://doc.qt.io/qt-5/qml-qtmultimedia-audio.html"
 import = "import QtMultimedia 5.12"
 aceita_filhos = false
 sinais = ["statusChanged"]

@@ -1,6 +1,8 @@
 type = "BluetoothSocket"
 label = "Socket Bluetooth"
 group = "Conectividade"
+descricao = "Conecta a um aparelho Bluetooth e troca texto com ele."
+doc = "https://doc.qt.io/qt-5/qml-qtbluetooth-bluetoothsocket.html"
 import = "import QtBluetooth 5.12"
 aceita_filhos = false
 sinais = ["connectedChanged", "stringDataChanged"]

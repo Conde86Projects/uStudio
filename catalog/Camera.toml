@@ -1,6 +1,8 @@
 type = "Camera"
 label = "Câmera"
 group = "Mídia"
+descricao = "Mostra a câmera e tira fotos ou grava vídeo."
+doc = "https://doc.qt.io/qt-5/qml-qtmultimedia-camera.html"
 import = "import QtMultimedia 5.12"
 aceita_filhos = false
 sinais = ["imageCaptured"]

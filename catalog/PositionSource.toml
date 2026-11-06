@@ -1,6 +1,8 @@
 type = "PositionSource"
 label = "GPS"
 group = "Sensores"
+descricao = "Dá a posição do aparelho (latitude e longitude) pelo GPS."
+doc = "https://doc.qt.io/qt-5/qml-qtpositioning-positionsource.html"
 import = "import QtPositioning 5.12"
 aceita_filhos = false
 sinais = ["positionChanged"]
