@@ -11,6 +11,8 @@ Item {
     QtObject {
         id: ponteFalsa
         property var chamadas: []
+        property int versao: 0
+        function arvore() { return "0|us:A.qml#1|form · Column\n1|us:A.qml#2|caixa · Rectangle"; }
         function descrever(c) {
             return c === "us:A.qml#1" ? "form · Column · A.qml:10" : "caixa · Rectangle · A.qml:12";
         }
@@ -38,9 +40,22 @@ Item {
         }
     }
 
+    // Árvore ao lado da página (x 240): o botão direito pede o mesmo menu.
+    Designer.Arvore {
+        objectName: "arvore"
+        comTitulo: false
+        x: 240
+        y: 20
+        width: 150
+        ponte: ponteFalsa
+        camada: camada
+        onMenuPedido: raiz.menu = "arvore:" + camada.pais().map(function (p) { return p.nome; }).join(",")
+    }
+
     Designer.SelectionLayer {
         id: camada
-        anchors.fill: parent
+        width: 230
+        height: parent.height
         alvo: pagina
         ponte: ponteFalsa
         onMenuPedido: raiz.menu = camada.pais().map(function (p) { return p.nome; }).join(",")

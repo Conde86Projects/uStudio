@@ -186,10 +186,10 @@ Planejado e ainda não implementado: o seletor de versão do UT (`24.04 ▾`). O
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
-| Linha `id · Tipo` | Seleciona o elemento; mostra **o id que está no código** e o tipo Lomiri, recuada pelo nível. Objetos sem id aparecem como `Tipo (sem id)`; o selecionado fica em azul | T3.4 |
+| Linha `id · Tipo` | Seleciona o elemento; mostra **o id que está no código** e o tipo Lomiri, recuada pelo nível. Objetos sem id aparecem como `Tipo (sem id)`; o selecionado fica destacado | T3.4 |
 | Arrastar linha | Reordena ou muda de pai (só para tipos que aceitam filhos) | — |
 | Duplo clique | Renomeia o id no arquivo, com as referências do mesmo arquivo; em objeto sem id, oferece "Dar nome…" | — |
-| Menu ⋮ | Copiar id · Copiar caminho · Copiar QML · Ver no código · Envolver em Column/Row · Apagar | T3.8 em "Ver no código" |
+| Botão direito | Seleciona e abre o **menu do componente**, o mesmo do canvas (T3.6): Excluir (Delete), Ver no código, Desfazer, Refazer e ↑ Pai. Copiar id ou QML e Envolver em Column/Row ainda não existem | T3.8 em "Ver no código" |
 
 ### T3.3 Paleta
 

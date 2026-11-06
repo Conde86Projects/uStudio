@@ -774,6 +774,7 @@ Window {
                             comTitulo: false
                             ponte: ponte
                             camada: camada
+                            onMenuPedido: janela.menuDoComponente(item, x, y)
                         }
                     }
                     Secao {
@@ -1040,11 +1041,7 @@ Window {
                             anchors.fill: parent
                             visible: modo === "canvas"
                             ponte: ponte
-                            onMenuPedido: {
-                                var p = camada.mapToItem(janela.contentItem, x, y);
-                                menuComponente.paisAgora = camada.pais();
-                                menuComponente.popup(janela.contentItem, p.x, p.y);
-                            }
+                            onMenuPedido: janela.menuDoComponente(camada, x, y)
                         }
 
                         ModoTeste {
@@ -1167,7 +1164,15 @@ Window {
         onActivated: camada.excluirSelecionado()
     }
 
-    // Menu do componente (botão direito no canvas).
+    // Abre o menu do componente selecionado no ponto (x, y) de `item`
+    // (canvas ou Árvore).
+    function menuDoComponente(item, x, y) {
+        var p = item.mapToItem(janela.contentItem, x, y);
+        menuComponente.paisAgora = camada.pais();
+        menuComponente.popup(janela.contentItem, p.x, p.y);
+    }
+
+    // Menu do componente (botão direito no canvas ou na Árvore).
     QQC.Menu {
         id: menuComponente
         property var paisAgora: []

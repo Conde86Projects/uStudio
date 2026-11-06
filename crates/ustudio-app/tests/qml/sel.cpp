@@ -48,6 +48,11 @@ int main(int argc, char **argv) {
     QTest::mouseClick(&view, Qt::RightButton, {}, QPoint(380, 280));
     QTest::qWait(50);
     relatar("direito-no-vazio", chamar(raiz, "estado"), "|");
+    // Botão direito no item "caixa" da Árvore (2ª linha: y 20 + 26 + 12).
+    raiz->setProperty("menu", "");
+    QTest::mouseClick(&view, Qt::RightButton, {}, QPoint(300, 58));
+    QTest::qWait(50);
+    relatar("arvore-direito", chamar(raiz, "estado"), "us:A.qml#2|arvore:form");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

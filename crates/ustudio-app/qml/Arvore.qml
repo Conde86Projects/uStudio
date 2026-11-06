@@ -12,6 +12,9 @@ Column {
     property bool comTitulo: true
     property var ponte: null
     property var camada: null
+    // Botão direito num item: seleciona e pede o menu do componente
+    // (o mesmo do canvas), no ponto (x, y) de `item`.
+    signal menuPedido(var item, real x, real y)
 
     // Tema Global (M9.1): a única fonte de tokens da ferramenta.
     Estilo {
@@ -67,9 +70,11 @@ Column {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onClicked: {
                     if (camada && camada.selecionar(modelData.chave)) {
                         print("ÁRVORE: " + modelData.chave);
+                        if (mouse.button === Qt.RightButton) arvore.menuPedido(toque, mouse.x, mouse.y);
                     }
                 }
             }
