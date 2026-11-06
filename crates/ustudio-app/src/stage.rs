@@ -4642,6 +4642,30 @@ pub fn remover_em(
     Ok((chave.to_string(), rotulo))
 }
 
+/// Exclui o componente (e o que está dentro dele) da página, num passo só
+/// do Desfazer. A raiz da página não sai: sem ela o arquivo não é página.
+pub fn excluir_em(estado: &mut EstadoCanvas, chave: &str) -> Result<(), String> {
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    if !doc.objects.iter().any(|o| o.children.contains(&obj)) {
+        return Err("a raiz da página não pode ser excluída".to_string());
+    }
+    let op = EditOp::DeleteObject { obj: doc.referencia(obj) };
+    aplicar_e_gravar(estado, &alvo, &doc, &op)
+}
+
+/// Exclui pelo `PRONTO` (`"ok"` ou `"erro: …"`).
+pub fn excluir(chave: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match excluir_em(&mut guarda, chave) {
+        Ok(()) => "ok".to_string(),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Remove a propriedade pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
 pub fn remover(chave: &str, nome: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {

@@ -1040,6 +1040,11 @@ Window {
                             anchors.fill: parent
                             visible: modo === "canvas"
                             ponte: ponte
+                            onMenuPedido: {
+                                var p = camada.mapToItem(janela.contentItem, x, y);
+                                menuComponente.paisAgora = camada.pais();
+                                menuComponente.popup(janela.contentItem, p.x, p.y);
+                            }
                         }
 
                         ModoTeste {
@@ -1150,6 +1155,61 @@ Window {
                     }
                 }
             }
+        }
+    }
+
+    // Delete exclui o componente selecionado no canvas; num campo de texto
+    // (painel, código) a tecla fica com o campo.
+    Shortcut {
+        sequence: StandardKey.Delete
+        enabled: modo === "canvas" && camada.chaveSel !== "" && !busca.visible
+                 && !(janela.activeFocusItem && janela.activeFocusItem.hasOwnProperty("cursorPosition"))
+        onActivated: camada.excluirSelecionado()
+    }
+
+    // Menu do componente (botão direito no canvas).
+    QQC.Menu {
+        id: menuComponente
+        property var paisAgora: []
+        background: Rectangle {
+            implicitWidth: 240
+            color: estilo.cartao
+            border.color: estilo.linha
+            radius: 4
+        }
+        ItemMenu {
+            objectName: "menuExcluir"
+            text: "Excluir (Delete)"
+            perigo: true
+            onTriggered: camada.excluirSelecionado()
+        }
+        ItemMenu {
+            text: "Ver no código"
+            onTriggered: codigo.ir_para(camada.chaveSel)
+        }
+        QQC.MenuSeparator {
+            contentItem: Rectangle { implicitHeight: 1; color: estilo.linha }
+        }
+        ItemMenu {
+            text: "Desfazer"
+            onTriggered: funcoes.desfazer()
+        }
+        ItemMenu {
+            text: "Refazer"
+            onTriggered: funcoes.refazer()
+        }
+        QQC.MenuSeparator {
+            visible: menuComponente.paisAgora.length > 0
+            contentItem: Rectangle { implicitHeight: 1; color: estilo.linha }
+        }
+        Instantiator {
+            model: menuComponente.paisAgora
+            delegate: ItemMenu {
+                text: "↑ Pai: " + modelData.nome
+                onTriggered: camada.selecionar(modelData.chave)
+            }
+            onObjectAdded: menuComponente.insertItem(menuComponente.count, object)
+            onObjectRemoved: menuComponente.removeItem(object)
         }
     }
 

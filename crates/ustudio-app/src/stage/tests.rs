@@ -2720,6 +2720,30 @@ fn renomear_id_troca_e_recusa() {
     assert!(!e.is_empty(), "erro explica");
 }
 
+/// Excluir tira o componente da página (com os filhos) num passo que o
+/// Desfazer volta; a raiz da página não sai.
+#[test]
+fn excluir_tira_o_componente_e_desfaz() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("excluir");
+    let mut estado = estado_local(origem);
+    let chave_de = |estado: &EstadoCanvas, id: &str| {
+        estado.todos.iter().find(|i| i.id.as_deref() == Some(id)).map(|i| i.chave.clone()).expect(id)
+    };
+    let arquivo = estado.origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arquivo).expect("lê");
+    let raiz = chave_de(&estado, "loginPage");
+    let e = super::excluir_em(&mut estado, &raiz).expect_err("raiz fica");
+    assert!(e.contains("raiz"), "{e}");
+    let botao = chave_de(&estado, "enterButton");
+    super::excluir_em(&mut estado, &botao).expect("exclui");
+    let depois = std::fs::read_to_string(&arquivo).expect("lê");
+    assert!(!depois.contains("enterButton"), "saiu: {depois}");
+    assert!(depois.contains("emailField"), "o resto fica");
+    super::desfazer_em(&mut estado).expect("desfaz");
+    assert_eq!(std::fs::read_to_string(&arquivo).expect("lê"), antes, "voltou como era");
+}
+
 /// M12.2: remover apaga a linha da propriedade (o `↺` volta ao padrão).
 #[test]
 fn remover_apaga_a_linha() {

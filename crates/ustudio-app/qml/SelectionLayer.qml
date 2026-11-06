@@ -30,6 +30,9 @@ MouseArea {
     property bool movendo: false
     property real apertouX: 0
     property real apertouY: 0
+    // Botão direito: seleciona e pede o menu do componente (x, y na camada).
+    acceptedButtons: Qt.LeftButton | Qt.RightButton
+    signal menuPedido(real x, real y)
 
     Rectangle {
         id: moldura
@@ -297,6 +300,32 @@ MouseArea {
         return true;
     }
 
+    // Exclui o selecionado (o menu e a tecla Delete chamam).
+    function excluirSelecionado() {
+        if (!ponte || chaveSel === "") return false;
+        var nome = ponte.descrever(chaveSel).split(" · ").slice(0, 2).join(" · ");
+        var r = ponte.excluir(chaveSel);
+        print("EXCLUIR: " + r);
+        if (r !== "ok") {
+            mensagem = r;
+            return false;
+        }
+        mostrarEscolhido(null);
+        chaveSel = "";
+        mensagem = nome + " excluído (Desfazer volta).";
+        return true;
+    }
+
+    // Pais marcados do selecionado, do mais próximo à raiz da página.
+    function pais() {
+        var lista = [];
+        for (var p = escolhido ? escolhido.parent : null; p && p !== alvo.parent; p = p.parent) {
+            if (temMarca(p))  // "form" (o id; sem id, o tipo)
+                lista.push({ chave: p.objectName, nome: ponte.descrever(p.objectName).split(" · ")[0].replace(" (sem id)", "") });
+        }
+        return lista;
+    }
+
     function visualAtualDe(obj) {
         var marcados = marcadosDe(obj.parent);
         for (var i = 0; i < marcados.length; i++) {
@@ -338,6 +367,10 @@ MouseArea {
     }
 
     onPressed: {
+        if (mouse.button === Qt.RightButton) {
+            arrastado = null;
+            return;
+        }
         apertouX = mouse.x;
         apertouY = mouse.y;
         arrastado = (alvo && ponte) ? escolher(alvo, mouse.x, mouse.y) : null;
@@ -356,6 +389,11 @@ MouseArea {
     }
 
     onReleased: {
+        if (mouse.button === Qt.RightButton) {
+            cliqueEm(mouse.x, mouse.y);
+            if (chaveSel !== "") menuPedido(mouse.x, mouse.y);
+            return;
+        }
         if (movendo) {
             soltarMover(mouse.x, mouse.y);
         } else {

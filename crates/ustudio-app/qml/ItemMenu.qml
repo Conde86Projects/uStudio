@@ -20,6 +20,7 @@ QQC.MenuItem {
         color: item.perigo ? estilo.estadoCritico : (item.marcado ? estilo.textoForte : estilo.texto)
         font.bold: item.marcado
         leftPadding: 4
+        elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
     }
     background: Rectangle {

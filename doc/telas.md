@@ -306,9 +306,11 @@ O painel de ajuste do objeto selecionado. Ele se monta pelo **tipo** do objeto (
 
 | Aba | O que mostra | Interações | Leva para |
 |---|---|---|---|
-| **Canvas** | A página atual **renderizada com os componentes Lomiri reais e com o tema do projeto** (o `theme.name` do `Main.qml`: SuruDark escuro, Ambiance claro, com cabeçalho, campos, letras e fundo pelos papéis do tema), dentro da moldura do aparelho | Clique seleciona (camada de seleção por cima); arrastar move ou reordena; soltar da paleta adiciona; etiqueta `id · Tipo` ao passar o mouse | T3.4 |
+| **Canvas** | A página atual **renderizada com os componentes Lomiri reais e com o tema do projeto** (o `theme.name` do `Main.qml`: SuruDark escuro, Ambiance claro, com cabeçalho, campos, letras e fundo pelos papéis do tema), dentro da moldura do aparelho | Clique seleciona (camada de seleção por cima); arrastar move ou reordena; soltar da paleta adiciona; etiqueta `id · Tipo` ao passar o mouse; **botão direito** seleciona e abre o menu do componente; **Delete** exclui o selecionado | T3.4 |
 | **Storyboard** | Todas as páginas em miniatura, com setas calculadas das funções; alertas de página inalcançável, sem saída ou destino quebrado | Arrastar pelo título move; clicar na miniatura abre a página; clicar no botão da seta seleciona o botão que navega | Canvas da página / T3.4 do botão |
 | **Modo Teste** | O app rodando no próprio uStudio (QML real, sem VM), começando na página inicial | Usar como no celular; navegação real (`pageStack`); `Esc` volta ao Canvas | — |
+
+**Menu do componente (botão direito).** **Excluir (Delete)** tira o componente da página com tudo o que está dentro dele, num passo só do Desfazer; a raiz da página não sai. **Ver no código** abre o código na linha do componente. **Desfazer** e **Refazer**. **↑ Pai: …** seleciona um dos contêineres em volta (pelo `id`; sem `id`, pelo tipo), do mais próximo à raiz. Num campo de texto (painel ou código) a tecla Delete fica com o campo. Excluir não confere se outro componente cita o `id` do excluído; se citar, o Desfazer volta.
 
 **Tema do app.** O menu `☾ SuruDark ▾`, ao lado do aparelho, troca a base do tema do projeto inteiro (Ambiance claro ou SuruDark escuro): grava `theme.name` no `MainView` e o canvas recarrega no tema novo. No mesmo menu, "Editar cores do projeto…" abre as cores próprias (T3.7).
 

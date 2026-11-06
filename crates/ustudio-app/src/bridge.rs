@@ -252,6 +252,10 @@ pub mod ponte {
         #[qinvokable]
         fn remover(self: Pin<&mut Self>, chave: QString, nome: QString) -> QString;
 
+        /// Exclui o componente da página (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn excluir(self: Pin<&mut Self>, chave: QString) -> QString;
+
         /// Sinais do tipo do objeto (um por linha).
         #[qinvokable]
         fn sinais(self: Pin<&mut Self>, chave: QString) -> QString;
@@ -1468,6 +1472,15 @@ impl ponte::Ponte {
     pub fn remover(mut self: Pin<&mut Self>, chave: QString, nome: QString) -> QString {
         let r = crate::stage::remover(&String::from(&chave), &String::from(&nome));
         if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Exclui o componente da página (`"ok"` ou `"erro: …"`).
+    pub fn excluir(mut self: Pin<&mut Self>, chave: QString) -> QString {
+        let r = crate::stage::excluir(&String::from(&chave));
+        if r == "ok" {
             recarregar(self.as_mut());
         }
         QString::from(&r)
