@@ -28,6 +28,10 @@ pub mod ponte_inicio {
         #[qinvokable]
         fn esquecer(self: Pin<&mut Self>, caminho: QString) -> QString;
 
+        /// Manda o projeto para a lixeira do sistema (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn lixeira(self: Pin<&mut Self>, caminho: QString) -> QString;
+
         /// Arquivo onde gravar a miniatura do projeto (`""` se não houver).
         #[qinvokable]
         fn miniatura(self: Pin<&mut Self>, caminho: QString) -> QString;
@@ -80,6 +84,18 @@ impl crate::ponte_inicio::ponte_inicio::PonteInicio {
     pub fn esquecer(self: Pin<&mut Self>, caminho: QString) -> QString {
         crate::recentes::remover(&String::from(&caminho));
         QString::from("ok")
+    }
+
+    /// Manda o projeto para a lixeira do sistema (`"ok"` ou `"erro: …"`).
+    pub fn lixeira(self: Pin<&mut Self>, caminho: QString) -> QString {
+        let aberto = crate::stage::PRONTO
+            .get()
+            .and_then(|m| m.lock().ok())
+            .and_then(|e| e.origem.parent().map(std::path::Path::to_path_buf));
+        match crate::recentes::para_lixeira(&String::from(&caminho), aberto.as_deref()) {
+            Ok(()) => QString::from("ok"),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
     }
 
     /// Arquivo onde gravar a miniatura do projeto (`""` se não houver).

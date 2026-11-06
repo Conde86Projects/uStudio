@@ -49,6 +49,8 @@ int main(int argc, char **argv) {
     relatar("sem-yaml", chamar(raiz, "abrirSemYaml").toString(),
             "true|erro: pasta sem clickable.yaml: abra a raiz do app");
     // 5: os 4 atalhos chamam na ordem.
+    relatar("lixeira", chamar(raiz, "lixeiraFluxo").toString(),
+            "true|/casa/MeuApp,/casa/Aberto|true|erro: o projeto está aberto no Designer: abra outro antes");
     relatar("atalhos", chamar(raiz, "atalhos").toString(), "novo,amb");
     // 7: Abrir… lista a partir do HOME.
     relatar("seletor-abre", chamar(raiz, "seletorAbre").toString(), "/casa|2");

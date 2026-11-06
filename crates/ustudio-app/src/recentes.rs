@@ -102,6 +102,37 @@ pub fn remover_em(arquivo: &std::path::Path, item: &str) {
     }
 }
 
+/// Manda o projeto para a lixeira do sistema (`gio trash`, o padrão dos
+/// desktops Linux: dá para restaurar) e tira dos recentes, com a miniatura.
+///
+/// # Erros
+///
+/// Recusa pasta que não é projeto (`clickable.yaml`), o projeto aberto no
+/// canvas (`aberto`) e quando não há lixeira; nunca apaga de vez.
+pub fn para_lixeira(caminho: &str, aberto: Option<&std::path::Path>) -> Result<(), String> {
+    let raiz = std::fs::canonicalize(caminho).map_err(|_| format!("pasta não encontrada: {caminho}"))?;
+    if !raiz.join("clickable.yaml").is_file() {
+        return Err("não é um projeto (sem clickable.yaml)".to_string());
+    }
+    if aberto.and_then(|a| std::fs::canonicalize(a).ok()).as_deref() == Some(raiz.as_path()) {
+        return Err("o projeto está aberto no Designer: abra outro antes".to_string());
+    }
+    let saida = std::process::Command::new("gio")
+        .arg("trash")
+        .arg(&raiz)
+        .output()
+        .map_err(|_| "lixeira indisponível (falta o gio)".to_string())?;
+    if !saida.status.success() {
+        return Err(format!("não foi para a lixeira: {}", String::from_utf8_lossy(&saida.stderr).trim()));
+    }
+    remover(caminho);
+    remover(&raiz.to_string_lossy());
+    if let Some(mini) = miniatura(&raiz.to_string_lossy()) {
+        let _ = std::fs::remove_file(mini);
+    }
+    Ok(())
+}
+
 /// Quando o projeto foi mexido por último: a página mais nova em
 /// `qml/pages` (segundos desde 1970; 0 se não der para ler).
 pub fn quando(caminho: &str) -> u64 {
@@ -191,6 +222,45 @@ mod tests {
         tocar_em(&arq, &format!("{limpo}/"));
         let itens = tocar_em(&arq, &limpo);
         assert_eq!(itens.len(), 1, "{itens:?}");
+    }
+
+    /// A lixeira recusa o que não é projeto e o projeto aberto, sem tocar
+    /// em nada; um projeto de verdade sai da pasta (vai para a lixeira).
+    #[test]
+    fn lixeira_recusa_e_move() {
+        let base = arquivo("lixeira").with_file_name("");
+        let solta = base.join("solta");
+        std::fs::create_dir_all(&solta).expect("pasta");
+        let e = para_lixeira(&solta.to_string_lossy(), None).expect_err("sem yaml");
+        assert!(e.contains("clickable.yaml"), "{e}");
+        assert!(solta.is_dir(), "pasta solta intacta");
+        let projeto = base.join("Proj");
+        std::fs::create_dir_all(&projeto).expect("projeto");
+        std::fs::write(projeto.join("clickable.yaml"), "builder: pure\n").expect("yaml");
+        let e = para_lixeira(&projeto.to_string_lossy(), Some(&projeto)).expect_err("aberto");
+        assert!(e.contains("aberto"), "{e}");
+        assert!(projeto.is_dir(), "aberto intacto");
+        if std::process::Command::new("gio").arg("--version").output().is_err() {
+            eprintln!("sem gio: parte da lixeira pulada");
+            return;
+        }
+        // O gio não usa lixeira em /tmp: o teste vai para ~/.cache, com uma
+        // lixeira própria (XDG_DATA_HOME) no mesmo disco, e apaga tudo no fim.
+        let Some(casa) = std::env::var_os("HOME") else { return };
+        let teste = std::path::PathBuf::from(casa).join(format!(".cache/ustudio-teste-lixeira-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&teste);
+        let proj = teste.join("Proj");
+        std::fs::create_dir_all(&proj).expect("projeto em casa");
+        std::fs::write(proj.join("clickable.yaml"), "builder: pure\n").expect("yaml");
+        let saida = std::process::Command::new("gio")
+            .arg("trash")
+            .arg(&proj)
+            .env("XDG_DATA_HOME", teste.join("dados"))
+            .output()
+            .expect("gio");
+        let ok = saida.status.success() && !proj.exists();
+        let _ = std::fs::remove_dir_all(&teste);
+        assert!(ok, "{}", String::from_utf8_lossy(&saida.stderr));
     }
 
     /// Remover tira só o item pedido; o que não está na lista não muda nada.

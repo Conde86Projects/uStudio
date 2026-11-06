@@ -10,6 +10,11 @@ Item {
 
     QtObject {
         id: inicioFalso
+        property var lixo: []
+        function lixeira(c) {
+            lixo = lixo.concat([c]);
+            return c === "/casa/MeuApp" ? "ok" : "erro: o projeto está aberto no Designer: abra outro antes";
+        }
         function recentes() {
             return "/casa/MeuApp|MeuApp|1\n/casa/Velho|Velho|0";
         }
@@ -42,6 +47,16 @@ Item {
         camada: camadaFalsa
         aoNovo: function() { ponteFalsa.chamadas = ponteFalsa.chamadas.concat(["novo"]); }
         aoAmbiente: function() { ponteFalsa.chamadas = ponteFalsa.chamadas.concat(["amb"]); }
+    }
+    // Lixeira: confirma, chama a ponte e fecha o diálogo; erro aparece.
+    function lixeiraFluxo() {
+        ini.abrir();
+        ini.paraLixeira = "/casa/MeuApp";
+        var aberto = ini.paraLixeira !== "";
+        ini.confirmarLixeira();
+        ini.paraLixeira = "/casa/Aberto";
+        ini.confirmarLixeira();
+        return aberto + "|" + inicioFalso.lixo.join(",") + "|" + (ini.paraLixeira === "") + "|" + ini.erro;
     }
     function abrirIni() {
         ini.abrir();

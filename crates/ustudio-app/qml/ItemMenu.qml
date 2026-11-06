@@ -7,6 +7,8 @@ import QtQuick.Controls 2.15 as QQC
 QQC.MenuItem {
     id: item
     property bool marcado: false
+    // Ação que destrói (ex.: lixeira): texto na cor de alerta.
+    property bool perigo: false
 
     // Tema Global (M9.1): a única fonte de tokens da ferramenta.
     Estilo {
@@ -15,7 +17,7 @@ QQC.MenuItem {
 
     contentItem: Text {
         text: (item.marcado ? "✓  " : "    ") + item.text
-        color: item.marcado ? estilo.textoForte : estilo.texto
+        color: item.perigo ? estilo.estadoCritico : (item.marcado ? estilo.textoForte : estilo.texto)
         font.bold: item.marcado
         leftPadding: 4
         verticalAlignment: Text.AlignVCenter

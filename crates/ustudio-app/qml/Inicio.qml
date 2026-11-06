@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import QtQuick.Controls 2.15 as QQC
 import Lomiri.Components 1.3
 import com.ustudio.app 1.0
 
@@ -148,6 +149,17 @@ Rectangle {
             return "hoje " + Qt.formatTime(d, "hh:mm");
         if (d.toDateString() === ontem.toDateString()) return "ontem";
         return Qt.formatDate(d, "dd/MM/yyyy");
+    }
+
+    // Lixeira com confirmação: o projeto some da pasta (dá para restaurar
+    // pela lixeira do sistema).
+    property string paraLixeira: ""
+    function confirmarLixeira() {
+        var r = inicio.lixeira(paraLixeira);
+        print("INICIO lixeira: " + r);
+        paraLixeira = "";
+        atualizar();
+        if (r !== "ok") erro = r;
     }
 
     function esquecer(caminho) {
@@ -508,6 +520,53 @@ Rectangle {
                             cursorShape: modelData.existe ? Qt.PointingHandCursor : Qt.ArrowCursor
                             onClicked: tela.abrirRecente(modelData.caminho, modelData.existe)
                         }
+                        // ⋯ com as ações do projeto.
+                        BotaoPlano {
+                            id: botaoMais
+                            objectName: "maisCartao"
+                            visible: modelData.existe
+                            anchors.right: parent.right
+                            anchors.rightMargin: 4
+                            anchors.top: quadro.bottom
+                            anchors.topMargin: 4
+                            text: "⋯"
+                            corTexto: estilo.textoSecundario
+                            dica: "Ações do projeto"
+                            onClicked: menuCartao.open()
+                            QQC.Menu {
+                                id: menuCartao
+                                y: botaoMais.height + 4
+                                background: Rectangle {
+                                    implicitWidth: 220
+                                    color: estilo.cartao
+                                    border.color: estilo.linha
+                                }
+                                ItemMenu {
+                                    text: "Abrir"
+                                    onTriggered: tela.abrirRecente(modelData.caminho, true)
+                                }
+                                ItemMenu {
+                                    text: "Mostrar na pasta"
+                                    onTriggered: Qt.openUrlExternally("file://" + modelData.caminho)
+                                }
+                                ItemMenu {
+                                    text: "Remover da lista"
+                                    onTriggered: tela.esquecer(modelData.caminho)
+                                }
+                                QQC.MenuSeparator {
+                                    contentItem: Rectangle {
+                                        implicitHeight: 1
+                                        color: estilo.linha
+                                    }
+                                }
+                                ItemMenu {
+                                    objectName: "itemLixeira"
+                                    text: "Mover para a lixeira…"
+                                    perigo: true
+                                    onTriggered: tela.paraLixeira = modelData.caminho
+                                }
+                            }
+                        }
                         BotaoPlano {
                             visible: !modelData.existe
                             anchors.right: parent.right
@@ -531,5 +590,31 @@ Rectangle {
                 wrapMode: Text.Wrap
             }
         }
+    }
+
+    Dialogo {
+        anchors.fill: parent
+        visible: tela.paraLixeira !== ""
+        titulo: "Mover para a lixeira?"
+        largura: 460
+        onPedeFechar: tela.paraLixeira = ""
+        Text {
+            width: parent.width
+            text: "A pasta " + tela.paraLixeira + " vai para a lixeira do sistema, com todos os arquivos do projeto. Dá para restaurar pela lixeira."
+            color: estilo.texto
+            wrapMode: Text.Wrap
+        }
+        acoes: [
+            BotaoPlano {
+                text: "Cancelar"
+                onClicked: tela.paraLixeira = ""
+            },
+            BotaoPlano {
+                objectName: "confirmaLixeira"
+                text: "Mover para a lixeira"
+                primario: true
+                onClicked: tela.confirmarLixeira()
+            }
+        ]
     }
 }

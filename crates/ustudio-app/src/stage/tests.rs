@@ -46,6 +46,28 @@ fn inserir_poe_o_import_do_componente_num_passo() {
 /// Cada componente do catálogo, inserido pelo caminho real, monta no
 /// motor QML de verdade (o teste de texto não pega tipo inventado).
 /// Pula o que depende de módulo ausente neste computador.
+/// O app aberto puro cai no Início sem sessão de edição: abrir um recente
+/// (ou criar um projeto) tem que criar a sessão, não falhar com "sessão de
+/// edição ausente". Roda num processo novo, onde ainda não há sessão.
+#[test]
+fn trocar_origem_sem_sessao_cria_a_sessao() {
+    const NOME: &str = "stage::tests::trocar_origem_sem_sessao_cria_a_sessao";
+    if std::env::var_os("USTUDIO_TESTE_SEM_SESSAO").is_some() {
+        assert!(PRONTO.get().is_none(), "processo novo começa sem sessão");
+        let origem = copia_amostra("sem-sessao");
+        trocar_origem(&origem, "qml/pages/LoginPage.qml").expect("abre sem sessão");
+        assert!(!pagina_url().is_empty(), "canvas tem página");
+        return;
+    }
+    let saida = std::process::Command::new(std::env::current_exe().expect("exe"))
+        .args(["--exact", NOME, "--nocapture"])
+        .env("USTUDIO_TESTE_SEM_SESSAO", "1")
+        .output()
+        .expect("processo filho");
+    let log = String::from_utf8_lossy(&saida.stdout).to_string() + &String::from_utf8_lossy(&saida.stderr);
+    assert!(saida.status.success() && log.contains("1 passed"), "{log}");
+}
+
 #[test]
 fn todo_modelo_de_projeto_monta_no_qml() {
     let Some(qmlscene) = ["/usr/lib/qt5/bin/qmlscene", "/usr/lib/x86_64-linux-gnu/qt5/bin/qmlscene"]

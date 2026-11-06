@@ -308,7 +308,10 @@ fn arquivo() -> &'static Mutex<Projetos> {
 /// restaura canvas e Undo/Redo sem reconstruir a sessão. Origem inválida
 /// recusa antes de mexer no foco ou no arquivo (erro isolado).
 pub fn trocar_origem(origem: &std::path::Path, pagina: &str) -> Result<(), String> {
-    let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
+    // App aberto puro (no Início): o primeiro projeto cria a sessão.
+    let Some(guarda) = PRONTO.get() else {
+        return preparar(origem, pagina).map(|_| ());
+    };
     let mut estado = guarda.lock().map_err(|_| "ponte ocupada")?;
     // Valida o destino antes de aposentar o foco (nada muda em erro).
     let antes = hash_fontes(origem)?;
