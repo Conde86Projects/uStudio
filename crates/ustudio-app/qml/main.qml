@@ -1241,8 +1241,6 @@ Window {
         // para um designer vazio. Só o projeto criado tira o Início da frente.
         aoNovo: function() { novo.abrir(); }
         aoModelo: function(qual) { novo.abrir(qual); }
-        aoDispositivos: function() { telaInicio.fechar(); dispositivos.abrir(); }
-        aoAjustes: function() { ajustes.abrir(); }
         aoAmbiente: function() { ambiente.abrir(); }
     }
 

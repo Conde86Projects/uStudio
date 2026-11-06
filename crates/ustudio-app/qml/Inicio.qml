@@ -17,8 +17,6 @@ Rectangle {
     property var aoNovo
     // Novo projeto já com o modelo escolhido (vazio, login, lista, abas).
     property var aoModelo
-    property var aoDispositivos
-    property var aoAjustes
     property var aoAmbiente
 
     property var linhas: []
@@ -216,42 +214,15 @@ Rectangle {
                 onClicked: tela.abrirNativo()
             }
             Item { width: 1; height: 14 }
-            Rectangle {
-                width: parent.width
-                height: navInicio.height
-                radius: estilo.raioPequeno
-                color: estilo.superficie
-                BotaoPlano {
-                    id: navInicio
-                    width: parent.width
-                    aEsquerda: true
-                    text: "⌂ Início"
-                }
-            }
+            // Início, Dispositivos e Configurações ficam na barra fina, que
+            // aparece em todas as telas; aqui só o que é desta tela.
             BotaoPlano {
                 width: parent.width
                 aEsquerda: true
                 corTexto: estilo.textoSecundario
-                text: "▣ Dispositivos"
-                onClicked: { if (aoDispositivos) aoDispositivos(); }
-            }
-            BotaoPlano {
-                width: parent.width
-                aEsquerda: true
-                corTexto: estilo.textoSecundario
-                text: "✔ Ambiente"
+                text: "✔ Verificar ambiente"
                 onClicked: { if (aoAmbiente) aoAmbiente(); }
             }
-        }
-        BotaoPlano {
-            x: 14
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 14
-            width: parent.width - 28
-            aEsquerda: true
-            corTexto: estilo.textoSecundario
-            text: "⚙ Configurações"
-            onClicked: { if (aoAjustes) aoAjustes(); }
         }
     }
 

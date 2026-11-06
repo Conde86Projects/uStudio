@@ -18,7 +18,7 @@
 | T6 | [Console](#t6-console) | painel inferior, presente em T3, T4 e T5 |
 | T7 | [Configurações](#t7-configurações) | tela principal |
 
-A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer · T4 Dispositivos · T7 Configurações** de qualquer tela. O Console (T6) abre e fecha com `Ctrl+J`.
+A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer · T4 Dispositivos · T7 Configurações** de qualquer tela. Sem projeto aberto, o ✏ Designer fica apagado (a dica diz "abra ou crie um projeto primeiro") e sair de Dispositivos volta ao Início. O Console (T6) abre e fecha com `Ctrl+J`.
 
 ---
 
@@ -54,29 +54,36 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 
 ## T1. Início
 
-**Para que serve:** ponto de partida. Projetos recentes e atalhos.
+**Para que serve:** ponto de partida, no estilo da tela inicial dos editores de imagem: criar, abrir e continuar um projeto. O app sempre começa aqui; só abre direto no projeto quando a pasta vem na linha de comando (`ustudio-app ~/uStudio/MeuApp`).
 
 ```
-┌──┬─────────────────────────────────────────────────────────────┐
-│🏠│  uStudio                                     [+ Novo projeto]│
-│✏ │  Recentes                                    [Abrir…]        │
-│📱│  ┌────────┐ ┌────────┐ ┌────────┐                            │
-│⚙ │  │MeuApp  │ │Agenda  │ │Calc    │                            │
-│  │  │24.04   │ │20.04   │ │24.04   │                            │
-│  │  │há 2 h  │ │ontem   │ │3 dias  │                            │
-│  │  └────────┘ └────────┘ └────────┘                            │
-│  │  Exemplos: [Login + Lista]  [Abas]  [Formulário]             │
-│  │  Dispositivos: fp5 ● ligado · mimameid ○ desligado  [Ver]    │
-└──┴─────────────────────────────────────────────────────────────┘
+┌──┬──────────────────┬──────────────────────────────────────────────┐
+│🏠│ uStudio          │ Bem-vindo de volta                           │
+│✏ │ [+ Novo projeto] │ Comece um app ou continue de onde parou.     │
+│📱│ [▤ Abrir…      ] │                                              │
+│  │                  │ Começar com um modelo                        │
+│  │ ✔ Verificar      │ [App vazio] [Login] [Lista] [Abas]           │
+│  │   ambiente       │                                              │
+│  │                  │ Recentes                 [buscar nos recentes]│
+│  │                  │ ┌────────┐ ┌────────┐ ┌────────┐             │
+│  │                  │ │ ▯ tela │ │ ▯ tela │ │ pasta  │             │
+│  │                  │ │MeuApp  │ │Agenda  │ │ não    │             │
+│⚙ │                  │ │Inicial·│ │Main ·  │ │encontr.│             │
+│  │                  │ │hoje    │ │ontem   │ │remover │             │
+└──┴──────────────────┴──────────────────────────────────────────────┘
 ```
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
-| + Novo projeto | Abre o diálogo de criação | T2 |
-| Abrir… | Seletor de **pasta**: qualquer projeto clickable (com `clickable.yaml`), inclusive os escritos à mão sem o uStudio | T3 com o projeto |
-| Cartão de projeto | Abre o projeto; o menu ⋮ tem Renomear, Duplicar, Mostrar na pasta e Remover da lista | T3 |
-| Exemplos | Cria uma cópia de um projeto de exemplo | T3 |
-| Dispositivos · Ver | Lista dos dispositivos com o estado | T4 |
+| + Novo projeto | Abre o diálogo de criação por cima do Início (cancelar volta para cá) | T2 |
+| Abrir… | Seletor de **pasta** do próprio sistema: o do GTK (Nautilus) no GNOME, MATE e Xfce, via `zenity`; o do KDE (Dolphin), via `kdialog`. Sem nenhum dos dois, um seletor interno do uStudio. Aceita qualquer projeto clickable (com `clickable.yaml`), inclusive os escritos à mão | T3 com o projeto |
+| Verificar ambiente | Abre a verificação por cima do Início | T0 |
+| Modelo (App vazio, Login, Lista, Abas) | Abre o Novo projeto já com o modelo escolhido | T2 |
+| Cartão de projeto | Miniatura da página (tirada do canvas ao voltar para o Início, guardada em `~/.cache/ustudio/miniaturas`), nome, página inicial, quando foi mexido e a pasta. Clique abre | T3 |
+| Pasta não encontrada | O cartão fica apagado, com **remover da lista** | — |
+| Buscar nos recentes | Filtra por nome ou pasta | — |
+
+Os recentes guardam o caminho limpo da pasta (`App/`, `./App` e links viram o mesmo cartão), no máximo 10. Dispositivos e Configurações ficam só na barra lateral, que aparece em todas as telas.
 
 **Chega-se aqui por:** abrir o app · barra lateral 🏠 · fechar projeto em T3.
 
@@ -98,8 +105,8 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 │  │[E-mail  ]│  menu ☀/☾ da barra do canvas│
 │  │[ Entrar ]│                             │
 │  └──────────┘                             │
+│ Começar com      [App vazio|Login|Lista|Abas] │
 │ Visualizar em    [Fairphone 5      ▾] │  ← perfis de dispositivos.md
-│ Começar de       [Página em branco ▾] │
 │ Pasta            [~/uStudio/MeuApp ] 📁│
 │               [Cancelar]  [Criar]     │
 └───────────────────────────────────────┘
@@ -107,6 +114,7 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
+| Começar com | Página inicial do projeto: **App vazio** (em branco), **Login** (e-mail, senha e Entrar), **Lista** (ListView com 3 itens) ou **Abas** (Sections no cabeçalho). Só componentes do Lomiri 1.3; cada modelo é testado montando no Qt de verdade | — |
 | App ID | Valida o formato `nome.autor` (minúsculas, sem espaços), como exige o clickable | — |
 | Versão do UT | Define os imports e o `framework` escritos no projeto novo; componentes indisponíveis somem da paleta | — |
 | Tema | Ambiance (claro) ou SuruDark (escuro), com uma prévia ao lado feita com os componentes Lomiri de verdade (rótulo, campo e botão) no tema escolhido, e a dica de que dá para trocar depois no menu de tema da barra do canvas (T3.6) | — |
@@ -272,6 +280,7 @@ O painel de ajuste do objeto selecionado. Ele se monta pelo **tipo** do objeto (
 |---|---|---|
 | `●` ao lado do rótulo | A propriedade **está escrita no arquivo** (os sem ponto mostram o padrão do componente, em cinza) | — |
 | `↺` | Volta ao padrão: **apaga a linha** do arquivo | — |
+| Campo apagado | Apagar o valor de um campo (texto, número, medida, arquivo, um lado das margens ou do recuo) e confirmar com Enter ou parar de digitar faz o mesmo que o `↺`: a linha sai do arquivo e vale o padrão | — |
 | `{}` | Vincular: troca o valor fixo por uma expressão (outra propriedade, `emailField.text`, condição) | Expressão: mostrada somente leitura, com "Editar no código" ou "Substituir por valor fixo" ([designer.md §2.3](designer.md#23-valores-que-o-painel-entende-e-valores-que-ele-só-mostra)) |
 | ⚠ | O Verificador tem aviso para essa linha (px em fonte, cor fixa onde há papel do tema) | T3.10 |
 
@@ -395,7 +404,7 @@ O botão `⚠ Avisos` da barra superior abre a gaveta à direita; o número ao l
 
 **Barra superior em pouco espaço.** Abaixo de 940 px de largura, os botões mostram só o ícone, com o nome na dica ao passar o mouse; o menu de tema vira só `☾ ▾` quando o centro fica estreito. Janela até 824 px mostra uma coluna só (as laterais somem e o canvas toma a área).
 
-**Chega-se ao Designer por:** T1 (cartão, Abrir, Exemplos) · T2 Criar · barra lateral ✏.
+**Chega-se ao Designer por:** T1 (cartão, Abrir, modelo) · T2 Criar · barra lateral ✏ (só com projeto aberto).
 
 ---
 
@@ -423,7 +432,7 @@ O botão `⚠ Avisos` da barra superior abre a gaveta à direita; o número ao l
 | ⋮ | Editar recursos (RAM/CPU), Salvar snapshot, Restaurar snapshot, Restaurar de fábrica (apaga o overlay e pede confirmação), Apagar dispositivo (pede confirmação) | — |
 | Gerir imagens | Lista, atualiza ou apaga imagens baixadas | — |
 
-**Chega-se aqui por:** barra lateral 📱 · T1 "Ver" · ▶ Rodar sem nenhum dispositivo (oferece criar um).
+**Chega-se aqui por:** barra lateral 📱 · ▶ Rodar sem nenhum dispositivo (oferece criar um).
 
 ## T4.1 Criar dispositivo
 
@@ -495,3 +504,5 @@ $ ssh phablet@127.0.0.1 -p 22201 lomiri-app-launch meuapp…   ✓ 0,6 s
 | Emulador | Pasta das imagens, RAM/CPU padrão, GPU (virgl/software), desligar VMs ao sair |
 | Build | Caminho do clickable, `--arch` padrão (all/amd64) |
 | Ambiente | Verificar ambiente → T0 |
+
+Abre por cima da tela atual (no Início, fechar volta para ele). Cada campo grava ao parar de digitar ou no Enter. **Campo apagado volta ao padrão** (pasta `~/uStudio`, 3072 MB, 4 CPUs, `clickable`). Valor fora da regra (ex.: RAM abaixo de 1024) mostra o erro no pé da janela e deixa o texto no campo para corrigir; enquanto isso vale o último valor gravado.

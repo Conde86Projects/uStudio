@@ -14,7 +14,7 @@ O que o painel de Propriedades ([telas.md T3.4](telas.md#t34-propriedades)) most
 | Tipo | Como o valor é gravado (tabela abaixo) |
 | Controle | `campo`, `medida`, `cor`, `interruptor`, `lista`, `alinhamento`, `estilo` (I/U/S), `intervalo`, `icone` |
 | Opções | Os valores da lista ou dos botões, como se escrevem em QML |
-| Padrão | O valor do componente quando a linha não existe (mostrado em cinza; `↺` volta a ele apagando a linha) |
+| Padrão | O valor do componente quando a linha não existe (mostrado em cinza; `↺` volta a ele apagando a linha, e apagar o valor do campo faz o mesmo) |
 
 | Tipo | Gravado como | Exemplo |
 |---|---|---|

@@ -41,8 +41,6 @@ Item {
         inicio: inicioFalso
         camada: camadaFalsa
         aoNovo: function() { ponteFalsa.chamadas = ponteFalsa.chamadas.concat(["novo"]); }
-        aoDispositivos: function() { ponteFalsa.chamadas = ponteFalsa.chamadas.concat(["disp"]); }
-        aoAjustes: function() { ponteFalsa.chamadas = ponteFalsa.chamadas.concat(["ajustes"]); }
         aoAmbiente: function() { ponteFalsa.chamadas = ponteFalsa.chamadas.concat(["amb"]); }
     }
     function abrirIni() {
@@ -68,8 +66,6 @@ Item {
         ponteFalsa.chamadas = [];
         ini.abrir();
         ini.aoNovo();
-        ini.aoDispositivos();
-        ini.aoAjustes();
         ini.aoAmbiente();
         return ponteFalsa.chamadas.join(",");
     }

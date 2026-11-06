@@ -49,7 +49,7 @@ int main(int argc, char **argv) {
     relatar("sem-yaml", chamar(raiz, "abrirSemYaml").toString(),
             "true|erro: pasta sem clickable.yaml: abra a raiz do app");
     // 5: os 4 atalhos chamam na ordem.
-    relatar("atalhos", chamar(raiz, "atalhos").toString(), "novo,disp,ajustes,amb");
+    relatar("atalhos", chamar(raiz, "atalhos").toString(), "novo,amb");
     // 7: Abrir… lista a partir do HOME.
     relatar("seletor-abre", chamar(raiz, "seletorAbre").toString(), "/casa|2");
     // 8: entrar navega e lista as filhas.
