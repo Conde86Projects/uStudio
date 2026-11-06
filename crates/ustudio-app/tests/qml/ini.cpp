@@ -51,6 +51,7 @@ int main(int argc, char **argv) {
     // 5: os 4 atalhos chamam na ordem.
     relatar("lixeira", chamar(raiz, "lixeiraFluxo").toString(),
             "true|/casa/MeuApp,/casa/Aberto|true|erro: o projeto está aberto no Designer: abra outro antes");
+    relatar("url", chamar(raiz, "urlComCerquilha").toString(), "file:///casa/App%232/100%25");
     relatar("atalhos", chamar(raiz, "atalhos").toString(), "novo,amb");
     // 7: Abrir… lista a partir do HOME.
     relatar("seletor-abre", chamar(raiz, "seletorAbre").toString(), "/casa|2");

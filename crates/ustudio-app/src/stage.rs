@@ -36,11 +36,31 @@ pub fn pasta_privada() -> PathBuf {
             let base = std::env::var_os("XDG_RUNTIME_DIR")
                 .map(PathBuf::from)
                 .unwrap_or_else(std::env::temp_dir);
+            limpar_mortas(&base);
             let pasta = base.join(format!("ustudio-{}", std::process::id()));
             let _ = std::fs::create_dir_all(&pasta);
             pasta
         })
         .clone()
+}
+
+/// Apaga as pastas `ustudio-<pid>` de processos que já não existem (app
+/// fechado à força, travado, ou uma rodada de testes): a pasta mora na RAM.
+pub(crate) fn limpar_mortas(base: &Path) {
+    // Sem /proc não dá para saber quem está vivo: não apaga nada.
+    if !Path::new("/proc/self").exists() {
+        return;
+    }
+    for entrada in std::fs::read_dir(base).into_iter().flatten().flatten() {
+        let nome = entrada.file_name().to_string_lossy().into_owned();
+        let Some(pid) = nome.strip_prefix("ustudio-") else { continue };
+        if !pid.is_empty()
+            && pid.bytes().all(|b| b.is_ascii_digit())
+            && !Path::new("/proc").join(pid).exists()
+        {
+            let _ = std::fs::remove_dir_all(entrada.path());
+        }
+    }
 }
 
 /// Alvo editável: onde está o objeto no arquivo real.

@@ -58,6 +58,7 @@ Item {
         ini.confirmarLixeira();
         return aberto + "|" + inicioFalso.lixo.join(",") + "|" + (ini.paraLixeira === "") + "|" + ini.erro;
     }
+    function urlComCerquilha() { return ini.urlDe("/casa/App#2/100%"); }
     function abrirIni() {
         ini.abrir();
         return ini.visible + "|" + ini.linhas.length;

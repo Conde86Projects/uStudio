@@ -162,6 +162,12 @@ Rectangle {
         if (r !== "ok") erro = r;
     }
 
+    // Link de arquivo: cada pedaço codificado (`#`, `%`, `?` no nome da
+    // pasta não viram parte do endereço).
+    function urlDe(caminho) {
+        return "file://" + caminho.split("/").map(encodeURIComponent).join("/");
+    }
+
     function esquecer(caminho) {
         if (inicio && inicio.esquecer) inicio.esquecer(caminho);
         atualizar();
@@ -460,7 +466,7 @@ Rectangle {
                                 anchors.fill: parent
                                 anchors.margins: 8
                                 visible: modelData.existe && modelData.miniatura !== ""
-                                source: visible ? "file://" + modelData.miniatura + "?v=" + modelData.quando : ""
+                                source: visible ? tela.urlDe(modelData.miniatura) + "?v=" + modelData.quando : ""
                                 fillMode: Image.PreserveAspectFit
                                 cache: false
                                 asynchronous: true
@@ -547,7 +553,7 @@ Rectangle {
                                 }
                                 ItemMenu {
                                     text: "Mostrar na pasta"
-                                    onTriggered: Qt.openUrlExternally("file://" + modelData.caminho)
+                                    onTriggered: Qt.openUrlExternally(tela.urlDe(modelData.caminho))
                                 }
                                 ItemMenu {
                                     text: "Remover da lista"

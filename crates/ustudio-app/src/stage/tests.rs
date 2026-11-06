@@ -46,6 +46,24 @@ fn inserir_poe_o_import_do_componente_num_passo() {
 /// Cada componente do catálogo, inserido pelo caminho real, monta no
 /// motor QML de verdade (o teste de texto não pega tipo inventado).
 /// Pula o que depende de módulo ausente neste computador.
+/// Só some a pasta de processo morto: a deste processo e as de outros
+/// nomes ficam.
+#[test]
+fn limpar_mortas_so_apaga_processo_morto() {
+    let base = std::env::temp_dir().join(format!("ustudio-teste-mortas-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let viva = base.join(format!("ustudio-{}", std::process::id()));
+    let morta = base.join("ustudio-4999999"); // acima do pid_max do Linux
+    let outra = base.join("ustudio-canvas");
+    for p in [&viva, &morta, &outra] {
+        std::fs::create_dir_all(p).expect("pasta");
+    }
+    super::limpar_mortas(&base);
+    assert!(viva.is_dir() && outra.is_dir(), "vivas ficam");
+    assert!(!morta.exists(), "morta sai");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// O app aberto puro cai no Início sem sessão de edição: abrir um recente
 /// (ou criar um projeto) tem que criar a sessão, não falhar com "sessão de
 /// edição ausente". Roda num processo novo, onde ainda não há sessão.

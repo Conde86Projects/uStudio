@@ -90,6 +90,10 @@ pub fn remover(item: &str) {
     if let Ok(arquivo) = caminho() {
         remover_em(&arquivo, item);
     }
+    // A miniatura sai junto: ninguém mais a mostra.
+    if let Some(mini) = miniatura(item) {
+        let _ = std::fs::remove_file(mini);
+    }
 }
 
 /// Variante testável do `remover` sobre o arquivo dado.
@@ -127,9 +131,6 @@ pub fn para_lixeira(caminho: &str, aberto: Option<&std::path::Path>) -> Result<(
     }
     remover(caminho);
     remover(&raiz.to_string_lossy());
-    if let Some(mini) = miniatura(&raiz.to_string_lossy()) {
-        let _ = std::fs::remove_file(mini);
-    }
     Ok(())
 }
 

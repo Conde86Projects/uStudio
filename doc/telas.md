@@ -80,7 +80,7 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 | Verificar ambiente | Abre a verificação por cima do Início | T0 |
 | Modelo (App vazio, Login, Lista, Abas) | Abre o Novo projeto já com o modelo escolhido | T2 |
 | Cartão de projeto | Miniatura da página (tirada do canvas ao voltar para o Início, guardada em `~/.cache/ustudio/miniaturas`), nome, página inicial, quando foi mexido e a pasta. Clique abre | T3 |
-| ⋯ do cartão | **Abrir**, **Mostrar na pasta** (gerenciador de arquivos do sistema), **Remover da lista** (a pasta fica) e **Mover para a lixeira…**, que pede confirmação e manda a pasta inteira para a lixeira do sistema (`gio trash`; dá para restaurar). A lixeira recusa o projeto aberto no Designer e pasta sem `clickable.yaml`; nunca apaga de vez | — |
+| ⋯ do cartão | **Abrir**, **Mostrar na pasta** (gerenciador de arquivos do sistema), **Remover da lista** (a pasta fica; a miniatura sai) e **Mover para a lixeira…**, que pede confirmação e manda a pasta inteira para a lixeira do sistema (`gio trash`; dá para restaurar). A lixeira recusa o projeto aberto no Designer e pasta sem `clickable.yaml`; nunca apaga de vez | — |
 | Pasta não encontrada | O cartão fica apagado, com **remover da lista** | — |
 | Buscar nos recentes | Filtra por nome ou pasta | — |
 
