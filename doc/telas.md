@@ -252,15 +252,17 @@ Excluir fica no menu do botão direito (T3.6). Duplicar, envolver em Column/Row/
 
 | Seção | Aparece em | Propriedades (rótulo → QML) |
 |---|---|---|
-| Estilo do tema | Label, Button, TextField, TextArea | Tamanho por nome → `textSize: Label.Large`. É o jeito recomendado ([padroes-ut.md §5](padroes-ut.md)); número em px só em Avançado, com aviso |
+| Estilo do tema | Label, Button, TextField, TextArea, Switch, CheckBox, Slider, ProgressBar e as outras peças do Lomiri com estilo | Tamanho por nome → `textSize: Label.Large` (o jeito recomendado, [padroes-ut.md §5](padroes-ut.md); número em px só em Avançado, com aviso). Cores: do texto → `color`, da seleção, do texto selecionado; as do estilo do Lomiri pelo `StyleHints { … }` (fundo do campo, borda, erro, fundos do interruptor e da caixa, trilho e barra). No Campo e na Área de texto, Cor do texto de ajuda → `theme: ThemeSettings { palette: … }`. Tema deste componente → `theme: ThemeSettings { name: … }` (claro ou escuro só na peça) |
 | Texto | Label, Button, TextField, TextArea | Texto → `text` (mantém o `i18n.tr`), Cor → `color`, Peso → `font.weight`, Estilo → `font.italic` / `font.underline` / `font.strikeout`, Alinhamento → `horizontalAlignment`, Máx. linhas → `maximumLineCount`, Corte → `elide`, Quebra → `wrapMode`, Altura da linha → `lineHeight`, Espaço entre letras → `font.letterSpacing` |
 | Botão | Button | Cor do botão → `color`, Ícone → `iconName`, Ativo → `enabled` |
-| Entrada | TextField, TextArea | Texto de exemplo → `placeholderText`, Senha → `echoMode`, Só leitura → `readOnly`, Teclado → `inputMethodHints` |
+| Entrada | TextField, TextArea | Texto de ajuda → `placeholderText` (fica na seção Texto), Senha → `echoMode`, Só leitura → `readOnly`, Teclado → `inputMethodHints` |
 | Layout | Column, Row, Grid | Espaço entre filhos → `spacing`, Margens internas → `padding` / `topPadding`… |
 | Visibilidade | todos | Visível → `visible`, Só em → expressão de largura (abaixo), Opacidade → `opacity` |
 | Margens | todos | Com âncoras: `anchors.margins` (iguais) ou `anchors.leftMargin`… (separadas); dentro de Column/Row, mostra e edita o `padding` do pai e avisa que a margem é do contêiner |
 | Posição no pai | todos | Grade 3×3 → âncoras (`anchors.left`, `anchors.horizontalCenter`…); "Preencher largura" → `anchors.left` + `anchors.right` (ou `width: parent.width` dentro de Column). Com `anchors { … }` em bloco, Margens e Posição leem e gravam dentro do bloco. Na página raiz, Margens, Posição e tamanho só aparecem se já gravados (o PageStack posiciona a página) |
 | Avançado | todos | + propriedade (qualquer nome e valor QML), `objectName`, `z`, `clip`, tamanho em px |
+
+**Cores do Campo e da Área de texto.** No canvas, o campo não tem texto digitado: o que aparece é o **Texto de ajuda** ("E-mail"). Por isso a Cor do texto pinta também o texto de ajuda, enquanto ele não tem cor própria: fundo Branco + Cor do texto Preto mostra o "E-mail" preto, no claro e no escuro. Com Texto e Texto de ajuda vazios, o campo não tem letra nenhuma para mostrar, e nenhuma cor de texto aparece.
 
 **Controles por tipo de valor**
 

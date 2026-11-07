@@ -4849,6 +4849,13 @@ pub fn definir_em(
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
     let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
     let tipo_objeto = doc.objeto(obj).type_name.clone();
+    // Campo/Área de texto: a Cor do texto pinta também o texto de ajuda (o
+    // Lomiri o colore pelo tema), enquanto a ajuda não tem cor própria.
+    let ajuda_segue = nome == "color" && matches!(tipo_objeto.as_str(), "TextField" | "TextArea") && {
+        let antiga = doc.objeto(obj).props.iter().find(|p| p.name == "color").map(|p| p.text.trim().to_string());
+        let (_, _, ajuda) = tema_da_peca(&doc, obj);
+        ajuda.is_none() || ajuda == antiga
+    };
     // M35.2: `model` com cara de dado indexado vira fiação de coleção
     // (nunca grava cru sem validar; fora da ListView recusa em
     // português).
@@ -5075,6 +5082,9 @@ pub fn definir_em(
         // A mesma propriedade gravada em pausas pelo painel é um passo só.
         let mescla = format!("{chave}|{nome}");
         aplicar_e_gravar_mesclando(estado, &alvo, &op, &mescla)?;
+    }
+    if ajuda_segue {
+        gravar_tema_em(estado, chave, COR_AJUDA, Some(texto))?;
     }
     let rotulo = estado
         .mapa

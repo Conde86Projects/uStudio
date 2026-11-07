@@ -12269,3 +12269,28 @@ fn paleta_pronta_do_painel_de_tema() {
     super::tema_aplicar_pronta_em(&mut estado, "Roxo").expect_err("desconhecida");
 }
 
+
+/// No Campo de texto, a Cor do texto pinta também o texto de ajuda (o
+/// "E-mail"), que o Lomiri colore pelo tema: escolher Preto num campo
+/// branco mostra o "E-mail" preto. Cor de ajuda própria (diferente) fica.
+#[test]
+fn cor_do_texto_pinta_a_ajuda() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("texto-pinta-ajuda"));
+    let chave = estado.todos.iter().find(|i| i.id.as_deref() == Some("emailField")).unwrap().chave.clone();
+    let arq = estado.origem.join("pages/LoginPage.qml");
+    super::definir_em(&mut estado, &chave, "color", "\"#000000\"").expect("preto");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(t.contains("color: \"#000000\""), "{t}");
+    assert!(t.contains("normal.baseText: \"#000000\""), "a ajuda segue: {t}");
+    // Trocar de novo: a ajuda que seguia o texto acompanha.
+    super::definir_em(&mut estado, &chave, "color", "\"#336699\"").expect("azul");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(t.contains("normal.baseText: \"#336699\""), "{t}");
+    // Cor de ajuda própria não é atropelada.
+    super::definir_em(&mut estado, &chave, "theme.palette.normal.baseText", "\"#888888\"").expect("ajuda própria");
+    super::definir_em(&mut estado, &chave, "color", "\"#000000\"").expect("preto de novo");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(t.contains("normal.baseText: \"#888888\""), "{t}");
+}
+
