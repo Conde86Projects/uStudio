@@ -107,7 +107,7 @@ Herda de: Button (1.3/Button.qml) → AbstractButton → ActionItem → StyledIt
 | Texto | Tachado | `font.strikeout` | bool | estilo |  | do tema (false) |
 | Botão | Texto | `text` | texto | campo |  | "" |
 | Botão | Ícone | `iconName` | texto | icone |  | "" |
-| Botão | Arquivo do ícone | `iconSource` | texto | campo |  | "" |
+| Botão | Arquivo do ícone | `iconSource` | texto | arquivo |  | "" |
 | Botão | Posição do ícone | `iconPosition` | texto | lista | "left", "right" | "left" |
 | Botão | Ativo | `enabled` | bool | interruptor |  | true |
 | Avançado | Tamanho (px) | `font.pixelSize` | numero | campo |  | do tema (FontUtils.sizeToPixels("medium")) |
@@ -132,7 +132,7 @@ Herda de: Icon (1.3/Icon.qml) → Item. Aceita filhos: não. Sinais úteis: nenh
 | Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
 |---|---|---|---|---|---|---|
 | Imagem | Ícone | `name` | texto | icone |  | "" |
-| Imagem | Arquivo | `source` | texto | campo |  | "" (tem precedência sobre name) |
+| Imagem | Arquivo | `source` | texto | arquivo |  | "" (tem precedência sobre name) |
 | Imagem | Cor | `color` | cor | cor |  | Qt.rgba(0, 0, 0, 0) (sem colorir) |
 | Imagem | Cor a substituir | `keyColor` | cor | cor |  | "#808080" |
 | Avançado | Carregar em segundo plano | `asynchronous` | bool | interruptor |  | false |
@@ -275,7 +275,7 @@ Herda de: AbstractButton (UCAbstractButton) → ActionItem (UCActionItem) → St
 | Texto | Estilo | `font.italic / font.underline / font.strikeout` | bool | estilo |  | do tema |
 | Botão | Texto | `text` | texto | campo |  | "" |
 | Botão | Ícone | `iconName` | texto | icone |  | "" |
-| Botão | Arquivo do ícone | `iconSource` | texto | campo |  | "" |
+| Botão | Arquivo do ícone | `iconSource` | texto | arquivo |  | "" |
 | Botão | Posição do ícone | `iconPosition` | texto | lista | "left", "right" | "left" |
 | Entrada | Ativo | `enabled` | bool | interruptor |  | true |
 | Layout | Altura recolhido | `collapsedHeight` | medida | medida |  | implicitHeight |
@@ -454,7 +454,7 @@ Herda de: BottomEdge (UCBottomEdge) → StyledItem (UCStyledItemBase) → Item. 
 | Botão | Ação da dica | `hint.action` | nome | lista |  | null |
 | Valor | Estado da dica | `hint.status` | nome | lista | BottomEdgeHint.Hidden, BottomEdgeHint.Inactive, BottomEdgeHint.Active, BottomEdgeHint.Locked | BottomEdgeHint.Inactive |
 | Imagem | Ícone da dica | `hint.iconName` | texto | icone |  | "" |
-| Imagem | Ícone da dica (arquivo) | `hint.iconSource` | texto | campo |  | "" |
+| Imagem | Ícone da dica (arquivo) | `hint.iconSource` | texto | arquivo |  | "" |
 | Página | Página de conteúdo (arquivo) | `contentUrl` | texto | campo |  | "" |
 | Página | Conteúdo (componente) | `contentComponent` | nome | lista |  | null |
 | Página | Pré-carregar conteúdo | `preloadContent` | bool | interruptor |  | false |

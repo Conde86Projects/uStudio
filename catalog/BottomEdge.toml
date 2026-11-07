@@ -50,7 +50,7 @@ nome = "hint.iconSource"
 rotulo = "Ícone da dica (arquivo)"
 tipo = "texto"
 secao = "Imagem"
-controle = "campo"
+controle = "arquivo"
 padrao = "\"\""
 
 [[propriedades]]

@@ -26,7 +26,7 @@ nome = "source"
 rotulo = "Arquivo"
 tipo = "texto"
 secao = "Imagem"
-controle = "campo"
+controle = "arquivo"
 padrao = '"" (tem precedência sobre name)'
 
 [[propriedades]]

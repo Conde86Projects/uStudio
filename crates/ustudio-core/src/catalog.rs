@@ -468,6 +468,21 @@ mod testes {
         assert_eq!(source.controle, "arquivo");
     }
 
+    /// Arquivo de ícone também importa e vincula (texto livre gravava um
+    /// caminho que não existia e o ícone não aparecia).
+    #[test]
+    fn icones_de_arquivo_usam_controle_arquivo() {
+        let cat = catalogo_repo();
+        for (tipo, nome) in [
+            ("Button", "iconSource"),
+            ("ComboButton", "iconSource"),
+            ("Icon", "source"),
+            ("BottomEdge", "hint.iconSource"),
+        ] {
+            assert_eq!(cat.propriedade(tipo, nome).expect(nome).controle, "arquivo", "{tipo}.{nome}");
+        }
+    }
+
     /// T31: a paleta lista os componentes agrupados e ordenados
     /// (M39.1 soma Audio e Video aos 32; M41.1 soma PositionSource e
     /// Accelerometer; M42.1 soma Notification; M43.1 soma Lifecycle;

@@ -11963,3 +11963,27 @@ fn campos_de_id_usam_ids_da_pagina() {
     assert!(std::fs::read_to_string(&arq).unwrap().contains("dismissArea: form"));
 }
 
+
+/// Ícone de arquivo do botão pelo "Importar e vincular": arquivo de fora
+/// vai para `assets/` e o QML grava o caminho relativo; inexistente recusa.
+#[test]
+fn icone_do_botao_importa_e_vincula() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("icone-arquivo"));
+    let botao = estado.todos.iter().find(|i| i.id.as_deref() == Some("enterButton")).unwrap().chave.clone();
+    let arq = estado.origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).unwrap();
+    let e = super::vincular_asset_em(&mut estado, &botao, "iconSource", Path::new("Teste"))
+        .expect_err("inexistente");
+    assert!(e.contains("asset inexistente"), "{e}");
+    assert_eq!(std::fs::read_to_string(&arq).unwrap(), antes);
+    let fora = std::env::temp_dir().join(format!("icone-{}.svg", std::process::id()));
+    std::fs::write(&fora, "<svg/>").unwrap();
+    let nome = fora.file_name().unwrap().to_string_lossy().to_string();
+    super::vincular_asset_em(&mut estado, &botao, "iconSource", &fora).expect("importa");
+    let _ = std::fs::remove_file(&fora);
+    assert!(estado.origem.parent().unwrap().join("assets").join(&nome).is_file());
+    let texto = std::fs::read_to_string(&arq).unwrap();
+    assert!(texto.contains(&format!("iconSource: \"../../assets/{nome}\"")), "{texto}");
+}
+

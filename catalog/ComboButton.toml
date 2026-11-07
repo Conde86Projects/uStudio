@@ -67,7 +67,7 @@ nome = "iconSource"
 rotulo = "Arquivo do ícone"
 tipo = "texto"
 secao = "Botão"
-controle = "campo"
+controle = "arquivo"
 padrao = "\"\""
 
 [[propriedades]]
