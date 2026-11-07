@@ -30,6 +30,8 @@ Item {
             if (chave === "us:A.qml#3") return "model|Opções|texto|Lista|opcoes|||opcoes|Rio\u001eSP\n";
             // Objeto com cor fixa já gravada (`color: "#ffffff"`).
             if (chave === "us:A.qml#4") return "color|Cor|cor|Estilo|cor|||literal|#ffffff\n";
+            // Tema deste componente já gravado como claro.
+            if (chave === "us:A.qml#5") return "theme|Tema deste componente|tema|Estilo do tema|lista|Ambiance,SuruDark|do app|opcao|Ambiance\n";
             return geracao >= 0 ? "text|Texto|texto|Texto|campo|||\n"
                 + "anchors.leftMargin|Esquerda|medida|Margens|margens||0||20\n" : "";
         }
@@ -96,6 +98,24 @@ Item {
         var sel = l ? achar(l, function(f) { return f.hasOwnProperty("rodape"); }) : null;
         return sel && sel.escolhida ? sel.escolhida.nome : "";
     }
+    // O seletor do tema do componente e o nome que ele mostra.
+    function seletorDoTema() {
+        var l = achar(painel, function(f) { return f.hasOwnProperty("substituindo") && f.item && f.item.nome === "theme"; });
+        return l ? achar(l, function(f) { return f.hasOwnProperty("rodape"); }) : null;
+    }
+    function temaMostrado() {
+        var sel = seletorDoTema();
+        return sel && sel.escolhida ? sel.escolhida.nome : "";
+    }
+    // As linhas do menu aberto do seletor (MouseAreas do popup).
+    function opcoesAbertas(sel) {
+        for (var i = 0; i < sel.data.length; i++) {
+            var p = sel.data[i];
+            if (p && p.hasOwnProperty("closePolicy") && p.opened)
+                return achar(p.contentItem, function(f) { return f.hasOwnProperty("pressedButtons") && f.width > 2; }, true);
+        }
+        return [];
+    }
     // Amostra que a lista de cores mostra para um papel do tema.
     function amostra(papel) {
         var cores = painel.coresDisponiveis(0);
@@ -109,13 +129,18 @@ Item {
         var t = achar(painel, function(f) { return f.objectName === "objetoEditado"; });
         return t ? t.text : "";
     }
-    function achar(item, quer) {
-        for (var i = 0; i < item.children.length; i++) {
-            var f = item.children[i];
-            if (f.visible && quer(f)) return f;
-            var r = achar(f, quer);
-            if (r) return r;
+    function achar(item, quer, todos) {
+        var lista = [];
+        function anda(it) {
+            for (var i = 0; i < it.children.length; i++) {
+                var f = it.children[i];
+                if (f.visible && quer(f)) { if (!todos) return f; lista.push(f); }
+                var r = anda(f);
+                if (r && !todos) return r;
+            }
+            return null;
         }
-        return null;
+        var r = anda(item);
+        return todos ? lista : r;
     }
 }

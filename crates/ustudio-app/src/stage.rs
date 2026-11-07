@@ -3507,6 +3507,22 @@ fn painel_do_objeto(
                 linha.atual = lido;
             }
         }
+        if linha.nome == "theme" || linha.nome == COR_AJUDA {
+            // Os dois moram no `theme: ThemeSettings { … }` (um filho).
+            let (_, tema, ajuda) = tema_da_peca(doc, obj);
+            let lido = if linha.nome == "theme" {
+                tema.map(|t| ("opcao".to_string(), t))
+            } else {
+                ajuda.map(|cor| {
+                    let forma = if cor.starts_with('"') { "literal" } else { "papel" };
+                    (forma.to_string(), sem_aspas(&cor))
+                })
+            };
+            if let Some((forma, atual)) = lido {
+                linha.forma = forma;
+                linha.atual = atual;
+            }
+        }
         if tipo == "OptionSelector" && linha.nome == "model" {
             linha.controle = "opcoes".to_string();
             if let Some(lido) = objeto
@@ -4477,6 +4493,118 @@ fn vincular_fonte(
     formatar_valor(categoria, texto)
 }
 
+/// Linha do painel que troca a cor do texto de ajuda: o Lomiri a pinta
+/// pela paleta do tema (`normal.baseText`), sem propriedade própria.
+const COR_AJUDA: &str = "theme.palette.normal.baseText";
+
+/// O `theme: ThemeSettings { … }` da peça: (objeto, tema escolhido, cor
+/// de ajuda). `name: parentTheme.name` quer dizer "segue o tema do app".
+fn tema_da_peca(doc: &QmlDocument, obj: usize) -> (Option<usize>, Option<String>, Option<String>) {
+    let ligado = |pai: usize, tipo: &str, membro: &str| {
+        doc.objeto(pai).children.iter().copied().find(|f| {
+            doc.objeto(*f).type_name == tipo
+                && doc.text[doc.objeto(*f).member_span.clone()].trim_start().starts_with(membro)
+        })
+    };
+    let Some(ajustes) = ligado(obj, "ThemeSettings", "theme:") else {
+        return (None, None, None);
+    };
+    let tema = doc
+        .objeto(ajustes)
+        .props
+        .iter()
+        .find(|p| p.name == "name")
+        .filter(|p| p.text.trim() != "parentTheme.name")
+        .and_then(|p| sem_aspas(&p.text).rsplit('.').next().map(str::to_string));
+    let ajuda = ligado(ajustes, "Palette", "palette:").and_then(|paleta| {
+        doc.objeto(paleta)
+            .props
+            .iter()
+            .find(|p| p.name == "normal.baseText")
+            .map(|p| p.text.trim().to_string())
+    });
+    (Some(ajustes), tema, ajuda)
+}
+
+/// Grava (ou tira, com `None`) o Tema deste componente ou a Cor do texto
+/// de ajuda: os dois moram no mesmo `theme: ThemeSettings`, regravado
+/// inteiro; sem nenhum dos dois, ele sai.
+fn gravar_tema_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    nome: &str,
+    texto: Option<&str>,
+) -> Result<(String, String), String> {
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let (ajustes, mut tema, mut ajuda) = tema_da_peca(&doc, obj);
+    if nome == "theme" {
+        tema = match texto.map(str::trim) {
+            Some(t @ ("Ambiance" | "SuruDark")) => Some(t.to_string()),
+            Some(t) => return Err(format!("tema inválido (Ambiance ou SuruDark): {t}")),
+            None => None,
+        };
+    } else {
+        ajuda = match texto.map(str::trim) {
+            Some("") => return Err("cor vazia: use o ↺ para voltar ao tema".to_string()),
+            Some(cor) => Some(formatar_valor("cor", cor)?),
+            None => None,
+        };
+    }
+    let op = match (&tema, &ajuda) {
+        (None, None) => match ajustes {
+            Some(a) => EditOp::DeleteObject { obj: doc.referencia(a) },
+            None => return Err(format!("propriedade ausente: {nome}")),
+        },
+        (Some(t), None) => EditOp::SetProperty {
+            obj: doc.referencia(obj),
+            name: "theme".to_string(),
+            value: format!("ThemeSettings {{ name: \"Lomiri.Components.Themes.{t}\" }}"),
+        },
+        (_, Some(cor)) => {
+            let recuo = format!("{}{}", doc.objeto(obj).indent, passo_de(&doc.objeto(obj).indent));
+            let p = passo_de(&recuo);
+            let nome_tema = tema
+                .as_ref()
+                .map_or("parentTheme.name".to_string(), |t| format!("\"Lomiri.Components.Themes.{t}\""));
+            EditOp::SetProperty {
+                obj: doc.referencia(obj),
+                name: "theme".to_string(),
+                value: format!(
+                    "ThemeSettings {{\n{recuo}{p}name: {nome_tema}\n{recuo}{p}palette: Palette {{\n{recuo}{p}{p}normal.baseText: {cor}\n{recuo}{p}}}\n{recuo}}}"
+                ),
+            }
+        }
+    };
+    // `Palette` mora em Lomiri.Components.Themes: o import vai junto, no
+    // mesmo passo do desfazer (sem ele a página não monta).
+    let import = ajuda
+        .as_ref()
+        .and_then(|_| edicao_import(&doc.text, "import Lomiri.Components.Themes 1.3"));
+    match import {
+        Some((pos, _, linha)) => {
+            let mut novo = ustudio_core::qml_source::apply(&doc, &op)
+                .and_then(|p| p.aplicar(&doc.text))
+                .map_err(|e| format!("tema: {e}"))?;
+            novo.insert_str(pos, &linha);
+            registrar(estado, &alvo.caminho, &novo)?;
+        }
+        None => aplicar_e_gravar(estado, &alvo, &doc, &op)?,
+    }
+    let rotulo = estado.mapa.get(chave).cloned().ok_or("objeto sumiu do mapa")?;
+    Ok((chave.to_string(), rotulo))
+}
+
+/// Unidade de recuo do arquivo pelo recuo dado (tab ou 4 espaços).
+fn passo_de(recuo: &str) -> &'static str {
+    if recuo.contains('\t') {
+        "\t"
+    } else {
+        "    "
+    }
+}
+
+
 /// Troca a propriedade, grava e reestagia (T32).
 ///
 /// Devolve a chave (a mesma) e o rótulo novo. O `texto` é o valor cru do
@@ -4489,6 +4617,9 @@ pub fn definir_em(
 ) -> Result<(String, String), String> {
     use ustudio_core::catalog::Catalogo;
     use ustudio_core::qml_source::EditOp;
+    if nome == "theme" || nome == COR_AJUDA {
+        return gravar_tema_em(estado, chave, nome, Some(texto));
+    }
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
     let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
     let tipo_objeto = doc.objeto(obj).type_name.clone();
@@ -4813,6 +4944,9 @@ pub fn remover_em(
     nome: &str,
 ) -> Result<(String, String), String> {
     use ustudio_core::qml_source::EditOp;
+    if nome == "theme" || nome == COR_AJUDA {
+        return gravar_tema_em(estado, chave, nome, None);
+    }
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
     // Valor-objeto (ex. `model: ListModel { … }` do mock M18.2): não há
     // propriedade escalar; apaga o filho ligado a `nome` pelo binding.

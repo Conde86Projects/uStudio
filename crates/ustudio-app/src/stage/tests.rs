@@ -12107,3 +12107,79 @@ fn canvas_guarda_so_duas_versoes() {
     }
 }
 
+
+/// Tema deste componente: claro ou escuro só na peça, gravado como
+/// `theme: ThemeSettings { name: "…" }` (o texto de ajuda do campo, de cor
+/// fixa no tema, sumia num campo branco dentro de página escura). Trocar
+/// regrava o mesmo binding; valor fora da lista recusa; o ↺ tira.
+#[test]
+fn tema_deste_componente() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("tema-do-componente"));
+    let chave = estado.todos.iter().find(|i| i.id.as_deref() == Some("emailField")).unwrap().chave.clone();
+    let arq = estado.origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).unwrap();
+    let cat = ustudio_core::catalog::Catalogo::carregar(&PathBuf::from(super::CATALOGO)).unwrap();
+    let linha = |estado: &EstadoCanvas| {
+        let (_, doc, obj) = super::alvo_por_chave(estado, &chave).unwrap();
+        let p = super::painel_do_objeto(&cat, &doc, obj).into_iter().find(|p| p.nome == "theme").expect("theme");
+        (p.forma, p.atual)
+    };
+    assert_eq!(linha(&estado), (String::new(), String::new()));
+    super::definir_em(&mut estado, &chave, "theme", "Ambiance").expect("claro");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(t.contains("theme: ThemeSettings { name: \"Lomiri.Components.Themes.Ambiance\" }"), "{t}");
+    assert_eq!(linha(&estado), ("opcao".into(), "Ambiance".into()));
+    super::definir_em(&mut estado, &chave, "theme", "SuruDark").expect("escuro");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert_eq!(t.matches("ThemeSettings").count(), 1, "{t}");
+    assert!(t.contains("Themes.SuruDark"), "{t}");
+    let e = super::definir_em(&mut estado, &chave, "theme", "Roxo").expect_err("fora da lista");
+    assert!(e.contains("tema"), "{e}");
+    super::remover_em(&mut estado, &chave, "theme").expect("volta");
+    assert_eq!(std::fs::read_to_string(&arq).unwrap(), antes);
+}
+
+
+/// Cor do texto de ajuda: o Lomiri pinta o "E-mail" pela paleta do tema
+/// (`normal.baseText`), sem propriedade própria. Grava a troca só dessa
+/// cor no `theme: ThemeSettings` da peça, que segue o tema do app
+/// (`name: parentTheme.name`) até alguém escolher o Tema deste componente.
+#[test]
+fn cor_do_texto_de_ajuda() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("cor-ajuda"));
+    let chave = estado.todos.iter().find(|i| i.id.as_deref() == Some("emailField")).unwrap().chave.clone();
+    let arq = estado.origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).unwrap();
+    let cat = ustudio_core::catalog::Catalogo::carregar(&PathBuf::from(super::CATALOGO)).unwrap();
+    let ler = |estado: &EstadoCanvas, nome: &str| {
+        let (_, doc, obj) = super::alvo_por_chave(estado, &chave).unwrap();
+        let p = super::painel_do_objeto(&cat, &doc, obj).into_iter().find(|p| p.nome == nome).expect(nome);
+        (p.forma, p.atual)
+    };
+    const AJUDA: &str = "theme.palette.normal.baseText";
+    super::definir_em(&mut estado, &chave, AJUDA, "\"#000000\"").expect("cor de ajuda");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(t.contains("name: parentTheme.name"), "{t}");
+    assert!(t.contains("normal.baseText: \"#000000\""), "{t}");
+    assert_eq!(t.matches("import Lomiri.Components.Themes 1.3").count(), 1, "o Palette precisa do import: {t}");
+    assert_eq!(ler(&estado, AJUDA), ("literal".into(), "#000000".into()));
+    assert_eq!(ler(&estado, "theme"), (String::new(), String::new()), "segue o app");
+    // Tema do componente entra sem perder a cor.
+    super::definir_em(&mut estado, &chave, "theme", "Ambiance").expect("claro");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(t.contains("Themes.Ambiance") && t.contains("normal.baseText: \"#000000\""), "{t}");
+    assert_eq!(t.matches("ThemeSettings").count(), 1, "{t}");
+    assert_eq!(ler(&estado, "theme"), ("opcao".into(), "Ambiance".into()));
+    // ↺ do tema: volta a seguir o app, a cor fica.
+    super::remover_em(&mut estado, &chave, "theme").expect("tira o tema");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(t.contains("name: parentTheme.name") && t.contains("#000000"), "{t}");
+    // ↺ da cor: some o ThemeSettings; o import fica (inofensivo, e outra
+    // peça da página pode usar).
+    super::remover_em(&mut estado, &chave, AJUDA).expect("tira a cor");
+    let depois = std::fs::read_to_string(&arq).unwrap();
+    assert_eq!(depois.replace("import Lomiri.Components.Themes 1.3\n", ""), antes);
+}
+

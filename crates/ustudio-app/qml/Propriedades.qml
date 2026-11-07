@@ -433,6 +433,8 @@ Column {
         "ListView.NoHighlightRange": "Sem faixa",
         "ViewSection.FullString": "Texto inteiro", "ViewSection.FirstCharacter": "Primeira letra",
         "ViewSection.InlineLabels": "No meio da lista", "ViewSection.CurrentLabelAtStart": "Atual no topo",
+        // Tema deste componente.
+        "Ambiance": "Claro (Ambiance)", "SuruDark": "Escuro (SuruDark)",
         "ViewSection.NextLabelAtEnd": "Próximo no fim",
         "critical": "Crítica", "low": "Baixa", "normal": "Normal",
         "PositionSource.AllPositioningMethods": "Todos (GPS e rede)",

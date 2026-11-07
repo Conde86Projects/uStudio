@@ -397,8 +397,8 @@ pub fn validar_uso_tema(valor: &str) -> Result<(), String> {
 
 /// Diz se o objeto ganha `objectName` (e entra no mapa): tipo com
 /// maiúscula (não é propriedade agrupada como `anchors`), não é
-/// `Component` (o QML só aceita `id` nele) nem `StyleHints` (dicas para o
-/// estilo do pai, como a cor de fundo: grupo de propriedades, não peça) e
+/// `Component` (o QML só aceita `id` nele) nem `StyleHints`/`ThemeSettings`
+/// (estilo e tema do pai: configuração, não peça) e
 /// ainda não tem `objectName`.
 ///
 /// O canvas usa a mesma regra para contar irmãos (QML enxerga só os
@@ -410,7 +410,7 @@ pub fn marcavel(objeto: &QmlObject) -> bool {
         .chars()
         .next()
         .is_some_and(|c| c.is_uppercase());
-    let proibido = matches!(objeto.type_name.as_str(), "Component" | "StyleHints");
+    let proibido = matches!(objeto.type_name.as_str(), "Component" | "StyleHints" | "ThemeSettings");
     let ja_tem = objeto.props.iter().any(|p| p.name == "objectName");
     eh_objeto && !proibido && !ja_tem
 }
@@ -470,13 +470,13 @@ mod testes {
         assert_eq!(source.controle, "arquivo");
     }
 
-    /// `StyleHints` é grupo de propriedades do pai: fora da Árvore e do
-    /// mapa do canvas, como `anchors { }`.
+    /// `StyleHints` e `ThemeSettings` são configuração do pai: fora da
+    /// Árvore e do mapa do canvas, como `anchors { }`.
     #[test]
     fn style_hints_nao_e_peca() {
         let doc = crate::qml_source::parse(
             std::path::Path::new("x.qml"),
-            "import Lomiri.Components 1.3\nTextField {\n    StyleHints {\n        backgroundColor: \"red\"\n    }\n}\n",
+            "import Lomiri.Components 1.3\nTextField {\n    theme: ThemeSettings {\n        name: \"x\"\n    }\n    StyleHints {\n        backgroundColor: \"red\"\n    }\n}\n",
         )
         .expect("parse");
         let marcados: Vec<_> = doc.objects.iter().filter(|o| marcavel(o)).map(|o| o.type_name.clone()).collect();
@@ -491,6 +491,24 @@ mod testes {
             .propriedade("TextField", "StyleHints.backgroundColor")
             .expect("cor de fundo");
         assert_eq!((p.secao.as_str(), p.tipo.as_str(), p.controle.as_str()), ("Estilo do tema", "cor", "cor"));
+    }
+
+    /// Toda peça do Lomiri com estilo (herda o StyledItem) oferece o Tema
+    /// deste componente: claro ou escuro só nela (`theme: ThemeSettings`).
+    #[test]
+    fn tema_deste_componente() {
+        let cat = catalogo_repo();
+        for tipo in [
+            "ActivityIndicator", "BottomEdge", "Button", "CheckBox", "ComboButton", "ListItem",
+            "Page", "PageHeader", "ProgressBar", "ScrollView", "Sections", "Slider", "Switch",
+            "TextArea", "TextField",
+        ] {
+            let p = cat.propriedade(tipo, "theme").unwrap_or_else(|| panic!("{tipo}"));
+            assert_eq!((p.secao.as_str(), p.tipo.as_str(), p.controle.as_str()),
+                       ("Estilo do tema", "tema", "lista"), "{tipo}");
+            assert_eq!(p.opcoes, ["Ambiance", "SuruDark"], "{tipo}");
+        }
+        assert!(cat.propriedade("Label", "theme").is_none(), "Label não tem estilo");
     }
 
     /// Cores do estilo do tema que o Lomiri deixa trocar pelo `StyleHints`

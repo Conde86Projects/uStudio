@@ -132,6 +132,30 @@ static bool cenario(const QString &cena, const QString &nome, const QStringList 
             QTest::keyClick(&view, Qt::Key_Return);
         }
         QTest::qWait(100);
+    } else if (nome == "tema-claro") {
+        // Tema do componente: mostra "Claro (Ambiance)" e troca pela lista.
+        raiz->setProperty("chaveSel", "us:A.qml#5");
+        QTest::qWait(100);
+        QVariant v;
+        QMetaObject::invokeMethod(raiz, "temaMostrado", Q_RETURN_ARG(QVariant, v));
+        if (v.toString() != "Claro (Ambiance)") {
+            printf("FAIL %s: mostrou [%s]\n", qPrintable(nome), qPrintable(v.toString()));
+            return false;
+        }
+        QVariant s;
+        QMetaObject::invokeMethod(raiz, "seletorDoTema", Q_RETURN_ARG(QVariant, s));
+        QQuickItem *sel = qobject_cast<QQuickItem *>(s.value<QObject *>());
+        if (!sel) { printf("FAIL %s: seletor não achado\n", qPrintable(nome)); return false; }
+        QTest::mouseClick(&view, Qt::LeftButton, {}, centro(sel));
+        QTest::qWait(150);
+        QVariant o;
+        QMetaObject::invokeMethod(raiz, "opcoesAbertas", Q_RETURN_ARG(QVariant, o), Q_ARG(QVariant, s));
+        QList<QQuickItem *> opcoes;
+        for (auto &x : o.toList())
+            if (auto *it = qobject_cast<QQuickItem *>(x.value<QObject *>())) opcoes << it;
+        if (opcoes.size() < 2) { printf("FAIL %s: %d opções\n", qPrintable(nome), int(opcoes.size())); return false; }
+        QTest::mouseClick(&view, Qt::LeftButton, {}, centro(opcoes[1]));
+        QTest::qWait(100);
     } else if (nome == "desfazer") {
         digitar("Vai");
         QTest::mouseClick(&view, Qt::LeftButton, {}, centro(desfazer));
@@ -250,6 +274,7 @@ int main(int argc, char **argv) {
     ok &= cenario(cena, "opcoes-tirar", {"us:A.qml#3:model=Rio"});
     ok &= amostrasDoTema(cena);
     ok &= coresFixas(cena);
+    ok &= cenario(cena, "tema-claro", {"us:A.qml#5:theme=SuruDark"});
     ok &= objetoEditado(cena);
     return ok ? 0 : 1;
 }

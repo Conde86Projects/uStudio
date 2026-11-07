@@ -27,6 +27,10 @@ O que o painel de Propriedades ([telas.md T3.4](telas.md#t34-propriedades)) most
 
 Os marcados com ✓ no índice já estão no catálogo; os demais entram nele conforme o MVP ([designer.md §5](designer.md#5-catálogo-de-componentes-mvp)).
 
+## Tema deste componente
+
+As peças do Lomiri com estilo (Indicador de atividade, Borda inferior, Botão, Caixa de opção, Botão combinado, Item de lista, Página, Cabeçalho, Barra de progresso, Visão rolável, Seções, Controle deslizante, Interruptor, Área de texto e Campo de texto) têm, no Estilo do tema, a linha **Tema deste componente** (`theme`, tipo `tema`, lista Claro/Escuro, padrão: o tema do app). Ela grava `theme: ThemeSettings { name: "Lomiri.Components.Themes.Ambiance" }` (ou `SuruDark`) só naquela peça: tudo que o tema pinta nela segue o tema escolhido — por exemplo, um campo claro numa página escura, com o texto de ajuda legível (a cor dele vem do tema e não tem propriedade própria). O ↺ tira o binding e a peça volta ao tema do app. No Campo e na Área de texto, a **Cor do texto de ajuda** mora no mesmo `ThemeSettings`: o Lomiri pinta o texto de ajuda pela paleta do tema (`normal.baseText`), então o uStudio grava `theme: ThemeSettings { name: parentTheme.name; palette: Palette { normal.baseText: "#000000" } }` (com `name` do tema escolhido, se houver) e acrescenta `import Lomiri.Components.Themes 1.3`, onde mora o `Palette`. `parentTheme.name` mantém a peça no tema do app; só aquela cor muda.
+
 ## Campos de id
 
 Linhas do tipo `id` (Área de dispensa do Diálogo e do Balão, Alvo da seta do Balão) guardam o id de outro objeto. O painel lista os ids da página, menos o do próprio objeto, e recusa gravar um id que não existe ("não há objeto com id … nesta página"): o nome cru de um objeto inexistente impedia a página de abrir.
@@ -192,6 +196,8 @@ Herda de: ActionItem (UCActionItem) → StyledItem (UCStyledItemBase) → Item (
 | Avançado | Rolagem automática | `autoScroll` | bool | interruptor |  | true |
 | Estilo do tema | Cor da borda | `StyleHints.borderColor` | cor | cor |  | do tema |
 | Estilo do tema | Cor do erro | `StyleHints.errorColor` | cor | cor |  | do tema |
+| Estilo do tema | Cor do texto de ajuda | `theme.palette.normal.baseText` | cor | cor |  | do tema |
+| Estilo do tema | Tema deste componente | `theme` | tema | lista | Ambiance, SuruDark | do app |
 
 Cores com `StyleHints.` (aqui e no Interruptor, Caixa de opção, Controle deslizante, Barra de progresso e Área de texto) vêm do estilo do tema do Lomiri. Cor de fundo: o TextField não tem propriedade de fundo; quem pinta é o estilo do tema (`TextAreaStyle.backgroundColor`). O uStudio grava no filho `StyleHints { backgroundColor: … }`: cria o filho na primeira gravação, troca dentro dele nas seguintes e o apaga quando o ↺ tira a última dica. O `StyleHints` não aparece na Árvore (é dica para o estilo, não peça).
 
@@ -224,6 +230,8 @@ Herda de: StyledItem (UCStyledItemBase) → Item (QQuickItem). Aceita filhos: n�
 | Estilo do tema | Cor de fundo | `StyleHints.backgroundColor` | cor | cor |  | do tema |
 | Estilo do tema | Cor da borda | `StyleHints.borderColor` | cor | cor |  | do tema |
 | Estilo do tema | Cor do erro | `StyleHints.errorColor` | cor | cor |  | do tema |
+| Estilo do tema | Cor do texto de ajuda | `theme.palette.normal.baseText` | cor | cor |  | do tema |
+| Estilo do tema | Tema deste componente | `theme` | tema | lista | Ambiance, SuruDark | do app |
 
 ### CheckBox · Caixa de seleção
 Herda de: CheckBox (1.3/CheckBox.qml) → AbstractButton → ActionItem → StyledItem → Item. Aceita filhos: não. Sinais úteis: checkedChanged, clicked, triggered(value). Fonte: Lomiri/Components/1.3/CheckBox.qml; Lomiri/Components/plugins.qmltypes; Themes/Ambiance/1.3/CheckBoxStyle.qml (desenha o text ao lado da caixa).

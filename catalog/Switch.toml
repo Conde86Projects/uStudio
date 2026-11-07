@@ -71,3 +71,14 @@ tipo = "cor"
 secao = "Estilo do tema"
 controle = "cor"
 padrao = "do tema"
+
+# Tema só desta peça (claro ou escuro), por cima do tema do app: grava
+# `theme: ThemeSettings { name: "Lomiri.Components.Themes.<valor>" }`.
+[[propriedades]]
+nome = "theme"
+rotulo = "Tema deste componente"
+tipo = "tema"
+secao = "Estilo do tema"
+controle = "lista"
+opcoes = ["Ambiance", "SuruDark"]
+padrao = "do app"
