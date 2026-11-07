@@ -335,7 +335,7 @@ O ◐ da barra lateral (ou "Cores do app (painel de Tema)…" no menu `☀/☾ �
 | Tema do app: ☀ Claro / ☾ Escuro | A base do tema do app (`theme.name` no `MainView`), a mesma do menu do canvas |
 | Começar de… | Paletas prontas (Ubuntu, Oceano, Floresta): grava as 11 cores sugeridas de uma vez, num passo só do Desfazer. A marca muda; texto, fundos e status são legíveis no claro e no escuro |
 | Marca · Texto · Fundos · Status | As cores sugeridas (Primária, Secundária, Destaque · Texto principal e secundário · Fundo principal e secundário, Campo · Sucesso, Erro, Aviso), cada uma com o nome que as peças usam (`Theme.textoPrincipal`) |
-| Linha de cor | Amostra e hex do **claro**; ◐ separa e mostra também o hex do **escuro**; = volta a um valor só nos dois. Enter grava. Sem valor ainda, o primeiro hex vale para os dois. "Onde usa" abre a busca |
+| Linha de cor | Amostra e hex do **claro**; ◐ separa e mostra também o hex do **escuro**; = volta a um valor só nos dois (a dica desses botões abre à esquerda, dentro do painel). Enter grava. Sem valor ainda, o primeiro hex vale para os dois. "Onde usa" abre a busca |
 | Personalizadas | As cores do `Theme.qml` fora dos grupos: o nome é editável (renomeia com os usos); "+ Cor" cria uma (nome e `#rrggbb`) |
 | Nova paleta | Avançado: um conjunto `nome=valor` gravado de uma vez (cores e raios) |
 

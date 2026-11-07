@@ -24,6 +24,9 @@ Item {
     // Dica ao passar o mouse (botões só com ícone).
     property string dica: ""
     property bool dicaAbaixo: false
+    // Botão na borda direita de um painel: a dica abre à esquerda (à
+    // direita sairia do painel e ficaria cortada).
+    property bool dicaEsquerda: false
 
     implicitWidth: rotulo.implicitWidth + 16
     implicitHeight: 26
@@ -75,7 +78,7 @@ Item {
         z: 50
         // Na barra de cima a dica desce, alinhada à direita do botão (ao
         // lado cobriria o vizinho); no trilho, abre ao lado.
-        x: botao.dicaAbaixo ? botao.width - width : botao.width + 6
+        x: botao.dicaAbaixo ? botao.width - width : (botao.dicaEsquerda ? -width - 6 : botao.width + 6)
         y: botao.dicaAbaixo ? botao.height + 4 : (botao.height - height) / 2
         width: textoDica.implicitWidth + 12
         height: 24

@@ -279,6 +279,7 @@ Column {
                 text: linha.igual ? "◐" : "="
                 corTexto: estilo.elo
                 dica: linha.igual ? "Um valor no claro e outro no escuro" : "Mesmo valor nos dois temas"
+                dicaEsquerda: true
                 onClicked: {
                     linha.igual = !linha.igual;
                     // Voltando a um valor só, grava o do claro nos dois.
