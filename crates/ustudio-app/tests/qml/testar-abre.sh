@@ -10,7 +10,7 @@ trap 'rm -rf "$SAIDA"' EXIT
 cd "$RAIZ"
 cargo build -q -p ustudio-app 2>/dev/null || { echo "FAIL build"; exit 1; }
 reprovado=0
-for tela in designer inicio ambiente novo busca dispositivos emulador ajustes console mapa padroes; do
+for tela in designer inicio ambiente novo busca dispositivos emulador ajustes console mapa padroes cores; do
     arg="--tela=$tela"
     [ "$tela" = designer ] && arg=""
     log="$SAIDA/$tela.log"

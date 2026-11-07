@@ -318,7 +318,7 @@ Window {
         else if (nome === "console") consola.visivel = true;
         else if (nome === "mapa") { modo = "mapa"; roteiro.recarregar(); }
         else if (nome === "padroes") secaoPadroes.aberto = true;
-        else if (nome === "cores") coresProjeto.visible = true;
+        else if (nome === "cores") janela.irPara("tema");
     }
 
     Timer {
@@ -420,10 +420,12 @@ Window {
         z: -1
     }
 
-    // Barra lateral (doc/telas.md T1/T4): Início, Designer, Dispositivos e
-    // Configurações; a tela atual fica marcada.
+    // Barra lateral (doc/telas.md T1/T4): Início, Designer, Tema,
+    // Dispositivos e Configurações; a tela atual fica marcada. O Tema é o
+    // designer com o painel de Tema no lugar de Páginas/Árvore/Paleta.
+    property bool painelTema: false
     property string vista: telaInicio.visible ? "inicio"
-                         : (dispositivos.visible ? "dispositivos" : "designer")
+                         : (dispositivos.visible ? "dispositivos" : (painelTema ? "tema" : "designer"))
 
     // Volta ao Início guardando antes a miniatura da página aberta (o
     // cartão do projeto nos recentes mostra a tela de verdade).
@@ -439,8 +441,9 @@ Window {
     }
 
     function irPara(qual) {
-        // Sem projeto aberto não há o que desenhar: o Designer fica parado.
-        if (qual === "designer" && fonte === "") return;
+        // Sem projeto aberto não há o que desenhar: Designer e Tema param.
+        if ((qual === "designer" || qual === "tema") && fonte === "") return;
+        painelTema = qual === "tema";
         if (qual !== "inicio") telaInicio.fechar();
         if (qual !== "dispositivos") dispositivos.fechar();
         if (qual === "inicio" && !telaInicio.visible) abrirInicio();
@@ -476,6 +479,7 @@ Window {
                 model: [
                     { qual: "inicio", icone: "⌂", nome: "Início" },
                     { qual: "designer", icone: "✎", nome: "Designer" },
+                    { qual: "tema", icone: "◐", nome: "Tema" },
                     { qual: "dispositivos", icone: "▣", nome: "Dispositivos" }
                 ]
                 delegate: Item {
@@ -489,8 +493,8 @@ Window {
                         color: estilo.acento
                     }
                     BotaoPlano {
-                        // Designer sem projeto: apagado, e a dica diz o porquê.
-                        readonly property bool semProjeto: modelData.qual === "designer" && fonte === ""
+                        // Designer e Tema sem projeto: apagados, e a dica diz o porquê.
+                        readonly property bool semProjeto: (modelData.qual === "designer" || modelData.qual === "tema") && fonte === ""
                         anchors.centerIn: parent
                         width: 40
                         height: 40
@@ -499,7 +503,7 @@ Window {
                         corTexto: semProjeto ? estilo.textoApagado
                                  : (janela.vista === modelData.qual ? estilo.acento : estilo.textoSecundario)
                         opacity: semProjeto ? 0.5 : 1
-                        dica: semProjeto ? "Designer: abra ou crie um projeto primeiro" : modelData.nome
+                        dica: semProjeto ? modelData.nome + ": abra ou crie um projeto primeiro" : modelData.nome
                         onClicked: janela.irPara(modelData.qual)
                     }
                 }
@@ -768,7 +772,25 @@ Window {
                 Column {
                     width: esquerda.availableWidth
 
+                    // Painel de Tema (barra lateral ◐): cores do app no
+                    // claro e no escuro, no lugar de Páginas/Árvore/Paleta.
                     Secao {
+                        visible: janela.painelTema
+                        width: parent.width
+                        titulo: "Tema"
+                        Tema {
+                            id: tema
+                            x: 8
+                            width: parent.width - 16
+                            comTitulo: false
+                            ponte: ponte
+                            busca: busca
+                            temaBase: janela.temaBase
+                            onEscolherTema: janela.escolherTema(nome)
+                        }
+                    }
+                    Secao {
+                        visible: !janela.painelTema
                         width: parent.width
                         titulo: "Páginas"
                         Paginas {
@@ -779,6 +801,7 @@ Window {
                         }
                     }
                     Secao {
+                        visible: !janela.painelTema
                         width: parent.width
                         titulo: "Árvore"
                         Arvore {
@@ -790,6 +813,7 @@ Window {
                         }
                     }
                     Secao {
+                        visible: !janela.painelTema
                         width: parent.width
                         titulo: "Paleta"
                         Paleta {
@@ -920,8 +944,8 @@ Window {
                                 }
                             }
                             ItemMenu {
-                                text: "Editar cores do projeto…"
-                                onTriggered: coresProjeto.visible = true
+                                text: "Cores do app (painel de Tema)…"
+                                onTriggered: janela.irPara("tema")
                             }
                         }
                     }
@@ -1180,7 +1204,7 @@ Window {
         // pessoa não veria o que sumiu.
         enabled: modo === "canvas" && vista === "designer" && camada.chaveSel !== ""
                  && !busca.visible && !ajustes.visible && !novo.visible && !ambiente.visible
-                 && !coresProjeto.visible && !emulador.visible
+                 && !emulador.visible
                  && !(janela.activeFocusItem && janela.activeFocusItem.hasOwnProperty("cursorPosition"))
         onActivated: camada.excluirSelecionado()
     }
@@ -1328,29 +1352,6 @@ Window {
         aoNovo: function() { novo.abrir(); }
         aoModelo: function(qual) { novo.abrir(qual); }
         aoAmbiente: function() { ambiente.abrir(); }
-    }
-
-    // Cores do projeto (T3.7): as do `qml/Theme.qml`.
-    Dialogo {
-        id: coresProjeto
-        anchors.fill: parent
-        titulo: "Cores do projeto"
-        largura: 460
-        onPedeFechar: visible = false
-        Tema {
-            id: tema
-            width: parent.width
-            ponte: ponte
-            busca: busca
-            onBuscou: coresProjeto.visible = false
-        }
-        acoes: [
-            BotaoPlano {
-                text: "Fechar"
-                primario: true
-                onClicked: coresProjeto.visible = false
-            }
-        ]
     }
 
     Configuracoes {

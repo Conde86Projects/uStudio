@@ -648,6 +648,8 @@ pub fn tema_cores_em(estado: &EstadoCanvas) -> Result<Vec<CorTema>, String> {
         .objeto(doc.root)
         .props
         .iter()
+        // `escuro` diz o tema (o Main.qml liga), não é cor.
+        .filter(|p| p.name != "escuro")
         .map(|p| CorTema {
             nome: p.name.clone(),
             valor: p.text.clone(),
@@ -696,26 +698,12 @@ fn validar_hex(valor: &str) -> Result<(), String> {
 pub fn tema_criar_em(estado: &mut EstadoCanvas, nome: &str, valor: &str) -> Result<String, String> {
     validar_cor(nome)?;
     validar_hex(valor)?;
-    let caminho = caminho_tema(estado);
-    if !caminho.is_file() {
-        let esqueleto = "import QtQuick 2.15\n\nQtObject {\n}\n";
-        parse(&caminho, esqueleto).map_err(|e| format!("molde: {e}"))?;
-        std::fs::write(&caminho, esqueleto).map_err(|e| format!("gravar: {e}"))?;
-    }
-    let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
-    let doc = parse(&caminho, &texto).map_err(|e| format!("tema: {e}"))?;
-    if doc.objeto(doc.root).props.iter().any(|p| p.name == nome) {
+    if tema_cores_em(estado)?.iter().any(|c| c.nome == nome) {
         return Err(format!("cor já existe: {nome}"));
     }
-    let alvo = alvo_arquivo(&caminho, &doc);
-    // Cor nova é declaração (`property color nome:`): o nome vai literal e
-    // o `apply` revalida; o parser lê de volta como `nome`.
-    let op = ustudio_core::qml_source::EditOp::SetProperty {
-        obj: doc.referencia(doc.root),
-        name: format!("property color {nome}"),
-        value: format!("\"{valor}\""),
-    };
-    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    // Pelo mesmo caminho do painel de Tema: o Theme.qml sai singleton (sem
+    // isso, `Theme.x` na página é `undefined`).
+    tema_definir_em(estado, &[(nome.to_string(), valor.to_string(), valor.to_string())])?;
     Ok(nome.to_string())
 }
 
@@ -802,6 +790,218 @@ pub fn tema_renomear_em(
         registrar(estado, caminho, novo_texto)?;
     }
     Ok(novo.to_string())
+}
+
+/// Valor de uma cor do app no claro e no escuro: `escuro ? "#E" : "#C"`
+/// ou um valor só (`"#X"`, igual nos dois). Referência fica crua.
+fn cor_dupla(texto: &str) -> (String, String) {
+    let t = texto.trim();
+    if let Some(resto) = t.strip_prefix("escuro") {
+        if let Some((e, c)) = resto.trim_start().strip_prefix('?').and_then(|r| r.split_once(':')) {
+            return (sem_aspas(c.trim()), sem_aspas(e.trim()));
+        }
+    }
+    (sem_aspas(t), sem_aspas(t))
+}
+
+/// Cores do app: `(nome, claro, escuro)` na ordem do `Theme.qml` (sem o
+/// `escuro`, que diz o tema). Sem arquivo, vazio.
+pub fn tema_cores_app_em(estado: &EstadoCanvas) -> Result<Vec<(String, String, String)>, String> {
+    Ok(tema_cores_em(estado)?
+        .into_iter()
+        .map(|c| {
+            let (claro, escuro) = cor_dupla(&c.valor);
+            (c.nome, claro, escuro)
+        })
+        .collect())
+}
+
+/// Deixa o `Theme.qml` pronto para as páginas: singleton (`pragma` +
+/// `qmldir`) com `property bool escuro`, e o `Main.qml` ligando o `escuro`
+/// ao tema do app. Sem isso, `Theme.x` na página dá `undefined`.
+fn garantir_tema_singleton(estado: &mut EstadoCanvas) -> Result<(), String> {
+    use ustudio_core::qml_source::EditOp;
+    let caminho = caminho_tema(estado);
+    if !caminho.is_file() {
+        let esqueleto = "pragma Singleton\nimport QtQuick 2.15\n\nQtObject {\n    property bool escuro: false\n}\n";
+        parse(&caminho, esqueleto).map_err(|e| format!("molde: {e}"))?;
+        crate::sessao::gravar_atomico(&caminho, esqueleto).map_err(|e| format!("gravar: {e}"))?;
+    } else {
+        let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
+        let mut novo = if texto.contains("pragma Singleton") {
+            texto.clone()
+        } else {
+            format!("pragma Singleton\n{texto}")
+        };
+        let doc = parse(&caminho, &novo).map_err(|e| format!("tema: {e}"))?;
+        if !doc.objeto(doc.root).props.iter().any(|p| p.name == "escuro") {
+            let op = EditOp::SetProperty {
+                obj: doc.referencia(doc.root),
+                name: "property bool escuro".to_string(),
+                value: "false".to_string(),
+            };
+            novo = ustudio_core::qml_source::apply(&doc, &op)
+                .and_then(|p| p.aplicar(&novo))
+                .map_err(|e| format!("tema: {e}"))?;
+        }
+        registrar(estado, &caminho, &novo)?;
+    }
+    let qmldir = estado.origem.join("qmldir");
+    let atual = std::fs::read_to_string(&qmldir).unwrap_or_default();
+    if !atual.lines().any(|l| l.split_whitespace().take(2).eq(["singleton", "Theme"])) {
+        let mut texto = atual;
+        if !texto.is_empty() && !texto.ends_with('\n') {
+            texto.push('\n');
+        }
+        texto.push_str("singleton Theme 1.0 Theme.qml\n");
+        crate::sessao::gravar_atomico(&qmldir, &texto).map_err(|e| format!("gravar qmldir: {e}"))?;
+    }
+    let main = caminho_main(estado);
+    if let Ok(texto) = std::fs::read_to_string(&main) {
+        if !texto.contains("target: Theme") {
+            let doc = parse(&main, &texto).map_err(|e| format!("Main: {e}"))?;
+            let op = EditOp::InsertObject {
+                parent: doc.referencia(doc.root),
+                index: 0,
+                snippet: "// O Theme.qml escolhe as cores do claro ou do escuro.\nBinding {\n    target: Theme\n    property: \"escuro\"\n    value: theme.name.indexOf(\"SuruDark\") >= 0\n}".to_string(),
+            };
+            let novo = ustudio_core::qml_source::apply(&doc, &op)
+                .and_then(|p| p.aplicar(&texto))
+                .map_err(|e| format!("Main: {e}"))?;
+            registrar(estado, &main, &novo)?;
+        }
+    }
+    Ok(())
+}
+
+/// Grava cores do app `(nome, claro, escuro)` num passo só do desfazer:
+/// cria ou troca cada uma; iguais viram um valor só.
+pub fn tema_definir_em(
+    estado: &mut EstadoCanvas,
+    itens: &[(String, String, String)],
+) -> Result<(), String> {
+    use ustudio_core::qml_source::EditOp;
+    for (nome, claro, escuro) in itens {
+        validar_cor(nome)?;
+        if nome == "escuro" {
+            return Err("nome reservado: escuro".to_string());
+        }
+        validar_hex(claro)?;
+        validar_hex(escuro)?;
+    }
+    garantir_tema_singleton(estado)?;
+    let caminho = caminho_tema(estado);
+    let mut texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
+    for (nome, claro, escuro) in itens {
+        let doc = parse(&caminho, &texto).map_err(|e| format!("tema: {e}"))?;
+        let existe = doc.objeto(doc.root).props.iter().any(|p| p.name == *nome);
+        let valor = if claro.eq_ignore_ascii_case(escuro) {
+            format!("\"{claro}\"")
+        } else {
+            format!("escuro ? \"{escuro}\" : \"{claro}\"")
+        };
+        let op = EditOp::SetProperty {
+            obj: doc.referencia(doc.root),
+            name: if existe { nome.clone() } else { format!("property color {nome}") },
+            value: valor,
+        };
+        texto = ustudio_core::qml_source::apply(&doc, &op)
+            .and_then(|p| p.aplicar(&texto))
+            .map_err(|e| format!("tema: {e}"))?;
+    }
+    registrar(estado, &caminho, &texto)
+}
+
+/// Grava pelo `PRONTO`: registros `nome|claro|escuro` separados por
+/// U+001E (`"ok"` ou `"erro: …"`).
+pub fn tema_definir(registros: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    let mut itens = Vec::new();
+    for registro in quebrar_registros(registros) {
+        let p: Vec<&str> = registro.split('|').map(str::trim).collect();
+        if p.len() != 3 {
+            return format!("erro: cor inválida (nome|claro|escuro): {registro}");
+        }
+        itens.push((p[0].to_string(), p[1].to_string(), p[2].to_string()));
+    }
+    match tema_definir_em(&mut guarda, &itens) {
+        Ok(()) => "ok".to_string(),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Paletas prontas do painel de Tema ("Começar de…"): a marca muda; texto,
+/// fundos e status são os mesmos (legíveis no claro e no escuro).
+/// Uma cor pronta: `(nome, claro, escuro)`.
+type CorPronta = (&'static str, &'static str, &'static str);
+const PRONTAS: &[(&str, &[CorPronta])] = &[
+    ("Ubuntu (laranja)", &[("primaria", "#E95420", "#E95420"), ("secundaria", "#77216F", "#9B4194"), ("destaque", "#19B6EE", "#19B6EE")]),
+    ("Oceano (azul)", &[("primaria", "#335280", "#19B6EE"), ("secundaria", "#0E8420", "#3EB34F"), ("destaque", "#F99B11", "#F99B11")]),
+    ("Floresta (verde)", &[("primaria", "#0E8420", "#3EB34F"), ("secundaria", "#5E2750", "#9B4194"), ("destaque", "#E95420", "#E95420")]),
+];
+const BASE_PRONTA: &[CorPronta] = &[
+    ("textoPrincipal", "#111111", "#FFFFFF"),
+    ("textoSecundario", "#5D5D5D", "#CDCDCD"),
+    ("fundoPrincipal", "#FFFFFF", "#111111"),
+    ("fundoSecundario", "#F7F7F7", "#3B3B3B"),
+    ("campo", "#FFFFFF", "#1E1E1E"),
+    ("sucesso", "#0E8420", "#3EB34F"),
+    ("erro", "#C7162B", "#ED3146"),
+    ("aviso", "#F99B11", "#F99B11"),
+];
+
+/// Nomes das paletas prontas com a cor primária (`"nome|#hex"`).
+pub fn tema_prontas() -> String {
+    PRONTAS
+        .iter()
+        .map(|(nome, cores)| format!("{nome}|{}", cores[0].1))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Grava a paleta pronta inteira num passo só do desfazer.
+pub fn tema_aplicar_pronta_em(estado: &mut EstadoCanvas, nome: &str) -> Result<(), String> {
+    let (_, marca) = PRONTAS
+        .iter()
+        .find(|(n, _)| *n == nome)
+        .ok_or_else(|| format!("paleta pronta desconhecida: {nome}"))?;
+    let itens: Vec<(String, String, String)> = marca
+        .iter()
+        .chain(BASE_PRONTA)
+        .map(|(n, c, e)| (n.to_string(), c.to_string(), e.to_string()))
+        .collect();
+    tema_definir_em(estado, &itens)
+}
+
+/// Aplica pelo `PRONTO` (`"ok"` ou `"erro: …"`).
+pub fn tema_aplicar_pronta(nome: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match tema_aplicar_pronta_em(&mut guarda, nome) {
+        Ok(()) => "ok".to_string(),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Cores do app pelo `PRONTO` (`"nome|claro|escuro"`, uma por linha).
+pub fn tema_cores_app() -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match tema_cores_app_em(&guarda) {
+        Ok(cores) => cores
+            .iter()
+            .map(|(n, c, e)| format!("{n}|{c}|{e}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Err(e) => format!("erro: {e}"),
+    }
 }
 
 /// Renomeia pelo `PRONTO` (`"ok|novo"` ou `"erro: …"`).
@@ -2580,11 +2780,11 @@ fn hash_fontes(raiz: &Path) -> Result<u64, String> {
 /// o canvas explica o porquê no lugar da página, sem ficar vazio.
 const MODELO_HOST: &str = r#"import QtQuick 2.12
 import Lomiri.Components 1.3
-
+@IMPORT_APP@
 StyledItem {
     id: raiz
     anchors.fill: parent
-@TEMA@    // A página montou? (`currentPage` fica null quando o QML dela não monta.)
+@TEMA@@ESCURO@    // A página montou? (`currentPage` fica null quando o QML dela não monta.)
     property bool paginaOk: false
     // Por que não montou (texto do erro do QML).
     property string motivo: ""
@@ -2737,7 +2937,26 @@ fn gerar_host(destino: &Path, pagina: &str, base: &str) -> Result<(), String> {
     } else {
         format!("    theme: ThemeSettings {{ name: \"Lomiri.Components.Themes.{base}\" }}\n")
     };
-    let host = MODELO_HOST.replace("@TEMA@", &tema).replace("@PAGINA@", pagina);
+    // Cores do app (`Theme.qml` singleton): o canvas não carrega o Main.qml,
+    // então liga aqui o `escuro` ao tema do projeto.
+    let com_cores = std::fs::read_to_string(destino.join("qml/qmldir"))
+        .is_ok_and(|t| t.lines().any(|l| l.split_whitespace().take(2).eq(["singleton", "Theme"])));
+    let (import_app, escuro) = if com_cores {
+        (
+            "import \"qml\" as App\n".to_string(),
+            format!(
+                "    Binding {{ target: App.Theme; property: \"escuro\"; value: {} }}\n",
+                base == "SuruDark"
+            ),
+        )
+    } else {
+        (String::new(), String::new())
+    };
+    let host = MODELO_HOST
+        .replace("@IMPORT_APP@", &import_app)
+        .replace("@TEMA@", &tema)
+        .replace("@ESCURO@", &escuro)
+        .replace("@PAGINA@", pagina);
     std::fs::write(destino.join("Host.qml"), host).map_err(|e| format!("gravar Host: {e}"))?;
     Ok(())
 }
@@ -3689,6 +3908,13 @@ fn forma_e_valor(
         },
         ValueKind::PaletteRole => par("papel", texto),
         ValueKind::Expression => {
+            // Cor do app (`Theme.textoPrincipal`): nome, como um papel do tema.
+            let cor_do_app = texto
+                .strip_prefix("Theme.")
+                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c == '_' || c.is_ascii_alphanumeric()));
+            if cor_do_app {
+                return par("papel", texto);
+            }
             if let Some(dentro) = traduzido(texto) {
                 par("traduzido", &dentro)
             } else if linha.opcoes.iter().any(|o| o == texto) {
@@ -4810,6 +5036,18 @@ pub fn definir_em(
         let rotulo = rotulo_atual()?;
         return Ok((chave.to_string(), rotulo));
     }
+    // Cor do app (`Theme.x`) numa página fora de `qml/`: o singleton mora
+    // lá, e a página precisa do `import ".."` (sem ele, `undefined`).
+    let import_tema = if valor.trim_start().starts_with("Theme.") {
+        alvo.caminho
+            .parent()
+            .and_then(|d| d.strip_prefix(&estado.origem).ok())
+            .map(|rel| rel.components().count())
+            .filter(|n| *n > 0)
+            .and_then(|n| edicao_import(&doc.text, &format!("import \"{}\"", vec![".."; n].join("/"))))
+    } else {
+        None
+    };
     let op = match alvo_ancora(&doc, obj, nome) {
         Some((destino, nome_destino)) => EditOp::SetProperty {
             obj: destino,
@@ -4826,9 +5064,18 @@ pub fn definir_em(
             }
         }
     };
-    // A mesma propriedade gravada em pausas pelo painel é um passo só.
-    let mescla = format!("{chave}|{nome}");
-    aplicar_e_gravar_mesclando(estado, &alvo, &op, &mescla)?;
+    if let Some((pos, _, linha)) = import_tema {
+        // O import vai junto, no mesmo passo do desfazer.
+        let mut novo = ustudio_core::qml_source::apply(&doc, &op)
+            .and_then(|p| p.aplicar(&doc.text))
+            .map_err(|e| format!("editar: {e}"))?;
+        novo.insert_str(pos, &linha);
+        registrar(estado, &alvo.caminho, &novo)?;
+    } else {
+        // A mesma propriedade gravada em pausas pelo painel é um passo só.
+        let mescla = format!("{chave}|{nome}");
+        aplicar_e_gravar_mesclando(estado, &alvo, &op, &mescla)?;
+    }
     let rotulo = estado
         .mapa
         .get(chave)

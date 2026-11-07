@@ -17,6 +17,7 @@ Item {
     property alias unidade: painel.unidade
     // Tema do projeto (Ambiance/SuruDark), que o main.qml repassa ao painel.
     property alias temaBase: painel.temaBase
+    property alias coresApp: ponteFalsa.coresApp
 
     QtObject {
         id: ponteFalsa
@@ -42,6 +43,9 @@ Item {
         }
         function renomear_id(chave, novo) { registrar(chave + ":id=" + novo); return "ok|" + chave + "|rótulo"; }
         function tema_cores() { return ""; }
+        // Cores do app (painel de Tema): vazio até o cenário pôr alguma.
+        property string coresApp: ""
+        function tema_cores_app() { return coresApp; }
         function sinais(chave) { return ""; }
         function descrever(chave) {
             if (chave === "us:A.qml#1") return "enterButton · Button · A.qml:27";
@@ -91,6 +95,14 @@ Item {
         for (var i = 0; i < cores.length; i++)
             s.push(cores[i].grupo ? "[" + cores[i].grupo + "]" : cores[i].nome + "=" + cores[i].valor);
         return s.join("|");
+    }
+    // A primeira opção depois de um grupo: nome=valor@amostra.
+    function primeiraDoGrupo(grupo) {
+        var cores = painel.coresDisponiveis(0);
+        for (var i = 0; i < cores.length - 1; i++)
+            if (cores[i].grupo === grupo)
+                return cores[i + 1].nome + "=" + cores[i + 1].valor + "@" + String(cores[i + 1].amostra);
+        return "";
     }
     // O nome que o seletor de cor mostra para o valor gravado.
     function corMostrada() {

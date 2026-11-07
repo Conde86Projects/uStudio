@@ -136,6 +136,24 @@ pub mod ponte {
             framework: QString,
         ) -> QString;
 
+        /// Cores do app no claro e no escuro (`"nome|claro|escuro"`, uma
+        /// por linha).
+        #[qinvokable]
+        fn tema_cores_app(self: Pin<&mut Self>) -> QString;
+
+        /// Grava cores do app (registros `nome|claro|escuro` por U+001E)
+        /// num passo só (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn tema_definir(self: Pin<&mut Self>, registros: QString) -> QString;
+
+        /// Paletas prontas do painel de Tema (`"nome|#primaria"`).
+        #[qinvokable]
+        fn tema_prontas(self: Pin<&mut Self>) -> QString;
+
+        /// Grava a paleta pronta (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn tema_aplicar_pronta(self: Pin<&mut Self>, nome: QString) -> QString;
+
         /// Cria a cor (`"ok|nome"` ou `"erro: …"`).
         #[qinvokable]
         fn tema_criar(self: Pin<&mut Self>, nome: QString, valor: QString) -> QString;
@@ -1552,6 +1570,34 @@ impl ponte::Ponte {
     /// Cores do projeto (T39).
     pub fn tema_cores(self: Pin<&mut Self>) -> QString {
         QString::from(&crate::stage::tema_cores())
+    }
+
+    /// Cores do app no claro e no escuro (painel de Tema).
+    pub fn tema_cores_app(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::tema_cores_app())
+    }
+
+    /// Grava cores do app num passo só (painel de Tema).
+    pub fn tema_definir(mut self: Pin<&mut Self>, registros: QString) -> QString {
+        let r = crate::stage::tema_definir(&String::from(&registros));
+        if r == "ok" {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Paletas prontas (painel de Tema).
+    pub fn tema_prontas(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::tema_prontas())
+    }
+
+    /// Grava a paleta pronta (painel de Tema).
+    pub fn tema_aplicar_pronta(mut self: Pin<&mut Self>, nome: QString) -> QString {
+        let r = crate::stage::tema_aplicar_pronta(&String::from(&nome));
+        if r == "ok" {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
     }
 
     /// Cria a cor (T39).

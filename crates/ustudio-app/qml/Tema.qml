@@ -1,9 +1,10 @@
 import QtQuick 2.15
 import Lomiri.Components 1.3
 
-// Cores do projeto (T3.7, T39): as cores do `qml/Theme.qml` (cria, renomeia
-// com os usos, "usos" abre a busca filtrada). A base (Ambiance/SuruDark)
-// fica no menu de tema ao lado do aparelho, na barra do canvas.
+// Painel de Tema (barra lateral): o tema do app (claro/escuro) e as cores
+// do app no `qml/Theme.qml`, cada uma com o valor do claro e do escuro.
+// As peças usam a cor pelo nome (`Theme.textoPrincipal`) e ela obedece nos
+// dois temas. "Começar de…" grava uma paleta pronta num passo só.
 Column {
     id: tema
     // Tema Global: a única fonte de tokens da ferramenta.
@@ -11,103 +12,151 @@ Column {
         id: estilo
     }
 
-    spacing: 8
+    spacing: 10
 
-    // Mantido por compatibilidade (o título vem do diálogo).
+    // Mantido por compatibilidade (o título vem de quem mostra o painel).
     property bool comTitulo: true
     property var ponte: null
     property var busca: null
+    // Tema do app ("Ambiance", "SuruDark" ou "" = padrão claro).
+    property string temaBase: ""
     property string erro: ""
-    // "Onde usa" abriu a busca (quem mostra o painel se fecha para ela).
+    // "Onde usa" abriu a busca.
     signal buscou()
+    // Pede ao main.qml a troca do tema do app (grava no Main.qml).
+    signal escolherTema(string nome)
+
+    // Cores sugeridas, por grupo: o nome é o que as peças usam (`Theme.x`).
+    readonly property var grupos: [
+        { titulo: "Marca", cores: [
+            { nome: "primaria", rotulo: "Primária" },
+            { nome: "secundaria", rotulo: "Secundária" },
+            { nome: "destaque", rotulo: "Destaque" } ] },
+        { titulo: "Texto", cores: [
+            { nome: "textoPrincipal", rotulo: "Texto principal" },
+            { nome: "textoSecundario", rotulo: "Texto secundário" } ] },
+        { titulo: "Fundos", cores: [
+            { nome: "fundoPrincipal", rotulo: "Fundo principal" },
+            { nome: "fundoSecundario", rotulo: "Fundo secundário" },
+            { nome: "campo", rotulo: "Campo" } ] },
+        { titulo: "Status", cores: [
+            { nome: "sucesso", rotulo: "Sucesso" },
+            { nome: "erro", rotulo: "Erro" },
+            { nome: "aviso", rotulo: "Aviso" } ] }
+    ]
+
+    // nome → { claro, escuro } das cores do Theme.qml.
+    property var valores: lerCores(ponte ? ponte.versao : 0)
+
+    // ── Tema do app ─────────────────────────────────────────────────────
+    Text {
+        text: "Tema do app"
+        color: estilo.textoSecundario
+        font.pixelSize: estilo.tamanhoMiudo
+    }
+    Row {
+        spacing: 6
+        Repeater {
+            model: [{ q: "Ambiance", nome: "☀ Claro" }, { q: "SuruDark", nome: "☾ Escuro" }]
+            delegate: BotaoPlano {
+                objectName: "temaApp:" + modelData.q
+                readonly property bool ativo: (tema.temaBase === "" ? "Ambiance" : tema.temaBase) === modelData.q
+                text: modelData.nome
+                corTexto: ativo ? estilo.acento : estilo.textoSecundario
+                onClicked: if (!ativo) tema.escolherTema(modelData.q)
+            }
+        }
+    }
+
+    Seletor {
+        objectName: "comecarDe"
+        width: parent.width
+        valor: ""
+        vazio: "Começar de…"
+        // Paletas prontas vêm do núcleo (são cores do app, não da ferramenta).
+        opcoes: {
+            var saida = [];
+            var linhas = tema.ponte && typeof tema.ponte.tema_prontas === "function"
+                         ? tema.ponte.tema_prontas().split("\n") : [];
+            for (var i = 0; i < linhas.length; i++) {
+                var p = linhas[i].split("|");
+                if (p.length === 2) saida.push({ valor: p[0], nome: p[0], amostra: p[1] });
+            }
+            return saida;
+        }
+        onEscolhido: tema.aplicarPronta(valor)
+    }
 
     Text {
         width: parent.width
-        visible: tema.cores(ponte ? ponte.versao : 0).length === 0
-        text: "Sem cores próprias ainda. Crie a primeira: ela vai para qml/Theme.qml e aparece na lista de cores do painel."
+        text: "Cada cor tem o valor do claro e do escuro (= usa o mesmo nos dois). As peças escolhem a cor pelo nome, em \"Cores do app\", e ela obedece nos dois temas."
+        color: estilo.textoApagado
+        font.pixelSize: estilo.tamanhoMiudo
         wrapMode: Text.WordWrap
-        color: estilo.textoSecundario
     }
 
+    // ── Cores sugeridas, por grupo ──────────────────────────────────────
     Repeater {
-        model: tema.cores(ponte ? ponte.versao : 0)
-        delegate: Row {
+        model: tema.grupos
+        delegate: Column {
             width: tema.width
-            spacing: 8
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 24
-                height: 24
-                radius: estilo.raioPequeno
-                color: tema.amostra(modelData.valor)
-                border.color: estilo.linha
+            spacing: 6
+            Text {
+                text: modelData.titulo
+                color: estilo.textoForte
+                font.bold: true
             }
-            CampoTexto {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 24 - 90 - 110 - 24
-                text: modelData.nome
-                onAccepted: tema.renomear(modelData.nome, text)
-            }
-            CampoTexto {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 110
-                text: tema.nucleo(modelData.valor)
-                onAccepted: tema.definirValor(modelData.nome, text)
-            }
-            BotaoPlano {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 90
-                text: "Onde usa"
-                corTexto: estilo.textoSecundario
-                onClicked: {
-                    if (busca) {
-                        tema.buscou();
-                        busca.buscarPor("Theme." + modelData.nome);
-                    }
+            Repeater {
+                model: modelData.cores
+                delegate: LinhaCor {
+                    width: tema.width
+                    nome: modelData.nome
+                    rotulo: modelData.rotulo
                 }
             }
         }
     }
 
-    Rectangle {
-        width: parent.width
-        height: 1
-        color: estilo.linha
-    }
-
+    // ── Personalizadas ──────────────────────────────────────────────────
     Text {
-        text: "Nova cor"
-        color: estilo.textoSecundario
+        text: "Personalizadas"
+        color: estilo.textoForte
+        font.bold: true
+    }
+    Repeater {
+        model: tema.personalizadas(tema.valores)
+        delegate: LinhaCor {
+            width: tema.width
+            nome: modelData
+            rotulo: modelData
+            personalizada: true
+        }
     }
     Row {
         width: parent.width
-        spacing: 8
+        spacing: 6
         CampoTexto {
             id: novoNome
-            width: (parent.width - 110 - 16) * 0.55
-            exemplo: "destaque"
+            objectName: "novoNome"
+            width: (parent.width - 80 - 12) * 0.55
+            exemplo: "nome (borda)"
         }
         CampoTexto {
             id: novoHex
-            width: (parent.width - 110 - 16) * 0.45
+            objectName: "novoHex"
+            width: (parent.width - 80 - 12) * 0.45
             exemplo: "#rrggbb"
             onAccepted: tema.criar()
         }
         BotaoPlano {
-            width: 110
-            text: "+ Criar cor"
+            width: 80
+            text: "+ Cor"
             corTexto: estilo.elo
             onClicked: tema.criar()
         }
     }
 
-    Rectangle {
-        width: parent.width
-        height: 1
-        color: estilo.linha
-    }
-
-    // Paleta: vários valores de uma vez (cores e raios) com um nome.
+    // ── Paleta com nome (avançado) ──────────────────────────────────────
     Text {
         text: "Nova paleta"
         color: estilo.textoSecundario
@@ -121,27 +170,28 @@ Column {
     }
     CampoTexto {
         id: novaPaleta
-        width: parent.width * 0.5
+        width: parent.width * 0.6
         exemplo: "nome da paleta (outono)"
     }
     Row {
         width: parent.width
-        spacing: 8
+        spacing: 6
         CampoTexto {
             id: novoEsquema
-            width: parent.width - 120 - 8
+            width: parent.width - 100 - 6
             exemplo: "primaria=#rrggbb; raioPequeno=4"
             onAccepted: tema.criarPaleta()
         }
         BotaoPlano {
-            width: 120
-            text: "+ Criar paleta"
+            width: 100
+            text: "+ Paleta"
             corTexto: estilo.elo
             onClicked: tema.criarPaleta()
         }
     }
 
     Text {
+        objectName: "erroTema"
         width: parent.width
         visible: erro !== ""
         text: erro
@@ -149,60 +199,157 @@ Column {
         color: estilo.estadoCritico
     }
 
-    function cores(v) {
-        if (!ponte) return [];
-        var linhas = ponte.tema_cores().split("\n");
-        var saida = [];
+    // Uma cor: rótulo, claro e escuro (com amostra) e "=" (igual nos dois).
+    // Enter grava; sem valor ainda, o primeiro hex vale para os dois.
+    component LinhaCor: Column {
+        id: linha
+        property string nome
+        property string rotulo
+        property bool personalizada: false
+        readonly property var valor: tema.valores[nome]
+        property bool igual: !valor || valor.claro === valor.escuro
+        spacing: 3
+
+        Row {
+            width: parent.width
+            spacing: 6
+            // Personalizada: o nome é editável (renomeia com os usos).
+            CampoTexto {
+                visible: linha.personalizada
+                objectName: "nomeCor:" + linha.nome
+                width: parent.width - 80 - 6
+                text: linha.nome
+                onAccepted: tema.renomear(linha.nome, text.trim())
+            }
+            Text {
+                visible: !linha.personalizada
+                width: parent.width - (linha.valor ? 80 : 0) - 6
+                text: linha.rotulo + "  ·  Theme." + linha.nome
+                color: estilo.textoSecundario
+                font.pixelSize: estilo.tamanhoMiudo
+                elide: Text.ElideRight
+            }
+            BotaoPlano {
+                visible: linha.valor !== undefined
+                width: 80
+                height: 18
+                text: "Onde usa"
+                corTexto: estilo.textoApagado
+                onClicked: if (tema.busca) { tema.buscou(); tema.busca.buscarPor("Theme." + linha.nome); }
+            }
+        }
+        Row {
+            width: parent.width
+            spacing: 4
+            Rectangle {
+                width: 20; height: 20
+                anchors.verticalCenter: parent.verticalCenter
+                radius: estilo.raioPequeno
+                color: linha.valor ? linha.valor.claro : "transparent"
+                border.color: estilo.linha
+            }
+            CampoTexto {
+                id: claro
+                objectName: "claro:" + linha.nome
+                width: linha.igual ? parent.width - 20 - 28 - 8 : (parent.width - 40 - 28 - 16) / 2
+                text: linha.valor ? linha.valor.claro : ""
+                exemplo: linha.igual ? "#rrggbb (claro e escuro)" : "claro"
+                onAccepted: linha.gravar()
+            }
+            Rectangle {
+                visible: !linha.igual
+                width: 20; height: 20
+                anchors.verticalCenter: parent.verticalCenter
+                radius: estilo.raioPequeno
+                color: linha.valor ? linha.valor.escuro : "transparent"
+                border.color: estilo.linha
+            }
+            CampoTexto {
+                id: escuro
+                objectName: "escuro:" + linha.nome
+                visible: !linha.igual
+                width: (parent.width - 40 - 28 - 16) / 2
+                text: linha.valor ? linha.valor.escuro : ""
+                exemplo: "escuro"
+                onAccepted: linha.gravar()
+            }
+            BotaoPlano {
+                objectName: "igual:" + linha.nome
+                width: 28
+                text: linha.igual ? "◐" : "="
+                corTexto: estilo.elo
+                dica: linha.igual ? "Um valor no claro e outro no escuro" : "Mesmo valor nos dois temas"
+                onClicked: {
+                    linha.igual = !linha.igual;
+                    // Voltando a um valor só, grava o do claro nos dois.
+                    if (linha.igual && linha.valor) linha.gravar();
+                }
+            }
+        }
+        function gravar() {
+            var c = claro.text.trim();
+            if (c === "") return;
+            var e = linha.igual ? c : (escuro.text.trim() !== "" ? escuro.text.trim() : c);
+            tema.definir([[linha.nome, c, e]]);
+        }
+    }
+
+    function lerCores(v) {
+        var saida = {};
+        if (!ponte || typeof ponte.tema_cores_app !== "function") return saida;
+        var linhas = ponte.tema_cores_app().split("\n");
         for (var i = 0; i < linhas.length; i++) {
-            if (linhas[i] === "" || linhas[i].indexOf("erro: ") === 0) continue;
             var p = linhas[i].split("|");
-            if (p.length < 2) continue;
-            saida.push({ nome: p[0], valor: p.slice(1).join("|") });
+            if (linhas[i] === "" || linhas[i].indexOf("erro: ") === 0 || p.length < 3) continue;
+            saida[p[0]] = { claro: p[1], escuro: p[2] };
         }
         return saida;
     }
 
-    function amostra(valor) {
-        if (valor.length >= 2 && valor[0] === '"' && valor[valor.length - 1] === '"') {
-            var dentro = valor.slice(1, -1);
-            if (dentro[0] === "#") return dentro;
-        }
-        return estilo.textoApagado;
+    // As cores do Theme.qml que não estão nos grupos sugeridos.
+    function personalizadas(valores) {
+        var sugeridas = [];
+        for (var g = 0; g < grupos.length; g++)
+            for (var c = 0; c < grupos[g].cores.length; c++) sugeridas.push(grupos[g].cores[c].nome);
+        var saida = [];
+        for (var n in valores) if (sugeridas.indexOf(n) < 0) saida.push(n);
+        return saida;
+    }
+
+    // Grava [[nome, claro, escuro], …] num passo só do desfazer.
+    function definir(itens) {
+        if (!ponte) return false;
+        var registros = [];
+        for (var i = 0; i < itens.length; i++) registros.push(itens[i].join("|"));
+        var r = ponte.tema_definir(registros.join("\u001e"));
+        print("TEMA: definir " + r);
+        erro = r === "ok" ? "" : r;
+        return r === "ok";
+    }
+
+    function aplicarPronta(nome) {
+        if (!ponte) return;
+        var r = ponte.tema_aplicar_pronta(nome);
+        print("TEMA: pronta " + r);
+        erro = r === "ok" ? "" : r;
     }
 
     function criar() {
-        if (!ponte || novoNome.text === "" || novoHex.text === "") {
+        var n = novoNome.text.trim(), h = novoHex.text.trim();
+        if (n === "" || h === "") {
             erro = "Dê um nome e um #RRGGBB.";
             return;
         }
-        var r = ponte.tema_criar(novoNome.text, novoHex.text);
-        print("TEMA: criar " + r);
-        if (r.indexOf("ok|") !== 0) {
-            erro = r;
-            return;
+        if (definir([[n, h, h]])) {
+            novoNome.text = "";
+            novoHex.text = "";
         }
-        erro = "";
-        novoNome.text = "";
-        novoHex.text = "";
     }
 
     function renomear(antigo, novo) {
         if (!ponte || novo === "" || novo === antigo) return;
         var r = ponte.tema_renomear(antigo, novo);
         print("TEMA: renomear " + r);
-        erro = (r.indexOf("ok|") === 0) ? "" : r;
-    }
-
-    function nucleo(valor) {
-        if (valor.length >= 2 && valor[0] === '"' && valor[valor.length - 1] === '"')
-            return valor.slice(1, -1);
-        return valor;
-    }
-
-    function definirValor(nome, valor) {
-        if (!ponte || valor === "") return;
-        var r = ponte.tema_paleta_definir(nome, valor);
-        print("TEMA: definir " + r);
         erro = (r.indexOf("ok|") === 0) ? "" : r;
     }
 

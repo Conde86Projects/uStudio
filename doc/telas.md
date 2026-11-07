@@ -18,7 +18,7 @@
 | T6 | [Console](#t6-console) | painel inferior, presente em T3, T4 e T5 |
 | T7 | [Configurações](#t7-configurações) | tela principal |
 
-A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer · T4 Dispositivos · T7 Configurações** de qualquer tela. Sem projeto aberto, o ✏ Designer fica apagado (a dica diz "abra ou crie um projeto primeiro") e sair de Dispositivos volta ao Início. O Console (T6) abre e fecha com `Ctrl+J`.
+A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer · T3.7 Tema · T4 Dispositivos · T7 Configurações** de qualquer tela. Sem projeto aberto, o ✏ Designer e o ◐ Tema ficam apagados (a dica diz "abra ou crie um projeto primeiro") e sair de Dispositivos volta ao Início. O Console (T6) abre e fecha com `Ctrl+J`.
 
 ---
 
@@ -268,7 +268,7 @@ Excluir fica no menu do botão direito (T3.6). Duplicar, envolver em Column/Row/
 |---|---|---|
 | Texto | Campo; mantém `i18n.tr("…")` se já existir | `text: i18n.tr("AudioCalc.")` |
 | Número com medida | Campo com unidade gu/dp | `spacing: units.gu(2)` |
-| Cor | Lista em três grupos. **Cores fixas** primeiro, iguais no claro e no escuro: Branco e Preto (hex, o Lomiri não tem os dois fixos) e as cores do Lomiri com nome que diz a cor (Azul, Azul claro, Quase preto, Cinza escuro…). Depois as **cores do projeto** (`Theme.qml`), também fixas. Por último, **Do tema (muda no claro e no escuro)**: papéis como Fundo e Texto do tema, que o tema decide; a amostra sai do tema do projeto. No fim, "Outra cor (hex)…" | `color: "#ffffff"`, `color: LomiriColors.blue`, `color: theme.palette.normal.background` |
+| Cor | **Cores do app** (painel de Tema, T3.7) primeiro, com a amostra do tema atual e o mesmo nome nos dois temas (`Theme.textoPrincipal`). Depois, em três grupos: **Cores fixas**, iguais no claro e no escuro: Branco e Preto (hex, o Lomiri não tem os dois fixos) e as cores do Lomiri com nome que diz a cor (Azul, Azul claro, Quase preto, Cinza escuro…). Depois as **cores do projeto** (`Theme.qml`), também fixas. Por último, **Do tema (muda no claro e no escuro)**: papéis como Fundo e Texto do tema, que o tema decide; a amostra sai do tema do projeto. No fim, "Outra cor (hex)…" | `color: "#ffffff"`, `color: LomiriColors.blue`, `color: theme.palette.normal.background` |
 | Sim/não | Interruptor (aplica na hora) | `visible: false` |
 | Nome oficial | Lista com os nomes da API | `elide: Text.ElideRight` |
 | Alinhamento | Botões com ícone | `horizontalAlignment: Text.AlignHCenter` |
@@ -320,18 +320,24 @@ Excluir fica no menu do botão direito (T3.6). Duplicar, envolver em Column/Row/
 
 **Menu do componente (botão direito).** **Excluir (Delete)** tira o componente da página com tudo o que está dentro dele, num passo só do Desfazer; a raiz da página não sai. **Ver no código** abre o código na linha do componente. **Desfazer** e **Refazer**. **↑ Pai: …** seleciona um dos contêineres em volta (pelo `id`; sem `id`, pelo tipo), do mais próximo à raiz. A tecla Delete só exclui com o designer à vista (não atrás do Início, de Dispositivos ou de um diálogo); num campo de texto (painel ou código) ela fica com o campo. Excluir não confere se outro componente cita o `id` do excluído; se citar, o Desfazer volta.
 
-**Tema do app.** O menu `☾ SuruDark ▾`, ao lado do aparelho, troca a base do tema do projeto inteiro (Ambiance claro ou SuruDark escuro): grava `theme.name` no `MainView` e o canvas recarrega no tema novo. No mesmo menu, "Editar cores do projeto…" abre as cores próprias (T3.7).
+**Tema do app.** O menu `☾ SuruDark ▾`, ao lado do aparelho, troca a base do tema do projeto inteiro (Ambiance claro ou SuruDark escuro): grava `theme.name` no `MainView` e o canvas recarrega no tema novo. No mesmo menu, "Cores do app (painel de Tema)…" abre o painel de Tema (T3.7).
 
 **Moldura do aparelho.** O seletor `Fairphone 5 ▾`, à direita das abas, troca a moldura a qualquer momento (o código não muda): Fairphone 5, Fairphone 4, OnePlus Nord N100, Volla Phone 22, Volla Tablet (deitado) e Livre (sem moldura, a página ocupa a área). A tela tem a proporção real do perfil e encolhe para caber; o tamanho lógico é estimado pelo tamanho físico da tela até o `gridUnitPx` de cada aparelho ser medido, e a legenda diz "tamanho estimado" ([dispositivos.md](dispositivos.md#como-o-perfil-é-usado)). O Mapa ocupa a área toda, sem moldura.
 
 ### T3.7 Tema
 
-Fica no menu `☀/☾ ▾` da barra do canvas, ao lado do aparelho (não ocupa mais a coluna da direita).
+O ◐ da barra lateral (ou "Cores do app (painel de Tema)…" no menu `☀/☾ ▾` do canvas) mostra o painel de Tema na coluna da esquerda, no lugar de Páginas, Árvore e Paleta; o canvas continua ao lado mostrando o resultado. O ✏ Designer volta às três seções.
 
 | Elemento | O que faz |
 |---|---|
-| Ambiance (claro) / SuruDark (escuro) | A base do tema do app (vai para `theme.name` no `MainView`); o escolhido tem ✓ |
-| Editar cores do projeto… | Abre o diálogo "Cores do projeto": as propriedades `color` do `qml/Theme.qml` do seu app, com amostra; renomear (atualiza `Theme.<nome>` nos arquivos), "Onde usa" (abre a busca) e "+ Criar cor" (nome e `#rrggbb`). Elas aparecem no grupo "Projeto" da lista de cores do painel (T3.4) |
+| Tema do app: ☀ Claro / ☾ Escuro | A base do tema do app (`theme.name` no `MainView`), a mesma do menu do canvas |
+| Começar de… | Paletas prontas (Ubuntu, Oceano, Floresta): grava as 11 cores sugeridas de uma vez, num passo só do Desfazer. A marca muda; texto, fundos e status são legíveis no claro e no escuro |
+| Marca · Texto · Fundos · Status | As cores sugeridas (Primária, Secundária, Destaque · Texto principal e secundário · Fundo principal e secundário, Campo · Sucesso, Erro, Aviso), cada uma com o nome que as peças usam (`Theme.textoPrincipal`) |
+| Linha de cor | Amostra e hex do **claro**; ◐ separa e mostra também o hex do **escuro**; = volta a um valor só nos dois. Enter grava. Sem valor ainda, o primeiro hex vale para os dois. "Onde usa" abre a busca |
+| Personalizadas | As cores do `Theme.qml` fora dos grupos: o nome é editável (renomeia com os usos); "+ Cor" cria uma (nome e `#rrggbb`) |
+| Nova paleta | Avançado: um conjunto `nome=valor` gravado de uma vez (cores e raios) |
+
+As cores vão para o `qml/Theme.qml` do seu app, que o uStudio deixa pronto para as páginas: singleton (`pragma Singleton` e `qml/qmldir`), com `property bool escuro` ligado ao tema do app por um `Binding` no `Main.qml`. Uma cor com dois valores grava `property color textoPrincipal: escuro ? "#FFFFFF" : "#111111"`; com um só, `"#hex"`. Ao usar a cor numa página de `qml/pages/`, a página ganha `import ".."`. No canvas, o `Host` faz a ligação do `escuro` pelo tema do projeto. No painel de Propriedades, essas cores vêm primeiro na lista de cores ("Cores do app", T3.4), com a amostra do tema atual.
 
 ### T3.8 Código
 

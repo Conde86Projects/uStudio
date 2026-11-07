@@ -12183,3 +12183,89 @@ fn cor_do_texto_de_ajuda() {
     assert_eq!(depois.replace("import Lomiri.Components.Themes 1.3\n", ""), antes);
 }
 
+
+/// Cores do app (painel de Tema, fase 1): `Theme.qml` vira singleton com
+/// `escuro` (o `qmldir` registra; o `Main.qml` liga ao tema do app), e cada
+/// cor guarda o valor do claro e do escuro — um só quando são iguais.
+#[test]
+fn cores_do_app_claro_e_escuro() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("cores-do-app"));
+    let qml = estado.origem.clone();
+    super::tema_definir_em(
+        &mut estado,
+        &[
+            ("textoPrincipal".into(), "#111111".into(), "#ffffff".into()),
+            ("primaria".into(), "#e95420".into(), "#e95420".into()),
+        ],
+    )
+    .expect("define");
+    let tema = std::fs::read_to_string(qml.join("Theme.qml")).unwrap();
+    assert!(tema.starts_with("pragma Singleton"), "{tema}");
+    assert!(tema.contains("property bool escuro: false"), "{tema}");
+    assert!(tema.contains("property color textoPrincipal: escuro ? \"#ffffff\" : \"#111111\""), "{tema}");
+    assert!(tema.contains("property color primaria: \"#e95420\""), "{tema}");
+    assert_eq!(std::fs::read_to_string(qml.join("qmldir")).unwrap(), "singleton Theme 1.0 Theme.qml\n");
+    let main = std::fs::read_to_string(qml.join("Main.qml")).unwrap();
+    assert!(main.contains("target: Theme") && main.contains("property: \"escuro\""), "{main}");
+    let cores = super::tema_cores_app_em(&estado).expect("lê");
+    assert_eq!(cores, vec![
+        ("textoPrincipal".to_string(), "#111111".to_string(), "#ffffff".to_string()),
+        ("primaria".to_string(), "#e95420".to_string(), "#e95420".to_string()),
+    ]);
+    // Trocar só o escuro de uma cor existente; o Binding não duplica.
+    super::tema_definir_em(&mut estado, &[("primaria".into(), "#e95420".into(), "#ff8800".into())]).expect("troca");
+    let tema = std::fs::read_to_string(qml.join("Theme.qml")).unwrap();
+    assert!(tema.contains("property color primaria: escuro ? \"#ff8800\" : \"#e95420\""), "{tema}");
+    assert_eq!(std::fs::read_to_string(qml.join("Main.qml")).unwrap().matches("target: Theme").count(), 1);
+    // Hex inválido recusa sem gravar.
+    let antes = std::fs::read_to_string(qml.join("Theme.qml")).unwrap();
+    let e = super::tema_definir_em(&mut estado, &[("erro".into(), "vermelho".into(), "#ff0000".into())]).expect_err("hex");
+    assert!(e.contains("#RRGGBB"), "{e}");
+    assert_eq!(std::fs::read_to_string(qml.join("Theme.qml")).unwrap(), antes);
+}
+
+/// Usar uma cor do app numa página de `qml/pages/` põe `import ".."` (o
+/// singleton mora em `qml/`), uma vez; o Host do canvas liga o `escuro`
+/// ao tema do projeto pelo `import "qml" as App`.
+#[test]
+fn cor_do_app_na_pagina_e_no_canvas() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("cor-do-app-pagina"));
+    super::tema_definir_em(&mut estado, &[("textoPrincipal".into(), "#111111".into(), "#ffffff".into())])
+        .expect("define");
+    let chave = estado.todos.iter().find(|i| i.id.as_deref() == Some("emailField")).unwrap().chave.clone();
+    super::definir_em(&mut estado, &chave, "color", "Theme.textoPrincipal").expect("usa");
+    let chave = estado.todos.iter().find(|i| i.id.as_deref() == Some("emailField")).unwrap().chave.clone();
+    super::definir_em(&mut estado, &chave, "selectionColor", "Theme.textoPrincipal").expect("usa de novo");
+    let pagina = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).unwrap();
+    assert_eq!(pagina.matches("import \"..\"").count(), 1, "{pagina}");
+    assert!(pagina.contains("color: Theme.textoPrincipal"), "{pagina}");
+    // O painel mostra a cor escolhida (não vira "expressão só de leitura").
+    let cat = ustudio_core::catalog::Catalogo::carregar(&PathBuf::from(super::CATALOGO)).unwrap();
+    let (_, doc, obj) = super::alvo_por_chave(&estado, &chave).unwrap();
+    let linha = super::painel_do_objeto(&cat, &doc, obj).into_iter().find(|p| p.nome == "color").unwrap();
+    assert_eq!((linha.forma.as_str(), linha.atual.as_str()), ("papel", "Theme.textoPrincipal"));
+    let host = std::fs::read_to_string(Path::new(destino()).join(format!("v{}/Host.qml", estado.versao))).unwrap();
+    assert!(host.contains("import \"qml\" as App"), "{host}");
+    assert!(host.contains("target: App.Theme") && host.contains("value: true"), "amostra é SuruDark: {host}");
+}
+
+
+/// "Começar de…": a paleta pronta grava as 11 cores sugeridas num passo
+/// só (desfazer volta tudo); nome desconhecido recusa.
+#[test]
+fn paleta_pronta_do_painel_de_tema() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("paleta-pronta"));
+    assert!(super::tema_prontas().starts_with("Ubuntu (laranja)|#E95420"));
+    super::tema_aplicar_pronta_em(&mut estado, "Ubuntu (laranja)").expect("aplica");
+    let cores = super::tema_cores_app_em(&estado).unwrap();
+    assert_eq!(cores.len(), 11, "{cores:?}");
+    assert!(cores.contains(&("textoPrincipal".into(), "#111111".into(), "#FFFFFF".into())));
+    let tema = std::fs::read_to_string(estado.origem.join("Theme.qml")).unwrap();
+    super::desfazer_em(&mut estado).expect("desfaz");
+    assert_ne!(std::fs::read_to_string(estado.origem.join("Theme.qml")).unwrap(), tema, "um passo só");
+    super::tema_aplicar_pronta_em(&mut estado, "Roxo").expect_err("desconhecida");
+}
+

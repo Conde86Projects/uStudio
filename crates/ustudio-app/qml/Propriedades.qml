@@ -1586,30 +1586,27 @@ Column {
         { cor: "jet", nome: "Quase preto" }
     ]
     function coresDisponiveis(versao) {
-        // Fixas primeiro: obedecem nos dois temas. O Lomiri não tem branco
-        // nem preto fixos, então vão em hex.
-        var saida = [{ grupo: "Cores fixas" },
-                     { valor: "\"#ffffff\"", nome: "Branco", amostra: "#ffffff" },
-                     { valor: "\"#000000\"", nome: "Preto", amostra: "#000000" }];
+        var saida = [];
+        // Cores do app (painel de Tema, `Theme.qml`): primeiro, com a
+        // amostra do tema atual do projeto; obedecem nos dois temas.
+        var app = ponte && typeof ponte.tema_cores_app === "function" ? ponte.tema_cores_app().split("\n") : [];
+        var doApp = [];
+        for (var k = 0; k < app.length; k++) {
+            var p = app[k].split("|");
+            if (app[k] === "" || app[k].indexOf("erro: ") === 0 || p.length < 3) continue;
+            var amostra = painel.temaBase === "SuruDark" ? p[2] : p[1];
+            doApp.push({ valor: "Theme." + p[0], nome: p[0], amostra: amostra.indexOf("#") === 0 ? amostra : "" });
+        }
+        if (doApp.length > 0) saida = [{ grupo: "Cores do app" }].concat(doApp);
+        // Fixas: obedecem nos dois temas. O Lomiri não tem branco nem preto
+        // fixos, então vão em hex.
+        saida = saida.concat([{ grupo: "Cores fixas" },
+                              { valor: "\"#ffffff\"", nome: "Branco", amostra: "#ffffff" },
+                              { valor: "\"#000000\"", nome: "Preto", amostra: "#000000" }]);
         for (var j = 0; j < lomiri.length; j++) {
             saida.push({ valor: "LomiriColors." + lomiri[j].cor, nome: lomiri[j].nome,
                          amostra: String(LomiriColors[lomiri[j].cor]) });
         }
-        // Cores do projeto (`Theme.qml`): hex, também fixas.
-        var cores = ponte && typeof ponte.tema_cores === "function" ? ponte.tema_cores().split("\n") : [];
-        var doProjeto = [];
-        for (var k = 0; k < cores.length; k++) {
-            if (cores[k] === "" || cores[k].indexOf("erro: ") === 0) continue;
-            var p = cores[k].split("|");
-            if (p.length < 2) continue;
-            var valor = p.slice(1).join("|");
-            var dentro = (valor.length >= 2 && valor[0] === "\"") ? valor.slice(1, -1) : "";
-            // A lista de cor só oferece tokens de cor (hex): raios e a
-            // variante da paleta ficam no painel do Tema, nunca no fonte.
-            if (dentro.indexOf("#") !== 0) continue;
-            doProjeto.push({ valor: "Theme." + p[0], nome: p[0], amostra: dentro });
-        }
-        if (doProjeto.length > 0) saida = saida.concat([{ grupo: "Projeto" }], doProjeto);
         // Papéis: o tema decide a cor real (Fundo é branco no claro e
         // escuro no escuro).
         saida.push({ grupo: "Do tema (muda no claro e no escuro)" });

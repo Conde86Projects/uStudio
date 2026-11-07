@@ -228,8 +228,8 @@ No topo do arquivo, `import = "import QtMultimedia 5.12"` diz o módulo que o co
 
 Seguem o [padroes-ut.md §2](padroes-ut.md#2-cores):
 
-- O seletor de cor abre nesta ordem: **papéis do tema** (`positive`, `negative`, `focus`, `activity`…), **cores nomeadas** (`LomiriColors.orange`…), **cores do projeto** e **hex livre**.
-- As cores do projeto ficam num arquivo QML comum do seu app, `qml/Theme.qml` (um `QtObject` com propriedades `color`). O Designer edita esse arquivo como qualquer outro, sem formato próprio.
+- O seletor de cor abre nesta ordem: **cores do app** (painel de Tema), **cores fixas** (Branco, Preto e as do Lomiri), **cores do projeto** em hex e, por último, os **papéis do tema** (`positive`, `background`…), que mudam no claro e no escuro; no fim, hex livre.
+- As cores do app ficam num arquivo QML comum do seu app, `qml/Theme.qml`: um `QtObject` singleton (`pragma Singleton`, registrado no `qml/qmldir`) com `property bool escuro` e uma propriedade `color` por cor, que guarda o valor do claro e do escuro (`escuro ? "#FFFFFF" : "#111111"`). O `Main.qml` liga o `escuro` ao tema do app; as páginas de `qml/pages/` importam `".."`. O Designer edita esses arquivos como qualquer outro, sem formato próprio (painel de Tema, telas.md T3.7).
 - Tema base Ambiance/SuruDark: `theme.name` no `MainView`, trocado pelo painel Tema. O botão ☀/☾ da barra superior, que trocaria só a **visualização** sem tocar no código, está planejado e ainda não existe.
 - **O canvas mostra a página com o tema do projeto.** O uStudio lê o `theme.name` do `Main.qml` e aplica o mesmo tema na cópia que o canvas carrega (num `StyledItem` com `ThemeSettings`, porque um `MainView` aninhado não funciona ali), com o fundo pelo papel `theme.palette.normal.background`. Assim cabeçalho, campos, letras e fundo saem como no aparelho: tudo escuro no SuruDark, tudo claro no Ambiance, com o contraste garantido pelo toolkit. A interface do próprio uStudio continua escura nos dois casos.
 - **Temas personalizados do projeto:** além de Ambiance e SuruDark, o Designer reconhece um tema próprio que esteja dentro do projeto (tema do Lomiri herdando de outro, mais um arquivo de tokens). O seletor de tema da barra superior lista esse tema, e os componentes dele aparecem num grupo próprio da paleta.
@@ -268,7 +268,8 @@ meuapp/
 ├─ assets/logo.svg
 ├─ qml/
 │  ├─ Main.qml                  # MainView + PageStack
-│  ├─ Theme.qml                 # cores do projeto
+│  ├─ Theme.qml                 # cores do app (singleton, claro e escuro)
+│  ├─ qmldir                    # registra o Theme como singleton
 │  └─ pages/HomePage.qml
 └─ .ustudio/                    # só preferências do Designer (pode ir para o .gitignore)
    └─ designer.json             # posições no storyboard, perfil e dispositivo escolhidos

@@ -6,6 +6,7 @@
 #include <QTest>
 #include <cstdio>
 #include <string>
+#include <utility>
 
 // Avisos do QML durante o cenário (TypeError, contexto inválido).
 static QStringList avisos;
@@ -221,6 +222,34 @@ static bool coresFixas(const QString &cena) {
     return ok;
 }
 
+/// As cores do app (painel de Tema) vêm primeiro na lista de cores, com a
+/// amostra do tema atual do projeto: escuro no SuruDark, claro no Ambiance.
+static bool coresDoApp(const QString &cena) {
+    QQuickView view;
+    view.setSource(QUrl::fromLocalFile(cena));
+    view.show();
+    if (!QTest::qWaitForWindowExposed(&view)) return false;
+    QQuickItem *raiz = view.rootObject();
+    raiz->setProperty("coresApp", "textoPrincipal|#111111|#ffffff");
+    auto ler = [&](const char *tema) {
+        raiz->setProperty("temaBase", tema);
+        QTest::qWait(50);
+        QVariant v;
+        QMetaObject::invokeMethod(raiz, "listaDeCores", Q_RETURN_ARG(QVariant, v));
+        QVariant p;
+        QMetaObject::invokeMethod(raiz, "primeiraDoGrupo", Q_RETURN_ARG(QVariant, p), Q_ARG(QVariant, "Cores do app"));
+        return std::make_pair(v.toString(), p.toString());
+    };
+    auto [lista, escuro] = ler("SuruDark");
+    auto claro = ler("Ambiance").second;
+    bool ok = lista.startsWith("[Cores do app]|textoPrincipal=Theme.textoPrincipal")
+              && escuro == "textoPrincipal=Theme.textoPrincipal@#ffffff"
+              && claro == "textoPrincipal=Theme.textoPrincipal@#111111";
+    printf("%s cores-do-app: %s | escuro=%s claro=%s\n", ok ? "PASS" : "FAIL", qPrintable(lista.left(60)),
+           qPrintable(escuro), qPrintable(claro));
+    return ok;
+}
+
 /// O topo do painel diz qual objeto está em edição (id · Tipo).
 static bool objetoEditado(const QString &cena) {
     QQuickView view;
@@ -274,6 +303,7 @@ int main(int argc, char **argv) {
     ok &= cenario(cena, "opcoes-tirar", {"us:A.qml#3:model=Rio"});
     ok &= amostrasDoTema(cena);
     ok &= coresFixas(cena);
+    ok &= coresDoApp(cena);
     ok &= cenario(cena, "tema-claro", {"us:A.qml#5:theme=SuruDark"});
     ok &= objetoEditado(cena);
     return ok ? 0 : 1;
