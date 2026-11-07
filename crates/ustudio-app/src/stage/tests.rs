@@ -12023,3 +12023,39 @@ fn pagina_raiz_sem_margem_posicao_nem_tamanho() {
     assert!(!raiz.iter().any(|x| x == "height"), "{raiz:?}");
 }
 
+
+/// Cor de fundo do campo de texto: o Lomiri pinta o fundo pelo estilo, e
+/// o QML troca pelo filho `StyleHints { backgroundColor }`. O painel lê de
+/// lá, a primeira gravação cria o filho, a seguinte troca dentro dele e o
+/// ↺ apaga o filho que ficou vazio.
+#[test]
+fn cor_de_fundo_do_campo_de_texto() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("cor-de-fundo"));
+    let chave = estado.todos.iter().find(|i| i.id.as_deref() == Some("emailField")).unwrap().chave.clone();
+    let arq = estado.origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).unwrap();
+    let cat = ustudio_core::catalog::Catalogo::carregar(&PathBuf::from(super::CATALOGO)).unwrap();
+    let linha = |estado: &EstadoCanvas| {
+        let (_, doc, obj) = super::alvo_por_chave(estado, &chave).unwrap();
+        let p = super::painel_do_objeto(&cat, &doc, obj)
+            .into_iter()
+            .find(|p| p.nome == "StyleHints.backgroundColor")
+            .expect("linha");
+        (p.forma, p.atual)
+    };
+    assert_eq!(linha(&estado), (String::new(), String::new()));
+    super::definir_em(&mut estado, &chave, "StyleHints.backgroundColor", "theme.palette.normal.positive")
+        .expect("cria");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(t.contains("StyleHints {") && t.contains("backgroundColor: theme.palette.normal.positive"), "{t}");
+    assert!(!t.contains("StyleHints.backgroundColor"), "{t}");
+    assert_eq!(linha(&estado), ("papel".into(), "theme.palette.normal.positive".into()));
+    super::definir_em(&mut estado, &chave, "StyleHints.backgroundColor", "\"#ffcc00\"").expect("troca");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert_eq!(t.matches("StyleHints {").count(), 1, "{t}");
+    assert!(t.contains("backgroundColor: \"#ffcc00\""), "{t}");
+    super::remover_em(&mut estado, &chave, "StyleHints.backgroundColor").expect("volta");
+    assert_eq!(std::fs::read_to_string(&arq).unwrap(), antes);
+}
+

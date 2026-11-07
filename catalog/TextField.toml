@@ -37,6 +37,16 @@ secao = "Estilo do tema"
 controle = "cor"
 padrao = "do tema"
 
+# O fundo vem do estilo do Lomiri (TextAreaStyle.backgroundColor): grava
+# no filho `StyleHints { backgroundColor: … }`.
+[[propriedades]]
+nome = "StyleHints.backgroundColor"
+rotulo = "Cor de fundo"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
 [[propriedades]]
 nome = "highlighted"
 rotulo = "Destacado"

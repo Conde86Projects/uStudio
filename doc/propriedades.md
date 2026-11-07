@@ -168,6 +168,7 @@ Herda de: ActionItem (UCActionItem) → StyledItem (UCStyledItemBase) → Item (
 | Estilo do tema | Cor do texto | `color` | cor | cor |  | do tema |
 | Estilo do tema | Cor da seleção | `selectionColor` | cor | cor |  | do tema |
 | Estilo do tema | Cor do texto selecionado | `selectedTextColor` | cor | cor |  | do tema |
+| Estilo do tema | Cor de fundo | `StyleHints.backgroundColor` | cor | cor |  | do tema |
 | Estilo do tema | Destacado | `highlighted` | bool | interruptor |  | false |
 | Estilo do tema | Destacar erro | `errorHighlight` | bool | interruptor |  | !acceptableInput |
 | Texto | Texto | `text` | texto | campo |  | "" |
@@ -189,6 +190,8 @@ Herda de: ActionItem (UCActionItem) → StyledItem (UCStyledItemBase) → Item (
 | Avançado | Modo de seleção | `mouseSelectionMode` | nome | lista | TextInput.SelectCharacters, TextInput.SelectWords | TextInput.SelectCharacters |
 | Avançado | Manter seleção | `persistentSelection` | bool | interruptor |  | false |
 | Avançado | Rolagem automática | `autoScroll` | bool | interruptor |  | true |
+
+Cor de fundo: o TextField não tem propriedade de fundo; quem pinta é o estilo do tema (`TextAreaStyle.backgroundColor`). O uStudio grava no filho `StyleHints { backgroundColor: … }`: cria o filho na primeira gravação, troca dentro dele nas seguintes e o apaga quando o ↺ tira a última dica. O `StyleHints` não aparece na Árvore (é dica para o estilo, não peça).
 
 ### TextArea · Área de texto
 Herda de: StyledItem (UCStyledItemBase) → Item (QQuickItem). Aceita filhos: não. Sinais úteis: textChanged(), linkActivated(link), lineCountChanged(). Fonte: 1.3/TextArea.qml; Lomiri/Components/plugins.qmltypes (UCStyledItemBase); QtQuick.2/plugins.qmltypes (QQuickTextEdit).

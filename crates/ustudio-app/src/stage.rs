@@ -3712,40 +3712,54 @@ fn so_em_de(texto: &str) -> &'static str {
 
 /// Posição atual pelas âncoras (`h`, `v`): esquerda/centro/direita/
 /// preencher e topo/meio/base; vazio sem âncora no eixo.
-/// O bloco `anchors { … }` do objeto (o parser o lê como filho do tipo
-/// `anchors`).
-fn bloco_ancoras(doc: &QmlDocument, obj: usize) -> Option<usize> {
+/// Filhos que agrupam propriedades do objeto: o bloco `anchors { … }`
+/// (o parser o lê como filho do tipo `anchors`) e o `StyleHints { … }`
+/// do Lomiri (dicas para o estilo do tema, como a cor de fundo).
+const GRUPOS: &[&str] = &["anchors", "StyleHints"];
+
+/// O filho-grupo `tipo` do objeto (`anchors`, `StyleHints`).
+fn bloco_de(doc: &QmlDocument, obj: usize, tipo: &str) -> Option<usize> {
     doc.objeto(obj)
         .children
         .iter()
         .copied()
-        .find(|c| doc.objeto(*c).type_name == "anchors")
+        .find(|c| doc.objeto(*c).type_name == tipo)
 }
 
-/// As propriedades do objeto, com as do bloco `anchors { x: … }` como
-/// `anchors.x` — as duas escritas valem o mesmo para o painel.
+/// As propriedades do objeto, com as dos grupos como `grupo.x`
+/// (`anchors { left }` vale `anchors.left`; `StyleHints {
+/// backgroundColor }` vale `StyleHints.backgroundColor`).
 fn props_com_ancoras(
     doc: &QmlDocument,
     obj: usize,
 ) -> Vec<(String, &ustudio_core::qml_source::Property)> {
     let mut todas: Vec<_> = doc.objeto(obj).props.iter().map(|p| (p.name.clone(), p)).collect();
-    if let Some(bloco) = bloco_ancoras(doc, obj) {
-        todas.extend(doc.objeto(bloco).props.iter().map(|p| (format!("anchors.{}", p.name), p)));
+    for grupo in GRUPOS {
+        if let Some(bloco) = bloco_de(doc, obj, grupo) {
+            todas.extend(doc.objeto(bloco).props.iter().map(|p| (format!("{grupo}.{}", p.name), p)));
+        }
     }
     todas
 }
 
-/// Onde gravar `nome`: dentro do bloco `anchors { … }` quando o objeto
-/// usa o bloco (fora dele, a mesma âncora ficaria repetida).
+/// Onde gravar `nome`: dentro do grupo quando o objeto já o tem (fora
+/// dele, a mesma âncora ficaria repetida). `None` para `StyleHints.x`
+/// sem o filho: ele precisa ser criado (`StyleHints.x:` em linha não é QML).
 fn alvo_ancora(
     doc: &QmlDocument,
     obj: usize,
     nome: &str,
-) -> (ustudio_core::qml_source::ObjectRef, String) {
-    match (nome.strip_prefix("anchors."), bloco_ancoras(doc, obj)) {
-        (Some(resto), Some(bloco)) => (doc.referencia(bloco), resto.to_string()),
-        _ => (doc.referencia(obj), nome.to_string()),
+) -> Option<(ustudio_core::qml_source::ObjectRef, String)> {
+    for grupo in GRUPOS {
+        if let Some(resto) = nome.strip_prefix(grupo).and_then(|r| r.strip_prefix('.')) {
+            return match bloco_de(doc, obj, grupo) {
+                Some(bloco) => Some((doc.referencia(bloco), resto.to_string())),
+                None if *grupo == "anchors" => Some((doc.referencia(obj), nome.to_string())),
+                None => None,
+            };
+        }
     }
+    Some((doc.referencia(obj), nome.to_string()))
 }
 
 fn posicao_atual(props: &[(String, &ustudio_core::qml_source::Property)]) -> (String, String) {
@@ -3898,19 +3912,21 @@ fn ops_posicionar(
         if ANCORAS.contains(&nome.as_str())
             && !quer.iter().any(|(n, v)| n == nome && *v == prop.text.trim())
         {
-            let (obj, name) = alvo_ancora(doc, obj, nome);
-            ops.push(EditOp::RemoveProperty { obj, name });
+            if let Some((obj, name)) = alvo_ancora(doc, obj, nome) {
+                ops.push(EditOp::RemoveProperty { obj, name });
+            }
         }
     }
     for (nome, valor) in quer {
         let ja = todas.iter().any(|(n, p)| n == nome && p.text.trim() == valor);
         if !ja {
-            let (obj, name) = alvo_ancora(doc, obj, nome);
-            ops.push(EditOp::SetProperty {
-                obj,
-                name,
-                value: valor.to_string(),
-            });
+            if let Some((obj, name)) = alvo_ancora(doc, obj, nome) {
+                ops.push(EditOp::SetProperty {
+                    obj,
+                    name,
+                    value: valor.to_string(),
+                });
+            }
         }
     }
     ops
@@ -4655,11 +4671,21 @@ pub fn definir_em(
         let rotulo = rotulo_atual()?;
         return Ok((chave.to_string(), rotulo));
     }
-    let (destino, nome_destino) = alvo_ancora(&doc, obj, nome);
-    let op = EditOp::SetProperty {
-        obj: destino,
-        name: nome_destino,
-        value: valor,
+    let op = match alvo_ancora(&doc, obj, nome) {
+        Some((destino, nome_destino)) => EditOp::SetProperty {
+            obj: destino,
+            name: nome_destino,
+            value: valor,
+        },
+        // Primeira dica de estilo: cria o filho com ela.
+        None => {
+            let (grupo, resto) = nome.split_once('.').unwrap_or((nome, ""));
+            EditOp::InsertObject {
+                parent: doc.referencia(obj),
+                index: 0,
+                snippet: format!("{grupo} {{\n    {resto}: {valor}\n}}"),
+            }
+        }
     };
     // A mesma propriedade gravada em pausas pelo painel é um passo só.
     let mescla = format!("{chave}|{nome}");
@@ -4783,8 +4809,16 @@ pub fn remover_em(
     // Valor-objeto (ex. `model: ListModel { … }` do mock M18.2): não há
     // propriedade escalar; apaga o filho ligado a `nome` pelo binding.
     let escalar = props_com_ancoras(&doc, obj).iter().any(|(n, _)| n == nome);
-    let op = if escalar {
-        let (obj, name) = alvo_ancora(&doc, obj, nome);
+    // Última dica do `StyleHints`: apaga o filho inteiro, não deixa vazio.
+    let dica_sozinha = nome
+        .strip_prefix("StyleHints.")
+        .and_then(|_| bloco_de(&doc, obj, "StyleHints"))
+        .filter(|b| doc.objeto(*b).props.len() == 1 && doc.objeto(*b).children.is_empty());
+    let op = if let Some(bloco) = dica_sozinha {
+        EditOp::DeleteObject {
+            obj: doc.referencia(bloco),
+        }
+    } else if let Some((obj, name)) = escalar.then(|| alvo_ancora(&doc, obj, nome)).flatten() {
         EditOp::RemoveProperty { obj, name }
     } else {
         let prefixo = format!("{nome}:");
