@@ -44,3 +44,30 @@ tipo = "bool"
 secao = "Avançado"
 controle = "interruptor"
 padrao = "true"
+
+# Cores do estilo do tema (SwitchStyle do Lomiri): gravam no filho
+# `StyleHints { … }`, criado na primeira gravação.
+
+[[propriedades]]
+nome = "StyleHints.backgroundColor"
+rotulo = "Fundo desligado"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "StyleHints.checkedBackgroundColor"
+rotulo = "Fundo ligado"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "StyleHints.thumbColor"
+rotulo = "Cor da bolinha"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"

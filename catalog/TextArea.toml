@@ -177,3 +177,30 @@ tipo = "bool"
 secao = "Avançado"
 controle = "interruptor"
 padrao = "true"
+
+# Cores do estilo do tema (TextAreaStyle do Lomiri): gravam no filho
+# `StyleHints { … }`, criado na primeira gravação.
+
+[[propriedades]]
+nome = "StyleHints.backgroundColor"
+rotulo = "Cor de fundo"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "StyleHints.borderColor"
+rotulo = "Cor da borda"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "StyleHints.errorColor"
+rotulo = "Cor do erro"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"

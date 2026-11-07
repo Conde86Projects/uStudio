@@ -59,3 +59,22 @@ tipo = "bool"
 secao = "Valor"
 controle = "interruptor"
 padrao = "false"
+
+# Cores do estilo do tema (SliderStyle do Lomiri): gravam no filho
+# `StyleHints { … }`, criado na primeira gravação.
+
+[[propriedades]]
+nome = "StyleHints.backgroundColor"
+rotulo = "Cor do trilho"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "StyleHints.foregroundColor"
+rotulo = "Cor da barra"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"

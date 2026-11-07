@@ -43,3 +43,14 @@ tipo = "numero"
 secao = "Valor"
 controle = "intervalo"
 padrao = "0.5"
+
+# Cores do estilo do tema (ProgressBarStyle do Lomiri): gravam no filho
+# `StyleHints { … }`, criado na primeira gravação.
+
+[[propriedades]]
+nome = "StyleHints.foregroundColor"
+rotulo = "Cor da barra"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"

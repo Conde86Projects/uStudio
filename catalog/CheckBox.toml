@@ -52,3 +52,30 @@ tipo = "bool"
 secao = "Avançado"
 controle = "interruptor"
 padrao = "true"
+
+# Cores do estilo do tema (CheckBoxStyle do Lomiri): gravam no filho
+# `StyleHints { … }`, criado na primeira gravação.
+
+[[propriedades]]
+nome = "StyleHints.uncheckedBackgroundColor"
+rotulo = "Fundo desmarcado"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "StyleHints.checkedBackgroundColor"
+rotulo = "Fundo marcado"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "StyleHints.iconColor"
+rotulo = "Cor do ✓"
+tipo = "cor"
+secao = "Estilo do tema"
+controle = "cor"
+padrao = "do tema"

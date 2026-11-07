@@ -190,8 +190,10 @@ Herda de: ActionItem (UCActionItem) → StyledItem (UCStyledItemBase) → Item (
 | Avançado | Modo de seleção | `mouseSelectionMode` | nome | lista | TextInput.SelectCharacters, TextInput.SelectWords | TextInput.SelectCharacters |
 | Avançado | Manter seleção | `persistentSelection` | bool | interruptor |  | false |
 | Avançado | Rolagem automática | `autoScroll` | bool | interruptor |  | true |
+| Estilo do tema | Cor da borda | `StyleHints.borderColor` | cor | cor |  | do tema |
+| Estilo do tema | Cor do erro | `StyleHints.errorColor` | cor | cor |  | do tema |
 
-Cor de fundo: o TextField não tem propriedade de fundo; quem pinta é o estilo do tema (`TextAreaStyle.backgroundColor`). O uStudio grava no filho `StyleHints { backgroundColor: … }`: cria o filho na primeira gravação, troca dentro dele nas seguintes e o apaga quando o ↺ tira a última dica. O `StyleHints` não aparece na Árvore (é dica para o estilo, não peça).
+Cores com `StyleHints.` (aqui e no Interruptor, Caixa de opção, Controle deslizante, Barra de progresso e Área de texto) vêm do estilo do tema do Lomiri. Cor de fundo: o TextField não tem propriedade de fundo; quem pinta é o estilo do tema (`TextAreaStyle.backgroundColor`). O uStudio grava no filho `StyleHints { backgroundColor: … }`: cria o filho na primeira gravação, troca dentro dele nas seguintes e o apaga quando o ↺ tira a última dica. O `StyleHints` não aparece na Árvore (é dica para o estilo, não peça).
 
 ### TextArea · Área de texto
 Herda de: StyledItem (UCStyledItemBase) → Item (QQuickItem). Aceita filhos: não. Sinais úteis: textChanged(), linkActivated(link), lineCountChanged(). Fonte: 1.3/TextArea.qml; Lomiri/Components/plugins.qmltypes (UCStyledItemBase); QtQuick.2/plugins.qmltypes (QQuickTextEdit).
@@ -219,6 +221,9 @@ Herda de: StyledItem (UCStyledItemBase) → Item (QQuickItem). Aceita filhos: n�
 | Avançado | Selecionar com o mouse | `selectByMouse` | bool | interruptor |  | true |
 | Avançado | Modo de seleção | `mouseSelectionMode` | nome | lista | TextEdit.SelectCharacters, TextEdit.SelectWords | TextEdit.SelectWords |
 | Avançado | Manter seleção | `persistentSelection` | bool | interruptor |  | true |
+| Estilo do tema | Cor de fundo | `StyleHints.backgroundColor` | cor | cor |  | do tema |
+| Estilo do tema | Cor da borda | `StyleHints.borderColor` | cor | cor |  | do tema |
+| Estilo do tema | Cor do erro | `StyleHints.errorColor` | cor | cor |  | do tema |
 
 ### CheckBox · Caixa de seleção
 Herda de: CheckBox (1.3/CheckBox.qml) → AbstractButton → ActionItem → StyledItem → Item. Aceita filhos: não. Sinais úteis: checkedChanged, clicked, triggered(value). Fonte: Lomiri/Components/1.3/CheckBox.qml; Lomiri/Components/plugins.qmltypes; Themes/Ambiance/1.3/CheckBoxStyle.qml (desenha o text ao lado da caixa).
@@ -230,6 +235,9 @@ Herda de: CheckBox (1.3/CheckBox.qml) → AbstractButton → ActionItem → Styl
 | Valor | Marcado | `checked` | bool | interruptor |  | false |
 | Avançado | Foco ao tocar | `activeFocusOnPress` | bool | interruptor |  | true |
 | Avançado | Foco pelo Tab | `activeFocusOnTab` | bool | interruptor |  | true |
+| Estilo do tema | Fundo desmarcado | `StyleHints.uncheckedBackgroundColor` | cor | cor |  | do tema |
+| Estilo do tema | Fundo marcado | `StyleHints.checkedBackgroundColor` | cor | cor |  | do tema |
+| Estilo do tema | Cor do ✓ | `StyleHints.iconColor` | cor | cor |  | do tema |
 
 ### Switch · Interruptor
 Herda de: Switch (1.3/Switch.qml) → CheckBox → AbstractButton → ActionItem → StyledItem → Item. Aceita filhos: não. Sinais úteis: checkedChanged, clicked, triggered(value). Fonte: Lomiri/Components/1.3/Switch.qml; Lomiri/Components/1.3/CheckBox.qml; Lomiri/Components/plugins.qmltypes.
@@ -240,6 +248,9 @@ Herda de: Switch (1.3/Switch.qml) → CheckBox → AbstractButton → ActionItem
 | Valor | Ligado | `checked` | bool | interruptor |  | false |
 | Avançado | Foco ao tocar | `activeFocusOnPress` | bool | interruptor |  | true |
 | Avançado | Foco pelo Tab | `activeFocusOnTab` | bool | interruptor |  | true |
+| Estilo do tema | Fundo desligado | `StyleHints.backgroundColor` | cor | cor |  | do tema |
+| Estilo do tema | Fundo ligado | `StyleHints.checkedBackgroundColor` | cor | cor |  | do tema |
+| Estilo do tema | Cor da bolinha | `StyleHints.thumbColor` | cor | cor |  | do tema |
 
 ### Slider · Controle deslizante
 Herda de: StyledItem (UCStyledItemBase) → Item (QQuickItem). Aceita filhos: não. Sinais úteis: valueChanged(), touched(onThumb), pressedChanged(). Fonte: 1.3/Slider.qml; Lomiri/Components/plugins.qmltypes (UCStyledItemBase).
@@ -252,6 +263,8 @@ Herda de: StyledItem (UCStyledItemBase) → Item (QQuickItem). Aceita filhos: n�
 | Valor | Valor | `value` | numero | intervalo |  | 0.0 |
 | Valor | Passo | `stepSize` | numero | campo |  | (Math.abs(minimumValue) + Math.abs(maximumValue)) / 100.0 |
 | Valor | Atualizar ao arrastar | `live` | bool | interruptor |  | false |
+| Estilo do tema | Cor do trilho | `StyleHints.backgroundColor` | cor | cor |  | do tema |
+| Estilo do tema | Cor da barra | `StyleHints.foregroundColor` | cor | cor |  | do tema |
 
 ### OptionSelector · Lista suspensa
 Herda de: ListItem.Empty (ListItems/1.3/Empty.qml) → AbstractButton (UCAbstractButton) → ActionItem (UCActionItem) → StyledItem (UCStyledItemBase) → Item (QQuickItem). Aceita filhos: não (os itens vêm de `model`). Sinais úteis: delegateClicked(index), selectedIndexChanged(), expansionCompleted(), triggered(value). Fonte: 1.3/OptionSelector.qml; ListItems/1.3/Empty.qml; Lomiri/Components/plugins.qmltypes (UCAbstractButton, UCActionItem).
@@ -595,6 +608,7 @@ Herda de: AnimatedItem (1.3/AnimatedItem.qml, interno) → StyledItem (UCStyledI
 | Valor | Valor mínimo | `minimumValue` | numero | campo |  | 0.0 |
 | Valor | Valor máximo | `maximumValue` | numero | campo |  | 1.0 |
 | Valor | Valor | `value` | numero | intervalo |  | 0.5 |
+| Estilo do tema | Cor da barra | `StyleHints.foregroundColor` | cor | cor |  | do tema |
 
 ### Dialog · Diálogo
 Herda de: Dialog (QML) → PopupBase (QML) → OrientationHelper (QML) → Item. Aceita filhos: sim (vão para uma coluna no primeiro plano, `default property alias contents`). Sinais úteis: visibleChanged; abrir e fechar com PopupUtils.open() e PopupUtils.close(). Fonte: Lomiri/Components/Popups/1.3/Dialog.qml, Popups/1.3/PopupBase.qml, 1.3/OrientationHelper.qml. Na Paleta e ao arrastar, não entra em Column, Row, Grid nem Flow (visível ali, trava o layout): solte na página.

@@ -493,6 +493,34 @@ mod testes {
         assert_eq!((p.secao.as_str(), p.tipo.as_str(), p.controle.as_str()), ("Estilo do tema", "cor", "cor"));
     }
 
+    /// Cores do estilo do tema que o Lomiri deixa trocar pelo `StyleHints`
+    /// (Interruptor, Caixa de opção, Controle deslizante, Barra de
+    /// progresso, Campo e Área de texto), todas no Estilo do tema.
+    #[test]
+    fn cores_de_estilo_das_entradas() {
+        let cat = catalogo_repo();
+        for (tipo, nome) in [
+            ("Switch", "StyleHints.backgroundColor"),
+            ("Switch", "StyleHints.checkedBackgroundColor"),
+            ("Switch", "StyleHints.thumbColor"),
+            ("CheckBox", "StyleHints.uncheckedBackgroundColor"),
+            ("CheckBox", "StyleHints.checkedBackgroundColor"),
+            ("CheckBox", "StyleHints.iconColor"),
+            ("Slider", "StyleHints.backgroundColor"),
+            ("Slider", "StyleHints.foregroundColor"),
+            ("ProgressBar", "StyleHints.foregroundColor"),
+            ("TextField", "StyleHints.borderColor"),
+            ("TextField", "StyleHints.errorColor"),
+            ("TextArea", "StyleHints.backgroundColor"),
+            ("TextArea", "StyleHints.borderColor"),
+            ("TextArea", "StyleHints.errorColor"),
+        ] {
+            let p = cat.propriedade(tipo, nome).unwrap_or_else(|| panic!("{tipo}.{nome}"));
+            assert_eq!((p.secao.as_str(), p.tipo.as_str(), p.controle.as_str()),
+                       ("Estilo do tema", "cor", "cor"), "{tipo}.{nome}");
+        }
+    }
+
     /// Arquivo de ícone também importa e vincula (texto livre gravava um
     /// caminho que não existia e o ícone não aparecia).
     #[test]
