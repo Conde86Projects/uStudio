@@ -1126,6 +1126,7 @@ Window {
                             camada: camada
                             codigo: codigo
                             salvarAuto: janela.salvarAuto
+                            temaBase: janela.temaBase
                             unidade: janela.unidade
                         }
                     }

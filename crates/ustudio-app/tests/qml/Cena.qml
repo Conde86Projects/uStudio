@@ -15,6 +15,8 @@ Item {
     // Preferências das Configurações (T7) que o main.qml repassa ao painel.
     property alias salvarAuto: painel.salvarAuto
     property alias unidade: painel.unidade
+    // Tema do projeto (Ambiance/SuruDark), que o main.qml repassa ao painel.
+    property alias temaBase: painel.temaBase
 
     QtObject {
         id: ponteFalsa
@@ -78,6 +80,13 @@ Item {
         if (c && nome.indexOf("opcao:") === 0)
             return achar(c, function(f) { return f.hasOwnProperty("acceptableInput"); });
         return c;
+    }
+    // Amostra que a lista de cores mostra para um papel do tema.
+    function amostra(papel) {
+        var cores = painel.coresDisponiveis(0);
+        for (var i = 0; i < cores.length; i++)
+            if (cores[i].valor === "theme.palette.normal." + papel) return String(cores[i].amostra);
+        return "";
     }
     function desfazer() { return achar(raiz, function(f) { return f.text === "Desfazer"; }); }
     // O que o topo do painel mostra como objeto em edição ("" = nada visível).

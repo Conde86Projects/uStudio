@@ -147,6 +147,29 @@ static bool cenario(const QString &cena, const QString &nome, const QStringList 
     return ok;
 }
 
+/// As amostras da lista de cores seguem o tema do PROJETO, não o do
+/// uStudio: "Fundo" é escuro no SuruDark e branco no Ambiance (no
+/// SuruDark a amostra mostrava branco e a cor saía escura).
+static bool amostrasDoTema(const QString &cena) {
+    QQuickView view;
+    view.setSource(QUrl::fromLocalFile(cena));
+    view.show();
+    if (!QTest::qWaitForWindowExposed(&view)) return false;
+    QQuickItem *raiz = view.rootObject();
+    auto amostra = [&](const char *tema) {
+        raiz->setProperty("temaBase", tema);
+        QTest::qWait(50);
+        QVariant v;
+        QMetaObject::invokeMethod(raiz, "amostra", Q_RETURN_ARG(QVariant, v), Q_ARG(QVariant, "background"));
+        return v.toString();
+    };
+    const QString escuro = amostra("SuruDark"), claro = amostra("Ambiance");
+    bool ok = escuro == "#111111" && claro == "#ffffff";
+    printf("%s amostras-do-tema: SuruDark=%s Ambiance=%s\n", ok ? "PASS" : "FAIL", qPrintable(escuro),
+           qPrintable(claro));
+    return ok;
+}
+
 /// O topo do painel diz qual objeto está em edição (id · Tipo).
 static bool objetoEditado(const QString &cena) {
     QQuickView view;
@@ -198,6 +221,7 @@ int main(int argc, char **argv) {
     ok &= cenario(cena, "opcoes-mais", {"us:A.qml#3:model=Rio" + rs + "SP" + rs + "Opção 3"});
     ok &= cenario(cena, "opcoes-renomear", {"us:A.qml#3:model=Recife" + rs + "SP"});
     ok &= cenario(cena, "opcoes-tirar", {"us:A.qml#3:model=Rio"});
+    ok &= amostrasDoTema(cena);
     ok &= objetoEditado(cena);
     return ok ? 0 : 1;
 }

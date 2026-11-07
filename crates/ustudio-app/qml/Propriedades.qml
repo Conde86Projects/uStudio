@@ -48,6 +48,19 @@ Column {
     // Preferências do Designer (T7), vindas do main.qml: gravar ao parar
     // de digitar e a unidade de um número puro numa medida.
     property bool salvarAuto: true
+    // Tema do projeto ("Ambiance", "SuruDark" ou "" = padrão Ambiance): as
+    // amostras dos papéis do tema saem dele, não do tema do uStudio.
+    property string temaBase: ""
+
+    // Item escondido só para ler a paleta do tema do projeto (fora do
+    // Column visível: invisível não ocupa lugar).
+    StyledItem {
+        id: temaDoProjeto
+        visible: false
+        theme: ThemeSettings {
+            name: "Lomiri.Components.Themes." + (painel.temaBase !== "" ? painel.temaBase : "Ambiance")
+        }
+    }
     property string unidade: "gu"
     // A unidade do valor escrito (gu ou px); sem valor, a das Configurações.
     function unidadeDe(forma, atual) {
@@ -1566,10 +1579,10 @@ Column {
     ]
     function coresDisponiveis(versao) {
         var saida = [{ grupo: "Tema" }];
-        var temTema = typeof theme !== "undefined" && theme && theme.palette;
+        var paleta = temaDoProjeto.theme ? temaDoProjeto.theme.palette : null;
         for (var i = 0; i < papeis.length; i++) {
             saida.push({ valor: "theme.palette.normal." + papeis[i].papel, nome: papeis[i].nome,
-                         amostra: temTema ? String(theme.palette.normal[papeis[i].papel]) : "" });
+                         amostra: paleta ? String(paleta.normal[papeis[i].papel]) : "" });
         }
         saida.push({ grupo: "Lomiri" });
         for (var j = 0; j < lomiri.length; j++) {
