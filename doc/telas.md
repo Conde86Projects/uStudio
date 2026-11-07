@@ -259,7 +259,7 @@ Excluir fica no menu do botão direito (T3.6). Duplicar, envolver em Column/Row/
 | Layout | Column, Row, Grid | Espaço entre filhos → `spacing`, Margens internas → `padding` / `topPadding`… |
 | Visibilidade | todos | Visível → `visible`, Só em → expressão de largura (abaixo), Opacidade → `opacity` |
 | Margens | todos | Com âncoras: `anchors.margins` (iguais) ou `anchors.leftMargin`… (separadas); dentro de Column/Row, mostra e edita o `padding` do pai e avisa que a margem é do contêiner |
-| Posição no pai | todos | Grade 3×3 → âncoras (`anchors.left`, `anchors.horizontalCenter`…); "Preencher largura" → `anchors.left` + `anchors.right` (ou `width: parent.width` dentro de Column) |
+| Posição no pai | todos | Grade 3×3 → âncoras (`anchors.left`, `anchors.horizontalCenter`…); "Preencher largura" → `anchors.left` + `anchors.right` (ou `width: parent.width` dentro de Column). Com `anchors { … }` em bloco, Margens e Posição leem e gravam dentro do bloco |
 | Avançado | todos | + propriedade (qualquer nome e valor QML), `objectName`, `z`, `clip`, tamanho em px |
 
 **Controles por tipo de valor**

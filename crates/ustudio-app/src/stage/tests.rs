@@ -11819,3 +11819,59 @@ fn opcoes_do_dropdown_gravam_no_fonte() {
     assert!(e.contains("pelo menos uma opção"), "{e}");
     assert_eq!(std::fs::read_to_string(&pagina).expect("relê"), texto);
 }
+
+/// `anchors { … }` em bloco vale como `anchors.x: …`: o painel lê as
+/// margens e a posição de dentro do bloco, e gravar/voltar mexe no bloco
+/// (gravava `anchors.margins` de novo fora dele: "Property value set
+/// multiple times" e a página não abria).
+#[test]
+fn ancoras_em_bloco() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("ancoras-bloco"));
+    let pagina = estado.origem.join("pages/LoginPage.qml");
+    let cat = ustudio_core::catalog::Catalogo::carregar(&PathBuf::from(super::CATALOGO)).unwrap();
+    let chave = estado
+        .todos
+        .iter()
+        .find(|i| i.id.as_deref() == Some("form"))
+        .expect("form")
+        .chave
+        .clone();
+    let linha = |estado: &EstadoCanvas, nome: &str| {
+        let (_, doc, obj) = super::alvo_por_chave(estado, &chave).unwrap();
+        let p = super::painel_do_objeto(&cat, &doc, obj).into_iter().find(|p| p.nome == nome).unwrap();
+        (p.forma, p.atual)
+    };
+    assert_eq!(linha(&estado, "anchors.margins"), ("gu".into(), "2".into()));
+    assert_eq!(linha(&estado, "posicao"), ("literal".into(), "preencher,topo".into()));
+    let antes = std::fs::read_to_string(&pagina).unwrap();
+    // Margem: troca dentro do bloco, sem linha solta.
+    super::definir_em(&mut estado, &chave, "anchors.margins", "1").expect("margem");
+    let t = std::fs::read_to_string(&pagina).unwrap();
+    assert!(t.contains("            margins: units.gu(1)\n        }"), "{t}");
+    assert!(!t.contains("anchors.margins"), "{t}");
+    // Margem nova de um lado também entra no bloco.
+    super::definir_em(&mut estado, &chave, "anchors.topMargin", "3").expect("topo");
+    let t = std::fs::read_to_string(&pagina).unwrap();
+    assert!(t.contains("            topMargin: units.gu(3)\n"), "{t}");
+    assert!(!t.contains("anchors.topMargin"), "{t}");
+    // ↺ apaga de dentro do bloco.
+    super::remover_em(&mut estado, &chave, "anchors.topMargin").expect("volta");
+    assert!(!std::fs::read_to_string(&pagina).unwrap().contains("topMargin"));
+    // Posição: troca as âncoras do bloco, sem repetir nem conflitar.
+    super::aplicar_varias(&mut estado, &chave, "posicao", |d, o| {
+        Ok(super::ops_posicionar(d, o, "direita", "meio"))
+    })
+    .expect("posição");
+    let t = std::fs::read_to_string(&pagina).unwrap();
+    let bloco = &t[t.find("anchors {").unwrap()..];
+    let bloco = &bloco[..bloco.find('}').unwrap()];
+    assert!(bloco.contains("right: parent.right") && bloco.contains("verticalCenter: parent.verticalCenter"), "{t}");
+    assert!(!bloco.contains("left:") && !bloco.contains("top:"), "{t}");
+    assert!(!t.contains("anchors.right") && !t.contains("anchors.verticalCenter"), "{t}");
+    assert_eq!(linha(&estado, "posicao"), ("literal".into(), "direita,meio".into()));
+    for _ in 0..4 {
+        super::desfazer_em(&mut estado).expect("desfaz");
+    }
+    assert_eq!(std::fs::read_to_string(&pagina).unwrap(), antes);
+}

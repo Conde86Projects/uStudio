@@ -44,6 +44,8 @@ Valem para qualquer componente e não se repetem nas tabelas abaixo.
 | Avançado | Camada | `z` | numero | campo | | 0 |
 | Avançado | Cortar o que sai | `clip` | bool | interruptor | | false |
 
+Margens e Posição no pai valem igual para as duas escritas das âncoras: linha por linha (`anchors.left: parent.left`) ou em bloco (`anchors { left: parent.left; margins: units.gu(2) }`). Com o bloco, o painel lê os valores de dentro dele e grava dentro dele, sem repetir a âncora fora.
+
 ## Índice
 
 - **Básicos:** [Label](#label--rótulo) ✓, [Button](#button--botão) ✓, [AbstractButton](#abstractbutton--botão-básico), [Icon](#icon--ícone), [Image](#image--imagem)

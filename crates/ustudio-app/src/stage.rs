@@ -3401,11 +3401,12 @@ fn painel_do_objeto(
             .unwrap_or_else(|| ORDEM_SECOES.iter().position(|s| *s == "Visibilidade").unwrap_or(0))
     };
     linhas.sort_by_key(|p| posto(&p.secao));
+    let todas = props_com_ancoras(doc, obj);
     for linha in &mut linhas {
         let (forma, atual) = match linha.nome.as_str() {
             "posicao" => {
                 linha.opcoes = eixos_validos(doc, obj);
-                let (h, v) = posicao_atual(objeto);
+                let (h, v) = posicao_atual(&todas);
                 if h.is_empty() && v.is_empty() {
                     (String::new(), String::new())
                 } else {
@@ -3425,8 +3426,8 @@ fn painel_do_objeto(
                     ("literal".to_string(), qual.to_string())
                 }
             }
-            nome => match objeto.props.iter().find(|p| p.name == nome) {
-                Some(prop) => forma_e_valor(linha, prop),
+            nome => match todas.iter().find(|(n, _)| n == nome) {
+                Some((_, prop)) => forma_e_valor(linha, prop),
                 None => (String::new(), String::new()),
             },
         };
@@ -3657,8 +3658,44 @@ fn so_em_de(texto: &str) -> &'static str {
 
 /// Posição atual pelas âncoras (`h`, `v`): esquerda/centro/direita/
 /// preencher e topo/meio/base; vazio sem âncora no eixo.
-fn posicao_atual(objeto: &ustudio_core::qml_source::QmlObject) -> (String, String) {
-    let tem = |n: &str| objeto.props.iter().any(|p| p.name == n);
+/// O bloco `anchors { … }` do objeto (o parser o lê como filho do tipo
+/// `anchors`).
+fn bloco_ancoras(doc: &QmlDocument, obj: usize) -> Option<usize> {
+    doc.objeto(obj)
+        .children
+        .iter()
+        .copied()
+        .find(|c| doc.objeto(*c).type_name == "anchors")
+}
+
+/// As propriedades do objeto, com as do bloco `anchors { x: … }` como
+/// `anchors.x` — as duas escritas valem o mesmo para o painel.
+fn props_com_ancoras(
+    doc: &QmlDocument,
+    obj: usize,
+) -> Vec<(String, &ustudio_core::qml_source::Property)> {
+    let mut todas: Vec<_> = doc.objeto(obj).props.iter().map(|p| (p.name.clone(), p)).collect();
+    if let Some(bloco) = bloco_ancoras(doc, obj) {
+        todas.extend(doc.objeto(bloco).props.iter().map(|p| (format!("anchors.{}", p.name), p)));
+    }
+    todas
+}
+
+/// Onde gravar `nome`: dentro do bloco `anchors { … }` quando o objeto
+/// usa o bloco (fora dele, a mesma âncora ficaria repetida).
+fn alvo_ancora(
+    doc: &QmlDocument,
+    obj: usize,
+    nome: &str,
+) -> (ustudio_core::qml_source::ObjectRef, String) {
+    match (nome.strip_prefix("anchors."), bloco_ancoras(doc, obj)) {
+        (Some(resto), Some(bloco)) => (doc.referencia(bloco), resto.to_string()),
+        _ => (doc.referencia(obj), nome.to_string()),
+    }
+}
+
+fn posicao_atual(props: &[(String, &ustudio_core::qml_source::Property)]) -> (String, String) {
+    let tem = |n: &str| props.iter().any(|(nome, _)| nome == n);
     if tem("anchors.centerIn") {
         return ("centro".to_string(), "meio".to_string());
     }
@@ -3765,11 +3802,11 @@ fn ops_posicionar(
     v: &str,
 ) -> Vec<ustudio_core::qml_source::EditOp> {
     use ustudio_core::qml_source::EditOp;
-    let objeto = doc.objeto(obj);
+    let todas = props_com_ancoras(doc, obj);
     let eixos = eixos_validos(doc, obj);
     let h_vale = eixos.iter().any(|e| e == "h");
     let v_vale = eixos.iter().any(|e| e == "v");
-    let (h_atual, v_atual) = posicao_atual(objeto);
+    let (h_atual, v_atual) = posicao_atual(&todas);
     let escolha = |pedido: &str, vale: bool, atual: String| -> String {
         if pedido.is_empty() || !vale {
             atual
@@ -3802,27 +3839,22 @@ fn ops_posicionar(
             _ => {}
         }
     }
-    let referencia = doc.referencia(obj);
     let mut ops = Vec::new();
-    for prop in &objeto.props {
-        if ANCORAS.contains(&prop.name.as_str())
-            && !quer.iter().any(|(n, v)| *n == prop.name && *v == prop.text.trim())
+    for (nome, prop) in &todas {
+        if ANCORAS.contains(&nome.as_str())
+            && !quer.iter().any(|(n, v)| n == nome && *v == prop.text.trim())
         {
-            ops.push(EditOp::RemoveProperty {
-                obj: referencia.clone(),
-                name: prop.name.clone(),
-            });
+            let (obj, name) = alvo_ancora(doc, obj, nome);
+            ops.push(EditOp::RemoveProperty { obj, name });
         }
     }
     for (nome, valor) in quer {
-        let ja = objeto
-            .props
-            .iter()
-            .any(|p| p.name == nome && p.text.trim() == valor);
+        let ja = todas.iter().any(|(n, p)| n == nome && p.text.trim() == valor);
         if !ja {
+            let (obj, name) = alvo_ancora(doc, obj, nome);
             ops.push(EditOp::SetProperty {
-                obj: referencia.clone(),
-                name: nome.to_string(),
+                obj,
+                name,
                 value: valor.to_string(),
             });
         }
@@ -4552,11 +4584,9 @@ pub fn definir_em(
             .ok_or("definido sumiu do mapa")
     };
     let esperado = format!("{nome}: {valor}");
-    let igual = doc
-        .objeto(obj)
-        .props
+    let igual = props_com_ancoras(&doc, obj)
         .iter()
-        .any(|p| p.name == nome && p.text.trim() == valor.trim())
+        .any(|(n, p)| n == nome && p.text.trim() == valor.trim())
         || doc.objeto(obj).children.iter().any(|c| {
             doc.text[doc.objeto(*c).member_span.clone()].trim() == esperado.trim()
         });
@@ -4564,9 +4594,10 @@ pub fn definir_em(
         let rotulo = rotulo_atual()?;
         return Ok((chave.to_string(), rotulo));
     }
+    let (destino, nome_destino) = alvo_ancora(&doc, obj, nome);
     let op = EditOp::SetProperty {
-        obj: doc.referencia(obj),
-        name: nome.to_string(),
+        obj: destino,
+        name: nome_destino,
         value: valor,
     };
     // A mesma propriedade gravada em pausas pelo painel é um passo só.
@@ -4690,12 +4721,10 @@ pub fn remover_em(
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
     // Valor-objeto (ex. `model: ListModel { … }` do mock M18.2): não há
     // propriedade escalar; apaga o filho ligado a `nome` pelo binding.
-    let escalar = doc.objeto(obj).props.iter().any(|p| p.name == nome);
+    let escalar = props_com_ancoras(&doc, obj).iter().any(|(n, _)| n == nome);
     let op = if escalar {
-        EditOp::RemoveProperty {
-            obj: doc.referencia(obj),
-            name: nome.to_string(),
-        }
+        let (obj, name) = alvo_ancora(&doc, obj, nome);
+        EditOp::RemoveProperty { obj, name }
     } else {
         let prefixo = format!("{nome}:");
         let filho = doc
