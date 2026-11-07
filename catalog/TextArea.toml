@@ -79,14 +79,6 @@ opcoes = ["TextEdit.NoWrap", "TextEdit.WordWrap", "TextEdit.WrapAnywhere", "Text
 padrao = "TextEdit.WrapAtWordBoundaryOrAnywhere (= TextEdit.Wrap)"
 
 [[propriedades]]
-nome = "validator"
-rotulo = "Validador (RegExp)"
-tipo = "regex"
-secao = "Entrada"
-controle = "campo"
-padrao = "(sem validador)"
-
-[[propriedades]]
 nome = "horizontalAlignment"
 rotulo = "Alinhamento horizontal"
 tipo = "nome"

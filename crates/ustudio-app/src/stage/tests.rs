@@ -290,6 +290,11 @@ fn copia_amostra(nome: &str) -> PathBuf {
     base.join("qml")
 }
 
+/// Chave da página da amostra (raiz, onde Diálogo e Balão entram).
+fn chave_da_pagina(estado: &EstadoCanvas) -> String {
+    estado.todos.iter().find(|i| i.id.as_deref() == Some("loginPage")).expect("página").chave.clone()
+}
+
 /// Estado local sobre a cópia (sem tocar no `PRONTO` do processo).
 fn estado_local(origem: PathBuf) -> EstadoCanvas {
     let sessao = SessaoEdicao::abrir(&origem).expect("sessão da cópia");
@@ -1196,7 +1201,13 @@ fn fabrica_instancia_os_tipos_livres() {
         "TextArea",
         "TextField",
     ] {
-        let (chave, rotulo) = super::inserir_em(&mut estado, &chave_form, 99, tipo).expect(tipo);
+        // Diálogo, Balão e Borda inferior entram na raiz da página.
+        let pai = if matches!(tipo, "BottomEdge" | "Dialog" | "Popover") {
+            chave_da_pagina(&estado)
+        } else {
+            chave_form.clone()
+        };
+        let (chave, rotulo) = super::inserir_em(&mut estado, &pai, 99, tipo).expect(tipo);
         let base = tipo.to_lowercase();
         let texto = std::fs::read_to_string(&arq).expect("lê");
         assert!(texto.contains(&format!("{tipo} {{")), "{tipo}: bloco");
@@ -2166,15 +2177,9 @@ fn complexo_instala_edita_e_desfaz() {
     let mut estado = estado_local(origem);
     let arq = estado.origem.join("pages/LoginPage.qml");
     let antes = std::fs::read_to_string(&arq).expect("lê");
-    let chave_form = estado
-        .todos
-        .iter()
-        .find(|i| i.id.as_deref() == Some("form"))
-        .expect("coluna form")
-        .chave
-        .clone();
+    let chave_pagina = chave_da_pagina(&estado);
     let (chave_nova, _) =
-        super::inserir_em(&mut estado, &chave_form, 99, "Dialog").expect("insere");
+        super::inserir_em(&mut estado, &chave_pagina, 99, "Dialog").expect("insere");
     let com_bloco = std::fs::read_to_string(&arq).expect("lê2");
     assert!(com_bloco.contains("Dialog {"), "bloco: {com_bloco}");
     super::definir_em(&mut estado, &chave_nova, "title", "Sair?").expect("edita");
@@ -4460,13 +4465,7 @@ fn sobreposicao_nasce_oculta_e_desfaz() {
     let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
     let origem = copia_amostra("m30-dialogo");
     let mut estado = estado_local(origem);
-    let chave_form = estado
-        .todos
-        .iter()
-        .find(|i| i.id.as_deref() == Some("form"))
-        .expect("coluna form")
-        .chave
-        .clone();
+    let chave_pagina = chave_da_pagina(&estado);
     let chave_botao = estado
         .todos
         .iter()
@@ -4476,12 +4475,12 @@ fn sobreposicao_nasce_oculta_e_desfaz() {
         .clone();
     let pagina = estado.origem.join("pages/LoginPage.qml");
     let antes = std::fs::read_to_string(&pagina).expect("página A");
-    super::inserir_em(&mut estado, &chave_form, 99, "Dialog").expect("insere diálogo");
+    super::inserir_em(&mut estado, &chave_pagina, 99, "Dialog").expect("insere diálogo");
     let com_dialogo = std::fs::read_to_string(&pagina).expect("página B");
     assert!(com_dialogo.contains("Dialog {"), "{com_dialogo}");
     assert!(com_dialogo.contains("visible: false"), "{com_dialogo}");
     assert!(com_dialogo.contains("title: i18n.tr("), "{com_dialogo}");
-    super::inserir_em(&mut estado, &chave_form, 99, "Popover").expect("insere balão");
+    super::inserir_em(&mut estado, &chave_pagina, 99, "Popover").expect("insere balão");
     let com_balao = std::fs::read_to_string(&pagina).expect("página C");
     assert!(com_balao.contains("Popover {"), "{com_balao}");
     assert!(com_balao.contains("visible: false"), "{com_balao}");
@@ -4661,14 +4660,8 @@ fn dialogo_acao_fia_e_desfaz() {
         .expect("botão")
         .chave
         .clone();
-    let chave_form = estado
-        .todos
-        .iter()
-        .find(|i| i.id.as_deref() == Some("form"))
-        .expect("coluna form")
-        .chave
-        .clone();
-    super::inserir_em(&mut estado, &chave_form, 99, "Dialog").expect("insere");
+    let chave_pagina = chave_da_pagina(&estado);
+    super::inserir_em(&mut estado, &chave_pagina, 99, "Dialog").expect("insere");
     let id_dialogo = estado
         .todos
         .iter()
@@ -4755,15 +4748,9 @@ fn dialogo_botoes_serie_e_recusa() {
     let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
     let origem = copia_amostra("m30-acoes");
     let mut estado = estado_local(origem);
-    let chave_form = estado
-        .todos
-        .iter()
-        .find(|i| i.id.as_deref() == Some("form"))
-        .expect("coluna form")
-        .chave
-        .clone();
+    let chave_pagina = chave_da_pagina(&estado);
     let (chave_dialogo, _) =
-        super::inserir_em(&mut estado, &chave_form, 99, "Dialog").expect("insere");
+        super::inserir_em(&mut estado, &chave_pagina, 99, "Dialog").expect("insere");
     let id_dialogo = estado
         .todos
         .iter()
@@ -10363,8 +10350,8 @@ fn m52_1_haptico_invalido_recusa_sem_tocar() {
         ("rumble", "duration", "-5", "mínimo é 1"),
         ("rumble", "duration", "1.5", "inválido"),
         ("rumble", "duration", "", "inválido"),
-        ("rumble", "intensity", "1.5", "fora de 0.0 a 1.0"),
-        ("rumble", "intensity", "-0.1", "fora de 0.0 a 1.0"),
+        ("rumble", "intensity", "1.5", "intensidade fora de 0.0 a 1.0"),
+        ("rumble", "intensity", "-0.1", "intensidade fora de 0.0 a 1.0"),
         ("rumble", "intensity", "forte", "inválido"),
         ("rumble", "intensity", "", "inválido"),
         ("tema", "effect", "ThemeEffect.Tornado", "desconhecido"),
@@ -11875,3 +11862,104 @@ fn ancoras_em_bloco() {
     }
     assert_eq!(std::fs::read_to_string(&pagina).unwrap(), antes);
 }
+
+/// Peça sem tela não ganha as linhas de tela (Visível, Só em, Opacidade,
+/// Margens, Posição, tamanho, camada, cortar); peça com tela segue igual.
+#[test]
+fn painel_sem_linhas_de_tela_em_peca_sem_tela() {
+    use ustudio_core::catalog::Catalogo;
+    let cat = Catalogo::carregar(&PathBuf::from(super::CATALOGO)).expect("catálogo do repo");
+    let doc = doc_de(concat!(
+        "import QtQuick 2.12\nimport QtFeedback 5.0\nimport Lomiri.Components 1.3\nItem {\n",
+        "    HapticsEffect {\n        id: vibra\n    }\n",
+        "    Button {\n        id: botao\n    }\n}\n"
+    ));
+    let nomes = |id: &str| -> Vec<String> {
+        let obj = doc.por_id(id).expect("id");
+        super::painel_do_objeto(&cat, &doc, obj).into_iter().map(|p| p.nome).collect()
+    };
+    let de_tela = ["visible", "so_em", "opacity", "anchors.margins", "posicao", "width", "height", "z", "clip"];
+    let vibra = nomes("vibra");
+    for n in de_tela {
+        assert!(!vibra.iter().any(|x| x == n), "{n} no HapticsEffect: {vibra:?}");
+        assert!(nomes("botao").iter().any(|x| x == n), "{n} sumiu do Button");
+    }
+    assert!(vibra.iter().any(|x| x == "intensity"), "{vibra:?}");
+}
+
+/// A cópia de trabalho do canvas leva `assets/` junto: imagem gravada
+/// como `../../assets/x.png` abre no canvas como no app.
+#[test]
+fn copia_do_canvas_leva_assets() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("assets-no-canvas");
+    let assets = origem.parent().expect("raiz").join("assets");
+    std::fs::write(assets.join("foto.png"), b"png").expect("asset");
+    let estado = estado_local(origem);
+    let v = Path::new(destino()).join(format!("v{}", estado.versao));
+    assert_eq!(std::fs::read(v.join("assets/foto.png")).expect("asset na cópia"), b"png");
+}
+
+
+/// Diálogo e Balão travam dentro de Column/Row/Grid/Flow, e a Borda
+/// inferior se prende à base da página: soltar ou mover para lá recusa
+/// em português; na raiz da página entram.
+#[test]
+fn onde_entram_dialogo_balao_e_borda() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("pais-sobrepostos"));
+    let chave = |estado: &EstadoCanvas, id: &str| {
+        estado.todos.iter().find(|i| i.id.as_deref() == Some(id)).expect(id).chave.clone()
+    };
+    let arq = estado.origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).expect("lê");
+    for (tipo, erro) in [
+        ("Dialog", "Dialog não entra em Column"),
+        ("Popover", "Popover não entra em Column"),
+        ("BottomEdge", "BottomEdge só entra em Page"),
+    ] {
+        let form = chave(&estado, "form");
+        let e = super::inserir_em(&mut estado, &form, 99, tipo).expect_err(tipo);
+        assert!(e.contains(erro), "{tipo}: {e}");
+    }
+    assert_eq!(std::fs::read_to_string(&arq).expect("relê"), antes, "nada gravou");
+    for tipo in ["Dialog", "Popover", "BottomEdge"] {
+        let pagina = chave(&estado, "loginPage");
+        super::inserir_em(&mut estado, &pagina, 99, tipo).expect(tipo);
+    }
+    // Arrastar para dentro da coluna também recusa.
+    let (dialogo, form) = (chave(&estado, "dialog1"), chave(&estado, "form"));
+    let e = super::mover_em(&mut estado, &dialogo, &form, 0).expect_err("mover");
+    assert!(e.contains("Dialog não entra em Column"), "{e}");
+}
+
+/// Campo que guarda o id de outro objeto (`dismissArea`, `pointerTarget`):
+/// o painel oferece os ids da página, e um id que não existe recusa
+/// (gravava `dismissArea: Teste` cru e a página não abria).
+#[test]
+fn campos_de_id_usam_ids_da_pagina() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("campos-de-id"));
+    let pagina = chave_da_pagina(&estado);
+    super::inserir_em(&mut estado, &pagina, 99, "Dialog").expect("diálogo");
+    let dialogo = estado.todos.iter().find(|i| i.id.as_deref() == Some("dialog1")).unwrap().chave.clone();
+    let cat = ustudio_core::catalog::Catalogo::carregar(&PathBuf::from(super::CATALOGO)).unwrap();
+    let (_, doc, obj) = super::alvo_por_chave(&estado, &dialogo).unwrap();
+    let linha = super::painel_do_objeto(&cat, &doc, obj)
+        .into_iter()
+        .find(|p| p.nome == "dismissArea")
+        .expect("dismissArea");
+    assert_eq!(linha.controle, "lista");
+    for id in ["loginPage", "form", "emailField", "enterButton"] {
+        assert!(linha.opcoes.iter().any(|o| o == id), "{id}: {:?}", linha.opcoes);
+    }
+    assert!(!linha.opcoes.iter().any(|o| o == "dialog1"), "{:?}", linha.opcoes);
+    let arq = estado.origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).unwrap();
+    let e = super::definir_em(&mut estado, &dialogo, "dismissArea", "Teste").expect_err("id falso");
+    assert!(e.contains("não há objeto com id Teste"), "{e}");
+    assert_eq!(std::fs::read_to_string(&arq).unwrap(), antes);
+    super::definir_em(&mut estado, &dialogo, "dismissArea", "form").expect("id real");
+    assert!(std::fs::read_to_string(&arq).unwrap().contains("dismissArea: form"));
+}
+

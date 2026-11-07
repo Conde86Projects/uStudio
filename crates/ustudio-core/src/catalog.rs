@@ -61,6 +61,9 @@ pub struct Tipo {
     /// Outros nomes pelos quais a busca da Paleta acha o componente
     /// (`dropdown`, `combo`…), em minúsculas.
     pub busca: Vec<String>,
+    /// `false` para peça sem tela (sensor, efeito, áudio…), que não é
+    /// `Item`: o painel não oferece Visível, Margens, Posição nem tamanho.
+    pub visual: bool,
 }
 
 /// Catálogo carregado de uma pasta (`catalog/`), por nome de arquivo.
@@ -343,6 +346,7 @@ fn ler_tipo(caminho: &Path) -> Result<Tipo, Error> {
             .and_then(|v| v.as_array())
             .map(|l| l.iter().filter_map(|t| t.as_str()).map(str::to_lowercase).collect())
             .unwrap_or_default(),
+        visual: valor.get("visual").and_then(|v| v.as_bool()).unwrap_or(true),
     })
 }
 
@@ -431,6 +435,24 @@ mod testes {
         }
         let combo = cat.por_nome("ComboButton").expect("ComboButton");
         assert!(combo.busca.iter().any(|b| b == "dropdown"), "{:?}", combo.busca);
+    }
+
+    /// Peça sem tela (sensor, efeito, mídia sem vídeo…) não é `Item`: o
+    /// catálogo diz `visual = false` e o painel não oferece as linhas de
+    /// tela (gravar `visible` nela impedia a página de abrir).
+    #[test]
+    fn pecas_sem_tela() {
+        let cat = catalogo_repo();
+        let sem_tela = [
+            "Accelerometer", "AmbientLightSensor", "Compass", "Gyroscope", "Magnetometer",
+            "OrientationSensor", "ProximitySensor", "PositionSource", "Audio", "Camera",
+            "ContentPeer", "BluetoothDiscoveryModel", "BluetoothSocket", "HapticsEffect",
+            "ThemeEffect", "TouchPoint",
+        ];
+        for (tipo, _, _) in cat.componentes() {
+            let t = cat.por_nome(&tipo).expect("tipo");
+            assert_eq!(t.visual, !sem_tela.contains(&tipo.as_str()), "{tipo}");
+        }
     }
 
     /// M17.2: `Image.source` usa o controle de arquivo (o painel roteia
@@ -1001,13 +1023,32 @@ mod testes {
     #[test]
     fn entradas_tem_validator_regex() {
         let cat = catalogo_repo();
-        for tipo in ["TextField", "TextArea"] {
-            let v = cat
-                .propriedade(tipo, "validator")
-                .expect("validator existe");
-            assert_eq!(v.secao, "Entrada", "{tipo}");
-            assert_eq!(v.tipo, "regex", "{tipo}");
-            assert_eq!(v.controle, "campo", "{tipo}");
+        let v = cat.propriedade("TextField", "validator").expect("validator existe");
+        assert_eq!((v.secao.as_str(), v.tipo.as_str(), v.controle.as_str()), ("Entrada", "regex", "campo"));
+    }
+
+    /// O catálogo só oferece o que existe nos imports que o uStudio grava
+    /// (Lomiri.Components 1.3, QtQuick 2.12): gravar o resto impedia a
+    /// página de abrir.
+    #[test]
+    fn so_propriedades_que_existem_na_versao() {
+        let cat = catalogo_repo();
+        for (tipo, nome) in [
+            ("TextArea", "validator"),
+            ("ListView", "reuseItems"),
+            ("Label", "padding"),
+            ("Label", "topPadding"),
+            ("Label", "bottomPadding"),
+            ("Label", "leftPadding"),
+            ("Label", "rightPadding"),
+            // O Lomiri recusa trocar: "use SlotsLayout instead".
+            ("ListItemLayout", "mainSlot"),
+        ] {
+            assert!(cat.propriedade(tipo, nome).is_none(), "{tipo}.{nome}");
+        }
+        for (tipo, nome) in [("Dialog", "dismissArea"), ("Popover", "dismissArea"),
+                             ("Popover", "pointerTarget")] {
+            assert_eq!(cat.propriedade(tipo, nome).expect(nome).tipo, "id", "{tipo}.{nome}");
         }
     }
 }

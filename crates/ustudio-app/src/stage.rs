@@ -1391,6 +1391,13 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<u64, String> {
     }
     let versao_qml = versao_dir.join("qml");
     copiar_dir(&estado.origem, &versao_qml)?;
+    // `assets/` ao lado de `qml/`, como no projeto: `../../assets/x.png`
+    // abre no canvas. Link, não cópia (mídia grande a cada edição).
+    let assets = estado.origem.parent().and_then(|r| r.join("assets").canonicalize().ok());
+    if let Some(assets) = assets.filter(|a| a.is_dir()) {
+        std::os::unix::fs::symlink(&assets, versao_dir.join("assets"))
+            .map_err(|e| format!("assets no canvas: {e}"))?;
+    }
     let pagina = estado.pagina.clone();
 
     let mut arquivos = coletar_qml(&versao_qml)?;
@@ -2982,6 +2989,7 @@ pub fn inserir_em(
         };
         return Err(format!("{componente} só entra em {esperado}"));
     }
+    regra_de_pai(componente, &tipo_pai)?;
     // M14.2: folha não aceita filho (fora do catálogo, aceita). O par
     // estrutural passa ao largo: a amarra não é filho visual.
     if vinculo.is_none() && !cat.aceita_filhos(&tipo_pai) {
@@ -3122,6 +3130,21 @@ fn proximo_id_reservado(doc: &QmlDocument, usados: &mut Vec<String>, base: &str)
     }
 }
 
+/// Onde as peças sobrepostas podem ficar: Diálogo e Balão travam dentro
+/// de um posicionador (Column/Row/Grid/Flow) quando ficam visíveis, e a
+/// Borda inferior se prende à base da página.
+fn regra_de_pai(componente: &str, tipo_pai: &str) -> Result<(), String> {
+    if componente == "BottomEdge" && tipo_pai != "Page" {
+        return Err("BottomEdge só entra em Page: solte na página".to_string());
+    }
+    if matches!(componente, "Dialog" | "Popover")
+        && matches!(tipo_pai, "Column" | "Row" | "Grid" | "Flow")
+    {
+        return Err(format!("{componente} não entra em {tipo_pai}: solte na página"));
+    }
+    Ok(())
+}
+
 /// Insere o contêiner com os filhos encadeados num passo só do desfazer
 /// (M27.2): um `InsertObject` com o bloco composto. Valida o pai (aceita
 /// filhos), o contêiner (objeto que aceita filhos, no framework) e cada
@@ -3141,6 +3164,10 @@ pub fn inserir_cascata_em(
     let tipo_pai = doc.objeto(pai).type_name.clone();
     if !cat.aceita_filhos(&tipo_pai) {
         return Err(format!("{tipo_pai} não aceita filho ({componente})"));
+    }
+    regra_de_pai(componente, &tipo_pai)?;
+    for filho in filhos {
+        regra_de_pai(filho, componente)?;
     }
     // Amarra estrutural entra pelo inserir simples (vira `header:` ou
     // `extension:`, nunca objeto em cascata).
@@ -3252,6 +3279,7 @@ pub fn mover_em(
         }
         acima = pai_de(p);
     }
+    regra_de_pai(&doc.objeto(obj).type_name, &doc.objeto(pai).type_name)?;
     let marcados = marcados_no_staging(estado, &relativo, pai)?;
     let filhos: Vec<usize> = doc.objeto(pai).children.clone();
     let mut real = indice_real(&filhos, &marcados, indice_visual);
@@ -3378,8 +3406,10 @@ fn painel_do_objeto(
 ) -> Vec<PropriedadePainel> {
     let objeto = doc.objeto(obj);
     let mut linhas = painel_do_tipo(cat, &objeto.type_name);
+    // Peça sem tela (sensor, efeito…) não é `Item`: sem linhas de tela.
+    let visual = cat.por_nome(&objeto.type_name).is_none_or(|t| t.visual);
     for (nome, rotulo, tipo, secao, controle, padrao) in LINHAS_COMUNS {
-        if linhas.iter().any(|p| p.nome == *nome) {
+        if !visual || linhas.iter().any(|p| p.nome == *nome) {
             continue;
         }
         linhas.push(PropriedadePainel {
@@ -3402,7 +3432,16 @@ fn painel_do_objeto(
     };
     linhas.sort_by_key(|p| posto(&p.secao));
     let todas = props_com_ancoras(doc, obj);
+    // Campo que guarda o id de outro objeto: os ids da página, menos o dele.
+    let mut ids: Vec<String> = (0..doc.objects.len())
+        .filter(|o| *o != obj)
+        .filter_map(|o| doc.objeto(o).id.clone())
+        .collect();
+    ids.sort();
     for linha in &mut linhas {
+        if linha.tipo == "id" {
+            linha.opcoes = ids.clone();
+        }
         let (forma, atual) = match linha.nome.as_str() {
             "posicao" => {
                 linha.opcoes = eixos_validos(doc, obj);
@@ -3460,7 +3499,7 @@ fn painel_do_objeto(
                 linha.atual = lido;
             }
         }
-        if matches!(tipo, "TextField" | "TextArea") && linha.nome == "validator" {
+        if tipo == "TextField" && linha.nome == "validator" {
             // `validator: RegExpValidator { … }` é um filho (objeto como
             // valor), não uma propriedade: lê o literal do filho ligado.
             let do_filho = objeto.children.iter().map(|f| doc.objeto(*f)).find(|f| {
@@ -4121,7 +4160,7 @@ pub fn validar_restricao_entrada(
 
 /// Validador de campo (M29.2): `validator` de `TextField`/`TextArea`.
 fn eh_validador(tipo_objeto: &str, nome: &str) -> bool {
-    matches!(tipo_objeto, "TextField" | "TextArea") && nome == "validator"
+    tipo_objeto == "TextField" && nome == "validator"
 }
 
 /// Fim do literal `/padrão/…`: índice da barra de fechamento (fora de
@@ -4513,6 +4552,13 @@ pub fn definir_em(
         validar_amarracao(&doc, obj, nome, texto)?
     } else if eh_barra_acoes {
         serializar_acoes(texto, &format!("{recuo}{passo}"), passo)?
+    } else if categoria == "id" {
+        // Id cru de outro objeto da página; inexistente quebraria a página.
+        let id = texto.trim();
+        if doc.por_id(id).is_none() {
+            return Err(format!("não há objeto com id {id} nesta página"));
+        }
+        id.to_string()
     } else if tipo_objeto == "OptionSelector" && nome == "model" {
         serializar_opcoes(texto)?
     } else if eh_esquema {
@@ -4535,7 +4581,7 @@ pub fn definir_em(
     } else if eh_origem_midia {
         validar_origem_midia(&tipo_objeto, texto)?
     } else if eh_volume_midia {
-        validar_volume(texto)?;
+        validar_volume(texto, "volume")?;
         formatar_valor("numero", texto)?
     } else if eh_intervalo_sensor {
         validar_intervalo_sensor(texto)?;
@@ -4547,7 +4593,7 @@ pub fn definir_em(
     } else if eh_enum_camera || eh_modo_descoberta || eh_efeito_tema {
         validar_opcao_catalogo(&cat, &tipo_objeto, nome, texto)?
     } else if eh_intensidade_haptica {
-        validar_volume(texto)?;
+        validar_volume(texto, "intensidade")?;
         formatar_valor("numero", texto)?
     } else if eh_limite_pinca {
         validar_limite_pinca(texto)?;

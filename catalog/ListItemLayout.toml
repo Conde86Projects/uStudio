@@ -143,10 +143,3 @@ secao = "Layout"
 controle = "medida"
 padrao = "2 gu"
 
-[[propriedades]]
-nome = "mainSlot"
-rotulo = "Slot principal"
-tipo = "nome"
-secao = "Avançado"
-controle = "lista"
-padrao = "slot interno com title/subtitle/summary"

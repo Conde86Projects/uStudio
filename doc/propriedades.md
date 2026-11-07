@@ -27,9 +27,13 @@ O que o painel de Propriedades ([telas.md T3.4](telas.md#t34-propriedades)) most
 
 Os marcados com ✓ no índice já estão no catálogo; os demais entram nele conforme o MVP ([designer.md §5](designer.md#5-catálogo-de-componentes-mvp)).
 
+## Campos de id
+
+Linhas do tipo `id` (Área de dispensa do Diálogo e do Balão, Alvo da seta do Balão) guardam o id de outro objeto. O painel lista os ids da página, menos o do próprio objeto, e recusa gravar um id que não existe ("não há objeto com id … nesta página"): o nome cru de um objeto inexistente impedia a página de abrir.
+
 ## Seções de todo objeto
 
-Valem para qualquer componente e não se repetem nas tabelas abaixo.
+Valem para qualquer componente com tela e não se repetem nas tabelas abaixo. Peças sem tela (sensores, GPS, Áudio, Câmera, Bluetooth, Par de Conteúdo, Efeito háptico, Efeito do tema e Ponto de toque) não são `Item` e não têm estas seções: o catálogo marca cada uma com `visual = false`.
 
 | Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
 |---|---|---|---|---|---|---|
@@ -81,11 +85,6 @@ Herda de: Label (UCLabel) → Text (QQuickText) → ImplicitSizeItem → Item. A
 | Texto | Máximo de linhas | `maximumLineCount` | numero | campo |  | 2147483647 (sem limite) |
 | Texto | Altura da linha | `lineHeight` | numero | campo |  | 1 |
 | Texto | Modo da altura da linha | `lineHeightMode` | nome | lista | Text.ProportionalHeight, Text.FixedHeight | Text.ProportionalHeight |
-| Layout | Margem interna | `padding` | medida | medida |  | 0 |
-| Layout | Margem interna superior | `topPadding` | medida | medida |  | 0 (segue padding) |
-| Layout | Margem interna inferior | `bottomPadding` | medida | medida |  | 0 (segue padding) |
-| Layout | Margem interna esquerda | `leftPadding` | medida | medida |  | 0 (segue padding) |
-| Layout | Margem interna direita | `rightPadding` | medida | medida |  | 0 (segue padding) |
 | Avançado | Família da fonte | `font.family` | texto | campo |  | "Noto Sans" |
 | Avançado | Efeito do texto | `style` | nome | lista | Text.Normal, Text.Outline, Text.Raised, Text.Sunken | Text.Normal |
 | Avançado | Cor do efeito | `styleColor` | cor | cor |  | #000000 |
@@ -447,7 +446,7 @@ Herda de: Sections (QML) → StyledItem (UCStyledItemBase) → Item. Aceita filh
 Notas: `model` pode ser uma lista de textos, como `["um", "dois"]`. Quando `model` e `actions` estão definidos, `model` vence. Altura implícita observada: 32 px = 4 gu, que vem do tema (SectionsStyle).
 
 ### BottomEdge · Borda inferior
-Herda de: BottomEdge (UCBottomEdge) → StyledItem (UCStyledItemBase) → Item. Aceita filhos: não. O conteúdo vem de `contentComponent`/`contentUrl`; os filhos aceitos são BottomEdgeRegion. Sinais úteis: commitStarted, commitCompleted, collapseStarted, collapseCompleted, statusChanged, dragProgressChanged, hint.clicked. Fonte: plugins.qmltypes (UCBottomEdge, UCBottomEdgeHint, UCActionItem, UCBottomEdgeRegion).
+Herda de: BottomEdge (UCBottomEdge) → StyledItem (UCStyledItemBase) → Item. Aceita filhos: não. O conteúdo vem de `contentComponent`/`contentUrl`; os filhos aceitos são BottomEdgeRegion. Sinais úteis: commitStarted, commitCompleted, collapseStarted, collapseCompleted, statusChanged, dragProgressChanged, hint.clicked. Fonte: plugins.qmltypes (UCBottomEdge, UCBottomEdgeHint, UCActionItem, UCBottomEdgeRegion). Na Paleta, só entra direto numa Page (ela se prende à base do pai; dentro de Column dá erro).
 
 | Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
 |---|---|---|---|---|---|---|
@@ -508,7 +507,6 @@ Herda de: ListView (QQuickListView) → ItemView (QQuickItemView) → Flickable 
 | Avançado | Buffer de cache (px) | `cacheBuffer` | numero | campo |  | 320 |
 | Avançado | Margem de exibição no início | `displayMarginBeginning` | medida | medida |  | 0 |
 | Avançado | Margem de exibição no fim | `displayMarginEnd` | medida | medida |  | 0 |
-| Avançado | Reaproveitar itens | `reuseItems` | bool | interruptor |  | false |
 | Avançado | Desaceleração | `flickDeceleration` | numero | campo |  | 1500 |
 | Avançado | Velocidade máxima | `maximumFlickVelocity` | numero | campo |  | 2500 |
 
@@ -570,9 +568,8 @@ Herda de: ListItemLayout (UCListItemLayout) → SlotsLayout (UCSlotsLayout) → 
 | Layout | Margem interna final | `padding.trailing` | medida | medida |  | 1 gu |
 | Layout | Margem interna superior | `padding.top` | medida | medida |  | 2 gu |
 | Layout | Margem interna inferior | `padding.bottom` | medida | medida |  | 2 gu |
-| Avançado | Slot principal | `mainSlot` | nome | lista |  | slot interno com title/subtitle/summary |
 
-Notas: `title`, `subtitle` e `summary` são Labels readonly; os campos deles (`text`, `textSize`, `color`, `maximumLineCount`, `wrapMode`, `elide`…) aceitam escrita. O `wrapMode` observado é Text.WrapAnywhere (valor 3) nos três rótulos, e `elide` é Text.ElideRight. Os valores de `padding` foram observados com o layout vazio; o C++ os recalcula conforme o conteúdo. Trocar `mainSlot` faz `title`, `subtitle` e `summary` deixarem de aparecer.
+Notas: `title`, `subtitle` e `summary` são Labels readonly; os campos deles (`text`, `textSize`, `color`, `maximumLineCount`, `wrapMode`, `elide`…) aceitam escrita. O `wrapMode` observado é Text.WrapAnywhere (valor 3) nos três rótulos, e `elide` é Text.ElideRight. Os valores de `padding` foram observados com o layout vazio; o C++ os recalcula conforme o conteúdo. O `mainSlot` não aparece no painel: o Lomiri recusa trocá-lo ("use SlotsLayout instead").
 
 
 ---
@@ -597,7 +594,7 @@ Herda de: AnimatedItem (1.3/AnimatedItem.qml, interno) → StyledItem (UCStyledI
 | Valor | Valor | `value` | numero | intervalo |  | 0.5 |
 
 ### Dialog · Diálogo
-Herda de: Dialog (QML) → PopupBase (QML) → OrientationHelper (QML) → Item. Aceita filhos: sim (vão para uma coluna no primeiro plano, `default property alias contents`). Sinais úteis: visibleChanged; abrir e fechar com PopupUtils.open() e PopupUtils.close(). Fonte: Lomiri/Components/Popups/1.3/Dialog.qml, Popups/1.3/PopupBase.qml, 1.3/OrientationHelper.qml.
+Herda de: Dialog (QML) → PopupBase (QML) → OrientationHelper (QML) → Item. Aceita filhos: sim (vão para uma coluna no primeiro plano, `default property alias contents`). Sinais úteis: visibleChanged; abrir e fechar com PopupUtils.open() e PopupUtils.close(). Fonte: Lomiri/Components/Popups/1.3/Dialog.qml, Popups/1.3/PopupBase.qml, 1.3/OrientationHelper.qml. Na Paleta e ao arrastar, não entra em Column, Row, Grid nem Flow (visível ali, trava o layout): solte na página.
 
 | Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
 |---|---|---|---|---|---|---|
@@ -609,13 +606,13 @@ Herda de: Dialog (QML) → PopupBase (QML) → OrientationHelper (QML) → Item.
 | Página | Modal | `modal` | bool | interruptor |  | true |
 | Avançado | Subir com o teclado | `anchorToKeyboard` | bool | interruptor |  | true |
 | Avançado | Capturar toques fora | `grabDismissAreaEvents` | bool | interruptor |  | true |
-| Avançado | Área de dispensa | `dismissArea` | nome | lista |  | o próprio Dialog |
+| Avançado | Área de dispensa | `dismissArea` | id | lista |  | o próprio Dialog |
 | Avançado | Orientação automática | `automaticOrientation` | bool | interruptor |  | herda da MainView (false se ela não definir) |
 
 Notas: `caller` está `\deprecated` e emite aviso no console ("It has no effect"). `callerMargin` (padrão 1 gu) só servia ao `caller`, então ficou de fora. `theme`, `styleName` e `style` repassam para o primeiro plano: são de estilo e ficaram de fora. `fadingAnimation` está marcado como `\internal`.
 
 ### Popover · Balão
-Herda de: Popover (QML) → PopupBase (QML) → OrientationHelper (QML) → Item. Aceita filhos: sim (`default property alias container`, no primeiro plano). Sinais úteis: visibleChanged; métodos show() e hide(); abrir com PopupUtils.open(componente, caller). Fonte: Lomiri/Components/Popups/1.3/Popover.qml, Popups/1.3/PopupBase.qml, 1.3/OrientationHelper.qml.
+Herda de: Popover (QML) → PopupBase (QML) → OrientationHelper (QML) → Item. Aceita filhos: sim (`default property alias container`, no primeiro plano). Sinais úteis: visibleChanged; métodos show() e hide(); abrir com PopupUtils.open(componente, caller). Fonte: Lomiri/Components/Popups/1.3/Popover.qml, Popups/1.3/PopupBase.qml, 1.3/OrientationHelper.qml. Na Paleta e ao arrastar, não entra em Column, Row, Grid nem Flow (visível ali, trava o layout): solte na página.
 
 | Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
 |---|---|---|---|---|---|---|
@@ -625,10 +622,10 @@ Herda de: Popover (QML) → PopupBase (QML) → OrientationHelper (QML) → Item
 | Layout | Distância até quem abriu | `callerMargin` | medida | medida |  | 0 |
 | Página | Fechar ao tocar fora | `autoClose` | bool | interruptor |  | true |
 | Avançado | Quem abriu (caller) | `caller` | nome | lista |  | null |
-| Avançado | Alvo da seta | `pointerTarget` | nome | lista |  | igual a caller |
+| Avançado | Alvo da seta | `pointerTarget` | id | lista |  | igual a caller |
 | Avançado | Subir com o teclado | `anchorToKeyboard` | bool | interruptor |  | true |
 | Avançado | Capturar toques fora | `grabDismissAreaEvents` | bool | interruptor |  | true |
-| Avançado | Área de dispensa | `dismissArea` | nome | lista |  | o próprio Popover |
+| Avançado | Área de dispensa | `dismissArea` | id | lista |  | o próprio Popover |
 | Avançado | Orientação automática | `automaticOrientation` | bool | interruptor |  | herda da MainView (false se ela não definir) |
 
 Notas: `foregroundStyle`, `style`, `styleName` e `theme` são de estilo e ficaram de fora. Com `autoClose: false`, quem chamou passa a ser responsável por fechar o balão, e os toques fora dele deixam de ser bloqueados.

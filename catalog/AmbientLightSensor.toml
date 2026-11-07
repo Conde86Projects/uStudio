@@ -5,6 +5,7 @@ descricao = "Diz se o ambiente está escuro, claro ou ao sol."
 doc = "https://doc.qt.io/qt-5/qml-qtsensors-ambientlightsensor.html"
 import = "import QtSensors 5.0"
 aceita_filhos = false
+visual = false
 sinais = ["readingChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
 insert = '''

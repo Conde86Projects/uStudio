@@ -1727,14 +1727,15 @@ pub(crate) fn validar_texto_ipc(campo: &str, texto: &str) -> Result<String, Stri
 }
 
 
-/// Volume de mídia (M39.1): número real entre 0.0 e 1.0.
-pub(crate) fn validar_volume(texto: &str) -> Result<(), String> {
+/// Volume de mídia (M39.1) e intensidade háptica: número real entre 0.0
+/// e 1.0; `nome` vai na mensagem ("volume", "intensidade").
+pub(crate) fn validar_volume(texto: &str, nome: &str) -> Result<(), String> {
     let valor: f64 = texto
         .trim()
         .parse()
-        .map_err(|_| format!("volume inválido: {texto}"))?;
+        .map_err(|_| format!("{nome} inválido: {texto}"))?;
     if !(0.0..=1.0).contains(&valor) {
-        return Err(format!("volume fora de 0.0 a 1.0: {texto}"));
+        return Err(format!("{nome} fora de 0.0 a 1.0: {texto}"));
     }
     Ok(())
 }

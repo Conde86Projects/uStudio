@@ -5,6 +5,7 @@ descricao = "Vibração com força e duração que você define."
 doc = "https://github.com/qt/qtfeedback/blob/master/src/imports/feedback/qdeclarativehapticseffect.cpp"
 import = "import QtFeedback 5.0"
 aceita_filhos = false
+visual = false
 sinais = ["stateChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
 insert = '''

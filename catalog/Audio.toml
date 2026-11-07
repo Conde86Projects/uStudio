@@ -5,6 +5,7 @@ descricao = "Toca um som ou música a partir de um arquivo ou endereço."
 doc = "https://doc.qt.io/qt-5/qml-qtmultimedia-audio.html"
 import = "import QtMultimedia 5.12"
 aceita_filhos = false
+visual = false
 sinais = ["statusChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
 insert = '''

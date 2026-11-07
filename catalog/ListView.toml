@@ -315,14 +315,6 @@ controle = "medida"
 padrao = "0"
 
 [[propriedades]]
-nome = "reuseItems"
-rotulo = "Reaproveitar itens"
-tipo = "bool"
-secao = "Avançado"
-controle = "interruptor"
-padrao = "false"
-
-[[propriedades]]
 nome = "flickDeceleration"
 rotulo = "Desaceleração"
 tipo = "numero"

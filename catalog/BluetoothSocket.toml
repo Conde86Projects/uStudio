@@ -5,6 +5,7 @@ descricao = "Conecta a um aparelho Bluetooth e troca texto com ele."
 doc = "https://doc.qt.io/qt-5/qml-qtbluetooth-bluetoothsocket.html"
 import = "import QtBluetooth 5.12"
 aceita_filhos = false
+visual = false
 sinais = ["connectedChanged", "stringDataChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
 insert = '''

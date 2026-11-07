@@ -5,6 +5,7 @@ descricao = "Dá a posição do aparelho (latitude e longitude) pelo GPS."
 doc = "https://doc.qt.io/qt-5/qml-qtpositioning-positionsource.html"
 import = "import QtPositioning 5.12"
 aceita_filhos = false
+visual = false
 sinais = ["positionChanged"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
 insert = '''

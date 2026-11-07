@@ -159,46 +159,6 @@ opcoes = ["Text.ProportionalHeight", "Text.FixedHeight"]
 padrao = "Text.ProportionalHeight"
 
 [[propriedades]]
-nome = "padding"
-rotulo = "Margem interna"
-tipo = "medida"
-secao = "Layout"
-controle = "medida"
-padrao = "0"
-
-[[propriedades]]
-nome = "topPadding"
-rotulo = "Margem interna superior"
-tipo = "medida"
-secao = "Layout"
-controle = "medida"
-padrao = "0 (segue padding)"
-
-[[propriedades]]
-nome = "bottomPadding"
-rotulo = "Margem interna inferior"
-tipo = "medida"
-secao = "Layout"
-controle = "medida"
-padrao = "0 (segue padding)"
-
-[[propriedades]]
-nome = "leftPadding"
-rotulo = "Margem interna esquerda"
-tipo = "medida"
-secao = "Layout"
-controle = "medida"
-padrao = "0 (segue padding)"
-
-[[propriedades]]
-nome = "rightPadding"
-rotulo = "Margem interna direita"
-tipo = "medida"
-secao = "Layout"
-controle = "medida"
-padrao = "0 (segue padding)"
-
-[[propriedades]]
 nome = "font.family"
 rotulo = "Família da fonte"
 tipo = "texto"

@@ -82,7 +82,7 @@ padrao = "true"
 [[propriedades]]
 nome = "dismissArea"
 rotulo = "Área de dispensa"
-tipo = "nome"
+tipo = "id"
 secao = "Avançado"
 controle = "lista"
 padrao = "o próprio Dialog"

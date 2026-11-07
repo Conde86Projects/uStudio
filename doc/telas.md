@@ -198,7 +198,7 @@ Planejado e ainda não implementado: Duplicar página, aviso de quem navega para
 |---|---|---|
 | buscar peça… | Filtra por nome em português, tipo QML ou outro nome comum do catálogo ("botão", "Button"; "dropdown", "combo" e "select" acham a **Lista suspensa**, o `OptionSelector`); com texto, mostra as peças de todos os grupos | — |
 | Grupos | Os `group` do catálogo, cada um dobra (▾/▸); Básicos começa aberto. Hoje: Básicos, Entrada, Estrutura, Layout, Listas, Feedback, Mídia, Sensores, Conectividade e Sistema ([designer.md §5](designer.md#5-catálogo-de-componentes-mvp)) | — |
-| Item | Arrastar para o canvas: o bloco do catálogo (`Button { id: button1 … }`) é **inserido no seu `.qml`** dentro do contêiner e na posição em que você soltou, com a indentação dos irmãos | T3.4 com o novo elemento |
+| Item | Arrastar para o canvas: o bloco do catálogo (`Button { id: button1 … }`) é **inserido no seu `.qml`** dentro do contêiner e na posição em que você soltou, com a indentação dos irmãos. Peças com lugar certo recusam em português: Cabeçalho só em Página, Seções só em Cabeçalho, Borda inferior só em Página, Diálogo e Balão fora de Column/Row/Grid/Flow (vale também ao arrastar na Árvore) | T3.4 com o novo elemento |
 | Passar o mouse | Depois de meio segundo, a **ficha** ao lado da paleta: rótulo e tipo, o que o componente faz, as quatro primeiras propriedades e "Documentação oficial ↗" (Lomiri ou Qt, aberto no navegador). Fica aberta enquanto o mouse está na peça ou nela; começar a arrastar fecha. Texto e link vêm do catálogo (`descricao` e `doc` de cada `catalog/<Tipo>.toml`) | navegador |
 
 ### T3.4 Propriedades
