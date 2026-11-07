@@ -175,6 +175,7 @@ Planejado e ainda não implementado: o seletor de versão do UT (`24.04 ▾`). O
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
+| Páginas · Componentes | Abas: a lista de páginas (`qml/pages`) ou a de componentes (`qml/components`) | — |
 | Nome da página | Abre a página no canvas; a aberta aparece em laranja | T3.6 |
 | ⌂ | Marca a página inicial (`initialPage`). Ainda não há indicação de qual é a inicial na lista | — |
 | [nova página] + | Cria página com nome válido de arquivo QML (`NovaPage`) | T3.6 com a página nova |
@@ -182,7 +183,9 @@ Planejado e ainda não implementado: o seletor de versão do UT (`24.04 ▾`). O
 | × | Apaga a página (não apaga a última). Se outra página abre esta (`pageStack.push(… "Nome.qml")`), o primeiro × só avisa quem abre e o × fica laranja; o segundo apaga | — |
 | ✎ | Renomeia a página: o nome vira campo, Enter confirma, ✎ de novo cancela; cada `pageStack.push` para ela é atualizado | — |
 
-Planejado e ainda não implementado: a aba Componentes (`qml/components/*.qml`).
+**Aba Componentes.** Lista os `qml/components/*.qml`. O nome abre o componente no canvas, para editar como uma página (o aberto aparece em laranja). [novo componente] + cria `qml/components/Nome.qml` com um `Item` (`id` a partir do nome, 30 × 8 gu) e o abre. × apaga o componente; se alguma página ou outro componente o usa (`Nome { … }`), o primeiro × só avisa onde e o segundo apaga. Apagar o componente aberto leva o canvas à página inicial. Página e componente não podem ter o mesmo nome (o canvas identifica as peças pelo nome do arquivo).
+
+Planejado e ainda não implementado: colocar um componente seu na página pela Paleta (hoje é pelo código, com `import "../components"`).
 
 ### T3.2 Árvore
 

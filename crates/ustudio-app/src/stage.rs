@@ -6249,10 +6249,8 @@ pub fn criar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String>
     use ustudio_core::catalog::Catalogo;
     travado(estado)?;
     let arquivo = normalizar_pagina(nome)?;
+    nome_sem_uso(estado, &arquivo)?;
     let caminho = estado.origem.join("pages").join(&arquivo);
-    if caminho.exists() {
-        return Err(format!("página já existe: {arquivo}"));
-    }
     // A nova nasce no mesmo mundo da aberta (mesmos `import`).
     let atual =
         std::fs::read_to_string(caminho_pagina(estado)).map_err(|e| format!("ler página: {e}"))?;
@@ -6458,6 +6456,141 @@ pub fn usos_do_id(chave: &str) -> String {
     usos_do_id_em(&guarda, chave).map_or_else(|e| format!("erro: {e}"), |v| v.join(", "))
 }
 
+/// O nome não pode estar em uso por página nem por componente: as chaves
+/// do canvas usam só o nome do arquivo (`us:Cartao.qml#0`).
+fn nome_sem_uso(estado: &EstadoCanvas, arquivo: &str) -> Result<(), String> {
+    for pasta in ["pages", "components"] {
+        if estado.origem.join(pasta).join(arquivo).exists() {
+            return Err(format!("já existe em qml/{pasta}: {arquivo}"));
+        }
+    }
+    Ok(())
+}
+
+/// Os componentes do projeto (`qml/components/*.qml`), em ordem.
+pub fn componentes_em(estado: &EstadoCanvas) -> Vec<String> {
+    let mut lista: Vec<String> = std::fs::read_dir(estado.origem.join("components"))
+        .map(|d| {
+            d.filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().to_string()))
+                .filter(|n| n.ends_with(".qml"))
+                .collect()
+        })
+        .unwrap_or_default();
+    lista.sort();
+    lista
+}
+
+/// Componentes pelo `PRONTO`, um por linha.
+pub fn componentes() -> String {
+    PRONTO
+        .get()
+        .and_then(|m| m.lock().ok())
+        .map(|estado| componentes_em(&estado).join("\n"))
+        .unwrap_or_default()
+}
+
+/// Cria `qml/components/Nome.qml` (um `Item` com `id` e tamanho) e o abre
+/// no canvas. Fora do desfazer, como criar página.
+pub fn criar_componente_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String> {
+    travado(estado)?;
+    let arquivo = normalizar_pagina(nome)?;
+    nome_sem_uso(estado, &arquivo)?;
+    let base = arquivo.strip_suffix(".qml").unwrap_or(&arquivo);
+    let mut letra = base.chars();
+    let id = letra
+        .next()
+        .map(|c| format!("{}{}", c.to_lowercase(), letra.as_str()))
+        .unwrap_or_default();
+    let texto = format!(
+        "import QtQuick 2.15\nimport Lomiri.Components 1.3\n\nItem {{\n    id: {id}\n    width: units.gu(30)\n    height: units.gu(8)\n}}\n"
+    );
+    let caminho = estado.origem.join("components").join(&arquivo);
+    estado
+        .sessao
+        .criar(&caminho, &texto)
+        .map_err(|e| e.to_string())?;
+    estado.pagina = format!("qml/components/{arquivo}");
+    reestagiar(estado)?;
+    Ok(arquivo)
+}
+
+/// Abre o componente no canvas.
+pub fn abrir_componente_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String> {
+    let arquivo = normalizar_pagina(nome)?;
+    if !estado.origem.join("components").join(&arquivo).is_file() {
+        return Err(format!("componente fora de qml/components: {arquivo}"));
+    }
+    estado.pagina = format!("qml/components/{arquivo}");
+    reestagiar(estado)?;
+    Ok(arquivo)
+}
+
+/// Apaga o componente. Se era o aberto, o canvas volta à página inicial.
+/// Devolve o arquivo aberto depois.
+pub fn apagar_componente_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String> {
+    travado(estado)?;
+    let arquivo = normalizar_pagina(nome)?;
+    let caminho = estado.origem.join("components").join(&arquivo);
+    if !caminho.is_file() {
+        return Err(format!("componente fora de qml/components: {arquivo}"));
+    }
+    estado.sessao.apagar(&caminho).map_err(|e| e.to_string())?;
+    if estado.pagina == format!("qml/components/{arquivo}") {
+        let raiz = estado.origem.parent().ok_or("sem raiz do projeto")?;
+        let projeto = crate::projeto::abrir(raiz).map_err(|e| format!("projeto: {e}"))?;
+        let mut paginas = projeto.paginas.clone();
+        paginas.sort();
+        let volta = projeto
+            .home
+            .or_else(|| paginas.first().cloned())
+            .ok_or("projeto sem páginas")?;
+        estado.pagina = format!("qml/pages/{volta}");
+    }
+    reestagiar(estado)?;
+    Ok(estado.pagina.rsplit('/').next().unwrap_or_default().to_string())
+}
+
+/// As páginas e componentes que usam este (`Nome {`): o aviso antes de apagar.
+pub fn quem_usa_em(estado: &EstadoCanvas, nome: &str) -> Result<Vec<String>, String> {
+    let arquivo = normalizar_pagina(nome)?;
+    let tipo = arquivo.strip_suffix(".qml").unwrap_or(&arquivo);
+    let mut quem = Vec::new();
+    for pasta in ["pages", "components"] {
+        let mut nomes: Vec<String> = std::fs::read_dir(estado.origem.join(pasta))
+            .map(|d| d.filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().to_string())).collect())
+            .unwrap_or_default();
+        nomes.sort();
+        for n in nomes.into_iter().filter(|n| n.ends_with(".qml") && *n != arquivo) {
+            let texto = std::fs::read_to_string(estado.origem.join(pasta).join(&n)).unwrap_or_default();
+            let usa = texto.lines().any(|l| {
+                let l = l.trim_start();
+                l.strip_prefix(tipo).is_some_and(|resto| resto.trim_start().starts_with('{'))
+            });
+            if usa {
+                quem.push(n);
+            }
+        }
+    }
+    Ok(quem)
+}
+
+/// Pelo `PRONTO`: `"ok|Arq.qml"` ou `"erro: …"` (criar, abrir, apagar) e a
+/// lista separada por vírgula (quem usa).
+pub fn componente(acao: &str, nome: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    let r = match acao {
+        "criar" => criar_componente_em(&mut guarda, nome),
+        "abrir" => abrir_componente_em(&mut guarda, nome),
+        "apagar" => apagar_componente_em(&mut guarda, nome),
+        "quem_usa" => return quem_usa_em(&guarda, nome).map_or_else(|e| format!("erro: {e}"), |v| v.join(", ")),
+        _ => Err(format!("ação desconhecida: {acao}")),
+    };
+    r.map_or_else(|e| format!("erro: {e}"), |a| format!("ok|{a}"))
+}
+
 /// Renomeia a página e atualiza cada `push` que apontava para ela (M7.4).
 /// Devolve o nome novo. O rename do arquivo fica fora do desfazer (como o
 /// criar/apagar da T35); cada push reescrito desfaz byte a byte.
@@ -6477,6 +6610,7 @@ pub fn renomear_em(
     if !origem.is_file() {
         return Err(format!("página fora de qml/pages: {de}"));
     }
+    nome_sem_uso(estado, &para)?;
     let destino = pasta.join(&para);
     if destino.exists() {
         return Err(format!("já existe: {para}"));

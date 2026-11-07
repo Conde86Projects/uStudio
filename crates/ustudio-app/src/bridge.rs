@@ -391,6 +391,15 @@ pub mod ponte {
         #[qinvokable]
         fn apagar_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
 
+        /// Os componentes (`qml/components/*.qml`), um por linha.
+        #[qinvokable]
+        fn componentes_projeto(self: Pin<&mut Self>) -> QString;
+
+        /// Componente: `acao` = criar, abrir ou apagar (`"ok|Arq.qml"`, o
+        /// aberto depois) ou quem_usa (lista separada por vírgula).
+        #[qinvokable]
+        fn componente(self: Pin<&mut Self>, acao: QString, nome: QString) -> QString;
+
         /// Duplica a página e abre a cópia: `"ok|NomeCopia.qml"`.
         #[qinvokable]
         fn duplicar_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
@@ -1071,6 +1080,22 @@ impl ponte::Ponte {
             if let Some(atual) = r.strip_prefix("ok|") {
                 self.as_mut().set_pagina_atual(QString::from(atual));
             }
+        }
+        QString::from(&r)
+    }
+
+    /// Os componentes do projeto, um por linha.
+    pub fn componentes_projeto(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::componentes())
+    }
+
+    /// Cria, abre ou apaga o componente; ou diz quem o usa.
+    pub fn componente(mut self: Pin<&mut Self>, acao: QString, nome: QString) -> QString {
+        let r = crate::stage::componente(&String::from(&acao), &String::from(&nome));
+        if let Some(aberto) = r.strip_prefix("ok|") {
+            recarregar(self.as_mut());
+            recarregar_lista(self.as_mut());
+            self.as_mut().set_pagina_atual(QString::from(aberto));
         }
         QString::from(&r)
     }

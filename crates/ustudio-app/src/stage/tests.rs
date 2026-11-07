@@ -12429,3 +12429,43 @@ fn usos_do_id() {
     assert!(super::usos_do_id_em(&estado, &chave("form")).unwrap().is_empty());
 }
 
+
+/// Aba Componentes: cria `qml/components/Cartao.qml` (um `Item` com id),
+/// lista, abre no canvas e apaga voltando à página inicial.
+#[test]
+fn componentes_criar_abrir_apagar() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("componentes"));
+    assert!(super::componentes_em(&estado).is_empty());
+    assert_eq!(super::criar_componente_em(&mut estado, "Cartao").expect("cria"), "Cartao.qml");
+    let texto = std::fs::read_to_string(estado.origem.join("components/Cartao.qml")).unwrap();
+    assert!(texto.contains("Item {") && texto.contains("id: cartao"), "{texto}");
+    assert_eq!(estado.pagina, "qml/components/Cartao.qml", "abre o novo");
+    assert!(estado.todos.iter().any(|i| i.id.as_deref() == Some("cartao")), "instrumentado");
+    assert_eq!(super::componentes_em(&estado), vec!["Cartao.qml".to_string()]);
+    assert!(super::criar_componente_em(&mut estado, "Cartao").is_err(), "já existe");
+    assert!(super::criar_componente_em(&mut estado, "LoginPage").is_err(), "nome de página");
+    assert!(super::criar_em(&mut estado, "Cartao").is_err(), "página com nome de componente");
+    estado.pagina = "qml/pages/LoginPage.qml".to_string();
+    super::abrir_componente_em(&mut estado, "Cartao").expect("abre");
+    assert_eq!(estado.pagina, "qml/components/Cartao.qml");
+    assert!(super::abrir_componente_em(&mut estado, "Nada").is_err());
+    assert_eq!(super::apagar_componente_em(&mut estado, "Cartao").expect("apaga"), "LoginPage.qml");
+    assert!(!estado.origem.join("components/Cartao.qml").exists());
+    assert_eq!(estado.pagina, "qml/pages/LoginPage.qml");
+}
+
+/// Quem usa o componente (`Cartao {`): o aviso antes de apagar.
+#[test]
+fn quem_usa_o_componente() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("quem-usa"));
+    super::criar_componente_em(&mut estado, "Cartao").expect("cria");
+    assert!(super::quem_usa_em(&estado, "Cartao").unwrap().is_empty());
+    let login = estado.origem.join("pages/LoginPage.qml");
+    let texto = std::fs::read_to_string(&login).unwrap();
+    let texto = texto.replacen("import Lomiri.Components 1.3", "import Lomiri.Components 1.3\nimport \"../components\"", 1);
+    let i = texto.rfind('}').unwrap();
+    std::fs::write(&login, format!("{}    Cartao {{ }}\n    CartaoGrande {{ }}\n{}", &texto[..i], &texto[i..])).unwrap();
+    assert_eq!(super::quem_usa_em(&estado, "Cartao").unwrap(), vec!["LoginPage.qml".to_string()]);
+}

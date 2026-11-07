@@ -22,6 +22,13 @@ Column {
     property string editando: ""
     // Página aberta por outra que espera o segundo × (`""` = nenhuma).
     property string confirmando: ""
+    // Aba Componentes (`qml/components/*.qml`) no lugar da lista de páginas.
+    property bool emComponentes: false
+    property var listaComp: []
+
+    function atualizarComp() {
+        listaComp = ponte.componentes_projeto().split("\n").filter(function(n) { return n !== ""; });
+    }
 
     Text {
         visible: comTitulo
@@ -30,7 +37,26 @@ Column {
         color: estilo.textoForte
     }
 
-    // Nova página: campo visível (com exemplo) e o `+`.
+    // Abas: Páginas | Componentes.
+    Row {
+        spacing: 2
+        BotaoPlano {
+            objectName: "abaPaginas"
+            text: "Páginas"
+            corTexto: paginas.emComponentes ? estilo.textoSecundario : estilo.acento
+            font.bold: !paginas.emComponentes
+            onClicked: { paginas.emComponentes = false; paginas.erro = ""; }
+        }
+        BotaoPlano {
+            objectName: "abaComponentes"
+            text: "Componentes"
+            corTexto: paginas.emComponentes ? estilo.acento : estilo.textoSecundario
+            font.bold: paginas.emComponentes
+            onClicked: { paginas.emComponentes = true; paginas.erro = ""; paginas.atualizarComp(); }
+        }
+    }
+
+    // Nova página (ou componente): campo visível (com exemplo) e o `+`.
     Row {
         width: parent.width
         spacing: 4
@@ -42,6 +68,7 @@ Column {
             border.color: novaNome.activeFocus ? estilo.acento : estilo.bordaCampo
             TextInput {
                 id: novaNome
+                objectName: "novaNome"
                 anchors {
                     fill: parent
                     leftMargin: 8
@@ -60,7 +87,7 @@ Column {
                     verticalCenter: parent.verticalCenter
                 }
                 visible: novaNome.text === "" && !novaNome.activeFocus
-                text: "nova página"
+                text: paginas.emComponentes ? "novo componente" : "nova página"
                 color: estilo.textoApagado
             }
         }
@@ -78,7 +105,7 @@ Column {
             paginas.erro = "Dê um nome (só letras e números).";
             return;
         }
-        var r = ponte.criar_pagina(novaNome.text);
+        var r = emComponentes ? ponte.componente("criar", novaNome.text) : ponte.criar_pagina(novaNome.text);
         print("PÁGINA: " + r);
         if (r.indexOf("ok|") !== 0) {
             paginas.erro = r;
@@ -87,6 +114,7 @@ Column {
         paginas.erro = "";
         novaNome.text = "";
         paginas.atual = r.split("|")[1];
+        if (emComponentes) atualizarComp();
     }
 
     Text {
@@ -117,7 +145,7 @@ Column {
     }
 
     Repeater {
-        model: ponte.paginas.split("\n").filter(function(nome) { return nome !== ""; })
+        model: paginas.emComponentes ? [] : ponte.paginas.split("\n").filter(function(nome) { return nome !== ""; })
         // Linha da página: o nome (a aberta em laranja) e as ações ✎, ⧉, ⌂ e ×.
         delegate: Row {
             spacing: 2
@@ -223,6 +251,55 @@ Column {
                     }
                     paginas.erro = "";
                     paginas.atual = r.split("|")[1];
+                }
+            }
+        }
+    }
+
+    // Linha do componente: o nome (o aberto em laranja) abre no canvas; o ×
+    // apaga (usado por alguma página: o primeiro × só avisa).
+    Repeater {
+        model: paginas.emComponentes ? paginas.listaComp : []
+        delegate: Row {
+            spacing: 2
+            property string nome: modelData
+            BotaoPlano {
+                width: paginas.width - 30
+                height: 26
+                text: nome.replace(/\.qml$/, "")
+                aEsquerda: true
+                corTexto: nome === paginas.atual ? estilo.acento : estilo.texto
+                font.bold: nome === paginas.atual
+                onClicked: {
+                    var r = ponte.componente("abrir", nome);
+                    paginas.erro = r.indexOf("ok|") === 0 ? "" : r;
+                    if (r.indexOf("ok|") === 0) paginas.atual = nome;
+                }
+            }
+            BotaoPlano {
+                width: 28
+                height: 26
+                text: "×"
+                corTexto: paginas.confirmando === nome ? estilo.acento : estilo.textoSecundario
+                onClicked: {
+                    if (paginas.confirmando !== nome) {
+                        var quem = ponte.componente("quem_usa", nome);
+                        if (quem !== "" && quem.indexOf("erro") !== 0) {
+                            paginas.confirmando = nome;
+                            paginas.erro = nome.replace(/\.qml$/, "") + " é usado em " + quem
+                                + ". Clique × de novo para apagar.";
+                            return;
+                        }
+                    }
+                    paginas.confirmando = "";
+                    var r = ponte.componente("apagar", nome);
+                    if (r.indexOf("ok|") !== 0) {
+                        paginas.erro = r;
+                        return;
+                    }
+                    paginas.erro = "";
+                    paginas.atual = r.split("|")[1];
+                    paginas.atualizarComp();
                 }
             }
         }
