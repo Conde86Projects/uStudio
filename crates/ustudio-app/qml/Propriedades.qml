@@ -767,6 +767,7 @@ Column {
                 if (linha.grupo === "margens" || linha.grupo === "recuo") return cMargens;
                 if (linha.item.controle === "acoes") return cAcoes;
                 if (linha.item.controle === "esquema") return cEsquema;
+                if (linha.item.controle === "opcoes") return cOpcoes;
                 if (painel.ehObjeto(linha.item)) return cObjeto;
                 switch (linha.item.controle) {
                 case "arquivo": return cArquivo;
@@ -1150,6 +1151,66 @@ Column {
                         var lista = acoes.itens.slice();
                         lista.push({ icone: "info", texto: "Ação", destino: "voltar" });
                         acoes.gravar(lista);
+                    }
+                }
+            }
+        }
+
+        // Opções do dropdown (OptionSelector): uma linha por opção; grava a
+        // lista inteira a cada mudança e nunca fica sem nenhuma.
+        Component {
+            id: cOpcoes
+            Column {
+                id: opcoesDd
+                width: linha.width
+                spacing: 6
+                property var itens: linha.item.forma === "opcoes" && linha.item.atual !== ""
+                                    ? linha.item.atual.split("\u001e") : []
+                function gravar(lista) {
+                    painel.gravar(linha.chave, linha.nome, lista.join("\u001e"));
+                }
+                function trocar(i, texto) {
+                    var lista = itens.slice();
+                    lista[i] = texto;
+                    gravar(lista);
+                }
+                Repeater {
+                    model: opcoesDd.itens
+                    delegate: Row {
+                        width: opcoesDd.width
+                        spacing: 4
+                        CampoTexto {
+                            objectName: "opcao:" + index
+                            width: opcoesDd.width - 28 - 4
+                            text: modelData
+                            exemplo: "opção"
+                            onFocadoChanged: painel.campoEmFoco = focado
+                            onAccepted: if (text !== "" && text !== modelData) opcoesDd.trocar(index, text)
+                            onParou: if (painel.salvarAuto && text !== "" && text !== modelData) opcoesDd.trocar(index, text)
+                        }
+                        BotaoPlano {
+                            objectName: "tirarOpcao:" + index
+                            width: 28
+                            text: "×"
+                            enabled: opcoesDd.itens.length > 1
+                            corTexto: estilo.textoSecundario
+                            dica: "Tirar a opção"
+                            onClicked: {
+                                var lista = opcoesDd.itens.slice();
+                                lista.splice(index, 1);
+                                opcoesDd.gravar(lista);
+                            }
+                        }
+                    }
+                }
+                BotaoPlano {
+                    objectName: "maisOpcao"
+                    text: "+ Opção"
+                    corTexto: estilo.elo
+                    onClicked: {
+                        var lista = opcoesDd.itens.slice();
+                        lista.push("Opção " + (lista.length + 1));
+                        opcoesDd.gravar(lista);
                     }
                 }
             }

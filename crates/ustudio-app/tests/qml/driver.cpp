@@ -113,6 +113,25 @@ static bool cenario(const QString &cena, const QString &nome, const QStringList 
         for (char c : std::string("16")) QTest::keyClick(&view, c);
         QTest::keyClick(&view, Qt::Key_Return);
         QTest::qWait(100);
+    } else if (nome.startsWith("opcoes-")) {
+        raiz->setProperty("chaveSel", "us:A.qml#3");
+        QTest::qWait(100);
+        const char *peca = nome == "opcoes-mais" ? "maisOpcao"
+                           : nome == "opcoes-tirar" ? "tirarOpcao:1" : "opcao:0";
+        QVariant v;
+        QMetaObject::invokeMethod(raiz, "opcao", Q_RETURN_ARG(QVariant, v), Q_ARG(QVariant, peca));
+        QQuickItem *alvo = qobject_cast<QQuickItem *>(v.value<QObject *>());
+        if (!alvo) {
+            printf("FAIL %s: %s não achado\n", qPrintable(nome), peca);
+            return false;
+        }
+        QTest::mouseClick(&view, Qt::LeftButton, {}, centro(alvo));
+        if (nome == "opcoes-renomear") {
+            QTest::keyClick(&view, Qt::Key_A, Qt::ControlModifier);
+            for (char c : std::string("Recife")) QTest::keyClick(&view, c);
+            QTest::keyClick(&view, Qt::Key_Return);
+        }
+        QTest::qWait(100);
     } else if (nome == "desfazer") {
         digitar("Vai");
         QTest::mouseClick(&view, Qt::LeftButton, {}, centro(desfazer));
@@ -174,6 +193,11 @@ int main(int argc, char **argv) {
     ok &= cenario(cena, "apagar-margem", {"us:A.qml#1:-anchors.leftMargin"});
     ok &= cenario(cena, "sem-salvar-auto", {vai});
     ok &= cenario(cena, "margem-px", {"us:A.qml#1:anchors.leftMargin=16px"});
+    // Dropdown: uma linha por opção, separadas por U+001E.
+    const QString rs = QString(QChar(0x1e));
+    ok &= cenario(cena, "opcoes-mais", {"us:A.qml#3:model=Rio" + rs + "SP" + rs + "Opção 3"});
+    ok &= cenario(cena, "opcoes-renomear", {"us:A.qml#3:model=Recife" + rs + "SP"});
+    ok &= cenario(cena, "opcoes-tirar", {"us:A.qml#3:model=Rio"});
     ok &= objetoEditado(cena);
     return ok ? 0 : 1;
 }

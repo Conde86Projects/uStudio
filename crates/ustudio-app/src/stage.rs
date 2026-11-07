@@ -3447,6 +3447,18 @@ fn painel_do_objeto(
                 linha.atual = lido;
             }
         }
+        if tipo == "OptionSelector" && linha.nome == "model" {
+            linha.controle = "opcoes".to_string();
+            if let Some(lido) = objeto
+                .props
+                .iter()
+                .find(|p| p.name == "model")
+                .and_then(|p| opcoes_de(&p.text))
+            {
+                linha.forma = "opcoes".to_string();
+                linha.atual = lido;
+            }
+        }
         if matches!(tipo, "TextField" | "TextArea") && linha.nome == "validator" {
             // `validator: RegExpValidator { … }` é um filho (objeto como
             // valor), não uma propriedade: lê o literal do filho ligado.
@@ -3518,6 +3530,41 @@ fn acoes_de(texto: &str) -> Option<String> {
     } else {
         Some(saida.join("\n"))
     }
+}
+
+/// Lê `["a", i18n.tr("b")]` como um texto por linha (o formato de
+/// [`serializar_opcoes`]); `None` quando há algo além de textos.
+fn opcoes_de(texto: &str) -> Option<String> {
+    let dentro = texto.trim().strip_prefix('[')?.strip_suffix(']')?;
+    let (mut saida, mut fora, mut atual) = (Vec::new(), String::new(), None::<String>);
+    let mut chars = dentro.chars();
+    while let Some(c) = chars.next() {
+        match (&mut atual, c) {
+            (Some(t), '\\') => t.push(chars.next()?),
+            (Some(_), '"') => saida.push(atual.take()?),
+            (Some(t), c) => t.push(c),
+            (None, '"') => atual = Some(String::new()),
+            (None, c) => fora.push(c),
+        }
+    }
+    // Fora das aspas só pode haver vírgulas, espaços e `i18n.tr( … )`.
+    let limpo = fora
+        .replace("i18n.tr(", "")
+        .chars()
+        .all(|c| c.is_whitespace() || c == ',' || c == ')');
+    (atual.is_none() && limpo && !saida.is_empty()).then(|| saida.join("\n"))
+}
+
+/// Uma opção por registro (U+001E ou `\n`) → `["a", "b"]`; sem opção recusa.
+fn serializar_opcoes(texto: &str) -> Result<String, String> {
+    let itens: Vec<String> = quebrar_registros(texto)
+        .iter()
+        .map(|o| format!("\"{}\"", o.replace('\\', "\\\\").replace('"', "\\\"")))
+        .collect();
+    if itens.is_empty() {
+        return Err("a lista precisa de pelo menos uma opção".to_string());
+    }
+    Ok(format!("[{}]", itens.join(", ")))
 }
 
 /// Lê o primeiro `ListElement` de um `ListModel` como esquema
@@ -4434,6 +4481,8 @@ pub fn definir_em(
         validar_amarracao(&doc, obj, nome, texto)?
     } else if eh_barra_acoes {
         serializar_acoes(texto, &format!("{recuo}{passo}"), passo)?
+    } else if tipo_objeto == "OptionSelector" && nome == "model" {
+        serializar_opcoes(texto)?
     } else if eh_esquema {
         let campos = parse_esquema(texto)?;
         serializar_modelo(&campos, &recuo, passo)

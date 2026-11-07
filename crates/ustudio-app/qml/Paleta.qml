@@ -125,7 +125,8 @@ Column {
             return l !== "" && l.indexOf("erro: ") !== 0;
         }).map(function(l) {
             var p = l.split("|");
-            return { tipo: p[0], rotulo: p[1], grupo: p.length > 2 ? p[2] : "Outros" };
+            return { tipo: p[0], rotulo: p[1], grupo: p.length > 2 ? p[2] : "Outros",
+                     busca: p.length > 3 && p[3] !== "" ? p[3].split(",") : [] };
         });
     }
 
@@ -140,7 +141,9 @@ Column {
 
     function combina(peca, filtro) {
         var f = filtro.toLowerCase();
-        return peca.rotulo.toLowerCase().indexOf(f) >= 0 || peca.tipo.toLowerCase().indexOf(f) >= 0;
+        // Também pelos outros nomes do catálogo ("dropdown" acha a Lista suspensa).
+        return peca.rotulo.toLowerCase().indexOf(f) >= 0 || peca.tipo.toLowerCase().indexOf(f) >= 0
+            || (peca.busca || []).some(function (b) { return b.indexOf(f) >= 0; });
     }
 
     function grupoAberto(grupo, abertos) {
@@ -169,6 +172,7 @@ Column {
 
             TextInput {
                 id: busca
+                objectName: "buscaPaleta"
                 anchors {
                     fill: parent
                     leftMargin: 8

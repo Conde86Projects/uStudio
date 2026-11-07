@@ -1,7 +1,8 @@
 type = "OptionSelector"
-label = "Seletor de opções"
+label = "Lista suspensa"
 group = "Entrada"
-descricao = "Lista de opções em que só uma fica escolhida."
+descricao = "Dropdown: fica fechada mostrando a opção escolhida e abre ao tocar para trocar (com expanded, fica sempre aberta)."
+busca = ["dropdown", "combo", "combobox", "select", "seletor", "opções", "escolha"]
 doc = "https://ubports.gitlab.io/docs/api-docs/lomiriuserinterfacetoolkit/qml-lomiri-components-optionselector.html"
 aceita_filhos = false
 sinais = ["delegateClicked", "selectedIndexChanged", "expansionCompleted", "triggered"]

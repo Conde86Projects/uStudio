@@ -233,7 +233,8 @@ pub mod ponte {
         #[qinvokable]
         fn rodar_estado(self: Pin<&mut Self>) -> QString;
 
-        /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).
+        /// Componentes do catálogo (`"tipo|rotulo|grupo|busca"`, um por
+        /// linha; `busca` = outros nomes separados por vírgula).
         #[qinvokable]
         fn componentes(self: Pin<&mut Self>) -> QString;
 
@@ -1521,7 +1522,7 @@ impl ponte::Ponte {
         QString::from(&r)
     }
 
-    /// Componentes do catálogo (`"tipo|rotulo|grupo"`, um por linha).
+    /// Componentes do catálogo (`"tipo|rotulo|grupo|busca"`, um por linha).
     pub fn componentes(self: Pin<&mut Self>) -> QString {
         use std::path::Path;
         use ustudio_core::catalog::Catalogo;
@@ -1529,7 +1530,13 @@ impl ponte::Ponte {
             Ok(cat) => QString::from(
                 &cat.componentes()
                     .iter()
-                    .map(|(t, r, g)| format!("{t}|{r}|{g}"))
+                    .map(|(t, r, g)| {
+                        let busca = cat
+                            .por_nome(t)
+                            .map(|x| x.busca.join(","))
+                            .unwrap_or_default();
+                        format!("{t}|{r}|{g}|{busca}")
+                    })
                     .collect::<Vec<_>>()
                     .join("\n"),
             ),

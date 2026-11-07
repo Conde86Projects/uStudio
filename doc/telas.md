@@ -196,7 +196,7 @@ Planejado e ainda não implementado: Duplicar página, aviso de quem navega para
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
-| buscar peça… | Filtra por nome em português ou tipo QML ("botão", "Button"); com texto, mostra as peças de todos os grupos | — |
+| buscar peça… | Filtra por nome em português, tipo QML ou outro nome comum do catálogo ("botão", "Button"; "dropdown", "combo" e "select" acham a **Lista suspensa**, o `OptionSelector`); com texto, mostra as peças de todos os grupos | — |
 | Grupos | Os `group` do catálogo, cada um dobra (▾/▸); Básicos começa aberto. Hoje: Básicos, Entrada, Estrutura, Layout, Listas, Feedback, Mídia, Sensores, Conectividade e Sistema ([designer.md §5](designer.md#5-catálogo-de-componentes-mvp)) | — |
 | Item | Arrastar para o canvas: o bloco do catálogo (`Button { id: button1 … }`) é **inserido no seu `.qml`** dentro do contêiner e na posição em que você soltou, com a indentação dos irmãos | T3.4 com o novo elemento |
 | Passar o mouse | Depois de meio segundo, a **ficha** ao lado da paleta: rótulo e tipo, o que o componente faz, as quatro primeiras propriedades e "Documentação oficial ↗" (Lomiri ou Qt, aberto no navegador). Fica aberta enquanto o mouse está na peça ou nela; começar a arrastar fecha. Texto e link vêm do catálogo (`descricao` e `doc` de cada `catalog/<Tipo>.toml`) | navegador |
@@ -276,6 +276,7 @@ Excluir fica no menu do botão direito (T3.6). Duplicar, envolver em Column/Row/
 | Posição | Grade 3×3 | `anchors.centerIn: parent` |
 | Intervalo | Barra + campo, na faixa do próprio objeto (Opacidade de 0 a 1; Controle deslizante do mínimo ao máximo dele) | `opacity: 0.6` |
 | Ações do cabeçalho | Uma linha por ação: ícone, texto, destino (← Voltar ou uma página) e ×; "+ Ação" | `trailingActionBar.actions: [Action { iconName: "info"; text: i18n.tr("Sobre"); onTriggered: { pageStack.push(…) } }]` |
+| Opções da lista suspensa | Uma linha por opção (Enter grava; com salvar automático, a pausa também), × para tirar (a última não sai) e "+ Opção" | `model: ["São Paulo", "Rio"]` no `OptionSelector` |
 | Dados da lista | Os campos de cada item (nome e tipo: texto, número, sim/não), "+ Campo" e "Gerar 3 itens de exemplo" | `model: ListModel { ListElement { nome: "Exemplo 1"; idade: 1 } … }` |
 | Objeto | Nota "Objeto: monte no código" e "Editar no código" (delegado, cabeçalho da lista…) | — |
 

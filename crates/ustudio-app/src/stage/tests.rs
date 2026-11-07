@@ -11747,3 +11747,75 @@ fn codigo_git_diff() {
     let d = super::codigo_diff_em(&estado, "clickable.yaml").expect("diff");
     assert!(d.contains("+# nota"), "{d}");
 }
+
+/// Dropdown (OptionSelector): o `model` de textos volta ao painel um por
+/// registro e grava de volta como lista de textos; vazio e expressão
+/// fora do desenho não viram editor.
+#[test]
+fn opcoes_do_dropdown() {
+    use ustudio_core::catalog::Catalogo;
+    let cat = Catalogo::carregar(&PathBuf::from(super::CATALOGO)).expect("catálogo do repo");
+    let doc = doc_de(concat!(
+        "import QtQuick 2.12\nimport Lomiri.Components 1.3\nPage {\n",
+        "    OptionSelector {\n        id: cidade\n",
+        "        model: [\"São Paulo\", i18n.tr(\"Rio, RJ\"), \"Diz \\\"oi\\\"\"]\n    }\n",
+        "    OptionSelector {\n        id: calculado\n        model: lista.nomes\n    }\n}\n"
+    ));
+    let de = |id: &str| {
+        let obj = doc.por_id(id).expect("id");
+        super::painel_do_objeto(&cat, &doc, obj)
+            .into_iter()
+            .find(|p| p.nome == "model")
+            .expect("model")
+    };
+    let m = de("cidade");
+    assert_eq!(
+        (m.controle.as_str(), m.forma.as_str()),
+        ("opcoes", "opcoes")
+    );
+    assert_eq!(m.atual, "São Paulo\nRio, RJ\nDiz \"oi\"");
+    let c = de("calculado");
+    assert_eq!(
+        (c.controle.as_str(), c.forma.as_str()),
+        ("opcoes", "expressao")
+    );
+    assert_eq!(
+        super::serializar_opcoes("Um\u{1e} Dois \u{1e}\u{1e}Diz \"oi\"").unwrap(),
+        "[\"Um\", \"Dois\", \"Diz \\\"oi\\\"\"]"
+    );
+    assert!(super::serializar_opcoes(" \u{1e} ").is_err());
+}
+
+/// De ponta a ponta: o dropdown solto na página grava as opções do painel
+/// no fonte e as relê; lista vazia recusa sem gravar.
+#[test]
+fn opcoes_do_dropdown_gravam_no_fonte() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("opcoes-dropdown"));
+    let pagina = estado.origem.join("pages/LoginPage.qml");
+    let chave_de = |estado: &EstadoCanvas, id: &str| {
+        estado
+            .todos
+            .iter()
+            .find(|i| i.id.as_deref() == Some(id))
+            .map(|i| i.chave.clone())
+    };
+    let form = chave_de(&estado, "form").expect("form");
+    super::inserir_em(&mut estado, &form, 99, "OptionSelector").expect("dropdown");
+    let chave = estado
+        .todos
+        .iter()
+        .find(|i| i.tipo == "OptionSelector")
+        .expect("dropdown na árvore")
+        .chave
+        .clone();
+    super::definir_em(&mut estado, &chave, "model", "Recife\u{1e}Diz \"oi\"").expect("grava");
+    let texto = std::fs::read_to_string(&pagina).expect("lê");
+    assert!(
+        texto.contains("model: [\"Recife\", \"Diz \\\"oi\\\"\"]"),
+        "{texto}"
+    );
+    let e = super::definir_em(&mut estado, &chave, "model", "").expect_err("vazio");
+    assert!(e.contains("pelo menos uma opção"), "{e}");
+    assert_eq!(std::fs::read_to_string(&pagina).expect("relê"), texto);
+}

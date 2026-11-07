@@ -11,7 +11,7 @@ Item {
 
     QtObject {
         id: ponteFalsa
-        function componentes() { return "Button|Botão|Básicos\nLabel|Rótulo|Básicos"; }
+        function componentes() { return "Button|Botão|Básicos|\nLabel|Rótulo|Básicos|\nOptionSelector|Lista suspensa|Entrada|dropdown,combo,select"; }
         function ficha(tipo) {
             return tipo === "Button" ? "Botão de ação com texto ou ícone; reage ao toque pelo clicked.|https://exemplo/botao|Cor de fundo, Cor do contorno, Degradê, Peso da fonte" : "";
         }
@@ -39,6 +39,33 @@ Item {
         }
         var p = achar(paleta);
         return p ? Math.round(p.mapToItem(raiz, 0, p.height / 2).y) : -1;
+    }
+    // Rótulos das peças à vista (a busca filtra de todos os grupos).
+    function visiveis() {
+        var saida = [];
+        function andar(item) {
+            for (var i = 0; i < item.children.length; i++) {
+                var f = item.children[i];
+                if (!f.visible) continue;
+                if (f.tipo !== undefined && f.rotulo !== undefined) saida.push(f.rotulo);
+                andar(f);
+            }
+        }
+        andar(paleta);
+        return saida.join(",");
+    }
+    function buscar(texto) {
+        function achar(item) {
+            for (var i = 0; i < item.children.length; i++) {
+                var f = item.children[i];
+                if (f.objectName === "buscaPaleta") return f;
+                var r = achar(f);
+                if (r) return r;
+            }
+            return null;
+        }
+        achar(paleta).text = texto;
+        return visiveis();
     }
     function ficha() {
         var f = null;

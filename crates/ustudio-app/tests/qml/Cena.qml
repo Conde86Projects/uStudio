@@ -24,6 +24,8 @@ Item {
         property var chamadas: []
         function registrar(c) { var l = chamadas.slice(); l.push(c); chamadas = l; }
         function propriedades(chave) {
+            // O dropdown (#3) só tem a lista de opções.
+            if (chave === "us:A.qml#3") return "model|Opções|texto|Lista|opcoes|||opcoes|Rio\u001eSP\n";
             return geracao >= 0 ? "text|Texto|texto|Texto|campo|||\n"
                 + "anchors.leftMargin|Esquerda|medida|Margens|margens||0||20\n" : "";
         }
@@ -45,7 +47,7 @@ Item {
             versao = versao + 1;   // como a ponte real: cada gravação reestagia
             return "ok|" + chave + "|rótulo";
         }
-        function desfazer() { registrar("desfazer"); return "ok|A.qml"; }
+    function desfazer() { registrar("desfazer"); return "ok|A.qml"; }
     }
     QtObject {
         id: camadaFalsa
@@ -70,6 +72,13 @@ Item {
     }
     // O lado esquerdo da caixa de margens.
     function margem() { return achar(painel, function(f) { return f.objectName === "lado:anchors.leftMargin"; }); }
+    // Peça do editor de opções pelo objectName; num campo, o texto de dentro.
+    function opcao(nome) {
+        var c = achar(painel, function(f) { return f.objectName === nome; });
+        if (c && nome.indexOf("opcao:") === 0)
+            return achar(c, function(f) { return f.hasOwnProperty("acceptableInput"); });
+        return c;
+    }
     function desfazer() { return achar(raiz, function(f) { return f.text === "Desfazer"; }); }
     // O que o topo do painel mostra como objeto em edição ("" = nada visível).
     function objetoEditado() {

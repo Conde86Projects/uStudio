@@ -12,9 +12,12 @@ static void capturar(QtMsgType, const QMessageLogContext &, const QString &msg) 
     if (msg.contains("TypeError") || msg.contains("ReferenceError")) avisos << msg;
 }
 
-static QString chamar(QObject *obj, const char *funcao) {
+static QString chamar(QObject *obj, const char *funcao, const QString &arg = QString()) {
     QVariant v;
-    QMetaObject::invokeMethod(obj, funcao, Q_RETURN_ARG(QVariant, v));
+    if (arg.isNull())
+        QMetaObject::invokeMethod(obj, funcao, Q_RETURN_ARG(QVariant, v));
+    else
+        QMetaObject::invokeMethod(obj, funcao, Q_RETURN_ARG(QVariant, v), Q_ARG(QVariant, arg));
     return v.toString();
 }
 
@@ -55,6 +58,10 @@ int main(int argc, char **argv) {
     QTest::mouseMove(&view, QPoint(102, 282));
     QTest::qWait(500);
     relatar("ficha-fecha", chamar(raiz, "ficha"), "fechada");
+    // A busca acha o dropdown pelo nome comum (palavras de busca do catálogo).
+    relatar("busca-dropdown", chamar(raiz, "buscar", "dropdown"), "Lista suspensa");
+    relatar("busca-combo", chamar(raiz, "buscar", "COMBO"), "Lista suspensa");
+    relatar("busca-vazia", chamar(raiz, "buscar", ""), "Botão,Rótulo");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

@@ -61,7 +61,8 @@ Rectangle {
             left: parent.left
             leftMargin: 8
             right: parent.right
-            rightMargin: 8
+            // O exemplo para antes da unidade (não passa por cima do "gu").
+            rightMargin: campo.sufixo !== "" ? unidade.width + 12 : 8
             verticalCenter: parent.verticalCenter
         }
         visible: entrada.text === ""

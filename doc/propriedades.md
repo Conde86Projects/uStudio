@@ -249,7 +249,7 @@ Herda de: StyledItem (UCStyledItemBase) → Item (QQuickItem). Aceita filhos: n�
 | Valor | Passo | `stepSize` | numero | campo |  | (Math.abs(minimumValue) + Math.abs(maximumValue)) / 100.0 |
 | Valor | Atualizar ao arrastar | `live` | bool | interruptor |  | false |
 
-### OptionSelector · Seletor de opções
+### OptionSelector · Lista suspensa
 Herda de: ListItem.Empty (ListItems/1.3/Empty.qml) → AbstractButton (UCAbstractButton) → ActionItem (UCActionItem) → StyledItem (UCStyledItemBase) → Item (QQuickItem). Aceita filhos: não (os itens vêm de `model`). Sinais úteis: delegateClicked(index), selectedIndexChanged(), expansionCompleted(), triggered(value). Fonte: 1.3/OptionSelector.qml; ListItems/1.3/Empty.qml; Lomiri/Components/plugins.qmltypes (UCAbstractButton, UCActionItem).
 
 | Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
@@ -262,6 +262,8 @@ Herda de: ListItem.Empty (ListItems/1.3/Empty.qml) → AbstractButton (UCAbstrac
 | Lista | Sempre expandido | `expanded` | bool | interruptor |  | false |
 | Lista | Seleção múltipla | `multiSelection` | bool | interruptor |  | false |
 | Lista | Altura da lista | `containerHeight` | medida | medida |  | altura do conteúdo da lista (limitada à altura do pai) |
+
+No painel, **Opções** é um editor próprio: uma linha por opção, × para tirar (a última fica) e "+ Opção". Grava `model: ["São Paulo", "Rio"]`; `i18n.tr("…")` em volta de cada texto também é lido. Um `model` que não é lista de textos (`lista.nomes`, `[]`) aparece como expressão, com "Editar no código" ou "Substituir".
 
 ### ComboButton · Botão combinado
 Herda de: AbstractButton (UCAbstractButton) → ActionItem (UCActionItem) → StyledItem (UCStyledItemBase) → Item (QQuickItem). Aceita filhos: sim (propriedade padrão `comboList` — o conteúdo da lista suspensa). Sinais úteis: clicked(), pressAndHold(), expandedChanged(), triggered(value). Fonte: 1.3/ComboButton.qml; Lomiri/Components/plugins.qmltypes (UCAbstractButton, UCActionItem).

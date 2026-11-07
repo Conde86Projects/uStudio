@@ -58,6 +58,9 @@ pub struct Tipo {
     pub descricao: String,
     /// Página da documentação oficial (Lomiri ou Qt).
     pub doc: Option<String>,
+    /// Outros nomes pelos quais a busca da Paleta acha o componente
+    /// (`dropdown`, `combo`…), em minúsculas.
+    pub busca: Vec<String>,
 }
 
 /// Catálogo carregado de uma pasta (`catalog/`), por nome de arquivo.
@@ -335,6 +338,11 @@ fn ler_tipo(caminho: &Path) -> Result<Tipo, Error> {
         import: valor.get("import").and_then(|v| v.as_str()).map(str::to_string),
         descricao: valor.get("descricao").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
         doc: valor.get("doc").and_then(|v| v.as_str()).map(str::to_string),
+        busca: valor
+            .get("busca")
+            .and_then(|v| v.as_array())
+            .map(|l| l.iter().filter_map(|t| t.as_str()).map(str::to_lowercase).collect())
+            .unwrap_or_default(),
     })
 }
 
@@ -409,6 +417,20 @@ mod testes {
     fn catalogo_repo() -> Catalogo {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog");
         Catalogo::carregar(&dir).expect("catálogo do repo carrega")
+    }
+
+    /// Paleta: o dropdown se acha pelo nome comum (busca) e se chama
+    /// "Lista suspensa"; o ComboButton também responde a "dropdown".
+    #[test]
+    fn dropdown_se_acha_na_busca() {
+        let cat = catalogo_repo();
+        let lista = cat.por_nome("OptionSelector").expect("OptionSelector");
+        assert_eq!(lista.rotulo, "Lista suspensa");
+        for termo in ["dropdown", "combo", "select"] {
+            assert!(lista.busca.iter().any(|b| b == termo), "{termo}: {:?}", lista.busca);
+        }
+        let combo = cat.por_nome("ComboButton").expect("ComboButton");
+        assert!(combo.busca.iter().any(|b| b == "dropdown"), "{:?}", combo.busca);
     }
 
     /// M17.2: `Image.source` usa o controle de arquivo (o painel roteia
