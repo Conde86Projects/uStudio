@@ -391,6 +391,18 @@ pub mod ponte {
         #[qinvokable]
         fn apagar_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
 
+        /// Duplica a página e abre a cópia: `"ok|NomeCopia.qml"`.
+        #[qinvokable]
+        fn duplicar_pagina(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// As páginas que abrem esta, separadas por vírgula ("" = nenhuma).
+        #[qinvokable]
+        fn quem_abre(self: Pin<&mut Self>, nome: QString) -> QString;
+
+        /// Onde o id do componente é usado (`"Arq.qml:12, …"`, "" = nenhum).
+        #[qinvokable]
+        fn usos_do_id(self: Pin<&mut Self>, chave: QString) -> QString;
+
         /// Renomeia a página e cada `push` para ela: `"ok|Nova.qml"`.
         #[qinvokable]
         fn renomear_pagina(self: Pin<&mut Self>, nome: QString, novo: QString) -> QString;
@@ -1061,6 +1073,27 @@ impl ponte::Ponte {
             }
         }
         QString::from(&r)
+    }
+
+    /// Duplica a página e abre a cópia: `"ok|NomeCopia.qml"`.
+    pub fn duplicar_pagina(mut self: Pin<&mut Self>, nome: QString) -> QString {
+        let r = crate::stage::duplicar_pagina(&String::from(&nome));
+        if let Some(copia) = r.strip_prefix("ok|") {
+            recarregar(self.as_mut());
+            recarregar_lista(self.as_mut());
+            self.as_mut().set_pagina_atual(QString::from(copia));
+        }
+        QString::from(&r)
+    }
+
+    /// As páginas que abrem esta (aviso antes de apagar).
+    pub fn quem_abre(self: Pin<&mut Self>, nome: QString) -> QString {
+        QString::from(&crate::stage::quem_abre(&String::from(&nome)))
+    }
+
+    /// Onde o id do componente é usado (aviso antes de excluir).
+    pub fn usos_do_id(self: Pin<&mut Self>, chave: QString) -> QString {
+        QString::from(&crate::stage::usos_do_id(&String::from(&chave)))
     }
 
     /// Texto da página (`"erro: …"` se falhar).

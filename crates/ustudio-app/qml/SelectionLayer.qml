@@ -18,6 +18,8 @@ MouseArea {
     property var alvo: null
     property var ponte: null
     property string mensagem: "Clique num item para selecionar; arraste para mover."
+    // Componente cujo id é usado e que espera o segundo Excluir ("" = nenhum).
+    property string confirmandoExcluir: ""
     // Tolerância de soltura (px): o critério da T29.
     property real tol: 12
 
@@ -382,6 +384,16 @@ MouseArea {
     function excluirSelecionado() {
         if (!ponte || chaveSel === "") return false;
         var nome = ponte.descrever(chaveSel).split(" · ").slice(0, 2).join(" · ");
+        // Id usado em outra linha: o primeiro Excluir só avisa.
+        if (confirmandoExcluir !== chaveSel) {
+            var usos = ponte.usos_do_id(chaveSel);
+            if (usos !== "" && usos.indexOf("erro") !== 0) {
+                confirmandoExcluir = chaveSel;
+                mensagem = nome + " é usado em " + usos + ". Exclua de novo para confirmar.";
+                return false;
+            }
+        }
+        confirmandoExcluir = "";
         var r = ponte.excluir(chaveSel);
         print("EXCLUIR: " + r);
         if (r !== "ok") {

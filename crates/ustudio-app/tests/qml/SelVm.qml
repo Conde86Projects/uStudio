@@ -21,6 +21,9 @@ Item {
         function descrever(c) {
             return c === "us:A.qml#1" ? "form · Column · A.qml:10" : "caixa · Rectangle · A.qml:12";
         }
+        function usos_do_id(c) {
+            return c === "us:A.qml#1" ? "A.qml:40" : "";
+        }
         function excluir(c) {
             chamadas = chamadas.concat(["excluir " + c]);
             return "ok";
@@ -101,5 +104,13 @@ Item {
     function excluir() {
         var ok = camada.excluirSelecionado();
         return ok + "|" + camada.chaveSel + "|" + ponteFalsa.chamadas.join(",") + "|" + camada.mensagem;
+    }
+    // Id usado: o primeiro Excluir só avisa; o segundo exclui.
+    function excluirUsado() {
+        camada.chaveSel = "us:A.qml#1";
+        var um = camada.excluirSelecionado() + ":" + camada.mensagem;
+        camada.chaveSel = "us:A.qml#1";
+        var dois = camada.excluirSelecionado() + ":" + ponteFalsa.chamadas.slice(-1)[0];
+        return um + "|" + dois;
     }
 }

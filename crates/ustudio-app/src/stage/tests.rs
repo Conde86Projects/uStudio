@@ -12385,3 +12385,47 @@ fn trecho_do_componente() {
     assert!(t.starts_with("TextField {\n    id: emailField\n"), "{t}");
     assert!(t.ends_with("\n}"), "{t}");
 }
+
+/// Duplicar página: cópia `NomeCopia.qml` (depois `NomeCopia2.qml`) com o
+/// mesmo conteúdo, aberta no canvas.
+#[test]
+fn duplicar_pagina() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("duplicar-pagina"));
+    let pasta = estado.origem.join("pages");
+    let original = std::fs::read_to_string(pasta.join("LoginPage.qml")).unwrap();
+    assert_eq!(super::duplicar_pagina_em(&mut estado, "LoginPage").expect("copia"), "LoginPageCopia.qml");
+    assert_eq!(std::fs::read_to_string(pasta.join("LoginPageCopia.qml")).unwrap(), original);
+    assert_eq!(estado.pagina, "qml/pages/LoginPageCopia.qml", "abre a cópia");
+    assert_eq!(super::duplicar_pagina_em(&mut estado, "LoginPage.qml").expect("de novo"), "LoginPageCopia2.qml");
+    assert!(super::duplicar_pagina_em(&mut estado, "Nada").is_err());
+}
+
+/// Quem abre a página (um `push` para ela): o aviso antes de apagar.
+#[test]
+fn quem_abre_a_pagina() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("quem-abre"));
+    let entrar = estado.todos.iter().find(|i| i.id.as_deref() == Some("enterButton")).unwrap().chave.clone();
+    super::criar_em(&mut estado, "Sobre").expect("cria");
+    super::navegar_em(&mut estado, &entrar, "clicked", "Sobre").expect("navega");
+    assert_eq!(super::quem_abre_em(&estado, "Sobre").unwrap(), vec!["LoginPage.qml".to_string()]);
+    assert!(super::quem_abre_em(&estado, "LoginPage").unwrap().is_empty());
+}
+
+/// Onde o id do componente é usado fora dele (o aviso antes de excluir):
+/// `arquivo:linha`, sem contar a própria declaração.
+#[test]
+fn usos_do_id() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let estado = estado_local(copia_amostra("usos-do-id"));
+    let chave = |id: &str| estado.todos.iter().find(|i| i.id.as_deref() == Some(id)).unwrap().chave.clone();
+    let usos = super::usos_do_id_em(&estado, &chave("emailField")).unwrap();
+    let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).unwrap();
+    let linha = texto.lines().position(|l| l.contains("emailField.text")).unwrap() + 1;
+    assert_eq!(usos, vec![format!("LoginPage.qml:{linha}")]);
+    assert!(super::usos_do_id_em(&estado, &chave("enterButton")).unwrap().is_empty());
+    // A coluna `form` é citada nas âncoras do fixture? Não: sem usos.
+    assert!(super::usos_do_id_em(&estado, &chave("form")).unwrap().is_empty());
+}
+

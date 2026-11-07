@@ -20,6 +20,8 @@ Column {
     property string erro: ""
     // Página em edição de nome (`""` = nenhuma); Enter confirma, ✎ cancela.
     property string editando: ""
+    // Página aberta por outra que espera o segundo × (`""` = nenhuma).
+    property string confirmando: ""
 
     Text {
         visible: comTitulo
@@ -116,13 +118,13 @@ Column {
 
     Repeater {
         model: ponte.paginas.split("\n").filter(function(nome) { return nome !== ""; })
-        // Linha da página: o nome (a aberta em laranja) e as ações ✎, ⌂ e ×.
+        // Linha da página: o nome (a aberta em laranja) e as ações ✎, ⧉, ⌂ e ×.
         delegate: Row {
             spacing: 2
             property string nome: modelData
             BotaoPlano {
                 visible: paginas.editando !== nome
-                width: paginas.width - 88
+                width: paginas.width - 118
                 height: 26
                 text: nome.replace(/\.qml$/, "")
                 aEsquerda: true
@@ -140,7 +142,7 @@ Column {
             }
             Rectangle {
                 visible: paginas.editando === nome
-                width: paginas.width - 88
+                width: paginas.width - 118
                 height: 26
                 radius: 4
                 color: estilo.campo
@@ -172,6 +174,23 @@ Column {
             BotaoPlano {
                 width: 28
                 height: 26
+                text: "⧉"
+                dica: "Duplicar página"
+                dicaEsquerda: true
+                corTexto: estilo.textoSecundario
+                onClicked: {
+                    var r = ponte.duplicar_pagina(nome);
+                    if (r.indexOf("ok|") !== 0) {
+                        paginas.erro = r;
+                        return;
+                    }
+                    paginas.erro = "";
+                    paginas.atual = r.split("|")[1];
+                }
+            }
+            BotaoPlano {
+                width: 28
+                height: 26
                 text: "⌂"
                 corTexto: estilo.textoSecundario
                 onClicked: {
@@ -183,8 +202,19 @@ Column {
                 width: 28
                 height: 26
                 text: "×"
-                corTexto: estilo.textoSecundario
+                corTexto: paginas.confirmando === nome ? estilo.acento : estilo.textoSecundario
                 onClicked: {
+                    // Página aberta por outra: o primeiro × só avisa.
+                    if (paginas.confirmando !== nome) {
+                        var quem = ponte.quem_abre(nome);
+                        if (quem !== "" && quem.indexOf("erro") !== 0) {
+                            paginas.confirmando = nome;
+                            paginas.erro = nome.replace(/\.qml$/, "") + " é aberta por " + quem
+                                + ". Clique × de novo para apagar.";
+                            return;
+                        }
+                    }
+                    paginas.confirmando = "";
                     var r = ponte.apagar_pagina(nome);
                     print("PÁGINA: " + r);
                     if (r.indexOf("ok|") !== 0) {

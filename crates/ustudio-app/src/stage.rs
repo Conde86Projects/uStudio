@@ -6356,6 +6356,108 @@ pub fn apagar(nome: &str) -> String {
     }
 }
 
+/// Duplica a página como `NomeCopia.qml` (ou `NomeCopia2.qml`…), com o
+/// mesmo texto, e a abre. Fora do desfazer, como criar e apagar (T35).
+pub fn duplicar_pagina_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String> {
+    travado(estado)?;
+    let arquivo = normalizar_pagina(nome)?;
+    let pasta = estado.origem.join("pages");
+    let texto = std::fs::read_to_string(pasta.join(&arquivo))
+        .map_err(|_| format!("página fora de qml/pages: {arquivo}"))?;
+    let base = arquivo.strip_suffix(".qml").unwrap_or(&arquivo);
+    let copia = (1..)
+        .map(|n| if n == 1 { format!("{base}Copia.qml") } else { format!("{base}Copia{n}.qml") })
+        .find(|c| !pasta.join(c).exists())
+        .unwrap_or_default();
+    estado
+        .sessao
+        .criar(&pasta.join(&copia), &texto)
+        .map_err(|e| e.to_string())?;
+    estado.pagina = format!("qml/pages/{copia}");
+    reestagiar(estado)?;
+    Ok(copia)
+}
+
+/// Duplica pelo `PRONTO` (`"ok|Copia.qml"` ou `"erro: …"`).
+pub fn duplicar_pagina(nome: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match duplicar_pagina_em(&mut guarda, nome) {
+        Ok(copia) => format!("ok|{copia}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// As páginas que abrem esta (um `push` para `"Nome.qml"`, a mesma regra
+/// do renomear): o aviso antes de apagar.
+pub fn quem_abre_em(estado: &EstadoCanvas, nome: &str) -> Result<Vec<String>, String> {
+    let arquivo = normalizar_pagina(nome)?;
+    let alvo = format!("\"{arquivo}\"");
+    let pasta = estado.origem.join("pages");
+    let mut paginas: Vec<String> = std::fs::read_dir(&pasta)
+        .map_err(|e| format!("páginas: {e}"))?
+        .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().to_string()))
+        .filter(|n| n.ends_with(".qml") && *n != arquivo)
+        .collect();
+    paginas.sort();
+    Ok(paginas
+        .into_iter()
+        .filter(|p| {
+            std::fs::read_to_string(pasta.join(p))
+                .is_ok_and(|t| t.lines().any(|l| l.contains("push(") && l.contains(alvo.as_str())))
+        })
+        .collect())
+}
+
+/// Quem abre pelo `PRONTO` (páginas separadas por vírgula, ou `"erro: …"`).
+pub fn quem_abre(nome: &str) -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    quem_abre_em(&guarda, nome).map_or_else(|e| format!("erro: {e}"), |v| v.join(", "))
+}
+
+/// Onde o `id` do componente é usado fora do bloco dele (`Arquivo.qml:linha`):
+/// o aviso antes de excluir. O `id` só vale no próprio arquivo.
+pub fn usos_do_id_em(estado: &EstadoCanvas, chave: &str) -> Result<Vec<String>, String> {
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let Some(id) = doc.objeto(obj).id.clone() else {
+        return Ok(Vec::new());
+    };
+    let proprio = doc.objeto(obj).member_span.clone();
+    let arquivo = nome_arquivo(&alvo.caminho)?;
+    let ident = |c: char| c == '_' || c.is_ascii_alphanumeric();
+    let texto = &doc.text;
+    let mut linhas = Vec::new();
+    let mut i = 0;
+    while let Some(achou) = texto[i..].find(id.as_str()) {
+        let pos = i + achou;
+        let fim = pos + id.len();
+        i = fim;
+        let antes_ok = texto[..pos].chars().next_back().is_none_or(|a| !ident(a) && a != '.');
+        let depois_ok = texto[fim..].chars().next().is_none_or(|d| !ident(d));
+        if antes_ok && depois_ok && !proprio.contains(&pos) {
+            let linha = doc.linha(pos);
+            if !linhas.contains(&linha) {
+                linhas.push(linha);
+            }
+        }
+    }
+    Ok(linhas.into_iter().map(|l| format!("{arquivo}:{l}")).collect())
+}
+
+/// Usos pelo `PRONTO` (separados por vírgula, ou `"erro: …"`).
+pub fn usos_do_id(chave: &str) -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    usos_do_id_em(&guarda, chave).map_or_else(|e| format!("erro: {e}"), |v| v.join(", "))
+}
+
 /// Renomeia a página e atualiza cada `push` que apontava para ela (M7.4).
 /// Devolve o nome novo. O rename do arquivo fica fora do desfazer (como o
 /// criar/apagar da T35); cada push reescrito desfaz byte a byte.

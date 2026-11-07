@@ -96,6 +96,8 @@ int main(int argc, char **argv) {
     QTest::qWait(500);
     relatar("etiquetas-sempre", chamar(raiz, "etiquetas") + "|" + (etq ? etq->property("visible").toString() : ""),
             "form · Column › caixa · Rectangle|false");
+    relatar("excluir-id-usado", chamar(raiz, "excluirUsado"),
+            "false:form · Column é usado em A.qml:40. Exclua de novo para confirmar.|true:excluir us:A.qml#1");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }
