@@ -17,7 +17,7 @@ Motor do uStudio: edição mínima de QML, catálogo de componentes, verificador
 - [loja.rs:verificar](loja.rs) — valida o projeto clickable na pasta
 - [loja.rs:nome_valido](loja.rs) — app-id reverso `nome.autor`
 - [loja.rs:lembretes](loja.rs) — lembretes de loja
-- [qml_source/document.rs:QmlDocument](qml_source/document.rs) — `objeto`, `por_id`, `referencia`, `linha`
+- [qml_source/document.rs:QmlDocument](qml_source/document.rs) — `objeto`, `por_id`, `referencia`, `caminho` (sempre pela posição), `linha`
 - [qml_source/document.rs:QmlObject](qml_source/document.rs) — `type_name`, objeto parseado
 - [qml_source/document.rs:Property](qml_source/document.rs) — propriedade QML
 - [qml_source/document.rs:ValueKind](qml_source/document.rs) — classe do valor

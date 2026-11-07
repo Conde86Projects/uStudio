@@ -178,6 +178,15 @@ impl QmlDocument {
         if let Some(nome) = self.objeto(id).id.clone() {
             return ObjectRef::Id(nome);
         }
+        self.caminho(id)
+    }
+
+    /// Referência sempre pela posição (`root/0/1`), mesmo com `id:`: vale
+    /// quando o mesmo id aparece duas vezes por um instante (envolver uma
+    /// peça põe a cópia dela dentro do contêiner antes de tirar a original).
+    #[must_use]
+    pub fn caminho(&self, id: ObjectId) -> crate::qml_source::ObjectRef {
+        use crate::qml_source::ObjectRef;
         let mut rev = vec![id];
         loop {
             let Some(atual) = rev.last().copied() else {

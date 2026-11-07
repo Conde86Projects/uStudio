@@ -1215,13 +1215,46 @@ Window {
     function menuDoComponente(item, x, y) {
         var p = item.mapToItem(janela.contentItem, x, y);
         menuComponente.paisAgora = camada.pais();
+        // `id · Tipo · arquivo:linha`; sem id, o primeiro pedaço diz "(sem id)".
+        var quem = ponte.descrever(camada.chaveSel).split(" · ")[0];
+        menuComponente.idAgora = quem.indexOf("(sem id)") >= 0 ? "" : quem;
         menuComponente.popup(janela.contentItem, p.x, p.y);
     }
 
     // Menu do componente (botão direito no canvas ou na Árvore).
+    // Duplicar e Envolver selecionam a peça nova depois da recarga.
+    function duplicarSelecionado() {
+        var r = ponte.duplicar(camada.chaveSel);
+        print("DUPLICAR: " + r);
+        if (r.indexOf("ok|") !== 0) { camada.mensagem = r; return; }
+        camada.pendente = r.split("|")[1];
+        camada.mensagem = "Duplicado (Desfazer volta).";
+    }
+    function envolverSelecionado(tipo, nome) {
+        var r = ponte.envolver(camada.chaveSel, tipo);
+        print("ENVOLVER: " + r);
+        if (r.indexOf("ok|") !== 0) { camada.mensagem = r; return; }
+        camada.pendente = r.split("|")[1];
+        camada.mensagem = "Envolvido em " + nome + " (Desfazer volta).";
+    }
+    function copiarTexto(texto, aviso) {
+        if (texto.indexOf("erro: ") === 0) { camada.mensagem = texto; return; }
+        areaCopia.text = texto;
+        areaCopia.selectAll();
+        areaCopia.copy();
+        areaCopia.text = "";
+        camada.mensagem = aviso;
+    }
+    // Só para pôr texto na área de transferência (o QML não tem outra via).
+    TextEdit {
+        id: areaCopia
+        visible: false
+    }
+
     QQC.Menu {
         id: menuComponente
         property var paisAgora: []
+        property string idAgora: ""
         background: Rectangle {
             implicitWidth: 240
             color: estilo.cartao
@@ -1237,6 +1270,38 @@ Window {
         ItemMenu {
             text: "Ver no código"
             onTriggered: codigo.ir_para(camada.chaveSel)
+        }
+        ItemMenu {
+            objectName: "menuDuplicar"
+            text: "Duplicar"
+            onTriggered: janela.duplicarSelecionado()
+        }
+        ItemMenu {
+            objectName: "menuEnvolverColumn"
+            text: "Envolver em Coluna"
+            onTriggered: janela.envolverSelecionado("Column", "Coluna")
+        }
+        ItemMenu {
+            objectName: "menuEnvolverRow"
+            text: "Envolver em Linha"
+            onTriggered: janela.envolverSelecionado("Row", "Linha")
+        }
+        ItemMenu {
+            objectName: "menuEnvolverItem"
+            text: "Envolver em Item"
+            onTriggered: janela.envolverSelecionado("Item", "Item")
+        }
+        ItemMenu {
+            objectName: "menuCopiarId"
+            visible: menuComponente.idAgora !== ""
+            height: visible ? implicitHeight : 0
+            text: "Copiar id (" + menuComponente.idAgora + ")"
+            onTriggered: janela.copiarTexto(menuComponente.idAgora, "id copiado: " + menuComponente.idAgora + ".")
+        }
+        ItemMenu {
+            objectName: "menuCopiarQml"
+            text: "Copiar QML"
+            onTriggered: janela.copiarTexto(ponte.trecho(camada.chaveSel), "QML do componente copiado.")
         }
         QQC.MenuSeparator {
             contentItem: Rectangle { implicitHeight: 1; color: estilo.linha }

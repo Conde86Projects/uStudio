@@ -154,6 +154,19 @@ pub mod ponte {
         #[qinvokable]
         fn tema_aplicar_pronta(self: Pin<&mut Self>, nome: QString) -> QString;
 
+        /// Duplica o componente logo depois dele (`"ok|chave"` ou `"erro: …"`).
+        #[qinvokable]
+        fn duplicar(self: Pin<&mut Self>, chave: QString) -> QString;
+
+        /// Envolve o componente num Column, Row ou Item (`"ok|chave"` ou
+        /// `"erro: …"`).
+        #[qinvokable]
+        fn envolver(self: Pin<&mut Self>, chave: QString, tipo: QString) -> QString;
+
+        /// O bloco QML do componente, para copiar (ou `"erro: …"`).
+        #[qinvokable]
+        fn trecho(self: Pin<&mut Self>, chave: QString) -> QString;
+
         /// Cria a cor (`"ok|nome"` ou `"erro: …"`).
         #[qinvokable]
         fn tema_criar(self: Pin<&mut Self>, nome: QString, valor: QString) -> QString;
@@ -1730,6 +1743,29 @@ impl ponte::Ponte {
             recarregar(self.as_mut());
         }
         QString::from(&r)
+    }
+
+    /// Duplica o componente (menu do componente).
+    pub fn duplicar(mut self: Pin<&mut Self>, chave: QString) -> QString {
+        let r = crate::stage::duplicar(&String::from(&chave));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Envolve o componente num contêiner (menu do componente).
+    pub fn envolver(mut self: Pin<&mut Self>, chave: QString, tipo: QString) -> QString {
+        let r = crate::stage::envolver(&String::from(&chave), &String::from(&tipo));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// O bloco QML do componente (Copiar QML).
+    pub fn trecho(self: Pin<&mut Self>, chave: QString) -> QString {
+        QString::from(&crate::stage::trecho(&String::from(&chave)))
     }
 
     /// Cria a cor (T39).

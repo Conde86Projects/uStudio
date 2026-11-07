@@ -12294,7 +12294,6 @@ fn cor_do_texto_pinta_a_ajuda() {
     assert!(t.contains("normal.baseText: \"#888888\""), "{t}");
 }
 
-
 /// Erro de leitura do tema nunca vira nome de tema: vira ausente (`""`),
 /// e o QML cai para o Ambiance sem registrar `Theme not found`.
 #[test]
@@ -12306,4 +12305,83 @@ fn tema_base_erro_vira_ausente() {
         "",
         "erro não pode virar nome de tema"
     );
+}
+
+/// Duplicar: a cópia entra logo depois do original, no mesmo pai, com ids
+/// novos (dentro dela as referências acompanham); um passo só do desfazer.
+/// A raiz e a peça ligada a uma propriedade (`header:`) recusam.
+#[test]
+fn duplicar_componente() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("duplicar"));
+    let arq = estado.origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).unwrap();
+    let chave = |e: &EstadoCanvas, id: &str| e.todos.iter().find(|i| i.id.as_deref() == Some(id)).unwrap().chave.clone();
+    let campo = chave(&estado, "emailField");
+    let nova = super::duplicar_em(&mut estado, &campo).expect("duplica");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert_eq!(t.matches("placeholderText: i18n.tr(\"E-mail\")").count(), 2, "{t}");
+    assert!(t.contains("        TextField {\n            id: emailField1\n            width: parent.width\n"), "recuo dos irmãos: {t}");
+    let pos = |s: &str| t.find(s).unwrap();
+    assert!(pos("id: emailField\n") < pos("id: emailField1") && pos("id: emailField1") < pos("id: enterButton"), "logo depois: {t}");
+    assert_eq!(nova, chave(&estado, "emailField1"), "seleciona a cópia");
+    super::desfazer_em(&mut estado).expect("desfaz");
+    assert_eq!(std::fs::read_to_string(&arq).unwrap(), antes);
+    // Contêiner com filhos: ids de dentro também mudam; referência interna acompanha.
+    let form = chave(&estado, "form");
+    super::duplicar_em(&mut estado, &form).expect("duplica a coluna");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(t.contains("id: form1") && t.contains("id: emailField1") && t.contains("id: enterButton1"), "{t}");
+    assert!(t.contains("print(\"entrar:\", emailField1.text)"), "a cópia usa o campo dela: {t}");
+    assert!(t.contains("print(\"entrar:\", emailField.text)"), "o original fica: {t}");
+    let pagina = chave(&estado, "loginPage");
+    assert!(super::duplicar_em(&mut estado, &pagina).unwrap_err().contains("raiz"));
+    let cabecalho = estado.todos.iter().find(|i| i.tipo == "PageHeader").unwrap().chave.clone();
+    assert!(super::duplicar_em(&mut estado, &cabecalho).is_err(), "header: não duplica");
+}
+
+/// Envolver em Column/Row/Item: o contêiner novo toma o lugar da peça,
+/// com o tamanho que dependia do pai e as âncoras dela; a peça vai para
+/// dentro. Um passo só do desfazer.
+#[test]
+fn envolver_componente() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("envolver"));
+    let arq = estado.origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).unwrap();
+    let chave = |e: &EstadoCanvas, id: &str| e.todos.iter().find(|i| i.id.as_deref() == Some(id)).unwrap().chave.clone();
+    let campo = chave(&estado, "emailField");
+    let nova = super::envolver_em(&mut estado, &campo, "Row").expect("envolve");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(
+        t.contains("        Row {\n            id: row1\n            width: parent.width\n\n            TextField {\n                id: emailField\n                width: parent.width\n"),
+        "o Row assume a largura e o campo vai para dentro: {t}"
+    );
+    assert_eq!(t.matches("id: emailField\n").count(), 1, "o original sai de fora: {t}");
+    assert_eq!(nova, chave(&estado, "row1"), "seleciona o contêiner");
+    super::desfazer_em(&mut estado).expect("desfaz");
+    assert_eq!(std::fs::read_to_string(&arq).unwrap(), antes);
+    // As âncoras (bloco anchors { }) passam para o contêiner.
+    let form = chave(&estado, "form");
+    super::envolver_em(&mut estado, &form, "Item").expect("envolve a coluna");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    // O Item mede a altura pelo conteúdo (as âncoras só dão a largura) e a
+    // coluna, que era esticada pelas âncoras, ocupa a largura dele.
+    assert!(t.contains("    Item {\n        id: item1\n        height: childrenRect.height\n        anchors {\n"), "{t}");
+    assert!(t.contains("\n        Column {\n            id: form\n            spacing: units.gu(2)\n            width: parent.width\n"), "{t}");
+    assert_eq!(t.matches("anchors {").count(), 1, "{t}");
+    assert_eq!(t.matches("id: form\n").count(), 1, "{t}");
+    let botao = chave(&estado, "enterButton");
+    assert!(super::envolver_em(&mut estado, &botao, "Grid").is_err(), "só Column, Row ou Item");
+}
+
+/// Copiar QML: o bloco da peça como está no arquivo, sem o recuo de fora.
+#[test]
+fn trecho_do_componente() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let estado = estado_local(copia_amostra("trecho"));
+    let campo = estado.todos.iter().find(|i| i.id.as_deref() == Some("emailField")).unwrap().chave.clone();
+    let t = super::trecho_em(&estado, &campo).expect("trecho");
+    assert!(t.starts_with("TextField {\n    id: emailField\n"), "{t}");
+    assert!(t.ends_with("\n}"), "{t}");
 }

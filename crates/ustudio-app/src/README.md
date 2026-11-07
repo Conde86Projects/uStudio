@@ -13,6 +13,7 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - [stage.rs:busca_em / busca](stage.rs) — `Vec<Achado>` / JSON de busca
 - [stage.rs:tema_*](stage.rs) — `tema_cores`, `tema_criar`, `tema_renomear`, `tema_definir`, `tema_paleta_*`, `tema_base`, `definir_base`
 - [stage.rs:inserir / inserir_cascata_em / mover_em](stage.rs) — edições estruturais via `EditOp`
+- [stage.rs:duplicar_em / envolver_em / trecho_em](stage.rs) — menu do componente: duplicar com ids novos, envolver em Column/Row/Item (o contêiner toma o lugar), bloco QML para copiar
 - [stage.rs:codigo_*](stage.rs) — `codigo_ler`, `codigo_ler_pagina`, `codigo_linha`, `codigo_objeto`, `codigo_salvar`, `codigo_arquivo`
 - [stage.rs:conferir / desfazer / refazer](stage.rs) — verificação e histórico do canvas
 - [stage/geradores.rs:vincular_estado_em](stage/geradores.rs) — gerador de vínculo de estado
@@ -28,7 +29,7 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - [sessao.rs:ErroSessao](sessao.rs) — `Travado`, `NadaADesfazer`, `NadaARefazer`, `Edicao`, `Disco`
 - [sessao.rs:Observado](sessao.rs) — `Igual`, `Mudou`, `Quebrou`
 - [bridge.rs:ponte](bridge.rs) — módulo da ponte principal `RustQt`
-- [bridge.rs:PonteRust](bridge.rs) — QObject com os invokables do Designer (`abrir_pagina`, `inserir`, `definir`, `rodar`, `empacotar`, `tema_*`, `arvore`, `destacar_*`, …)
+- [bridge.rs:PonteRust](bridge.rs) — QObject com os invokables do Designer (`abrir_pagina`, `inserir`, `definir`, `duplicar`, `envolver`, `trecho`, `rodar`, `empacotar`, `tema_*`, `arvore`, `destacar_*`, …)
 - [ponte_amb.rs:PonteAmbienteRust](ponte_amb.rs) — `verificar`, `telemetria_projetos`
 - [ponte_conf.rs:PonteConfigRust](ponte_conf.rs) — `ler`, `valor`, `definir`
 - [ponte_cons.rs:PonteConsoleRust](ponte_cons.rs) — `ler`, `ler_empacotar`, `ler_convidado`, `ir_para`, `processos_*`, `shell_*`

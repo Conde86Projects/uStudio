@@ -5283,6 +5283,243 @@ pub fn excluir_em(estado: &mut EstadoCanvas, chave: &str) -> Result<(), String> 
     aplicar_e_gravar(estado, &alvo, &doc, &op)
 }
 
+/// O bloco do objeto sem o recuo de fora (recuo relativo: o
+/// `InsertObject` toma a primeira linha como base e reindenta no lugar).
+fn bloco_relativo(doc: &QmlDocument, obj: usize) -> String {
+    let recuo = doc.objeto(obj).indent.as_str();
+    doc.text[doc.objeto(obj).span.clone()]
+        .lines()
+        .map(|l| l.strip_prefix(recuo).unwrap_or(l))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Pai e posição de uma peça que dá para duplicar ou envolver: filha de
+/// verdade (não a raiz, nem uma peça ligada a propriedade, `header: …`).
+fn filho_livre(doc: &QmlDocument, obj: usize) -> Result<(usize, usize), String> {
+    let pai = (0..doc.objects.len())
+        .find(|p| doc.objeto(*p).children.contains(&obj))
+        .ok_or("a raiz da página não pode ser duplicada nem envolvida")?;
+    let o = doc.objeto(obj);
+    if o.member_span != o.span {
+        let membro = doc.text[o.member_span.clone()].split(':').next().unwrap_or("").trim().to_string();
+        return Err(format!("{} está ligado a {membro}: do pai; mexa nele pelo código", o.type_name));
+    }
+    let pos = doc.objeto(pai).children.iter().position(|c| *c == obj).unwrap_or(0);
+    Ok((pai, pos))
+}
+
+/// Os ids do objeto e de tudo dentro dele, na ordem do arquivo.
+fn ids_da_subarvore(doc: &QmlDocument, obj: usize) -> Vec<String> {
+    let mut saida = Vec::new();
+    let mut pilha = vec![obj];
+    while let Some(o) = pilha.pop() {
+        if let Some(id) = &doc.objeto(o).id {
+            saida.push(id.clone());
+        }
+        pilha.extend(doc.objeto(o).children.iter().rev());
+    }
+    saida
+}
+
+/// Troca identificadores inteiros (`emailField`, não `emailFieldX` nem
+/// `x.emailField`) pelos novos, todos de uma vez (sem troca em cadeia).
+fn trocar_ids(texto: &str, trocas: &[(String, String)]) -> String {
+    let ident = |c: char| c == '_' || c.is_ascii_alphanumeric();
+    let mut saida = String::with_capacity(texto.len());
+    let mut i = 0;
+    while i < texto.len() {
+        let c = texto[i..].chars().next().unwrap_or(' ');
+        let antes_ok = texto[..i].chars().next_back().is_none_or(|a| !ident(a) && a != '.');
+        if antes_ok && ident(c) {
+            let fim = texto[i..].find(|x: char| !ident(x)).map_or(texto.len(), |f| i + f);
+            let palavra = &texto[i..fim];
+            match trocas.iter().find(|(antigo, _)| antigo == palavra) {
+                Some((_, novo)) => saida.push_str(novo),
+                None => saida.push_str(palavra),
+            }
+            i = fim;
+            continue;
+        }
+        let tam = c.len_utf8();
+        saida.push_str(&texto[i..i + tam]);
+        i += tam;
+    }
+    saida
+}
+
+/// Duplica a peça logo depois dela, no mesmo pai, com ids novos (as
+/// referências de dentro da cópia acompanham). Devolve a chave da cópia
+/// (a da original quando ela não tem id).
+pub fn duplicar_em(estado: &mut EstadoCanvas, chave: &str) -> Result<String, String> {
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let (pai, pos) = filho_livre(&doc, obj)?;
+    let mut usados = Vec::new();
+    let trocas: Vec<(String, String)> = ids_da_subarvore(&doc, obj)
+        .into_iter()
+        .map(|id| {
+            let base = id.trim_end_matches(|c: char| c.is_ascii_digit());
+            let novo = proximo_id_reservado(&doc, &mut usados, if base.is_empty() { &id } else { base });
+            (id, novo)
+        })
+        .collect();
+    let id_copia = doc.objeto(obj).id.as_ref().and_then(|id| trocas.iter().find(|(a, _)| a == id)).map(|(_, n)| n.clone());
+    let op = EditOp::InsertObject {
+        parent: doc.referencia(pai),
+        index: pos + 1,
+        snippet: trocar_ids(&bloco_relativo(&doc, obj), &trocas),
+    };
+    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    Ok(id_copia
+        .and_then(|id| estado.todos.iter().find(|i| i.id.as_deref() == Some(&id)).map(|i| i.chave.clone()))
+        .unwrap_or_else(|| chave.to_string()))
+}
+
+/// Envolve a peça num Column, Row ou Item, que toma o lugar dela: o
+/// contêiner leva a largura/altura que dependiam do pai e as âncoras; a
+/// peça vai para dentro. Um passo só do desfazer. Devolve a chave do
+/// contêiner.
+pub fn envolver_em(estado: &mut EstadoCanvas, chave: &str, tipo: &str) -> Result<String, String> {
+    use ustudio_core::qml_source::EditOp;
+    if !matches!(tipo, "Column" | "Row" | "Item") {
+        return Err(format!("envolver só em Column, Row ou Item (não {tipo})"));
+    }
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let (pai, pos) = filho_livre(&doc, obj)?;
+    let id_novo = ustudio_core::qml_source::proximo_id(&doc, &tipo.to_lowercase());
+    let objeto = doc.objeto(obj);
+    let ref_obj = doc.referencia(obj);
+    // O que passa para o contêiner: tamanho que depende do pai (copiado) e
+    // as âncoras (movidas: dentro de Column/Row não valem).
+    let tamanho: Vec<(String, String)> = objeto
+        .props
+        .iter()
+        .filter(|p| matches!(p.name.as_str(), "width" | "height") && p.text.contains("parent."))
+        .map(|p| (p.name.clone(), p.text.trim().to_string()))
+        .collect();
+    let ancoras: Vec<(String, String)> = objeto
+        .props
+        .iter()
+        .filter(|p| p.name.starts_with("anchors."))
+        .map(|p| (p.name.clone(), p.text.trim().to_string()))
+        .collect();
+    let bloco_ancoras = bloco_de(&doc, obj, "anchors");
+    // Peça esticada pelas âncoras continua ocupando o contêiner no mesmo
+    // eixo; o Item, num eixo sem âncora que o defina, mede pelo conteúdo
+    // (sem isso a peça media pelo contêiner e o contêiner por ela: zero).
+    let nomes: Vec<String> = props_com_ancoras(&doc, obj).into_iter().map(|(n, _)| n).collect();
+    let tem = |n: &str| nomes.iter().any(|x| x == n);
+    let esticado_h = tem("anchors.fill") || (tem("anchors.left") && tem("anchors.right"));
+    let esticado_v = tem("anchors.fill") || (tem("anchors.top") && tem("anchors.bottom"));
+    let tem_prop = |n: &str| objeto.props.iter().any(|p| p.name == n);
+    let mut do_conteiner: Vec<(String, String)> = Vec::new();
+    if tipo == "Item" && !esticado_h && !tem_prop("width") {
+        do_conteiner.push(("width".into(), "childrenRect.width".into()));
+    }
+    if tipo == "Item" && !esticado_v && !tem_prop("height") {
+        do_conteiner.push(("height".into(), "childrenRect.height".into()));
+    }
+    // 1) Tira as âncoras da peça (e a estica no contêiner, se era esticada).
+    let mut texto = doc.text.clone();
+    let mut ops: Vec<EditOp> = ancoras
+        .iter()
+        .map(|(n, _)| EditOp::RemoveProperty { obj: ref_obj.clone(), name: n.clone() })
+        .collect();
+    if let Some(b) = bloco_ancoras {
+        ops.push(EditOp::DeleteObject { obj: doc.referencia(b) });
+    }
+    for (eixo, medida, esticado) in [("width", "parent.width", esticado_h), ("height", "parent.height", esticado_v)] {
+        if esticado && !tem_prop(eixo) {
+            ops.push(EditOp::SetProperty { obj: ref_obj.clone(), name: eixo.into(), value: medida.into() });
+        }
+    }
+    for op in &ops {
+        let d = parse(&alvo.caminho, &texto).map_err(|e| format!("envolver: {e}"))?;
+        texto = ustudio_core::qml_source::apply(&d, op)
+            .and_then(|p| p.aplicar(&texto))
+            .map_err(|e| format!("envolver: {e}"))?;
+    }
+    // 2) Monta o contêiner com a peça (já sem âncoras) dentro.
+    // Tirar propriedades e o bloco de âncoras (que vem depois da peça)
+    // não muda o índice da peça nem o do pai.
+    let d1 = parse(&alvo.caminho, &texto).map_err(|e| format!("envolver: {e}"))?;
+    let obj1 = obj;
+    // Recuo relativo: o `InsertObject` põe no recuo dos irmãos.
+    let p = passo_de(&d1.objeto(obj1).indent);
+    let dentro = |l: &str| if l.trim().is_empty() { String::new() } else { format!("{p}{l}") };
+    let mut linhas = vec![format!("{tipo} {{"), format!("{p}id: {id_novo}")];
+    for (n, v) in do_conteiner.iter().chain(&tamanho).chain(&ancoras) {
+        linhas.push(format!("{p}{n}: {v}"));
+    }
+    if let Some(b) = bloco_ancoras {
+        linhas.extend(bloco_relativo(&doc, b).lines().map(dentro));
+    }
+    linhas.push(String::new());
+    linhas.extend(bloco_relativo(&d1, obj1).lines().map(dentro));
+    linhas.push("}".to_string());
+    // 3) Põe o contêiner no lugar e tira a peça de fora.
+    let inserir = EditOp::InsertObject { parent: d1.referencia(pai), index: pos, snippet: linhas.join("\n") };
+    texto = ustudio_core::qml_source::apply(&d1, &inserir)
+        .and_then(|p| p.aplicar(&texto))
+        .map_err(|e| format!("envolver: {e}"))?;
+    let d2 = parse(&alvo.caminho, &texto).map_err(|e| format!("envolver: {e}"))?;
+    // O pai vem antes do que entrou: o índice dele não muda.
+    let original = *d2.objeto(pai).children.get(pos + 1).ok_or("envolver: peça sumiu")?;
+    // Pela posição: o id da peça está duas vezes agora (cópia e original).
+    let tirar = EditOp::DeleteObject { obj: d2.caminho(original) };
+    texto = ustudio_core::qml_source::apply(&d2, &tirar)
+        .and_then(|p| p.aplicar(&texto))
+        .map_err(|e| format!("envolver: {e}"))?;
+    registrar(estado, &alvo.caminho, &texto)?;
+    Ok(estado
+        .todos
+        .iter()
+        .find(|i| i.id.as_deref() == Some(&id_novo))
+        .map(|i| i.chave.clone())
+        .unwrap_or_else(|| chave.to_string()))
+}
+
+/// O bloco QML da peça como está no arquivo, sem o recuo de fora
+/// (Copiar QML do menu do componente).
+pub fn trecho_em(estado: &EstadoCanvas, chave: &str) -> Result<String, String> {
+    let (_, doc, obj) = alvo_por_chave(estado, chave)?;
+    Ok(bloco_relativo(&doc, obj))
+}
+
+/// Duplica pelo `PRONTO` (`"ok|chave"` ou `"erro: …"`).
+pub fn duplicar(chave: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match duplicar_em(&mut guarda, chave) {
+        Ok(nova) => format!("ok|{nova}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Envolve pelo `PRONTO` (`"ok|chave"` ou `"erro: …"`).
+pub fn envolver(chave: &str, tipo: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match envolver_em(&mut guarda, chave, tipo) {
+        Ok(nova) => format!("ok|{nova}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Trecho pelo `PRONTO` (o QML, ou `"erro: …"`).
+pub fn trecho(chave: &str) -> String {
+    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    trecho_em(&guarda, chave).unwrap_or_else(|e| format!("erro: {e}"))
+}
+
 /// Exclui pelo `PRONTO` (`"ok"` ou `"erro: …"`).
 pub fn excluir(chave: &str) -> String {
     let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
