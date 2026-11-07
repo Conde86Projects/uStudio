@@ -170,6 +170,33 @@ static bool amostrasDoTema(const QString &cena) {
     return ok;
 }
 
+/// Cor fixa vem primeiro e não muda com o tema: Branco e Preto gravam o
+/// hex entre aspas; os papéis do tema ficam depois, avisando que mudam.
+/// Uma cor `#ffffff` já gravada aparece como "Branco".
+static bool coresFixas(const QString &cena) {
+    QQuickView view;
+    view.setSource(QUrl::fromLocalFile(cena));
+    view.show();
+    if (!QTest::qWaitForWindowExposed(&view)) return false;
+    QQuickItem *raiz = view.rootObject();
+    QVariant v;
+    QMetaObject::invokeMethod(raiz, "listaDeCores", Q_RETURN_ARG(QVariant, v));
+    const QString lista = v.toString();
+    raiz->setProperty("chaveSel", "us:A.qml#4");
+    QTest::qWait(100);
+    QMetaObject::invokeMethod(raiz, "corMostrada", Q_RETURN_ARG(QVariant, v));
+    const QString mostrada = v.toString();
+    const QStringList esperados{"[Cores fixas]|Branco=\"#ffffff\"|Preto=\"#000000\"|",
+                                "Azul claro=LomiriColors.lightBlue", "Quase preto=LomiriColors.jet",
+                                "[Do tema (muda no claro e no escuro)]"};
+    bool ok = mostrada == "Branco";
+    for (auto &e : esperados) ok &= lista.contains(e);
+    ok &= lista.startsWith("[Cores fixas]") && lista.indexOf("[Do tema") > lista.indexOf("Quase preto");
+    printf("%s cores-fixas: mostrada=%s lista=%s\n", ok ? "PASS" : "FAIL", qPrintable(mostrada),
+           qPrintable(lista.left(160)));
+    return ok;
+}
+
 /// O topo do painel diz qual objeto está em edição (id · Tipo).
 static bool objetoEditado(const QString &cena) {
     QQuickView view;
@@ -222,6 +249,7 @@ int main(int argc, char **argv) {
     ok &= cenario(cena, "opcoes-renomear", {"us:A.qml#3:model=Recife" + rs + "SP"});
     ok &= cenario(cena, "opcoes-tirar", {"us:A.qml#3:model=Rio"});
     ok &= amostrasDoTema(cena);
+    ok &= coresFixas(cena);
     ok &= objetoEditado(cena);
     return ok ? 0 : 1;
 }

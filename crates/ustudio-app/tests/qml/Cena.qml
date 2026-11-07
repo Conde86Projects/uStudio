@@ -28,6 +28,8 @@ Item {
         function propriedades(chave) {
             // O dropdown (#3) só tem a lista de opções.
             if (chave === "us:A.qml#3") return "model|Opções|texto|Lista|opcoes|||opcoes|Rio\u001eSP\n";
+            // Objeto com cor fixa já gravada (`color: "#ffffff"`).
+            if (chave === "us:A.qml#4") return "color|Cor|cor|Estilo|cor|||literal|#ffffff\n";
             return geracao >= 0 ? "text|Texto|texto|Texto|campo|||\n"
                 + "anchors.leftMargin|Esquerda|medida|Margens|margens||0||20\n" : "";
         }
@@ -80,6 +82,19 @@ Item {
         if (c && nome.indexOf("opcao:") === 0)
             return achar(c, function(f) { return f.hasOwnProperty("acceptableInput"); });
         return c;
+    }
+    // Os grupos da lista de cores, na ordem, e o que cada um oferece.
+    function listaDeCores() {
+        var cores = painel.coresDisponiveis(0), s = [];
+        for (var i = 0; i < cores.length; i++)
+            s.push(cores[i].grupo ? "[" + cores[i].grupo + "]" : cores[i].nome + "=" + cores[i].valor);
+        return s.join("|");
+    }
+    // O nome que o seletor de cor mostra para o valor gravado.
+    function corMostrada() {
+        var l = achar(painel, function(f) { return f.hasOwnProperty("substituindo") && f.item && f.item.nome === "color"; });
+        var sel = l ? achar(l, function(f) { return f.hasOwnProperty("rodape"); }) : null;
+        return sel && sel.escolhida ? sel.escolhida.nome : "";
     }
     // Amostra que a lista de cores mostra para um papel do tema.
     function amostra(papel) {

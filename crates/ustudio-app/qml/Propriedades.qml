@@ -905,7 +905,9 @@ Column {
                 Seletor {
                     nomear: painel.nomeDe
                     width: parent.width
-                    valor: linha.item.atual
+                    // Hex gravado volta sem aspas; a opção fixa tem aspas.
+                    valor: linha.item.forma === "literal" && linha.item.atual.indexOf("#") === 0
+                           ? "\"" + linha.item.atual + "\"" : linha.item.atual
                     vazio: painel.padraoLimpo(linha.item.padrao)
                     opcoes: painel.coresDisponiveis(ponte ? ponte.versao : 0)
                     rodape: "Outra cor (hex)…"
@@ -1569,28 +1571,30 @@ Column {
         { papel: "base", nome: "Base" },
         { papel: "field", nome: "Campo" }
     ]
+    // Cores fixas do Lomiri 1.3 (iguais no claro e no escuro), com o nome
+    // que diz a cor.
     readonly property var lomiri: [
         { cor: "orange", nome: "Laranja" }, { cor: "red", nome: "Vermelho" },
-        { cor: "green", nome: "Verde" }, { cor: "blue", nome: "Azul" },
-        { cor: "purple", nome: "Roxo" }, { cor: "jet", nome: "Jet" },
-        { cor: "inkstone", nome: "Inkstone" }, { cor: "slate", nome: "Slate" },
-        { cor: "graphite", nome: "Graphite" }, { cor: "ash", nome: "Ash" },
-        { cor: "silk", nome: "Silk" }, { cor: "porcelain", nome: "Porcelain" }
+        { cor: "lightRed", nome: "Vermelho claro" }, { cor: "green", nome: "Verde" },
+        { cor: "lightGreen", nome: "Verde claro" }, { cor: "blue", nome: "Azul" },
+        { cor: "lightBlue", nome: "Azul claro" }, { cor: "purple", nome: "Roxo" },
+        { cor: "porcelain", nome: "Quase branco" }, { cor: "silk", nome: "Cinza claro" },
+        { cor: "ash", nome: "Cinza" }, { cor: "graphite", nome: "Cinza médio" },
+        { cor: "slate", nome: "Cinza escuro" }, { cor: "inkstone", nome: "Cinza muito escuro" },
+        { cor: "jet", nome: "Quase preto" }
     ]
     function coresDisponiveis(versao) {
-        var saida = [{ grupo: "Tema" }];
-        var paleta = temaDoProjeto.theme ? temaDoProjeto.theme.palette : null;
-        for (var i = 0; i < papeis.length; i++) {
-            saida.push({ valor: "theme.palette.normal." + papeis[i].papel, nome: papeis[i].nome,
-                         amostra: paleta ? String(paleta.normal[papeis[i].papel]) : "" });
-        }
-        saida.push({ grupo: "Lomiri" });
+        // Fixas primeiro: obedecem nos dois temas. O Lomiri não tem branco
+        // nem preto fixos, então vão em hex.
+        var saida = [{ grupo: "Cores fixas" },
+                     { valor: "\"#ffffff\"", nome: "Branco", amostra: "#ffffff" },
+                     { valor: "\"#000000\"", nome: "Preto", amostra: "#000000" }];
         for (var j = 0; j < lomiri.length; j++) {
             saida.push({ valor: "LomiriColors." + lomiri[j].cor, nome: lomiri[j].nome,
                          amostra: String(LomiriColors[lomiri[j].cor]) });
         }
-        if (!ponte || typeof ponte.tema_cores !== "function") return saida;
-        var cores = ponte.tema_cores().split("\n");
+        // Cores do projeto (`Theme.qml`): hex, também fixas.
+        var cores = ponte && typeof ponte.tema_cores === "function" ? ponte.tema_cores().split("\n") : [];
         var doProjeto = [];
         for (var k = 0; k < cores.length; k++) {
             if (cores[k] === "" || cores[k].indexOf("erro: ") === 0) continue;
@@ -1604,6 +1608,14 @@ Column {
             doProjeto.push({ valor: "Theme." + p[0], nome: p[0], amostra: dentro });
         }
         if (doProjeto.length > 0) saida = saida.concat([{ grupo: "Projeto" }], doProjeto);
+        // Papéis: o tema decide a cor real (Fundo é branco no claro e
+        // escuro no escuro).
+        saida.push({ grupo: "Do tema (muda no claro e no escuro)" });
+        var paleta = temaDoProjeto.theme ? temaDoProjeto.theme.palette : null;
+        for (var i = 0; i < papeis.length; i++) {
+            saida.push({ valor: "theme.palette.normal." + papeis[i].papel, nome: papeis[i].nome,
+                         amostra: paleta ? String(paleta.normal[papeis[i].papel]) : "" });
+        }
         return saida;
     }
 }

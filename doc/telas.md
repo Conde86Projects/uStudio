@@ -268,7 +268,7 @@ Excluir fica no menu do botão direito (T3.6). Duplicar, envolver em Column/Row/
 |---|---|---|
 | Texto | Campo; mantém `i18n.tr("…")` se já existir | `text: i18n.tr("AudioCalc.")` |
 | Número com medida | Campo com unidade gu/dp | `spacing: units.gu(2)` |
-| Cor | Lista: papéis do tema, `LomiriColors`, cores do projeto (`Theme.qml`), hex. A amostra de cada papel do tema sai do tema do projeto (Ambiance ou SuruDark), não do tema do uStudio: "Fundo" aparece escuro num app SuruDark | `color: theme.palette.normal.baseText` |
+| Cor | Lista em três grupos. **Cores fixas** primeiro, iguais no claro e no escuro: Branco e Preto (hex, o Lomiri não tem os dois fixos) e as cores do Lomiri com nome que diz a cor (Azul, Azul claro, Quase preto, Cinza escuro…). Depois as **cores do projeto** (`Theme.qml`), também fixas. Por último, **Do tema (muda no claro e no escuro)**: papéis como Fundo e Texto do tema, que o tema decide; a amostra sai do tema do projeto. No fim, "Outra cor (hex)…" | `color: "#ffffff"`, `color: LomiriColors.blue`, `color: theme.palette.normal.background` |
 | Sim/não | Interruptor (aplica na hora) | `visible: false` |
 | Nome oficial | Lista com os nomes da API | `elide: Text.ElideRight` |
 | Alinhamento | Botões com ícone | `horizontalAlignment: Text.AlignHCenter` |
