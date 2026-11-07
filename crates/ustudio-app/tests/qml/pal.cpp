@@ -62,6 +62,7 @@ int main(int argc, char **argv) {
     relatar("busca-dropdown", chamar(raiz, "buscar", "dropdown"), "Lista suspensa");
     relatar("busca-combo", chamar(raiz, "buscar", "COMBO"), "Lista suspensa");
     relatar("busca-vazia", chamar(raiz, "buscar", ""), "Botão,Rótulo");
+    relatar("meus-componentes", chamar(raiz, "meus"), "Básicos,Entrada|Básicos,Entrada,Meus componentes|Cartao");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

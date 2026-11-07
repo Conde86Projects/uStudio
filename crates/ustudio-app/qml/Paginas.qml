@@ -56,6 +56,17 @@ Column {
         }
     }
 
+    // Para que serve a aba (quem chega nela pela primeira vez).
+    Text {
+        objectName: "ajudaComponentes"
+        visible: paginas.emComponentes
+        width: parent.width
+        text: "Peça sua, montada uma vez e usada em várias páginas. Clique no nome para montar o conteúdo; para usar, arraste da Paleta › Meus componentes."
+        color: estilo.textoSecundario
+        font.pixelSize: estilo.tamanhoMiudo
+        wrapMode: Text.WordWrap
+    }
+
     // Nova página (ou componente): campo visível (com exemplo) e o `+`.
     Row {
         width: parent.width

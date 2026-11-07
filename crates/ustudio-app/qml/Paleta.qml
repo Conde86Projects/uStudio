@@ -118,16 +118,32 @@ Column {
         }
     }
 
-    // Peças do catálogo: `{tipo, rotulo, grupo}` na ordem do catálogo.
-    function pecas() {
-        if (!ponte) return [];
-        return ponte.componentes().split("\n").filter(function(l) {
+    // Peças do catálogo: `{tipo, rotulo, grupo}` na ordem do catálogo (lido
+    // uma vez), mais os componentes do projeto no fim ("Meus componentes").
+    property var catalogo: []
+    onPonteChanged: carregarCatalogo()
+    Component.onCompleted: carregarCatalogo()
+    function carregarCatalogo() {
+        if (!ponte) return;
+        catalogo = ponte.componentes().split("\n").filter(function(l) {
             return l !== "" && l.indexOf("erro: ") !== 0;
         }).map(function(l) {
             var p = l.split("|");
             return { tipo: p[0], rotulo: p[1], grupo: p.length > 2 ? p[2] : "Outros",
                      busca: p.length > 3 && p[3] !== "" ? p[3].split(",") : [] };
         });
+    }
+    function pecas() {
+        if (!ponte) return [];
+        // `versao` muda a cada edição: criar ou apagar componente reaparece aqui.
+        var v = ponte.versao;
+        var meus = (ponte.componentes_projeto ? ponte.componentes_projeto() : "").split("\n")
+            .filter(function(n) { return n !== ""; })
+            .map(function(n) {
+                var t = n.replace(/\.qml$/, "");
+                return { tipo: t, rotulo: t, grupo: "Meus componentes", busca: [] };
+            });
+        return catalogo.concat(meus);
     }
 
     function grupos() {

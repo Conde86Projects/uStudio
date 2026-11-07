@@ -12469,3 +12469,38 @@ fn quem_usa_o_componente() {
     std::fs::write(&login, format!("{}    Cartao {{ }}\n    CartaoGrande {{ }}\n{}", &texto[..i], &texto[i..])).unwrap();
     assert_eq!(super::quem_usa_em(&estado, "Cartao").unwrap(), vec!["LoginPage.qml".to_string()]);
 }
+
+/// Componente do projeto na página: `Cartao { id: cartao }` com o
+/// `import "../components"` junto (uma vez só, um passo do desfazer);
+/// dentro de outro componente não precisa de import; nele mesmo recusa.
+#[test]
+fn inserir_componente_do_projeto() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("inserir-comp"));
+    super::criar_componente_em(&mut estado, "Cartao").expect("cria");
+    super::criar_componente_em(&mut estado, "Lista").expect("cria");
+    estado.pagina = "qml/pages/LoginPage.qml".to_string();
+    super::reestagiar(&mut estado).unwrap();
+    let chave = |estado: &EstadoCanvas, id: &str| estado.todos.iter().find(|i| i.id.as_deref() == Some(id)).unwrap().chave.clone();
+    let form = chave(&estado, "form");
+    let (nova, _) = super::inserir_em(&mut estado, &form, 0, "Cartao").expect("insere");
+    let login = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).unwrap();
+    assert_eq!(login.matches("import \"../components\"").count(), 1, "{login}");
+    assert!(login.contains("Cartao {") && login.contains("id: cartao"), "{login}");
+    assert!(nova.starts_with("us:LoginPage.qml#"));
+    super::inserir_em(&mut estado, &form, 0, "Cartao").expect("de novo");
+    let login = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).unwrap();
+    assert_eq!(login.matches("import \"../components\"").count(), 1, "import uma vez");
+    assert!(login.contains("id: cartao1"), "{login}");
+    super::desfazer_em(&mut estado).expect("desfaz");
+    super::desfazer_em(&mut estado).expect("desfaz");
+    let login = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).unwrap();
+    assert!(!login.contains("Cartao") && !login.contains("../components"), "desfazer leva o import junto");
+    let lista = chave(&estado, "lista");
+    super::inserir_em(&mut estado, &lista, 0, "Cartao").expect("componente dentro de componente");
+    let texto = std::fs::read_to_string(estado.origem.join("components/Lista.qml")).unwrap();
+    assert!(texto.contains("Cartao {") && !texto.contains("import \""), "{texto}");
+    let cartao = chave(&estado, "cartao");
+    let e = super::inserir_em(&mut estado, &cartao, 0, "Cartao").expect_err("nele mesmo");
+    assert!(e.contains("dentro de si"), "{e}");
+}

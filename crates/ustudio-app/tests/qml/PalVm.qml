@@ -12,6 +12,9 @@ Item {
     QtObject {
         id: ponteFalsa
         function componentes() { return "Button|Botão|Básicos|\nLabel|Rótulo|Básicos|\nOptionSelector|Lista suspensa|Entrada|dropdown,combo,select"; }
+        property int versao: 0
+        property string meus: ""
+        function componentes_projeto() { return meus; }
         function ficha(tipo) {
             return tipo === "Button" ? "Botão de ação com texto ou ícone; reage ao toque pelo clicked.|https://exemplo/botao|Cor de fundo, Cor do contorno, Degradê, Peso da fonte" : "";
         }
@@ -72,5 +75,13 @@ Item {
         for (var i = 0; i < paleta.data.length; i++)
             if (paleta.data[i].objectName === "ficha") f = paleta.data[i];
         return f && f.opened ? f.rotulo + "|" + f.dados.join("|") : "fechada";
+    }
+    // Grupos e, com a busca, as peças achadas; depois de criar um
+    // componente (a versão muda), ele aparece em "Meus componentes".
+    function meus() {
+        var antes = paleta.grupos().join(",");
+        ponteFalsa.meus = "Cartao.qml\n";
+        ponteFalsa.versao++;
+        return antes + "|" + paleta.grupos().join(",") + "|" + buscar("cart");
     }
 }

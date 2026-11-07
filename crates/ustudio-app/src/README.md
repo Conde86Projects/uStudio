@@ -13,7 +13,7 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - [stage.rs:busca_em / busca](stage.rs) — `Vec<Achado>` / JSON de busca
 - [stage.rs:tema_*](stage.rs) — `tema_cores`, `tema_criar`, `tema_renomear`, `tema_definir`, `tema_paleta_*`, `tema_base`, `definir_base`
 - [stage.rs:inserir / inserir_cascata_em / mover_em](stage.rs) — edições estruturais via `EditOp`
-- [stage.rs:componentes_em / criar_componente_em / abrir_componente_em / apagar_componente_em / quem_usa_em](stage.rs) — aba Componentes (`qml/components/*.qml`); `nome_sem_uso` impede página e componente com o mesmo nome
+- [stage.rs:componentes_em / criar_componente_em / abrir_componente_em / apagar_componente_em / quem_usa_em](stage.rs) — aba Componentes (`qml/components/*.qml`); `inserir_em` aceita o componente do projeto (fora do catálogo) e põe o `import "../components"`; `nome_sem_uso` impede página e componente com o mesmo nome
 - [stage.rs:duplicar_pagina_em / quem_abre_em / usos_do_id_em](stage.rs) — duplicar página (`NomeCopia.qml`), quem abre a página (aviso ao apagar) e onde o `id` do componente é usado (aviso ao excluir)
 - [stage.rs:duplicar_em / envolver_em / trecho_em](stage.rs) — menu do componente: duplicar com ids novos, envolver em Column/Row/Item (o contêiner toma o lugar), bloco QML para copiar
 - [stage.rs:codigo_*](stage.rs) — `codigo_ler`, `codigo_ler_pagina`, `codigo_linha`, `codigo_objeto`, `codigo_salvar`, `codigo_arquivo`

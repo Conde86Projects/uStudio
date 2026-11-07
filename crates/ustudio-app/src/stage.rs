@@ -3228,6 +3228,14 @@ pub fn inserir_em(
     let (_alvo, doc, pai) = alvo_por_chave(estado, chave_pai)?;
     let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
     let tipo_pai = doc.objeto(pai).type_name.clone();
+    // Componente do projeto (`qml/components/Cartao.qml`): fora do catálogo.
+    let pasta_comp = estado.origem.join("components");
+    let do_projeto = cat.por_nome(componente).is_none()
+        && normalizar_pagina(componente).is_ok()
+        && pasta_comp.join(format!("{componente}.qml")).is_file();
+    if do_projeto && _alvo.caminho == pasta_comp.join(format!("{componente}.qml")) {
+        return Err(format!("{componente} não entra dentro de si mesmo"));
+    }
     // M20.1: par estrutural canônico — Page → header: PageHeader,
     // PageHeader → extension: Sections. Fora do par, os dois tipos
     // recusam com erro claro.
@@ -3275,9 +3283,12 @@ pub fn inserir_em(
     }
     // Mesma base do `molde` (`nome.to_lowercase()`): o id nasce do componente.
     let id_novo = ustudio_core::qml_source::proximo_id(&doc, &componente.to_lowercase());
-    let molde = cat
-        .molde(&doc, componente)
-        .map_err(|e| format!("molde: {e}"))?;
+    let molde = if do_projeto {
+        format!("{componente} {{\n    id: {id_novo}\n}}")
+    } else {
+        cat.molde(&doc, componente)
+            .map_err(|e| format!("molde: {e}"))?
+    };
     // M20.1: no par canônico, o molde entra como binding (`header:`).
     let snippet = match vinculo {
         Some(amarra) => format!("{amarra}: {}", molde.trim_start()),
@@ -3304,7 +3315,18 @@ pub fn inserir_em(
     };
     // Componente de outro módulo (Câmera → QtMultimedia) leva o import
     // junto, no mesmo passo do desfazer: sem ele a página não monta.
-    match cat.import_de(componente).and_then(|i| edicao_import(&doc.text, &i)) {
+    // O do projeto: `import "../components"` numa página, `"components"` na
+    // raiz qml; outro componente já vê os da mesma pasta.
+    let import = if do_projeto {
+        match _alvo.caminho.parent() {
+            Some(p) if p == pasta_comp => None,
+            Some(p) if p == estado.origem => Some("import \"components\"".to_string()),
+            _ => Some("import \"../components\"".to_string()),
+        }
+    } else {
+        cat.import_de(componente)
+    };
+    match import.and_then(|i| edicao_import(&doc.text, &i)) {
         Some((pos, _, linha)) => {
             let com_objeto = ustudio_core::qml_source::apply(&doc, &op)
                 .and_then(|p| p.aplicar(&doc.text))

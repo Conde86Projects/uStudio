@@ -183,9 +183,11 @@ Planejado e ainda não implementado: o seletor de versão do UT (`24.04 ▾`). O
 | × | Apaga a página (não apaga a última). Se outra página abre esta (`pageStack.push(… "Nome.qml")`), o primeiro × só avisa quem abre e o × fica laranja; o segundo apaga | — |
 | ✎ | Renomeia a página: o nome vira campo, Enter confirma, ✎ de novo cancela; cada `pageStack.push` para ela é atualizado | — |
 
-**Aba Componentes.** Lista os `qml/components/*.qml`. O nome abre o componente no canvas, para editar como uma página (o aberto aparece em laranja). [novo componente] + cria `qml/components/Nome.qml` com um `Item` (`id` a partir do nome, 30 × 8 gu) e o abre. × apaga o componente; se alguma página ou outro componente o usa (`Nome { … }`), o primeiro × só avisa onde e o segundo apaga. Apagar o componente aberto leva o canvas à página inicial. Página e componente não podem ter o mesmo nome (o canvas identifica as peças pelo nome do arquivo).
+**Aba Componentes.** Um componente é uma peça sua, montada uma vez e usada em várias páginas (um cartão com foto e nome, um rodapé igual em todas as telas); mudar o componente muda todas as páginas que o usam. No alto da aba, uma linha de ajuda lembra isso. A aba lista os `qml/components/*.qml`. O nome abre o componente no canvas, para editar como uma página (o aberto aparece em laranja). [novo componente] + cria `qml/components/Nome.qml` com um `Item` (`id` a partir do nome, 30 × 8 gu) e o abre. × apaga o componente; se alguma página ou outro componente o usa (`Nome { … }`), o primeiro × só avisa onde e o segundo apaga. Apagar o componente aberto leva o canvas à página inicial. Página e componente não podem ter o mesmo nome (o canvas identifica as peças pelo nome do arquivo).
 
-Planejado e ainda não implementado: colocar um componente seu na página pela Paleta (hoje é pelo código, com `import "../components"`).
+Para usar o componente numa página, arraste-o da Paleta › **Meus componentes** (T3.3).
+
+Planejado e ainda não implementado: duplo clique na instância abrir o componente (hoje, pela aba); as peças de dentro do componente também são selecionáveis na página.
 
 ### T3.2 Árvore
 
@@ -201,7 +203,8 @@ Planejado e ainda não implementado: colocar um componente seu na página pela P
 | Elemento | O que faz | Leva para |
 |---|---|---|
 | buscar peça… | Filtra por nome em português, tipo QML ou outro nome comum do catálogo ("botão", "Button"; "dropdown", "combo" e "select" acham a **Lista suspensa**, o `OptionSelector`); com texto, mostra as peças de todos os grupos | — |
-| Grupos | Os `group` do catálogo, cada um dobra (▾/▸); Básicos começa aberto. Hoje: Básicos, Entrada, Estrutura, Layout, Listas, Feedback, Mídia, Sensores, Conectividade e Sistema ([designer.md §5](designer.md#5-catálogo-de-componentes-mvp)) | — |
+| Grupos | Os `group` do catálogo, cada um dobra (▾/▸); Básicos começa aberto. Hoje: Básicos, Entrada, Estrutura, Layout, Listas, Feedback, Mídia, Sensores, Conectividade e Sistema ([designer.md §5](designer.md#5-catálogo-de-componentes-mvp)), e por último **Meus componentes**, com os componentes do projeto (aba Componentes, T3.1); criar ou apagar um componente atualiza o grupo na hora | — |
+| Meus componentes | Arrastar um deles para a página insere `Cartao { id: cartao }` e, se a página ainda não tem, a linha `import "../components"`, num passo só do Desfazer. Dentro de outro componente não precisa do import (mesma pasta); dentro dele mesmo recusa ("Cartao não entra dentro de si mesmo"). O painel Propriedades mostra as propriedades comuns a qualquer peça (visível, margens, posição) | T3.4 com a instância |
 | Item | Arrastar para o canvas: o bloco do catálogo (`Button { id: button1 … }`) é **inserido no seu `.qml`** dentro do contêiner e na posição em que você soltou, com a indentação dos irmãos. Peças com lugar certo recusam em português: Cabeçalho só em Página, Seções só em Cabeçalho, Borda inferior só em Página, Diálogo e Balão fora de Column/Row/Grid/Flow (vale também ao arrastar na Árvore) | T3.4 com o novo elemento |
 | Passar o mouse | Depois de meio segundo, a **ficha** ao lado da paleta: rótulo e tipo, o que o componente faz, as quatro primeiras propriedades e "Documentação oficial ↗" (Lomiri ou Qt, aberto no navegador). Fica aberta enquanto o mouse está na peça ou nela; começar a arrastar fecha. Texto e link vêm do catálogo (`descricao` e `doc` de cada `catalog/<Tipo>.toml`) | navegador |
 
