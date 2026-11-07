@@ -85,6 +85,10 @@ Item {
         ini.aoAmbiente();
         return ponteFalsa.chamadas.join(",");
     }
+    // Chamadas acumuladas (o Tab+Enter da T1 cai aqui).
+    function chamadasFeitas() {
+        return ponteFalsa.chamadas.join(",");
+    }
     function seletorAbre() {
         ini.abrir();
         ini.abrirSeletor();

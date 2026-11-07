@@ -189,9 +189,12 @@ static bool amostrasDoTema(const QString &cena) {
         return v.toString();
     };
     const QString escuro = amostra("SuruDark"), claro = amostra("Ambiance");
-    bool ok = escuro == "#111111" && claro == "#ffffff";
-    printf("%s amostras-do-tema: SuruDark=%s Ambiance=%s\n", ok ? "PASS" : "FAIL", qPrintable(escuro),
-           qPrintable(claro));
+    // Sem sessão a ponte devolve "erro: …": a amostra cai para o Ambiance,
+    // sem vazar o erro para o nome do tema.
+    const QString semSessao = amostra("erro: sessão de edição ausente");
+    bool ok = escuro == "#111111" && claro == "#ffffff" && semSessao == "#ffffff";
+    printf("%s amostras-do-tema: SuruDark=%s Ambiance=%s sem-sessao=%s\n", ok ? "PASS" : "FAIL",
+           qPrintable(escuro), qPrintable(claro), qPrintable(semSessao));
     return ok;
 }
 

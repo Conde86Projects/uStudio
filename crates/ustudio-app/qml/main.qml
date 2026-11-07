@@ -1065,6 +1065,7 @@ Window {
                             source: fonte
                             onLoaded: {
                                 camada.alvo = carregador.item;
+                                propriedades.previaConfirmada();
                                 if (camada.pendente !== "") {
                                     camada.selecionar(camada.pendente);
                                     camada.pendente = "";
@@ -1296,6 +1297,7 @@ Window {
         ponte: ponte
         camada: camada
         lista: lista
+        onEscolhido: telaInicio.fechar()
     }
 
     NovoProjeto {

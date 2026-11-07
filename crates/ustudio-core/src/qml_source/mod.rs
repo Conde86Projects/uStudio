@@ -24,4 +24,4 @@ pub use storyboard::{
     montar as montar_storyboard, Alerta as AlertaMapa, Mapa as MapaStoryboard, No as NoMapa,
     Seta as SetaMapa,
 };
-pub use style_rules::{verificar, Aviso};
+pub use style_rules::{verificar, verificar_com_destaques, Aviso};

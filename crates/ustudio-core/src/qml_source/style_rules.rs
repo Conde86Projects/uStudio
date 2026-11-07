@@ -135,6 +135,21 @@ fn regras() -> &'static Regras {
 /// Verifica o documento e devolve os avisos em pré-ordem.
 #[must_use]
 pub fn verificar(doc: &QmlDocument) -> Vec<Aviso> {
+    verificar_com_destaques(doc, &[])
+}
+
+/// Como [`verificar`], mas pula `cor-fixa` nos slots com registro de detach
+/// (override explícito, não hex acidental); o resto é igual.
+#[must_use]
+pub fn verificar_com_destaques(
+    doc: &QmlDocument,
+    destaques: &[crate::destacar::Registro],
+) -> Vec<Aviso> {
+    let arquivo = doc
+        .path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
     let mut avisos = Vec::new();
     for (n, objeto) in doc.objects.iter().enumerate() {
         for prop in &objeto.props {
@@ -144,8 +159,14 @@ pub fn verificar(doc: &QmlDocument) -> Vec<Aviso> {
             if let Some(aviso) = regra_fonte(doc, n, prop) {
                 avisos.push(aviso);
             }
-            if let Some(aviso) = regra_cor(n, prop) {
-                avisos.push(aviso);
+            let chave = crate::destacar::chave_para(arquivo, n);
+            let destacado = destaques
+                .iter()
+                .any(|r| crate::destacar::confere(r, arquivo, &chave, &prop.name));
+            if !destacado {
+                if let Some(aviso) = regra_cor(n, prop) {
+                    avisos.push(aviso);
+                }
             }
             if let Some(aviso) = regra_texto(n, prop) {
                 avisos.push(aviso);

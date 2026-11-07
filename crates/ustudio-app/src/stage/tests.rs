@@ -12294,3 +12294,16 @@ fn cor_do_texto_pinta_a_ajuda() {
     assert!(t.contains("normal.baseText: \"#888888\""), "{t}");
 }
 
+
+/// Erro de leitura do tema nunca vira nome de tema: vira ausente (`""`),
+/// e o QML cai para o Ambiance sem registrar `Theme not found`.
+#[test]
+fn tema_base_erro_vira_ausente() {
+    assert_eq!(super::tema_ok(Ok("SuruDark".to_string())), "SuruDark");
+    assert_eq!(super::tema_ok(Ok(String::new())), "");
+    assert_eq!(
+        super::tema_ok(Err("main: fim inesperado".to_string())),
+        "",
+        "erro não pode virar nome de tema"
+    );
+}

@@ -1354,15 +1354,18 @@ pub fn base_ver_em(estado: &EstadoCanvas) -> Result<String, String> {
     Ok(nome)
 }
 
+/// Erro de leitura vira ausente: nome de tema nunca carrega `"erro: …"`,
+/// que vazava para o `ThemeSettings` (e registrava `Theme not found`).
+fn tema_ok(resultado: Result<String, String>) -> String {
+    resultado.unwrap_or_default()
+}
+
 /// Tema base pelo `PRONTO` (`"Ambiance"`, `"SuruDark"` ou "").
+/// Sem sessão ou com manifesto ilegível é `""` (o QML cai para o Ambiance).
 pub fn tema_base() -> String {
-    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
-        Some(guarda) => guarda,
-        None => return "erro: sessão de edição ausente".to_string(),
-    };
-    match base_ver_em(&guarda) {
-        Ok(nome) => nome,
-        Err(e) => format!("erro: {e}"),
+    match PRONTO.get().and_then(|m| m.lock().ok()) {
+        None => String::new(),
+        Some(guarda) => tema_ok(base_ver_em(&guarda)),
     }
 }
 
@@ -1426,8 +1429,13 @@ pub fn padroes_em(estado: &EstadoCanvas) -> Result<Vec<AvisoPadrao>, String> {
         .and_then(|raiz| crate::projeto::abrir(raiz).ok())
         .map(|p| p.ignorar)
         .unwrap_or_default();
+    let destaques = estado
+        .origem
+        .parent()
+        .map(ustudio_core::destacar::ler)
+        .unwrap_or_default();
     let mut saidas = Vec::new();
-    for aviso in ustudio_core::qml_source::verificar(&doc) {
+    for aviso in ustudio_core::qml_source::verificar_com_destaques(&doc, &destaques) {
         let chave = format!("us:{nome}#{}", aviso.objeto);
         if ignorados
             .iter()
@@ -1514,7 +1522,12 @@ pub fn corrigir_padrao_em(
     let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
     let doc = parse(&caminho, &texto).map_err(|e| format!("parse página: {e}"))?;
     let nome = nome_arquivo(&caminho)?;
-    let aviso = ustudio_core::qml_source::verificar(&doc)
+    let destaques = estado
+        .origem
+        .parent()
+        .map(ustudio_core::destacar::ler)
+        .unwrap_or_default();
+    let aviso = ustudio_core::qml_source::verificar_com_destaques(&doc, &destaques)
         .into_iter()
         .find(|a| format!("us:{nome}#{}", a.objeto) == chave && a.regra == regra)
         .ok_or_else(|| format!("aviso sumiu: {chave} {regra}"))?;
@@ -1582,7 +1595,21 @@ pub fn descrever_chave(chave: &str) -> Option<String> {
 /// Copia os reais para `v<N+1>`, instrumenta, gera o Host e refaz os mapas.
 /// Atômico: se falhar no meio, versão e mapas continuam os da última boa.
 /// Devolve os milissegundos do reestágio (gancho do M10.3).
+/// Contador de restages (só debug, para a métrica "zero restage ao digitar").
+#[cfg(debug_assertions)]
+static CONTAGEM_REESTAGIAR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Quantos restages aconteceram nesta sessão (só debug; consumo: harness do
+/// piloto, ainda não ligado).
+#[cfg(debug_assertions)]
+#[allow(dead_code)]
+pub fn contagem_reestagiar() -> u64 {
+    CONTAGEM_REESTAGIAR.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn reestagiar(estado: &mut EstadoCanvas) -> Result<u64, String> {
+    #[cfg(debug_assertions)]
+    CONTAGEM_REESTAGIAR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let inicio = std::time::Instant::now();
     let versao = estado.versao + 1;
     let versao_dir = Path::new(destino()).join(format!("v{versao}"));

@@ -13,6 +13,8 @@ Dialogo {
     property var ponte: null
     property var camada: null
     property var lista: null
+    // Escolher avisa: quem chamou sai da frente (o Início volta ao Designer).
+    signal escolhido()
 
     // Tema Global (M9.1): a única fonte de tokens da ferramenta.
     Estilo {
@@ -64,6 +66,7 @@ Dialogo {
         if (chave !== "") {
             camada.pendente = chave;
         }
+        escolhido();
     }
 
     CampoTexto {

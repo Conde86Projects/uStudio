@@ -533,6 +533,96 @@ Column {
         }
         if (chave === camada.chaveSel) camada.pendente = r.split("|")[1];
         camada.mensagem = r.split("|")[2];
+        previaConfirmada();
+        return true;
+    }
+
+    // ── Prévia ao vivo (piloto) ─────────────────────────────────────────
+    // Só em memória: nunca grava, nunca versiona, nunca entra no desfazer.
+    // Commit, recarga ou troca de seleção a descarta.
+    property var previa: null
+    property bool previaAtiva: false
+
+    function prever(chave, nome, texto, tipo) {
+        if (!camada || !camada.alvo || chave === "") return;
+        var alvo = null;
+        try {
+            alvo = camada.porChave(camada.alvo, chave);
+        } catch (e) {
+            previaConfirmada();
+            return;
+        }
+        if (!alvo) { descartarPrevia(true); return; }
+        var valor = texto;
+        if (tipo === "medida") {
+            if (texto.trim() === "") { descartarPrevia(true); return; }
+            var n = Number(texto.replace(",", "."));
+            if (isNaN(n)) return;
+            valor = n;
+        } else if (tipo === "cor") {
+            var t = texto.trim();
+            var hex = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(t);
+            if (!hex && t.indexOf("theme.") !== 0 && t.indexOf("Theme.") !== 0) return;
+        }
+        if (!previa || previa.alvo !== alvo || previa.prop !== nome) {
+            descartarPrevia(true);
+            try {
+                previa = {alvo: alvo, prop: nome, anterior: alvo[nome], chave: chave, nome: nome};
+            } catch (e) {
+                previaConfirmada();
+                return;
+            }
+        }
+        try {
+            alvo[nome] = valor;
+        } catch (e) {
+            descartarPrevia(false);
+            return;
+        }
+        previaAtiva = true;
+    }
+
+    function descartarPrevia(restaurar) {
+        if (previa && previa.alvo && restaurar) {
+            try {
+                previa.alvo[previa.prop] = previa.anterior;
+            } catch (e) {
+                // Item morto pela recarga: nada a restaurar.
+            }
+        }
+        previaConfirmada();
+    }
+
+    function previaConfirmada() {
+        previa = null;
+        previaAtiva = false;
+    }
+
+    function previaPara(chave, nome) {
+        return previa !== null && previa.chave === chave && previa.nome === nome;
+    }
+
+    function arquivoDaChave(chave) {
+        if (chave.indexOf("us:") !== 0) return "";
+        return chave.slice(3).split("#")[0];
+    }
+
+    // Grava cor com pin: literal vira detach com o vínculo deslocado.
+    function gravarCor(chave, nome, valor, ligacao) {
+        if (valor.charAt(0) === '"' && valor.charAt(1) === "#" && ponte) {
+            var r = ponte.destacar_gravar(arquivoDaChave(chave), chave, nome, ligacao, valor);
+            if (r.indexOf("ok") !== 0) {
+                camada.mensagem = r;
+                return false;
+            }
+        }
+        return gravar(chave, nome, valor);
+    }
+
+    // Volta ao tema: apaga a linha e remove o registro de detach.
+    function reverterCor(chave, nome) {
+        if (!voltarAoPadrao(chave, nome)) return false;
+        if (ponte) ponte.destacar_reverter(arquivoDaChave(chave), chave, nome);
         return true;
     }
 
@@ -603,6 +693,7 @@ Column {
     property string selecao: camada ? camada.chaveSel : ""
     onSelecaoChanged: {
         gravarPendentes();
+        if (previa) descartarPrevia(true);
         recargaPendente = false;
         revisao++;
     }
@@ -702,6 +793,12 @@ Column {
                 Text {
                     visible: linha.escrita && !linha.doGrupo
                     text: "●"
+                    color: estilo.acento
+                    font.pixelSize: estilo.tamanhoMiudo
+                }
+                Text {
+                    visible: painel.previaPara(linha.chave, linha.nome)
+                    text: "◌"
                     color: estilo.acento
                     font.pixelSize: estilo.tamanhoMiudo
                 }
@@ -832,6 +929,7 @@ Column {
                 }
                 onAccepted: gravarPendente()
                 onParou: if (painel.salvarAuto) gravarPendente()
+                onPrevia: if (linha.item.forma !== "expressao") painel.prever(linha.chave, linha.nome, text, linha.item.tipo)
             }
         }
 
@@ -904,6 +1002,16 @@ Column {
                 width: linha.width
                 spacing: 4
                 property bool hex: false
+                // Vínculo deslocado pelo fixo ("" = segue o tema).
+                property string deslocada: ""
+                Component.onCompleted: {
+                    if (!ponte) return;
+                    var r = ponte.destacar_ler(painel.arquivoDaChave(linha.chave), linha.chave, linha.nome);
+                    if (typeof r === "string" && r.indexOf("ok|") === 0) {
+                        var partes = r.split("|");
+                        if (partes.length > 1 && partes[1] !== "") deslocada = partes[1];
+                    }
+                }
                 Seletor {
                     nomear: painel.nomeDe
                     width: parent.width
@@ -913,15 +1021,49 @@ Column {
                     vazio: painel.padraoLimpo(linha.item.padrao)
                     opcoes: painel.coresDisponiveis(ponte ? ponte.versao : 0)
                     rodape: "Outra cor (hex)…"
-                    onEscolhido: painel.gravar(linha.chave, linha.nome, valor)
+                    onEscolhido: {
+                        var lig = (linha.item.atual === "" ? "theme-default" : linha.item.atual);
+                        if (painel.gravarCor(linha.chave, linha.nome, valor, lig)
+                            && valor.charAt(0) === '"' && valor.charAt(1) === "#") deslocada = lig;
+                    }
                     onRodapeEscolhido: parent.hex = true
+                }
+                Row {
+                    visible: deslocada !== ""
+                    spacing: 8
+                    Text {
+                        text: "fixa (era " + deslocada + ")"
+                        color: estilo.textoSecundario
+                        font.pixelSize: estilo.tamanhoMiudo
+                    }
+                    Text {
+                        text: "↺ tema"
+                        color: toqueTema.containsMouse ? estilo.textoForte : estilo.textoSecundario
+                        font.pixelSize: estilo.tamanhoMiudo
+                        MouseArea {
+                            id: toqueTema
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: if (painel.reverterCor(linha.chave, linha.nome)) deslocada = ""
+                        }
+                    }
                 }
                 CampoTexto {
                     visible: parent.hex
                     width: parent.width
                     exemplo: "#rrggbb"
-                    onAccepted: { if (text !== "") painel.gravar(linha.chave, linha.nome, "\"" + text + "\""); }
-                    onParou: if (painel.salvarAuto) { if (text !== "") painel.gravar(linha.chave, linha.nome, "\"" + text + "\""); }
+                    onAccepted: {
+                        if (text === "") return;
+                        var lig = (linha.item.atual === "" ? "theme-default" : linha.item.atual);
+                        if (painel.gravarCor(linha.chave, linha.nome, "\"" + text + "\"", lig)) deslocada = lig;
+                    }
+                    onParou: if (painel.salvarAuto) {
+                        if (text === "") return;
+                        var lig2 = (linha.item.atual === "" ? "theme-default" : linha.item.atual);
+                        if (painel.gravarCor(linha.chave, linha.nome, "\"" + text + "\"", lig2)) deslocada = lig2;
+                    }
+                    onPrevia: painel.prever(linha.chave, linha.nome, text, "cor")
                 }
             }
         }
@@ -1392,10 +1534,10 @@ Column {
                     radius: estilo.raioPequeno
                     color: "transparent"
                     border.color: estilo.bordaCampo
-                    Lado { lado: parent.parent.de("cima"); anchors.horizontalCenter: parent.horizontalCenter; y: 4 }
-                    Lado { lado: parent.parent.de("baixo"); anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 4 }
-                    Lado { lado: parent.parent.de("esq"); x: 4; anchors.verticalCenter: parent.verticalCenter }
-                    Lado { lado: parent.parent.de("dir"); anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter }
+                    Lado { chave: linha.chave; lado: parent.parent.de("cima"); anchors.horizontalCenter: parent.horizontalCenter; y: 4 }
+                    Lado { chave: linha.chave; lado: parent.parent.de("baixo"); anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 4 }
+                    Lado { chave: linha.chave; lado: parent.parent.de("esq"); x: 4; anchors.verticalCenter: parent.verticalCenter }
+                    Lado { chave: linha.chave; lado: parent.parent.de("dir"); anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter }
                     Rectangle {
                         anchors.centerIn: parent
                         width: 70
@@ -1418,7 +1560,7 @@ Column {
                         color: estilo.textoSecundario
                         font.pixelSize: estilo.tamanhoMiudo
                     }
-                    Lado { lado: parent.parent.de("iguais") }
+                    Lado { chave: linha.chave; lado: parent.parent.de("iguais") }
                 }
             }
         }
@@ -1533,7 +1675,10 @@ Column {
 
     // Um lado das margens: campo pequeno com a unidade do valor (gu ou px).
     component Lado: CampoTexto {
+        id: ladoRaiz
         property var lado: ({ nome: "", atual: "", padrao: "0" })
+        // Chave capturada no nascimento (a seleção pode mudar antes de gravar).
+        property string chave: ""
         objectName: "lado:" + (lado ? lado.nome : "")
         width: 60
         height: 24
@@ -1541,9 +1686,16 @@ Column {
         text: lado ? lado.atual : ""
         exemplo: "0"
         // Sem gravar ao parar de digitar, sair do campo grava (não se perde).
+        // `gravado` local: o modelo (`lado.atual`) fica obsoleto entre
+        // reconstruções, então a comparação usa o último valor gravado.
+        property string gravado: ""
+        Component.onCompleted: gravado = text
         onFocadoChanged: { painel.campoEmFoco = focado; if (!focado && !painel.salvarAuto) gravarLado(); }
+        onTextChanged: { if (lado && text !== gravado) painel.registrar(ladoRaiz); }
+        Component.onDestruction: painel.esquecer(ladoRaiz)
+        function gravarPendente() { gravarLado(); }
         function gravarLado() {
-            if (lado && text !== lado.atual) painel.aplicar(painel.selecao, lado.nome, painel.comUnidade(sufixo, text));
+            if (lado && text !== gravado && painel.aplicar(chave || painel.selecao, lado.nome, painel.comUnidade(sufixo, text))) gravado = text;
         }
         onAccepted: gravarLado()
         onParou: if (painel.salvarAuto) gravarLado()

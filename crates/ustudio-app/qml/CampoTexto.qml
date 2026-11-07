@@ -20,6 +20,9 @@ Rectangle {
     property string sufixo: ""
     signal accepted()
     signal parou()
+    // Sai a cada tecla (prévia ao vivo); `accepted`/`parou` continuam
+    // sendo os únicos que gravam.
+    signal previa(string texto)
 
     width: 200
     height: 30
@@ -33,6 +36,8 @@ Rectangle {
 
     TextInput {
         id: entrada
+        // Teclado (M38): o Tab alcança (o anel acento já existe).
+        activeFocusOnTab: true
         anchors {
             fill: parent
             leftMargin: 8
@@ -47,7 +52,7 @@ Rectangle {
             espera.stop();
             campo.accepted();
         }
-        onTextEdited: espera.restart()
+        onTextEdited: { espera.restart(); campo.previa(text); }
     }
 
     Timer {

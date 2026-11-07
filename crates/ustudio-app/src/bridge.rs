@@ -264,6 +264,40 @@ pub mod ponte {
         #[qinvokable]
         fn definir(self: Pin<&mut Self>, chave: QString, nome: QString, texto: QString) -> QString;
 
+        /// Registro de detach do slot (`"ok|ligacao|literal"`, `"ok||"` sem
+        /// registro, ou `"erro: …"`).
+        #[qinvokable]
+        fn destacar_ler(
+            self: Pin<&mut Self>,
+            arquivo: QString,
+            chave: QString,
+            nome: QString,
+        ) -> QString;
+
+        /// Grava o detach do slot (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn destacar_gravar(
+            self: Pin<&mut Self>,
+            arquivo: QString,
+            chave: QString,
+            nome: QString,
+            ligacao: QString,
+            literal: QString,
+        ) -> QString;
+
+        /// Registros do arquivo, um por linha (`chave|propriedade|ligacao|literal`).
+        #[qinvokable]
+        fn destacar_listar(self: Pin<&mut Self>, arquivo: QString) -> QString;
+
+        /// Remove o detach do slot (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn destacar_reverter(
+            self: Pin<&mut Self>,
+            arquivo: QString,
+            chave: QString,
+            nome: QString,
+        ) -> QString;
+
         /// Posição no pai (`h`: esquerda/centro/direita/preencher/nenhum,
         /// `v`: topo/meio/base/nenhum, `""` mantém): `"ok|chave|rotulo"`.
         #[qinvokable]
@@ -1502,6 +1536,104 @@ impl ponte::Ponte {
             recarregar(self.as_mut());
         }
         QString::from(&r)
+    }
+
+    /// Raiz do projeto aberto (mesma derivação de `padroes_em`).
+    fn raiz_destaques() -> Result<std::path::PathBuf, String> {
+        let guarda = crate::stage::PRONTO
+            .get()
+            .and_then(|m| m.lock().ok())
+            .ok_or_else(|| "erro: sessão de edição ausente".to_string())?;
+        let origem = &guarda.origem;
+        Ok(origem
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| origem.clone()))
+    }
+
+    /// Registro de detach do slot (`"ok|ligacao|literal"`, `"ok||"` sem
+    /// registro, ou `"erro: …"`).
+    pub fn destacar_ler(
+        self: Pin<&mut Self>,
+        arquivo: QString,
+        chave: QString,
+        nome: QString,
+    ) -> QString {
+        let _ = self;
+        let saida = (|| -> Result<String, String> {
+            let raiz = Self::raiz_destaques()?;
+            let registros = ustudio_core::destacar::ler(&raiz);
+            let arquivo = String::from(&arquivo);
+            let chave = String::from(&chave);
+            let nome = String::from(&nome);
+            match ustudio_core::destacar::por_slot(&registros, &arquivo, &chave, &nome) {
+                Some(r) => Ok(format!("ok|{}|{}", r.ligacao, r.literal)),
+                None => Ok("ok||".to_string()),
+            }
+        })();
+        QString::from(&saida.unwrap_or_else(|e| e))
+    }
+
+    /// Grava o detach do slot (`"ok"` ou `"erro: …"`).
+    pub fn destacar_gravar(
+        mut self: Pin<&mut Self>,
+        arquivo: QString,
+        chave: QString,
+        nome: QString,
+        ligacao: QString,
+        literal: QString,
+    ) -> QString {
+        let _ = self.as_mut();
+        let saida = (|| -> Result<String, String> {
+            let raiz = Self::raiz_destaques()?;
+            let registro = ustudio_core::destacar::Registro {
+                arquivo: String::from(&arquivo),
+                chave: String::from(&chave),
+                propriedade: String::from(&nome),
+                ligacao: String::from(&ligacao),
+                literal: String::from(&literal),
+            };
+            ustudio_core::destacar::definir(&raiz, registro)?;
+            Ok("ok".to_string())
+        })();
+        QString::from(&saida.unwrap_or_else(|e| e))
+    }
+
+    /// Registros do arquivo, um por linha (`chave|propriedade|ligacao|literal`).
+    pub fn destacar_listar(self: Pin<&mut Self>, arquivo: QString) -> QString {
+        let _ = self;
+        let saida = (|| -> Result<String, String> {
+            let raiz = Self::raiz_destaques()?;
+            let arquivo = String::from(&arquivo);
+            let linhas: Vec<String> = ustudio_core::destacar::ler(&raiz)
+                .iter()
+                .filter(|r| r.arquivo == arquivo)
+                .map(|r| format!("{}|{}|{}|{}", r.chave, r.propriedade, r.ligacao, r.literal))
+                .collect();
+            Ok(linhas.join("\n"))
+        })();
+        QString::from(&saida.unwrap_or_else(|e| e))
+    }
+
+    /// Remove o detach do slot (`"ok"` ou `"erro: …"`).
+    pub fn destacar_reverter(
+        self: Pin<&mut Self>,
+        arquivo: QString,
+        chave: QString,
+        nome: QString,
+    ) -> QString {
+        let _ = self;
+        let saida = (|| -> Result<String, String> {
+            let raiz = Self::raiz_destaques()?;
+            ustudio_core::destacar::reverter(
+                &raiz,
+                &String::from(&arquivo),
+                &String::from(&chave),
+                &String::from(&nome),
+            )?;
+            Ok("ok".to_string())
+        })();
+        QString::from(&saida.unwrap_or_else(|e| e))
     }
 
     /// Renomeia o `id:` do objeto (`"ok|chave|rotulo"` ou `"erro: …"`).

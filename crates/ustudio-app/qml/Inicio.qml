@@ -219,6 +219,7 @@ Rectangle {
             }
             Item { width: 1; height: 10 }
             BotaoPlano {
+                objectName: "novo"
                 width: parent.width
                 aEsquerda: true
                 primario: true
@@ -226,6 +227,7 @@ Rectangle {
                 onClicked: { if (aoNovo) aoNovo(); }
             }
             BotaoPlano {
+                objectName: "abrir"
                 width: parent.width
                 aEsquerda: true
                 text: "▤ Abrir…"
@@ -235,6 +237,7 @@ Rectangle {
             // Início, Dispositivos e Configurações ficam na barra fina, que
             // aparece em todas as telas; aqui só o que é desta tela.
             BotaoPlano {
+                objectName: "ambiente"
                 width: parent.width
                 aEsquerda: true
                 corTexto: estilo.textoSecundario
@@ -341,7 +344,11 @@ Rectangle {
                         height: 104
                         radius: estilo.raioMedio
                         color: toqueModelo.containsMouse ? estilo.superficie : estilo.cartao
-                        border.color: toqueModelo.containsMouse ? estilo.elo : estilo.linha
+                        border.color: toqueModelo.activeFocus ? estilo.acento
+                                                              : (toqueModelo.containsMouse ? estilo.elo : estilo.linha)
+                        border.width: toqueModelo.activeFocus ? 2 : 1
+                        // Teclado (M38): o Tab alcança e o Enter/Espaço ativam.
+                        function ativar() { if (aoModelo) aoModelo(modelData.id); }
 
                         // Desenho do modelo: cabeçalho e o que vem na página.
                         Rectangle {
@@ -397,10 +404,14 @@ Rectangle {
                         }
                         MouseArea {
                             id: toqueModelo
+                            objectName: "modelo:" + modelData.id
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: { if (aoModelo) aoModelo(modelData.id); }
+                            activeFocusOnTab: true
+                            Keys.onReturnPressed: ativar()
+                            Keys.onSpacePressed: ativar()
+                            onClicked: ativar()
                         }
                     }
                 }
@@ -420,6 +431,7 @@ Rectangle {
                 }
                 CampoTexto {
                     id: buscaRecentes
+                    objectName: "busca"
                     anchors.right: parent.right
                     width: 220
                     visible: linhas.length > 0
@@ -450,7 +462,11 @@ Rectangle {
                         height: 236
                         radius: estilo.raioMedio
                         color: toqueCartao.containsMouse && modelData.existe ? estilo.superficie : estilo.cartao
-                        border.color: toqueCartao.containsMouse && modelData.existe ? estilo.elo : estilo.linha
+                        border.color: toqueCartao.activeFocus ? estilo.acento
+                                                              : (toqueCartao.containsMouse && modelData.existe ? estilo.elo : estilo.linha)
+                        border.width: toqueCartao.activeFocus ? 2 : 1
+                        // Teclado (M38): o Tab alcança e o Enter/Espaço ativam.
+                        function ativar() { tela.abrirRecente(modelData.caminho, modelData.existe); }
 
                         Rectangle {
                             id: quadro
@@ -521,10 +537,14 @@ Rectangle {
                         }
                         MouseArea {
                             id: toqueCartao
+                            objectName: "cartao:" + modelData.nome
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: modelData.existe ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onClicked: tela.abrirRecente(modelData.caminho, modelData.existe)
+                            activeFocusOnTab: true
+                            Keys.onReturnPressed: ativar()
+                            Keys.onSpacePressed: ativar()
+                            onClicked: ativar()
                         }
                         // ⋯ com as ações do projeto.
                         BotaoPlano {
@@ -574,6 +594,7 @@ Rectangle {
                             }
                         }
                         BotaoPlano {
+                            objectName: "remover:" + modelData.nome
                             visible: !modelData.existe
                             anchors.right: parent.right
                             anchors.rightMargin: 6

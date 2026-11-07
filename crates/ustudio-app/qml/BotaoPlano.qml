@@ -27,6 +27,10 @@ Item {
     // Botão na borda direita de um painel: a dica abre à esquerda (à
     // direita sairia do painel e ficaria cortada).
     property bool dicaEsquerda: false
+    // Teclado (M38): o Tab alcança e o Enter/Espaço ativam como o clique.
+    activeFocusOnTab: true
+    Keys.onReturnPressed: { if (botao.enabled) botao.clicked(); }
+    Keys.onSpacePressed: { if (botao.enabled) botao.clicked(); }
 
     implicitWidth: rotulo.implicitWidth + 16
     implicitHeight: 26
@@ -38,6 +42,9 @@ Item {
         color: botao.primario
                ? (toque.pressed ? estilo.escuro(estilo.acento, 1.3) : (toque.containsMouse ? estilo.claro(estilo.acento, 1.15) : estilo.acento))
                : (toque.pressed ? estilo.claro(estilo.superficie, 1.25) : (toque.containsMouse ? estilo.superficie : botao.color))
+        // Anel do teclado: mesma borda acento dos campos focados.
+        border.color: botao.activeFocus ? estilo.acento : "transparent"
+        border.width: botao.activeFocus ? 2 : 0
         // Transição unificada (M9.3, §6): hover/pressionado deslizam.
         Behavior on color {
             ColorAnimation {
