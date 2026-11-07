@@ -57,3 +57,33 @@ O uStudio usa a moldura do seu ambiente:
 Quem define `QT_QPA_PLATFORM` ou `QT_WAYLAND_DECORATION` manda: o uStudio
 não mexe nessas variáveis. Roteiro para conferir em cada ambiente:
 [docs/teste-ambientes.md](docs/teste-ambientes.md).
+
+---
+
+## Mapa do projeto
+
+### System Overview
+uStudio: Designer visual de apps Ubuntu Touch (edita o QML de verdade), CLI de inspeção/edição/verificação, app de consulta de exemplo, emulador Lomiri em VM, empacotamento `.deb`/OpenStore e PoCs do canvas. Motor em `crates/ustudio-core`, superfícies em `crates/ustudio-app` (Designer) e `crates/ustudio-cli` (CLI), contratos de dados em `catalog` (paleta), `consulta` (hexagramas) e `rules` (validação de estilo).
+
+### Subdirectories & System Boundaries
+- Workspace Rust: [crates](./crates/README.md) — `ustudio-core` (motor), `ustudio-cli` (CLI), `ustudio-app` (Designer), `ustudio-consulta` (app de consulta).
+- Paleta de componentes: [catalog](./catalog/README.md) — 48 contratos `*.toml`, um por componente QML.
+- Dataset de consulta: [consulta](./consulta/README.md) — `hexagramas.toml`, 64 hexagramas.
+- Regras de estilo: [rules](./rules/README.md) — 5 `*.toml` consumidos por `style_rules.rs`.
+- Distribuição: [packaging](./packaging/README.md) — `.deb` (`deb`) e OpenStore (`openstore`).
+- Provas de conceito: [poc](./poc/README.md) — `app` (canvas Rust↔QML), `canvas` (fixtures), `emulator` (harness QEMU).
+- Spec do produto: [doc](./doc/README.md) — documentação humana (fora do contrato de código).
+
+### Global Invariants
+- O motor nunca recusa propriedade desconhecida; quem filtra é o painel.
+- Staging do canvas é por processo e versionado; originais fora da amostra nunca são alterados sem hash antes/depois.
+- Arquivo QML quebrado trava a sessão de edição até correção externa.
+- `VER_APP == VER_CLI` ou o empacotamento aborta.
+- `ustudio check` verde (zero avisos) é o que "pronto para a OpenStore" significa.
+
+### Global Side Effects
+- Escrita de `.qml`, staging em `/tmp`/`$XDG_RUNTIME_DIR`, overlays QEMU, pacotes em `dist/`.
+- Processos gerados: QEMU/KVM, SSH no convidado, `clickable`, janelas Qt.
+
+### System Verification
+- Run: `cargo test`

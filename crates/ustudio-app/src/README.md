@@ -1,0 +1,68 @@
+# ustudio-app/src
+
+## Overview
+Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão de edição com desfazer global, ~150 invokables da ponte `PonteRust` para o QML, pontes satélite por painel, geradores de vínculo (`stage/geradores.rs`), emulador/dispositivos QEMU, empacotar/rodar, console e processos. `main.rs` abre a janela; `stage.rs` é o núcleo do canvas; `sessao.rs` é dona dos textos.
+
+## Interface
+- [stage.rs:EstadoCanvas](stage.rs) — estado do canvas (origem + textos + mapa chave→rótulo)
+- [stage.rs:Projetos](stage.rs) — `novo`, `reter`, `tomar`, `medir_todas`, `tem`
+- [stage.rs:destino](stage.rs) — base do staging versionado (`$USTUDIO_STAGING` ou `pasta_privada/canvas`)
+- [stage.rs:pasta_privada](stage.rs) — `$XDG_RUNTIME_DIR/ustudio-<pid>` (só usuário+janela)
+- [stage.rs:preparar](stage.rs) — copia o app, instrumenta e gera `Host.qml`
+- [stage.rs:arvore_em / arvore](stage.rs) — `Vec<NoArvore>` do canvas
+- [stage.rs:busca_em / busca](stage.rs) — `Vec<Achado>` / JSON de busca
+- [stage.rs:tema_*](stage.rs) — `tema_cores`, `tema_criar`, `tema_renomear`, `tema_definir`, `tema_paleta_*`, `tema_base`, `definir_base`
+- [stage.rs:inserir / inserir_cascata_em / mover_em](stage.rs) — edições estruturais via `EditOp`
+- [stage.rs:codigo_*](stage.rs) — `codigo_ler`, `codigo_ler_pagina`, `codigo_linha`, `codigo_objeto`, `codigo_salvar`, `codigo_arquivo`
+- [stage.rs:conferir / desfazer / refazer](stage.rs) — verificação e histórico do canvas
+- [stage/geradores.rs:vincular_estado_em](stage/geradores.rs) — gerador de vínculo de estado
+- [stage/geradores.rs:vincular_transicao_em](stage/geradores.rs) — gerador de transição
+- [stage/geradores.rs:vincular_chave_em / chaves_em / chaves](stage/geradores.rs) — vínculos e lista de chaves
+- [stage/geradores.rs:vincular_persistencia_em](stage/geradores.rs) — gerador de persistência
+- [stage/geradores.rs:vincular_requisicao_em / requisicoes_em](stage/geradores.rs) — gerador de requisição
+- [stage/geradores.rs:vincular_outbox_em / outboxes_em](stage/geradores.rs) — gerador de outbox
+- [stage/geradores.rs:vincular_sincronia_em / vincular_conexao_em](stage/geradores.rs) — geradores de sincronia/conexão
+- [stage/geradores.rs:vincular_playback_em / vincular_telemetria_em](stage/geradores.rs) — geradores de mídia/telemetria
+- [stage/geradores.rs:vincular_camera_em / vincular_bluetooth_em / vincular_haptico_em / vincular_gesto_em](stage/geradores.rs) — geradores de sensores
+- [sessao.rs:SessaoEdicao](sessao.rs) — `abrir`, `editar`, `substituir`, `criar`, `apagar`, `renomear`, `desfazer`, `refazer`, `observar`, `trava`
+- [sessao.rs:ErroSessao](sessao.rs) — `Travado`, `NadaADesfazer`, `NadaARefazer`, `Edicao`, `Disco`
+- [sessao.rs:Observado](sessao.rs) — `Igual`, `Mudou`, `Quebrou`
+- [bridge.rs:ponte](bridge.rs) — módulo da ponte principal `RustQt`
+- [bridge.rs:PonteRust](bridge.rs) — QObject com os invokables do Designer (`abrir_pagina`, `inserir`, `definir`, `rodar`, `empacotar`, `tema_*`, `arvore`, `destacar_*`, …)
+- [ponte_amb.rs:PonteAmbienteRust](ponte_amb.rs) — `verificar`, `telemetria_projetos`
+- [ponte_conf.rs:PonteConfigRust](ponte_conf.rs) — `ler`, `valor`, `definir`
+- [ponte_cons.rs:PonteConsoleRust](ponte_cons.rs) — `ler`, `ler_empacotar`, `ler_convidado`, `ir_para`, `processos_*`, `shell_*`
+- [ponte_disp.rs:PonteDispositivosRust](ponte_disp.rs) — ponte do painel Dispositivos
+- [ponte_inicio.rs:PonteInicioRust](ponte_inicio.rs) — `recentes`, `esquecer`, `lixeira`, `miniatura`, `escolher_pasta`
+- [ambiente.rs:verificar](ambiente.rs) — checagens do host (`Fatos -> Vec<Item>`)
+- [ambiente.rs:QEMU_MINIMO / DISCO_MINIMO_GB](ambiente.rs) — `(9, 0)` / `8`
+- [configuracao.rs:Configuracao](configuracao.rs) — `carregar_em`, `definir`, `valor_da`, `ram_cpus`
+- [configuracao.rs:FAIXA_RAM_MB / FAIXA_CPUS / FAIXA_COLUNA / GPUS](configuracao.rs) — `1024..=16384` / `1..=16` / `200..=900` / `virgl, software`
+- [dispositivos.rs:Dispositivo](dispositivos.rs) — `listar_em`, `ligar_em`, `parar_em`, `args_qemu`, `apagar_em`
+- [dispositivos.rs:transicao / estado_nome](dispositivos.rs) — máquina `Estado` × `Evento`
+- [empacotar.rs:empacotar_em / gerar_manifestos_em](empacotar.rs) — empacota via clickable
+- [rodar.rs:rodar_em / checar_tudo](rodar.rs) — roda o app no emulador
+- [console.rs:ler_cauda / executar_no_convidado](console.rs) — cauda de log e shell no convidado
+- [processos.rs:listar_em / reexecutar_com_teto](processos.rs) — registro de processos com teto
+- [projeto.rs:criar / abrir / marcar_inicial](projeto.rs) — criação/abertura (`MODELOS`, `PAGINA_INICIAL`)
+- [recentes.rs:tocar_em / remover_em / MAXIMO](recentes.rs) — recentes (teto 10)
+- [notificacoes.rs:Centro](notificacoes.rs) — `notificar`, `dispensar`, `linhas` (teto 200)
+- [observar.rs:verificar / Veredito](observar.rs) — observador de mudanças externas
+- [localidade.rs:Localidade](localidade.rs) — `nova`, `ativar`, `traduzir` (`IDIOMA_PADRAO = "pt-BR"`)
+- [sessao.rs:trava](sessao.rs) — trava de arquivo quebrado
+
+## Invariants
+- Arquivo quebrado trava tudo: `ErroSessao::Travado { onde }` bloqueia edições até corrigir fora do Designer ([sessao.rs:ErroSessao](sessao.rs)).
+- Desfazer atravessa arquivos em ordem global; edição nova zera o refazer ([sessao.rs:SessaoEdicao](sessao.rs)).
+- Staging é por processo (`ustudio-<pid>`, `v<N>`); `USTUDIO_STAGING` isola instâncias e pastas de PIDs mortos são limpas ([stage.rs:pasta_privada](stage.rs)).
+- Limites: `TETO_PASSOS = 200` ([stage.rs:TETO_PASSOS](stage.rs)), `TETO_HISTORICO = 200` ([notificacoes.rs:TETO_HISTORICO](notificacoes.rs)), `TETO_LEITURA = 500` ([console.rs:TETO_LEITURA](console.rs)), recentes `MAXIMO = 10` ([recentes.rs:MAXIMO](recentes.rs)); RAM/CPUs validados contra `FAIXA_RAM_MB`/`FAIXA_CPUS` ([configuracao.rs:FAIXA_RAM_MB](configuracao.rs)).
+- QEMU mínimo `(9, 0)` e disco mínimo 8 GB ([ambiente.rs:QEMU_MINIMO](ambiente.rs)); `transicao` rege `Estado` × `Evento` dos dispositivos ([dispositivos.rs:transicao](dispositivos.rs)).
+- Erros de E/S e edição viram `Result<_, String>`/`ErroSessao::Disco`, nunca pânico no caminho do usuário.
+
+## Side Effects
+- Disco: lê/grava `.qml` do projeto, `canvas` versionado em `/tmp`/`$XDG_RUNTIME_DIR`, histórico de console, registro de processos, recentes, miniaturas, overlays QEMU, imagens de emulador, manifestos clickable.
+- Processos/rede: gera QEMU (`args_qemu`), SSH no convidado (`executar_no_convidado`), downloads de imagem (`baixar_iniciar_em`), QMP/VNC, `clickable`, abertura de pasta/janela.
+- QML gerado: instrumentação injeta marcadores e `Host.qml` no staging.
+
+## Verification
+- Run: `cargo test`
