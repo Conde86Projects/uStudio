@@ -136,11 +136,6 @@ pub mod ponte {
             framework: QString,
         ) -> QString;
 
-        /// Comprime o projeto aberto em `.click` (M33.2:
-        /// `"ok|caminho|bytes|arquivos"` ou `"erro: …"`).
-        #[qinvokable]
-        fn comprimir_click(self: Pin<&mut Self>, destino: QString) -> QString;
-
         /// Cria a cor (`"ok|nome"` ou `"erro: …"`).
         #[qinvokable]
         fn tema_criar(self: Pin<&mut Self>, nome: QString, valor: QString) -> QString;
@@ -1784,30 +1779,6 @@ impl ponte::Ponte {
                     };
                     match crate::empacotar::gerar_manifestos_em(&raiz, &meta) {
                         Ok(nomes) => format!("ok|{}", nomes.join(",")),
-                        Err(e) => e,
-                    }
-                }
-                None => "erro: sem raiz do projeto".to_string(),
-            },
-            None => "erro: sessão de edição ausente".to_string(),
-        };
-        QString::from(&r)
-    }
-
-    /// Comprime o projeto aberto em `.click` (M33.2): audita, comprime e
-    /// grava de forma atômica; erro em português.
-    pub fn comprimir_click(self: Pin<&mut Self>, destino: QString) -> QString {
-        let r = match crate::stage::PRONTO.get().and_then(|m| m.lock().ok()) {
-            Some(guarda) => match guarda.origem.parent().map(std::path::Path::to_path_buf) {
-                Some(raiz) => {
-                    let para = std::path::PathBuf::from(String::from(&destino));
-                    match crate::empacotar::comprimir_click_em(&raiz, &para) {
-                        Ok(resumo) => format!(
-                            "ok|{}|{}|{}",
-                            resumo.caminho.display(),
-                            resumo.bytes,
-                            resumo.arquivos
-                        ),
                         Err(e) => e,
                     }
                 }

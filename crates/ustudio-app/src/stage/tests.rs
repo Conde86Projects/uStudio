@@ -12059,3 +12059,51 @@ fn cor_de_fundo_do_campo_de_texto() {
     assert_eq!(std::fs::read_to_string(&arq).unwrap(), antes);
 }
 
+
+/// `font { italic: … }` em bloco vale como `font.italic`: o painel lê de
+/// dentro e o Estilo troca dentro do bloco (gravava `font.italic` de novo
+/// fora dele: "Property value set multiple times").
+#[test]
+fn fonte_em_bloco() {
+    use ustudio_core::catalog::Catalogo;
+    let cat = Catalogo::carregar(&PathBuf::from(super::CATALOGO)).expect("catálogo do repo");
+    let doc = doc_de(concat!(
+        "import QtQuick 2.12\nimport Lomiri.Components 1.3\nItem {\n",
+        "    Label {\n        id: rotulo\n        font {\n            italic: true\n        }\n    }\n}\n"
+    ));
+    let obj = doc.por_id("rotulo").expect("id");
+    let linha = super::painel_do_objeto(&cat, &doc, obj)
+        .into_iter()
+        .find(|p| p.nome == "font.italic")
+        .expect("font.italic");
+    assert_eq!((linha.forma.as_str(), linha.atual.as_str()), ("literal", "true"));
+    let (alvo, nome) = super::alvo_ancora(&doc, obj, "font.italic").expect("alvo");
+    assert_eq!(nome, "italic");
+    assert_ne!(alvo, doc.referencia(obj), "grava dentro do bloco");
+    // Sem bloco, segue em linha (`font.bold: true` é QML válido).
+    let solto = doc_de("import QtQuick 2.12\nItem {\n    Text {\n        id: t\n    }\n}\n");
+    let t = solto.por_id("t").expect("id");
+    assert_eq!(super::alvo_ancora(&solto, t, "font.bold"), Some((solto.referencia(t), "font.bold".to_string())));
+}
+
+
+/// Cada edição faz uma cópia nova do canvas (`vN`) na pasta da RAM; só a
+/// atual e a anterior (que o canvas pode estar soltando) ficam — antes
+/// nenhuma saía e uma sessão longa enchia o `/run/user`.
+#[test]
+fn canvas_guarda_so_duas_versoes() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("versoes-do-canvas"));
+    let chave = estado.todos.iter().find(|i| i.id.as_deref() == Some("emailField")).unwrap().chave.clone();
+    for texto in ["Um", "Dois", "Tres", "Quatro"] {
+        super::definir_em(&mut estado, &chave, "placeholderText", texto).expect("grava");
+    }
+    let v = estado.versao;
+    let pasta = |n: u32| Path::new(destino()).join(format!("v{n}"));
+    assert!(pasta(v).join("Host.qml").is_file(), "atual");
+    assert!(pasta(v - 1).join("Host.qml").is_file(), "anterior");
+    for velha in 1..v - 1 {
+        assert!(!pasta(velha).exists(), "v{velha} devia ter saído (atual v{v})");
+    }
+}
+

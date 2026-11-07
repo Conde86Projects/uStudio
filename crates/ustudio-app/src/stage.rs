@@ -1443,6 +1443,11 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<u64, String> {
     let base = base_ver_em(estado).unwrap_or_default();
     gerar_host(&versao_dir, &pagina, &base)?;
     estado.versao = versao;
+    // Só a atual e a anterior (que o canvas pode estar soltando): a pasta
+    // fica na RAM e uma sessão longa a enchia.
+    if let Some(velha) = versao.checked_sub(2).filter(|v| *v > 0) {
+        let _ = std::fs::remove_dir_all(Path::new(destino()).join(format!("v{velha}")));
+    }
     estado.mapa = mapa;
     estado.alvos = alvos;
     estado.todos = todos;
@@ -3712,10 +3717,11 @@ fn so_em_de(texto: &str) -> &'static str {
 
 /// Posição atual pelas âncoras (`h`, `v`): esquerda/centro/direita/
 /// preencher e topo/meio/base; vazio sem âncora no eixo.
-/// Filhos que agrupam propriedades do objeto: o bloco `anchors { … }`
-/// (o parser o lê como filho do tipo `anchors`) e o `StyleHints { … }`
-/// do Lomiri (dicas para o estilo do tema, como a cor de fundo).
-const GRUPOS: &[&str] = &["anchors", "StyleHints"];
+/// Filhos que agrupam propriedades do objeto: os blocos `anchors { … }`
+/// e `font { … }` (o parser os lê como filhos de tipo minúsculo) e o
+/// `StyleHints { … }` do Lomiri (dicas para o estilo do tema, como a cor
+/// de fundo).
+const GRUPOS: &[&str] = &["anchors", "font", "StyleHints"];
 
 /// O filho-grupo `tipo` do objeto (`anchors`, `StyleHints`).
 fn bloco_de(doc: &QmlDocument, obj: usize, tipo: &str) -> Option<usize> {
@@ -3754,7 +3760,9 @@ fn alvo_ancora(
         if let Some(resto) = nome.strip_prefix(grupo).and_then(|r| r.strip_prefix('.')) {
             return match bloco_de(doc, obj, grupo) {
                 Some(bloco) => Some((doc.referencia(bloco), resto.to_string())),
-                None if *grupo == "anchors" => Some((doc.referencia(obj), nome.to_string())),
+                // Sem bloco, `anchors.x`/`font.x` em linha valem; só o
+                // `StyleHints` precisa ser criado.
+                None if *grupo != "StyleHints" => Some((doc.referencia(obj), nome.to_string())),
                 None => None,
             };
         }

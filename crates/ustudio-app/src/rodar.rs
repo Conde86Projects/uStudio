@@ -38,8 +38,13 @@ pub fn caminho_log() -> &'static str {
 /// arquivo do PID sai de cena nos dois casos em que não há o que parar.
 /// Zumbi conta como parado (está morto; só falta colher).
 pub fn parar_em(pid_arquivo: &str) -> Result<String, String> {
-    let texto = std::fs::read_to_string(pid_arquivo)
-        .map_err(|_| "nada rodando no momento".to_string())?;
+    parar_pid_em(pid_arquivo, "nada rodando no momento")
+}
+
+/// Para o processo do arquivo de PID (Rodar e Empacotar); `nada` é o erro
+/// quando não há arquivo.
+pub(crate) fn parar_pid_em(pid_arquivo: &str, nada: &str) -> Result<String, String> {
+    let texto = std::fs::read_to_string(pid_arquivo).map_err(|_| nada.to_string())?;
     let pid: u32 = texto
         .trim()
         .parse()
@@ -49,7 +54,7 @@ pub fn parar_em(pid_arquivo: &str) -> Result<String, String> {
         return Err(format!("já parou (processo {pid} morto)"));
     }
     // Solta o PID antes do sinal: o vigia vê que não é mais dele e não
-    // avisa "fechou" de um app parado de propósito.
+    // avisa o fim de um processo parado de propósito.
     let _ = std::fs::remove_file(pid_arquivo);
     let devolver = || {
         let _ = std::fs::write(pid_arquivo, pid.to_string());
@@ -148,7 +153,7 @@ fn pid_vivo() -> Option<u32> {
 }
 
 /// PID do arquivo, se o processo ainda vive (zumbi conta como morto).
-fn pid_vivo_em(pid_arquivo: &str) -> Option<u32> {
+pub(crate) fn pid_vivo_em(pid_arquivo: &str) -> Option<u32> {
     let texto = std::fs::read_to_string(pid_arquivo).ok()?;
     let pid: u32 = texto.trim().parse().ok()?;
     (!processo_morto(pid)).then_some(pid)
@@ -160,33 +165,51 @@ static FECHOU: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 /// Estado do Rodar para a tela: `"rodando"`, `"fechou|código|cauda"` (uma
 /// vez, depois que o app fecha) ou `""` (nada rodando).
 pub fn estado() -> String {
-    if pid_vivo().is_some() {
-        return "rodando".to_string();
-    }
-    FECHOU
-        .lock()
-        .ok()
-        .and_then(|mut f| f.take())
-        .unwrap_or_default()
+    estado_em(pid_arquivo(), &FECHOU, "rodando")
 }
 
-/// Espera o app terminar (colhe o processo, sem zumbi): limpa o PID,
-/// registra o fim e deixa o aviso para a tela.
-fn vigiar(mut filho: std::process::Child) {
+/// Estado de um despacho (Rodar, Empacotar): `vivo` enquanto o PID vive,
+/// depois o aviso do fim uma vez, depois `""`.
+pub(crate) fn estado_em(
+    pid_arquivo: &str,
+    aviso: &std::sync::Mutex<Option<String>>,
+    vivo: &str,
+) -> String {
+    if pid_vivo_em(pid_arquivo).is_some() {
+        return vivo.to_string();
+    }
+    aviso.lock().ok().and_then(|mut f| f.take()).unwrap_or_default()
+}
+
+/// Espera o app terminar (colhe o processo, sem zumbi).
+fn vigiar(filho: std::process::Child) {
+    vigiar_em(filho, pid_arquivo(), log_arquivo(), &FECHOU, "fechou");
+}
+
+/// Espera o processo terminar (colhe, sem zumbi): limpa o PID, registra o
+/// fim e deixa o aviso `rotulo|código|cauda` para a tela. Parado pelo
+/// ■ Parar (o PID já não é dele): nada a avisar.
+pub(crate) fn vigiar_em(
+    mut filho: std::process::Child,
+    pid_arquivo: &'static str,
+    log: &'static str,
+    aviso: &'static std::sync::Mutex<Option<String>>,
+    rotulo: &'static str,
+) {
     let pid = filho.id();
     std::thread::spawn(move || {
         let codigo = filho.wait().ok().and_then(|s| s.code()).unwrap_or(143);
-        let ainda_nosso = std::fs::read_to_string(pid_arquivo())
+        let ainda_nosso = std::fs::read_to_string(pid_arquivo)
             .map(|t| t.trim() == pid.to_string())
             .unwrap_or(false);
         if !ainda_nosso {
-            return; // parado pelo ■ Parar (ou trocado): nada a avisar
+            return;
         }
-        let _ = std::fs::remove_file(pid_arquivo());
-        let cauda = ultimas_linhas(log_arquivo(), 1);
+        let _ = std::fs::remove_file(pid_arquivo);
+        let cauda = ultimas_linhas(log, 1);
         crate::processos::concluir_rodando(codigo, &cauda);
-        if let Ok(mut f) = FECHOU.lock() {
-            *f = Some(format!("fechou|{codigo}|{cauda}"));
+        if let Ok(mut f) = aviso.lock() {
+            *f = Some(format!("{rotulo}|{codigo}|{cauda}"));
         }
     });
 }

@@ -152,6 +152,10 @@ pub fn instalar_click_em(ssh_bin: &str, porta: u16, click: &Path) -> Result<Stri
         .and_then(|h| h.iter().find(|(_, v)| v.get("desktop").is_some()).map(|(k, _)| k.clone()))
         .ok_or("instalou, mas o manifesto não tem hook com desktop para abrir")?;
     let app_id = format!("{nome}_{app}_{versao}");
+    // Vira comando no shell do emulador: só o alfabeto de nomes de click.
+    if !app_id.chars().all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c)) {
+        return Err(format!("instalou, mas o app tem nome inválido para abrir: {app_id}"));
+    }
     let abriu = std::process::Command::new(ssh_bin)
         .args(args_ssh(porta))
         .arg(format!("lomiri-app-launch {app_id}"))
@@ -375,6 +379,27 @@ mod testes {
         assert!(chamadas.contains("lomiri-app-launch meuapp.eu_meuapp_1.0.0"), "{chamadas}");
         super::instalar_click_em(ssh.to_str().expect("texto"), 22201, &base.join("x.txt")).expect_err(".click");
         super::instalar_click_em(ssh.to_str().expect("texto"), 22201, &base.join("falta.click")).expect_err("ausente");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// O app-id vem do manifesto do `.click` e vira comando no shell do
+    /// emulador: nome com `;` ou espaço recusa sem rodar nada lá.
+    #[test]
+    fn click_com_nome_perigoso_nao_abre() {
+        let base = std::env::temp_dir().join(format!("ustudio-click-mau-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta");
+        let ssh = base.join("ssh");
+        crate::teste_util::executavel(&ssh, &format!(
+            "#!/bin/sh\necho \"$@\" >> '{log}'\ncase \"$*\" in\n  *pkcon*) cat > /dev/null; echo '{{\"name\": \"x; rm -rf ~\", \"version\": \"1\", \"hooks\": {{\"a\": {{\"desktop\": \"d\"}}}}}}';;\n  *) echo abriu;;\nesac\n",
+            log = base.join("chamadas").display()
+        ));
+        let click = base.join("mau.click");
+        std::fs::write(&click, b"x").expect("click");
+        let e = super::instalar_click_em(ssh.to_str().expect("texto"), 22201, &click).expect_err("recusa");
+        assert!(e.contains("nome inválido"), "{e}");
+        let chamadas = std::fs::read_to_string(base.join("chamadas")).expect("chamadas");
+        assert!(!chamadas.contains("lomiri-app-launch"), "{chamadas}");
         let _ = std::fs::remove_dir_all(&base);
     }
 
