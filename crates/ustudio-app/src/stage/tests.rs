@@ -11987,3 +11987,39 @@ fn icone_do_botao_importa_e_vincula() {
     assert!(texto.contains(&format!("iconSource: \"../../assets/{nome}\"")), "{texto}");
 }
 
+
+/// A página raiz é posta na tela pelo PageStack: margem, posição e
+/// tamanho nela brigam com ele (margem 20 encolhia a página e a jogava
+/// para a direita). O painel só mostra essas linhas na raiz quando já há
+/// algo gravado, para o ↺ poder tirar.
+#[test]
+fn pagina_raiz_sem_margem_posicao_nem_tamanho() {
+    use ustudio_core::catalog::Catalogo;
+    let cat = Catalogo::carregar(&PathBuf::from(super::CATALOGO)).expect("catálogo do repo");
+    let nomes = |fonte: &str, id: &str| -> Vec<String> {
+        let doc = doc_de(fonte);
+        let obj = doc.por_id(id).expect("id");
+        super::painel_do_objeto(&cat, &doc, obj).into_iter().map(|p| p.nome).collect()
+    };
+    let limpa = concat!(
+        "import QtQuick 2.12\nimport Lomiri.Components 1.3\nPage {\n    id: pagina\n",
+        "    Column {\n        id: coluna\n    }\n}\n"
+    );
+    let raiz = nomes(limpa, "pagina");
+    for n in ["anchors.margins", "anchors.topMargin", "posicao", "width", "height"] {
+        assert!(!raiz.iter().any(|x| x == n), "{n} na página raiz: {raiz:?}");
+        assert!(nomes(limpa, "coluna").iter().any(|x| x == n), "{n} sumiu da coluna");
+    }
+    assert!(raiz.iter().any(|x| x == "visible"), "{raiz:?}");
+    // Já gravado na raiz: a linha volta, para o ↺ tirar.
+    let suja = concat!(
+        "import QtQuick 2.12\nimport Lomiri.Components 1.3\nPage {\n    id: pagina\n",
+        "    anchors.centerIn: parent\n    anchors.margins: units.gu(20)\n    width: 10\n}\n"
+    );
+    let raiz = nomes(suja, "pagina");
+    for n in ["anchors.margins", "posicao", "width"] {
+        assert!(raiz.iter().any(|x| x == n), "{n} gravado sumiu: {raiz:?}");
+    }
+    assert!(!raiz.iter().any(|x| x == "height"), "{raiz:?}");
+}
+

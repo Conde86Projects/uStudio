@@ -33,7 +33,7 @@ Linhas do tipo `id` (Área de dispensa do Diálogo e do Balão, Alvo da seta do 
 
 ## Seções de todo objeto
 
-Valem para qualquer componente com tela e não se repetem nas tabelas abaixo. Peças sem tela (sensores, GPS, Áudio, Câmera, Bluetooth, Par de Conteúdo, Efeito háptico, Efeito do tema e Ponto de toque) não são `Item` e não têm estas seções: o catálogo marca cada uma com `visual = false`.
+Valem para qualquer componente com tela e não se repetem nas tabelas abaixo. Peças sem tela (sensores, GPS, Áudio, Câmera, Bluetooth, Par de Conteúdo, Efeito háptico, Efeito do tema e Ponto de toque) não são `Item` e não têm estas seções: o catálogo marca cada uma com `visual = false`. Na página raiz (`Page` no topo do arquivo), Margens, Posição no pai, Largura e Altura só aparecem se já estiverem gravadas, para o ↺ poder tirar: quem põe a página na tela é o PageStack, e esses valores brigam com ele (margem 20 encolhe a página e a joga para a direita).
 
 | Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
 |---|---|---|---|---|---|---|

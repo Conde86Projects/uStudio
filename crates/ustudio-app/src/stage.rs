@@ -3432,6 +3432,21 @@ fn painel_do_objeto(
     };
     linhas.sort_by_key(|p| posto(&p.secao));
     let todas = props_com_ancoras(doc, obj);
+    // A página raiz é posta na tela pelo PageStack: margem, posição e
+    // tamanho nela brigam com ele. Só aparecem já gravados (para o ↺).
+    if obj == doc.root && objeto.type_name == "Page" {
+        let eh_margem =
+            |n: &str| n.starts_with("anchors.") && (n.ends_with("Margin") || n.ends_with("margins"));
+        let gravada = |quer: &dyn Fn(&str) -> bool| todas.iter().any(|(n, _)| quer(n));
+        let margem = gravada(&eh_margem);
+        let posicao = gravada(&|n| ANCORAS.contains(&n));
+        linhas.retain(|l| match l.nome.as_str() {
+            "posicao" => posicao,
+            "width" | "height" => gravada(&|n| n == l.nome),
+            n if eh_margem(n) => margem,
+            _ => true,
+        });
+    }
     // Campo que guarda o id de outro objeto: os ids da página, menos o dele.
     let mut ids: Vec<String> = (0..doc.objects.len())
         .filter(|o| *o != obj)
