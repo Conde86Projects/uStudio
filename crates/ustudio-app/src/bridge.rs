@@ -25,6 +25,8 @@ pub mod ponte {
         #[qproperty(QString, paginas)]
         /// Página aberta (só o arquivo).
         #[qproperty(QString, pagina_atual)]
+        /// Página inicial do projeto (`initialPage`, só o arquivo; `""` sem).
+        #[qproperty(QString, pagina_inicial)]
         type Ponte = super::PonteRust;
 
         /// Chegou aviso (`"id|nivel|origem|texto"`): a UI mostra o banner.
@@ -411,7 +413,11 @@ pub mod ponte {
         #[qinvokable]
         fn componentes_projeto(self: Pin<&mut Self>) -> QString;
 
-        /// Componente: `acao` = criar, abrir ou apagar (`"ok|Arq.qml"`, o
+        /// Renomeia o componente e cada uso dele: `"ok|Novo.qml"`.
+        #[qinvokable]
+        fn renomear_componente(self: Pin<&mut Self>, nome: QString, novo: QString) -> QString;
+
+        /// Componente: `acao` = criar, abrir, duplicar ou apagar (`"ok|Arq.qml"`, o
         /// aberto depois) ou quem_usa (lista separada por vírgula).
         #[qinvokable]
         fn componente(self: Pin<&mut Self>, acao: QString, nome: QString) -> QString;
@@ -677,13 +683,14 @@ pub struct PonteRust {
     erro_inicial: QString,
     paginas: QString,
     pagina_atual: QString,
+    pagina_inicial: QString,
 }
 
 impl Default for PonteRust {
     fn default() -> Self {
         // Sem pagina_url() aqui: o guarda já está preso (Mutex não
         // é reentrante; travar de novo no mesmo fio = deadlock).
-        let (pagina, versao, paginas, pagina_atual) =
+        let (pagina, versao, paginas, pagina_atual, pagina_inicial) =
             match crate::stage::PRONTO.get().and_then(|m| m.lock().ok()) {
                 Some(estado) => {
                     let pagina = format!(
@@ -705,16 +712,18 @@ impl Default for PonteRust {
                             estado.versao as i32,
                             QString::from(&projeto.paginas.join("\n")),
                             QString::from(&atual),
+                            QString::from(&inicial_de(&projeto)),
                         ),
                         None => (
                             QString::from(&pagina),
                             estado.versao as i32,
                             QString::from(""),
                             QString::from(&atual),
+                            QString::from(""),
                         ),
                     }
                 }
-                None => (QString::from(""), 0, QString::from(""), QString::from("")),
+                None => (QString::from(""), 0, QString::from(""), QString::from(""), QString::from("")),
             };
         let erro_inicial = ERRO_INICIAL.get().map(String::as_str).unwrap_or_default();
         PonteRust {
@@ -723,8 +732,18 @@ impl Default for PonteRust {
             erro_inicial: QString::from(erro_inicial),
             paginas,
             pagina_atual,
+            pagina_inicial,
         }
     }
+}
+
+/// A página que o Designer abre primeiro: a marcada com ⌂ ou a primeira.
+fn inicial_de(projeto: &crate::projeto::Projeto) -> String {
+    projeto
+        .home
+        .clone()
+        .or_else(|| projeto.paginas.first().cloned())
+        .unwrap_or_default()
 }
 
 /// Raiz do projeto: a origem é a pasta `qml`.
@@ -862,7 +881,7 @@ impl ponte::Ponte {
     }
 
     /// Marca a página inicial (`"ok"` ou `"erro: …"`).
-    pub fn marcar_inicial(self: Pin<&mut Self>, nome: QString) -> QString {
+    pub fn marcar_inicial(mut self: Pin<&mut Self>, nome: QString) -> QString {
         let nome = String::from(&nome);
         let raiz = match crate::stage::PRONTO
             .get()
@@ -873,7 +892,10 @@ impl ponte::Ponte {
             None => return QString::from("erro: sessão de edição ausente"),
         };
         match crate::projeto::marcar_inicial(&raiz, &nome) {
-            Ok(()) => QString::from("ok"),
+            Ok(()) => {
+                recarregar_lista(self.as_mut());
+                QString::from("ok")
+            }
             Err(e) => QString::from(&format!("erro: {e}")),
         }
     }
@@ -1103,6 +1125,20 @@ impl ponte::Ponte {
     /// Os componentes do projeto, um por linha.
     pub fn componentes_projeto(self: Pin<&mut Self>) -> QString {
         QString::from(&crate::stage::componentes())
+    }
+
+    /// Renomeia o componente e cada uso dele: `"ok|Novo.qml"`.
+    pub fn renomear_componente(mut self: Pin<&mut Self>, nome: QString, novo: QString) -> QString {
+        let era_aberto = *self.pagina_atual() == nome;
+        let r = crate::stage::renomear_componente(&String::from(&nome), &String::from(&novo));
+        if let Some(para) = r.strip_prefix("ok|") {
+            recarregar(self.as_mut());
+            recarregar_lista(self.as_mut());
+            if era_aberto {
+                self.as_mut().set_pagina_atual(QString::from(para));
+            }
+        }
+        QString::from(&r)
     }
 
     /// Cria, abre ou apaga o componente; ou diz quem o usa.
@@ -2125,7 +2161,7 @@ impl ponte::Ponte {
 
 /// Relê a lista de páginas do disco (criar/apagar/olhar mudam ela).
 fn recarregar_lista(mut ponte: Pin<&mut ponte::Ponte>) {
-    let (paginas, atual) = match crate::stage::PRONTO
+    let (paginas, atual, inicial) = match crate::stage::PRONTO
         .get()
         .and_then(|m| m.lock().ok())
         .and_then(|estado| {
@@ -2142,11 +2178,12 @@ fn recarregar_lista(mut ponte: Pin<&mut ponte::Ponte>) {
         })
         .and_then(|(raiz, atual)| crate::projeto::abrir(&raiz).ok().map(|p| (p, atual)))
     {
-        Some((projeto, atual)) => (projeto.paginas.join("\n"), atual),
+        Some((projeto, atual)) => (projeto.paginas.join("\n"), atual, inicial_de(&projeto)),
         None => return,
     };
     ponte.as_mut().set_paginas(QString::from(&paginas));
     ponte.as_mut().set_pagina_atual(QString::from(&atual));
+    ponte.as_mut().set_pagina_inicial(QString::from(&inicial));
 }
 
 /// Resultado da instalação do `.click` (T5), lido uma vez pela tela.

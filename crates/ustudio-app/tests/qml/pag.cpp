@@ -60,6 +60,10 @@ int main(int argc, char **argv) {
         return 1;
     }
     QObject *raiz = view.rootObject();
+    // A inicial tem o ⌂ em destaque; o ⌂ de outra página troca a marca.
+    relatar("inicial-marcada", chamar(raiz, "iniciais"), "LoginPage.qml");
+    clicar(raiz, QString::fromUtf8("⌂"), 1);
+    relatar("inicial-troca", chamar(raiz, "estado") + chamar(raiz, "iniciais"), "inicial Sobre.qml|LoginPage.qml|Sobre.qml");
     clicar(raiz, QString::fromUtf8("⧉"));
     relatar("duplicar", chamar(raiz, "estado"), "duplicar LoginPage.qml|LoginPageCopia.qml|");
     clicar(raiz, QString::fromUtf8("×"), 1);
@@ -81,6 +85,24 @@ int main(int argc, char **argv) {
     if (campo) campo->setProperty("text", "Novo");
     clicar(raiz, "+");
     relatar("comp-criar", chamar(raiz, "estado"), "criar Novo|Novo.qml|");
+    clicar(raiz, QString::fromUtf8("⧉"), 0);
+    relatar("comp-duplicar", chamar(raiz, "estado"), "duplicar Cartao.qml|CartaoCopia.qml|");
+    // ✎ abre o campo com o nome; Enter renomeia.
+    clicar(raiz, QString::fromUtf8("✎"), 1);
+    QList<QQuickItem *> itens;
+    juntar(qobject_cast<QQuickItem *>(raiz), itens);
+    QQuickItem *campoNome = nullptr;
+    for (QQuickItem *i : itens)
+        if (i->isVisible() && QString(i->metaObject()->className()).contains("TextInput")
+            && i->property("text").toString() == "Rodape")
+            campoNome = i;
+    if (campoNome) {
+        campoNome->setProperty("text", "Base");
+        QMetaObject::invokeMethod(campoNome, "accepted");
+        QTest::qWait(30);
+    }
+    relatar("comp-renomear", (campoNome ? QString() : QString("sem campo|")) + chamar(raiz, "estado"),
+            "renomear Rodape.qml Base|CartaoCopia.qml|");
     clicar(raiz, QString::fromUtf8("Páginas"));
     clicar(raiz, "Sobre");
     relatar("volta-paginas", chamar(raiz, "estado"), "abrir_pagina Sobre.qml|Sobre.qml|");

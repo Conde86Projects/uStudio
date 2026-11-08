@@ -133,7 +133,7 @@ Contraste: **sem valor oficial** de razão de contraste. O uStudio usa WCAG AA (
 - Regra geral: **quanto mais frequente, mais rápida; quanto mais disruptiva, mais lenta**.
 - Curvas: `LomiriAnimation.StandardEasing` para animações disparadas pelo usuário. `StandardEasingReverse` só em par com a primeira (ex.: algo que volta) e **nunca** para introduzir objeto ou tela nova. Os parâmetros das curvas não têm valor oficial publicado.
 
-**No Designer:** a ação "Animar" oferece só essas cinco durações e as duas curvas, por nome. O código gerado usa as constantes (`LomiriAnimation.FastDuration`), nunca números soltos.
+**No Designer:** a função "Animar" oferece só essas cinco durações e as duas curvas, por nome. O código gerado usa as constantes (`LomiriAnimation.FastDuration`), nunca números soltos.
 
 ---
 

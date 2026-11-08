@@ -12690,3 +12690,46 @@ fn painel_componente_sem_padrao_alias_e_rotulo() {
     .collect();
     assert_eq!(sec, esperado);
 }
+
+/// Renomear componente: o arquivo muda e cada uso (`Cartao {` em páginas e
+/// componentes) passa a `Ficha {`; `CartaoGrande` e o texto "Cartao" ficam.
+/// Nome usado por página ou componente recusa; o aberto segue o nome novo.
+#[test]
+fn renomear_componente_atualiza_usos() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("renomear-comp"));
+    super::criar_componente_em(&mut estado, "Cartao").expect("cria");
+    super::criar_componente_em(&mut estado, "Lista").expect("cria");
+    let lista = estado.origem.join("components/Lista.qml");
+    let t = std::fs::read_to_string(&lista).unwrap();
+    std::fs::write(&lista, t.replacen("    height: units.gu(8)\n", "    height: units.gu(8)\n    Cartao {\n    }\n", 1)).unwrap();
+    let login = estado.origem.join("pages/LoginPage.qml");
+    let t = std::fs::read_to_string(&login).unwrap();
+    let i = t.rfind('}').unwrap();
+    std::fs::write(&login, format!("{}    Cartao{{ }}\n    CartaoGrande {{ }}\n    Label {{ text: \"Cartao\" }}\n{}", &t[..i], &t[i..])).unwrap();
+    estado.pagina = "qml/components/Cartao.qml".to_string();
+    assert!(super::renomear_componente_em(&mut estado, "Cartao", "LoginPage").is_err(), "nome de página");
+    assert!(super::renomear_componente_em(&mut estado, "Cartao", "Lista").is_err(), "nome de componente");
+    assert_eq!(super::renomear_componente_em(&mut estado, "Cartao", "Ficha").expect("renomeia"), "Ficha.qml");
+    assert!(!estado.origem.join("components/Cartao.qml").exists());
+    assert!(estado.origem.join("components/Ficha.qml").is_file());
+    let login = std::fs::read_to_string(&login).unwrap();
+    assert!(login.contains("    Ficha{ }") && login.contains("CartaoGrande {") && login.contains("text: \"Cartao\""), "{login}");
+    assert!(std::fs::read_to_string(&lista).unwrap().contains("    Ficha {"));
+    assert_eq!(estado.pagina, "qml/components/Ficha.qml", "o aberto segue");
+}
+
+/// Duplicar componente: `CartaoCopia.qml` (depois `CartaoCopia2.qml`) com o
+/// mesmo texto, e abre a cópia.
+#[test]
+fn duplicar_componente_copia() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("duplicar-comp"));
+    super::criar_componente_em(&mut estado, "Cartao").expect("cria");
+    let original = std::fs::read_to_string(estado.origem.join("components/Cartao.qml")).unwrap();
+    assert_eq!(super::duplicar_componente_em(&mut estado, "Cartao").expect("copia"), "CartaoCopia.qml");
+    assert_eq!(std::fs::read_to_string(estado.origem.join("components/CartaoCopia.qml")).unwrap(), original);
+    assert_eq!(estado.pagina, "qml/components/CartaoCopia.qml");
+    assert_eq!(super::duplicar_componente_em(&mut estado, "Cartao").expect("de novo"), "CartaoCopia2.qml");
+    assert!(super::duplicar_componente_em(&mut estado, "Nada").is_err());
+}

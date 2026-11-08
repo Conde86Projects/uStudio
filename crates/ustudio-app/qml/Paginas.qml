@@ -26,6 +26,21 @@ Column {
     property bool emComponentes: false
     property var listaComp: []
 
+    function renomearComp(nome, novo) {
+        if (novo === "" || novo + ".qml" === nome) {
+            editando = "";
+            return;
+        }
+        var r = ponte.renomear_componente(nome, novo);
+        if (r.indexOf("ok|") !== 0) {
+            erro = r;
+            return;
+        }
+        erro = "";
+        editando = "";
+        if (atual === nome) atual = r.split("|")[1];
+        atualizarComp();
+    }
     function atualizarComp() {
         listaComp = ponte.componentes_projeto().split("\n").filter(function(n) { return n !== ""; });
     }
@@ -231,7 +246,11 @@ Column {
                 width: 28
                 height: 26
                 text: "⌂"
-                corTexto: estilo.textoSecundario
+                objectName: "inicial:" + nome
+                // A inicial fica laranja; nas outras, o ⌂ marca.
+                corTexto: nome === ponte.pagina_inicial ? estilo.acento : estilo.textoSecundario
+                dica: nome === ponte.pagina_inicial ? "Página inicial" : "Marcar como inicial"
+                dicaEsquerda: true
                 onClicked: {
                     var r = ponte.marcar_inicial(nome);
                     paginas.erro = (r === "ok") ? "" : r;
@@ -267,15 +286,16 @@ Column {
         }
     }
 
-    // Linha do componente: o nome (o aberto em laranja) abre no canvas; o ×
-    // apaga (usado por alguma página: o primeiro × só avisa).
+    // Linha do componente: o nome (o aberto em laranja) abre no canvas; ✎
+    // renomeia (e cada uso), ⧉ duplica, × apaga (usado: o primeiro × só avisa).
     Repeater {
         model: paginas.emComponentes ? paginas.listaComp : []
         delegate: Row {
             spacing: 2
             property string nome: modelData
             BotaoPlano {
-                width: paginas.width - 30
+                visible: paginas.editando !== nome
+                width: paginas.width - 90
                 height: 26
                 text: nome.replace(/\.qml$/, "")
                 aEsquerda: true
@@ -285,6 +305,55 @@ Column {
                     var r = ponte.componente("abrir", nome);
                     paginas.erro = r.indexOf("ok|") === 0 ? "" : r;
                     if (r.indexOf("ok|") === 0) paginas.atual = nome;
+                }
+            }
+            Rectangle {
+                visible: paginas.editando === nome
+                width: paginas.width - 90
+                height: 26
+                radius: 4
+                color: estilo.campo
+                border.color: estilo.acento
+                TextInput {
+                    anchors {
+                        fill: parent
+                        leftMargin: 8
+                        rightMargin: 8
+                    }
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: estilo.texto
+                    clip: true
+                    selectByMouse: true
+                    text: nome.replace(/\.qml$/, "")
+                    Component.onCompleted: selectAll()
+                    onAccepted: paginas.renomearComp(nome, text)
+                }
+            }
+            BotaoPlano {
+                width: 28
+                height: 26
+                text: "✎"
+                dica: "Renomear componente"
+                dicaEsquerda: true
+                corTexto: paginas.editando === nome ? estilo.acento : estilo.textoSecundario
+                onClicked: paginas.editando = (paginas.editando === nome) ? "" : nome
+            }
+            BotaoPlano {
+                width: 28
+                height: 26
+                text: "⧉"
+                dica: "Duplicar componente"
+                dicaEsquerda: true
+                corTexto: estilo.textoSecundario
+                onClicked: {
+                    var r = ponte.componente("duplicar", nome);
+                    if (r.indexOf("ok|") !== 0) {
+                        paginas.erro = r;
+                        return;
+                    }
+                    paginas.erro = "";
+                    paginas.atual = r.split("|")[1];
+                    paginas.atualizarComp();
                 }
             }
             BotaoPlano {

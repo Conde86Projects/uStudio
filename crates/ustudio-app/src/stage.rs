@@ -6596,23 +6596,106 @@ pub fn apagar(nome: &str) -> String {
 /// Duplica a página como `NomeCopia.qml` (ou `NomeCopia2.qml`…), com o
 /// mesmo texto, e a abre. Fora do desfazer, como criar e apagar (T35).
 pub fn duplicar_pagina_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String> {
+    duplicar_arquivo_em(estado, "pages", nome)
+}
+
+/// Duplica o componente como `NomeCopia.qml` e abre a cópia.
+pub fn duplicar_componente_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String> {
+    duplicar_arquivo_em(estado, "components", nome)
+}
+
+/// Cópia de `qml/{pasta}/Nome.qml` no primeiro `NomeCopia{n}.qml` livre
+/// (nem página nem componente com o nome), aberta no canvas.
+fn duplicar_arquivo_em(estado: &mut EstadoCanvas, pasta: &str, nome: &str) -> Result<String, String> {
     travado(estado)?;
     let arquivo = normalizar_pagina(nome)?;
-    let pasta = estado.origem.join("pages");
-    let texto = std::fs::read_to_string(pasta.join(&arquivo))
-        .map_err(|_| format!("página fora de qml/pages: {arquivo}"))?;
+    let dir = estado.origem.join(pasta);
+    let texto = std::fs::read_to_string(dir.join(&arquivo))
+        .map_err(|_| format!("fora de qml/{pasta}: {arquivo}"))?;
     let base = arquivo.strip_suffix(".qml").unwrap_or(&arquivo);
     let copia = (1..)
         .map(|n| if n == 1 { format!("{base}Copia.qml") } else { format!("{base}Copia{n}.qml") })
-        .find(|c| !pasta.join(c).exists())
+        .find(|c| nome_sem_uso(estado, c).is_ok())
         .unwrap_or_default();
     estado
         .sessao
-        .criar(&pasta.join(&copia), &texto)
+        .criar(&dir.join(&copia), &texto)
         .map_err(|e| e.to_string())?;
-    estado.pagina = format!("qml/pages/{copia}");
+    estado.pagina = format!("qml/{pasta}/{copia}");
     reestagiar(estado)?;
     Ok(copia)
+}
+
+/// Renomeia o componente e cada uso dele (`Antigo {` vira `Novo {` nas
+/// páginas e nos outros componentes). Fora do desfazer, como renomear página.
+pub fn renomear_componente_em(
+    estado: &mut EstadoCanvas,
+    antigo: &str,
+    novo: &str,
+) -> Result<String, String> {
+    travado(estado)?;
+    let de = normalizar_pagina(antigo)?;
+    let para = normalizar_pagina(novo)?;
+    if de == para {
+        return Err(format!("mesmo nome: {de}"));
+    }
+    let dir = estado.origem.join("components");
+    let origem = dir.join(&de);
+    if !origem.is_file() {
+        return Err(format!("componente fora de qml/components: {de}"));
+    }
+    nome_sem_uso(estado, &para)?;
+    let tipo_de = de.trim_end_matches(".qml");
+    let tipo_para = para.trim_end_matches(".qml");
+    for pasta in ["pages", "components"] {
+        let mut nomes: Vec<String> = std::fs::read_dir(estado.origem.join(pasta))
+            .map(|d| d.filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().to_string())).collect())
+            .unwrap_or_default();
+        nomes.sort();
+        for n in nomes.into_iter().filter(|n| n.ends_with(".qml") && *n != de) {
+            let caminho = estado.origem.join(pasta).join(&n);
+            let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
+            let mut saida = String::with_capacity(texto.len());
+            let mut trocou = false;
+            for pedaco in texto.split_inclusive('\n') {
+                // Mesma regra do `quem_usa_em`: o tipo no começo da linha, seguido de `{`.
+                let recuo = pedaco.len() - pedaco.trim_start().len();
+                match pedaco[recuo..].strip_prefix(tipo_de) {
+                    Some(depois) if depois.trim_start().starts_with('{') => {
+                        trocou = true;
+                        saida.push_str(&pedaco[..recuo]);
+                        saida.push_str(tipo_para);
+                        saida.push_str(depois);
+                    }
+                    _ => saida.push_str(pedaco),
+                }
+            }
+            if trocou {
+                estado
+                    .sessao
+                    .substituir(&caminho, &saida)
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    let destino = dir.join(&para);
+    std::fs::rename(&origem, &destino).map_err(|e| format!("renomear: {e}"))?;
+    estado.sessao.renomear(&origem, &destino);
+    if estado.pagina == format!("qml/components/{de}") {
+        estado.pagina = format!("qml/components/{para}");
+    }
+    reestagiar(estado)?;
+    Ok(para)
+}
+
+/// Renomeia o componente pelo `PRONTO` (`"ok|Novo.qml"` ou `"erro: …"`).
+pub fn renomear_componente(antigo: &str, novo: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    renomear_componente_em(&mut guarda, antigo, novo)
+        .map_or_else(|e| format!("erro: {e}"), |n| format!("ok|{n}"))
 }
 
 /// Duplica pelo `PRONTO` (`"ok|Copia.qml"` ou `"erro: …"`).
@@ -6824,6 +6907,7 @@ pub fn componente(acao: &str, nome: &str) -> String {
         "criar" => criar_componente_em(&mut guarda, nome),
         "abrir" => abrir_componente_em(&mut guarda, nome),
         "apagar" => apagar_componente_em(&mut guarda, nome),
+        "duplicar" => duplicar_componente_em(&mut guarda, nome),
         "quem_usa" => return quem_usa_em(&guarda, nome).map_or_else(|e| format!("erro: {e}"), |v| v.join(", ")),
         _ => Err(format!("ação desconhecida: {acao}")),
     };

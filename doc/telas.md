@@ -178,13 +178,13 @@ O tema do app fica no menu ☀/☾ da barra do canvas (T3.7).
 |---|---|---|
 | Páginas · Componentes | Abas: a lista de páginas (`qml/pages`) ou a de componentes (`qml/components`) | — |
 | Nome da página | Abre a página no canvas; a aberta aparece em laranja | T3.6 |
-| ⌂ | Marca a página inicial (`initialPage`). Ainda não há indicação de qual é a inicial na lista | — |
+| ⌂ | A página inicial tem o ⌂ em laranja (dica "Página inicial"); nas outras, o ⌂ a marca como inicial. A inicial é a que o Designer abre primeiro ao abrir o projeto (guardada no `.ustudio/designer.json`; sem marca, vale a primeira da lista). Ela não muda o `pageStack.push` do `Main.qml`, que decide a primeira página do app rodando | — |
 | [nova página] + | Cria página com nome válido de arquivo QML (`NovaPage`) | T3.6 com a página nova |
 | ⧉ | Duplica a página como `NomeCopia.qml` (depois `NomeCopia2.qml`…), com o mesmo texto, e abre a cópia | T3.6 com a cópia |
 | × | Apaga a página (não apaga a última). Se outra página abre esta (`pageStack.push(… "Nome.qml")`), o primeiro × só avisa quem abre e o × fica laranja; o segundo apaga | — |
 | ✎ | Renomeia a página: o nome vira campo, Enter confirma, ✎ de novo cancela; cada `pageStack.push` para ela é atualizado | — |
 
-**Aba Componentes.** Um componente é uma peça sua, montada uma vez e usada em várias páginas (um cartão com foto e nome, um rodapé igual em todas as telas); mudar o componente muda todas as páginas que o usam. No alto da aba, uma linha de ajuda lembra isso. A aba lista os `qml/components/*.qml`. O nome abre o componente no canvas, para editar como uma página (o aberto aparece em laranja). [novo componente] + cria `qml/components/Nome.qml` com um `Item` (`id` a partir do nome, 30 × 8 gu) e o abre. × apaga o componente; se alguma página ou outro componente o usa (`Nome { … }`), o primeiro × só avisa onde e o segundo apaga. Apagar o componente aberto leva o canvas à página inicial. Página e componente não podem ter o mesmo nome (o canvas identifica as peças pelo nome do arquivo).
+**Aba Componentes.** Um componente é uma peça sua, montada uma vez e usada em várias páginas (um cartão com foto e nome, um rodapé igual em todas as telas); mudar o componente muda todas as páginas que o usam. No alto da aba, uma linha de ajuda lembra isso. A aba lista os `qml/components/*.qml`. O nome abre o componente no canvas, para editar como uma página (o aberto aparece em laranja). [novo componente] + cria `qml/components/Nome.qml` com um `Item` (`id` a partir do nome, 30 × 8 gu) e o abre. ✎ renomeia: o nome vira campo, Enter confirma, e cada uso (`Cartao {` nas páginas e nos outros componentes) passa ao nome novo; ✎ de novo cancela. ⧉ duplica como `NomeCopia.qml` (depois `NomeCopia2.qml`…) e abre a cópia. × apaga o componente; se alguma página ou outro componente o usa (`Nome { … }`), o primeiro × só avisa onde e o segundo apaga. Apagar o componente aberto leva o canvas à página inicial. Página e componente não podem ter o mesmo nome (o canvas identifica as peças pelo nome do arquivo).
 
 Para usar o componente numa página, arraste-o da Paleta › **Meus componentes** (T3.3).
 

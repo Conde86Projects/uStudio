@@ -8,7 +8,7 @@ UI do Designer em QML (Lomiri/QtQuick): `main.qml` monta a janela com os painéi
 - [main.qml:perfisCanvas](main.qml) — perfis do aparelho do canvas
 - [main.qml:escolherVersaoUT](main.qml) — seletor da versão do UT (`versaoUT` via `ponte.versao_ut()`; troca grava o `framework` no `manifest.json`)
 - [Inicio.qml:ponte / inicio / linhas / erro](Inicio.qml) — recentes e novo projeto (`aoNovo`, `aoModelo`, `aoAmbiente`)
-- [Paginas.qml:criar / renomear](Paginas.qml) — CRUD de páginas (`ponte`, `atual`, `editando`)
+- [Paginas.qml:criar / renomear / renomearComp](Paginas.qml) — páginas e componentes (`ponte`, `atual`, `editando`; ⌂ laranja = `ponte.pagina_inicial`)
 - [Storyboard.qml:nos / setas / alertas / pos](Storyboard.qml) — mapa de páginas (`ponte`, `camada`, `lista`, `janela`)
 - [Propriedades.qml:ponte / camada / codigo / aba](Propriedades.qml) — painel de propriedades (`revisao`, `temaBase`, `unidade`)
 - [Paleta.qml:pairar](Paleta.qml) — paleta de componentes (`ponte`, `janela`, `fichaPeca`)
