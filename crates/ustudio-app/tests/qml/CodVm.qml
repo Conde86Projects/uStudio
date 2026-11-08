@@ -20,6 +20,7 @@ Item {
         function codigo_ler() { return "Page {}\n"; }
         function codigo_linha(chave) { return chave === "us:LoginPage.qml#1" ? 2 : -1; }
         function codigo_salvar(texto) { return "ok"; }
+        function codigo_ler_pagina(n) { return "Item {}\n"; }
         function raiz_aberta() { return "/tmp/MeuApp"; }
         function abrir_pagina(n) { registrar("abrir " + n); return "ok"; }
         function codigo_arquivo(acao, rel, texto) {
@@ -69,6 +70,9 @@ Item {
         }
         return null;
     }
+    // Mostra outra página (lerPagina) ou volta à aberta (ler).
+    function lerOutra(n) { return codigo.lerPagina(n) ? "ok" : "erro"; }
+    function voltar() { return codigo.ler() ? "ok" : "erro"; }
     function trocarSel(c) { camadaFalsa.chaveSel = c; return "ok"; }
     function linhaSel() { return codigo.linhaSel; }
     function linhaPiscada() { return codigo.linhaPiscada; }

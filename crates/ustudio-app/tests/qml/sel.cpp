@@ -95,7 +95,7 @@ int main(int argc, char **argv) {
     raiz->setProperty("sempre", true);
     QTest::qWait(500);
     relatar("etiquetas-sempre", chamar(raiz, "etiquetas") + "|" + (etq ? etq->property("visible").toString() : ""),
-            "form · Column › caixa · Rectangle,cartao · Cartao,etiqueta · Label|false");
+            "form · Column › caixa · Rectangle,cartao · Cartao|false");
     // Duplo clique no componente abre; em peça da paleta, nada chama.
     QString antes = chamar(raiz, "nChamadas");
     QTest::mouseDClick(&view, Qt::LeftButton, {}, QPoint(100, 235));
@@ -112,6 +112,13 @@ int main(int argc, char **argv) {
     QTest::mouseClick(&view, Qt::LeftButton, {}, QPoint(50, 40));
     QTest::qWait(50);
     relatar("clique-aninhado", chamar(raiz, "sel"), "us:A.qml#2");
+    // Passar o mouse e clicar não releem a pasta de componentes: a lista
+    // só muda quando a versão muda (criar ou apagar componente).
+    chamar(raiz, "zerarLeituras");
+    for (int x = 60; x <= 140; x += 8) QTest::mouseMove(&view, QPoint(x, 245));
+    QTest::mouseClick(&view, Qt::LeftButton, {}, QPoint(70, 250));
+    QTest::qWait(50);
+    relatar("mouse-sem-ler-disco", chamar(raiz, "leituras"), "0");
     relatar("excluir-id-usado", chamar(raiz, "excluirUsado"),
             "false:form · Column é usado em A.qml:40. Exclua de novo para confirmar.|true:excluir us:A.qml#1");
     // Tecla Delete com seleção exclui de verdade; sem seleção, nada chama;

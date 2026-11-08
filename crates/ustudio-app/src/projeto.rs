@@ -115,12 +115,19 @@ pub fn gravar_framework(raiz: &std::path::Path, framework: &str) -> Result<(), S
     let saida: Vec<String> = texto
         .lines()
         .map(|linha| {
-            if !trocou && linha.split_once("framework").is_some_and(|(_, depois)| depois.contains(':')) {
-                trocou = true;
-                let recuo = &linha[..linha.len() - linha.trim_start().len()];
-                format!("{recuo}\"framework\" : \"{framework}\"")
-            } else {
-                linha.to_string()
+            // Só o valor entre aspas muda: recuo, espaços e a vírgula ficam.
+            let valor = (!trocou)
+                .then(|| linha.find("\"framework\""))
+                .flatten()
+                .and_then(|k| linha[k..].find(':').map(|d| k + d))
+                .and_then(|d| linha[d..].find('"').map(|a| d + a + 1))
+                .and_then(|ini| linha[ini..].find('"').map(|f| (ini, ini + f)));
+            match valor {
+                Some((ini, fim)) => {
+                    trocou = true;
+                    format!("{}{framework}{}", &linha[..ini], &linha[fim..])
+                }
+                None => linha.to_string(),
             }
         })
         .collect();
@@ -629,6 +636,23 @@ mod tests {
     use super::*;
 
     /// T28: a amostra abre com páginas, framework e sem home.
+    /// Trocar a versão do UT mexe só no valor do `framework`: a vírgula e
+    /// as outras chaves ficam (o `framework` no meio é o caso comum).
+    #[test]
+    fn gravar_framework_no_meio_mantem_json() {
+        let base = std::env::temp_dir().join(format!("ustudio-framework-meio-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let antes = "{\n    \"name\": \"a.b\",\n    \"framework\" : \"ubuntu-sdk-20.04.1\",\n    \"version\": \"1.0\"\n}\n";
+        std::fs::write(base.join("manifest.json"), antes).unwrap();
+        super::gravar_framework(&base, "ubuntu-touch-24.04-1.x").expect("grava");
+        let depois = std::fs::read_to_string(base.join("manifest.json")).unwrap();
+        assert_eq!(depois, antes.replace("ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"));
+        let json: serde_json::Value = serde_json::from_str(&depois).expect("json válido");
+        assert_eq!(json["version"], "1.0");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn abrir_amostra() {
         let raiz =

@@ -60,6 +60,8 @@ int main(int argc, char **argv) {
     QTest::qWait(50);
     relatar("fecha-seta", chamar(raiz, "seta", "us:A.qml#2"), "▸");
     relatar("grava-fechou", chamar(raiz, "gravados").split("|").last(), "gravar form");
+    relatar("estrutura-esquece", chamar(raiz, "mudarEstrutura"), "form");
+    relatar("estrutura-grava", chamar(raiz, "gravados"), "gravar form");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

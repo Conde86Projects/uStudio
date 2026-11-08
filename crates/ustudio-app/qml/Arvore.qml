@@ -54,13 +54,20 @@ Column {
     property string estrutura: ""
     onListaChanged: {
         var agora = lista.map(function (n) { return n.prof + n.texto; }).join("/");
+        var mesmaPagina = paginaAtual() === paginaArvore;
         if (estrutura !== "" && agora !== estrutura) {
             var f = {};
-            for (var k in fechados) if (k.indexOf("us:") !== 0) f[k] = true;
+            var tirou = false;
+            for (var k in fechados) {
+                if (k.indexOf("us:") !== 0) f[k] = true;
+                else tirou = true;
+            }
             fechados = f;
+            // Sem gravar, a marca velha voltaria do disco ao reabrir.
+            if (tirou && mesmaPagina) salvarFechados();
         }
         estrutura = agora;
-        if (paginaAtual() !== paginaArvore) carregarFechados();
+        if (!mesmaPagina) carregarFechados();
     }
     // Nome do arquivo da página à vista (`LoginPage.qml`).
     function paginaAtual() {

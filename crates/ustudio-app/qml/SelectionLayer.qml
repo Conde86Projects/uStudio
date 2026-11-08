@@ -64,6 +64,8 @@ MouseArea {
                 })[0];
                 if (mesma) mesma.texto += " › " + e.texto;
                 else lista.push(e);
+                // A instância de componente é uma peça só: sem etiquetas de dentro.
+                if (ehComponente(tipoDe(f))) continue;
             }
             todasEtiquetas(f, lista);
         }
@@ -141,10 +143,12 @@ MouseArea {
     // Instância de componente (tipo de `qml/components`) não abre: clicar
     // em qualquer peça de dentro seleciona a instância (§2.6). A raiz da
     // página nunca trava (é nela que se edita o componente em si).
+    // A lista vem da pasta só quando a versão muda (criar ou apagar
+    // componente reestagia): o `escolher` roda a cada movimento do mouse.
+    readonly property var meusComponentes: ponte && ponte.versao !== undefined
+        ? String(ponte.componentes_projeto()).split("\n") : []
     function ehComponente(tipo) {
-        if (tipo === "") return false;
-        var comps = String(ponte.componentes_projeto()).split("\n");
-        return comps.indexOf(tipo + ".qml") >= 0;
+        return tipo !== "" && meusComponentes.indexOf(tipo + ".qml") >= 0;
     }
     function escolher(item, x, y) {
         if (item !== alvo && temMarca(item) && ehComponente(tipoDe(item))) return item;

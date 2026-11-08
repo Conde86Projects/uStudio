@@ -339,6 +339,7 @@ Column {
         texto.text = base;
         sujo = false;
         autoSalvar.stop();
+        destacarSelecao();
         return true;
     }
     function reler() { return arquivo === "" ? ler() : abrirArquivo(arquivo); }
@@ -395,6 +396,7 @@ Column {
         texto.text = r;
         sujo = false;
         autoSalvar.stop();
+        destacarSelecao();
         return true;
     }
 
@@ -468,7 +470,9 @@ Column {
     function destacarSelecao() {
         pisca.stop();
         piscaFase = true;
-        if (!ponte || arquivo !== "" || !camada || camada.chaveSel === "") {
+        // Só na página aberta: em outra página ou arquivo a linha é de outro texto.
+        if (!ponte || arquivo !== "" || pagina !== baseDaUrl(ponte.pagina)
+                || !camada || camada.chaveSel === "") {
             linhaSel = -1;
             return;
         }

@@ -78,6 +78,22 @@ int main(int argc, char **argv) {
     QTest::qWait(50);
     relatar("limpa-linha", chamar(raiz, "linhaSel"), "-1");
     relatar("destaque-oculto", chamar(raiz, "destaque"), "oculto");
+    // Outra página à vista: a linha do selecionado (da aberta) não marca
+    // nada nela; voltar à aberta marca de novo.
+    chamar(raiz, "trocarSel", "us:LoginPage.qml#1");
+    QTest::qWait(50);
+    chamar(raiz, "lerOutra", "Sobre.qml");
+    QTest::qWait(50);
+    relatar("outra-pagina-sem-destaque", chamar(raiz, "linhaSel"), "-1");
+    chamar(raiz, "trocarSel", "");
+    chamar(raiz, "trocarSel", "us:LoginPage.qml#1");
+    QTest::qWait(50);
+    relatar("outra-pagina-selecao-nova", chamar(raiz, "linhaSel"), "-1");
+    chamar(raiz, "voltar");
+    QTest::qWait(50);
+    relatar("volta-destaca", chamar(raiz, "linhaSel"), "2");
+    chamar(raiz, "trocarSel", "");
+    QTest::qWait(50);
     // Editar no fim e salvar pisca a linha da última edição.
     QTest::mouseClick(&view, Qt::LeftButton, {}, ponto(raiz, "editorTexto"));
     QTest::keyClick(&view, Qt::Key_End, Qt::ControlModifier);

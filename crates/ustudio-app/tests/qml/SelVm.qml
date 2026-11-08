@@ -24,7 +24,10 @@ Item {
             if (c === "us:A.qml#6") return "etiqueta · Label · A.qml:32";
             return "caixa · Rectangle · A.qml:12";
         }
-        function componentes_projeto() { return "Cartao.qml"; }
+        // Contador mutado (não reatribuído): lê-lo não vira dependência do
+        // binding que chama componentes_projeto.
+        property var leituras: ({ n: 0 })
+        function componentes_projeto() { leituras.n++; return "Cartao.qml"; }
         function componente(acao, nome) {
             chamadas = chamadas.concat(["componente " + acao + " " + nome]);
             return "ok|" + nome + ".qml";
@@ -146,6 +149,8 @@ Item {
     function chamadasJ() { return ponteFalsa.chamadas.join(","); }
     function nChamadas() { return ponteFalsa.chamadas.length; }
     function sel() { return camada.chaveSel; }
+    function zerarLeituras() { ponteFalsa.leituras.n = 0; return "ok"; }
+    function leituras() { return ponteFalsa.leituras.n; }
     function excluir() {
         var ok = camada.excluirSelecionado();
         return ok + "|" + camada.chaveSel + "|" + ponteFalsa.chamadas.join(",") + "|" + camada.mensagem;

@@ -188,7 +188,7 @@ O tema do app fica no menu ☀/☾ da barra do canvas (T3.7).
 
 Para usar o componente numa página, arraste-o da Paleta › **Meus componentes** (T3.3).
 
-Na página, a instância do componente é uma peça só: clicar em qualquer parte de dentro seleciona a instância (as peças internas só se editam abrindo o componente, pelo nome na aba, por ↑ Pai até a raiz ou por duplo clique na instância).
+Na página, a instância do componente é uma peça só: as etiquetas mostram só o nome dela (não as peças de dentro) e clicar em qualquer parte de dentro seleciona a instância (as peças internas só se editam abrindo o componente, pelo nome na aba, por ↑ Pai até a raiz ou por duplo clique na instância).
 
 ### T3.2 Árvore
 
