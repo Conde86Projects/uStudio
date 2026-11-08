@@ -3231,7 +3231,9 @@ mod testes {
     fn ciclo_sem_restos_tres_voltas() {
         static PROXIMO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let unico = PROXIMO.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let disp = format!("ciclo-{unico}");
+        // Com o pid: duas rodadas (`cargo test` em paralelo ou resto de
+        // uma anterior morta no meio) não dividem pasta nem marca.
+        let disp = format!("ciclo-{}-{}", std::process::id(), unico);
         let _serie = crate::stage::tests::SERIE
             .lock()
             .unwrap_or_else(|e| e.into_inner());

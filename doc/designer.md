@@ -118,7 +118,7 @@ Se o arquivo tiver **erro de sintaxe**, o canvas mostra a última versão boa co
 
 **Criar e usar.** Na aba Componentes do painel de Páginas, "novo componente" + cria `qml/components/MeuCartao.qml` (um `Item` vazio, 30 × 8 gu) e o abre no canvas: monte o conteúdo arrastando peças da Paleta, como numa página. Para usá-lo, arraste-o da Paleta › Meus componentes para qualquer página; o uStudio põe `MeuCartao { id: meuCartao }` e o `import "../components"` que a página precisa. Apagar um componente que alguma página usa pede um segundo clique, com o aviso de onde ele é usado.
 
-Se a página usa um componente seu (`MeuCartao { }`, definido em `components/MeuCartao.qml`), clicar em qualquer parte de dentro dele seleciona a **instância** na página (as peças internas não se selecionam ali): as propriedades que você passa ficam editáveis ali. Um **duplo clique** abre o `MeuCartao.qml` no canvas para editar o componente em si.
+Se a página usa um componente seu (`MeuCartao { }`, definido em `components/MeuCartao.qml`), clicar em qualquer parte de dentro dele seleciona a **instância** na página (as peças internas não se selecionam ali): cada `property` da raiz do componente vira uma linha na seção **Propriedades do MeuCartao** do painel (texto, cor, interruptor ou número, conforme o tipo declarado; grava na instância, o ↺ volta ao padrão). Um **duplo clique** abre o `MeuCartao.qml` no canvas para editar o componente em si.
 
 ---
 

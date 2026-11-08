@@ -13,7 +13,9 @@ mod storyboard;
 mod style_rules;
 
 pub use crate::catalog::{marcavel, snippet_catalogo};
-pub use document::{Error, Handler, Import, ObjectId, Property, QmlDocument, QmlObject, ValueKind};
+pub use document::{
+    Declaracao, Error, Handler, Import, ObjectId, Property, QmlDocument, QmlObject, ValueKind,
+};
 pub use edit::{apply, proximo_id, EditOp, ObjectRef};
 pub use historico::Historico;
 pub use instrument::{instrumentar, rotulo, Instrumentado, ItemInstrumentado};

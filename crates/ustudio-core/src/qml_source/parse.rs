@@ -23,7 +23,8 @@ use std::path::Path;
 use tree_sitter::{Node, Parser};
 
 use crate::qml_source::document::{
-    linha_coluna, Error, Handler, Import, ObjectId, Property, QmlDocument, QmlObject, ValueKind,
+    linha_coluna, Declaracao, Error, Handler, Import, ObjectId, Property, QmlDocument, QmlObject,
+    ValueKind,
 };
 
 /// Lê um `.qml` para o [`QmlDocument`].
@@ -53,6 +54,7 @@ pub fn parse(path: &Path, text: &str) -> Result<QmlDocument, Error> {
         imports: Vec::new(),
         root: 0,
         objects: Vec::new(),
+        declaracoes: Vec::new(),
     };
     let mut cursor = raiz.walk();
     for filho in raiz.children(&mut cursor) {
@@ -201,12 +203,26 @@ fn ler_declaracao(
         .child_by_field_name("name")
         .ok_or(Error::TrechoInvalido)?;
     let nome_trecho = nome_no.byte_range();
+    let nome = fatiar(text, nome_trecho.clone())?.to_string();
+    let padrao = fatiar(text, trecho.clone())?.to_string();
+    if dono == doc.root {
+        let tipo = no
+            .child_by_field_name("type")
+            .and_then(|t| text.get(t.byte_range()))
+            .unwrap_or("")
+            .to_string();
+        doc.declaracoes.push(Declaracao {
+            tipo,
+            nome: nome.clone(),
+            padrao: padrao.clone(),
+        });
+    }
     doc.objeto_mut(dono).props.push(Property {
-        name: fatiar(text, nome_trecho.clone())?.to_string(),
+        name: nome,
         // Referência de linha: a declaração inteira (`property …`).
         name_span: no.byte_range(),
         kind: classificar(valor, text),
-        text: fatiar(text, trecho.clone())?.to_string(),
+        text: padrao,
         span: trecho,
     });
     Ok(())
@@ -531,6 +547,32 @@ mod tests {
         assert_eq!(alvo.handlers.len(), 1);
         assert_eq!(alvo.handlers[0].signal, "onMedido");
         assert!(alvo.handlers[0].code.contains("console.log(valor)"));
+    }
+
+    /// Declarações da raiz (`property tipo nome: valor`): tipo, nome e
+    /// padrão entram em `declaracoes`; as de dentro dos filhos, não; sem
+    /// valor, nem na raiz, entra.
+    #[test]
+    fn componente_declaracoes_raiz() {
+        let (caminho, texto) = fixture("componente-props.qml");
+        let doc = parse(&caminho, &texto).expect("componente parseia");
+        let trios: Vec<(&str, &str, &str)> = doc
+            .declaracoes
+            .iter()
+            .map(|d| (d.tipo.as_str(), d.nome.as_str(), d.padrao.as_str()))
+            .collect();
+        assert_eq!(
+            trios,
+            [
+                ("string", "titulo", "\"Olá\""),
+                ("color", "fundo", "\"#336699\""),
+                ("bool", "ativo", "true"),
+                ("int", "vezes", "2"),
+                ("real", "peso", "1.5"),
+                ("var", "livre", "1"),
+                ("alias", "texto", "etiqueta.text"),
+            ]
+        );
     }
 
     /// Botão Lomiri (`Button { text; onClicked }`) parseia como objeto com handler.

@@ -3767,6 +3767,91 @@ const ANCORAS: &[&str] = &[
     "anchors.verticalCenter",
 ];
 
+/// Propriedades próprias do componente na instância (item 1, rodada 2):
+/// cada `property` com valor da raiz de `qml/components/{Tipo}.qml` vira
+/// linha na seção "Propriedades do {Tipo}". Só os tipos com controle no
+/// painel entram (`string`, `color`, `bool`, `int`, `real`); arquivo
+/// ausente ou ilegível rende nada (só as seções comuns aparecem).
+/// Pasta `qml/components` a partir de um arquivo do projeto: dentro de
+/// `components/` ela é o próprio pai; dentro de `pages/`, a irmã.
+fn pasta_componentes(caminho: &std::path::Path) -> Option<std::path::PathBuf> {
+    let pai = caminho.parent()?;
+    match pai.file_name()?.to_str()? {
+        "components" => Some(pai.to_path_buf()),
+        "pages" => pai
+            .parent()
+            .map(|qml| qml.join("components")),
+        _ => None,
+    }
+}
+
+fn linhas_do_componente(doc: &QmlDocument, obj: usize) -> Vec<PropriedadePainel> {
+    let tipo = doc.objeto(obj).type_name.clone();
+    let caminho = match pasta_componentes(&doc.path) {
+        Some(d) => d.join(format!("{tipo}.qml")),
+        None => return Vec::new(),
+    };
+    let texto = match std::fs::read_to_string(&caminho) {
+        Ok(t) => t,
+        Err(_) => return Vec::new(),
+    };
+    let comp = match parse(&caminho, &texto) {
+        Ok(d) => d,
+        Err(_) => return Vec::new(),
+    };
+    let secao = format!("Propriedades do {tipo}");
+    comp.declaracoes
+        .iter()
+        .filter_map(|d| {
+            let (tipo_linha, controle) = match d.tipo.as_str() {
+                "string" => ("texto", "campo"),
+                "color" => ("cor", "cor"),
+                "bool" => ("bool", "interruptor"),
+                "int" | "real" | "double" => ("numero", "campo"),
+                _ => return None,
+            };
+            Some(PropriedadePainel {
+                nome: d.nome.clone(),
+                rotulo: d.nome.clone(),
+                tipo: tipo_linha.to_string(),
+                secao: secao.clone(),
+                controle: controle.to_string(),
+                opcoes: Vec::new(),
+                padrao: d.padrao.clone(),
+                forma: String::new(),
+                atual: String::new(),
+            })
+        })
+        .collect()
+}
+
+/// Categoria de formatação de uma propriedade própria do componente
+/// (`string`→`texto`, `color`→`cor`, `bool`→`bool`, número→`numero`);
+/// desconhecida ou ausente rende `""` (o genérico grava cru).
+fn categoria_propriedade_componente(estado: &EstadoCanvas, tipo: &str, nome: &str) -> String {
+    let caminho = estado.origem.join("components").join(format!("{tipo}.qml"));
+    let texto = match std::fs::read_to_string(&caminho) {
+        Ok(t) => t,
+        Err(_) => return String::new(),
+    };
+    let comp = match parse(&caminho, &texto) {
+        Ok(d) => d,
+        Err(_) => return String::new(),
+    };
+    comp.declaracoes
+        .iter()
+        .find(|d| d.nome == nome)
+        .map(|d| match d.tipo.as_str() {
+            "string" => "texto",
+            "color" => "cor",
+            "bool" => "bool",
+            "int" | "real" | "double" => "numero",
+            _ => "",
+        })
+        .unwrap_or_default()
+        .to_string()
+}
+
 /// Painel do objeto: as linhas do tipo e as de todo objeto, na ordem das
 /// seções, cada uma com o valor escrito no arquivo.
 fn painel_do_objeto(
@@ -3776,6 +3861,11 @@ fn painel_do_objeto(
 ) -> Vec<PropriedadePainel> {
     let objeto = doc.objeto(obj);
     let mut linhas = painel_do_tipo(cat, &objeto.type_name);
+    // Instância de componente do projeto: as propriedades próprias entram
+    // junto (o catálogo não conhece o tipo).
+    if cat.por_nome(&objeto.type_name).is_none() {
+        linhas.extend(linhas_do_componente(doc, obj));
+    }
     // Peça sem tela (sensor, efeito…) não é `Item`: sem linhas de tela.
     let visual = cat.por_nome(&objeto.type_name).is_none_or(|t| t.visual);
     for (nome, rotulo, tipo, secao, controle, padrao) in LINHAS_COMUNS {
@@ -5023,9 +5113,11 @@ pub fn definir_em(
     ) {
         "medida".to_string()
     } else {
-        cat.propriedade(&tipo_objeto, nome)
-            .map(|p| p.tipo)
-            .unwrap_or_default()
+        // Propriedade própria de componente do projeto: o tipo declarado
+        // manda na formatação (o catálogo não conhece o nome).
+        cat.propriedade(&tipo_objeto, nome).map(|p| p.tipo).unwrap_or_else(|| {
+            categoria_propriedade_componente(estado, &tipo_objeto, nome)
+        })
     };
     // M21.2: `model` da ListView com `:` (ou vazio) vira esquema
     // `chave:tipo`; sem dois-pontos, vale o caminho genérico de antes.

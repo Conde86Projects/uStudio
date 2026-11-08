@@ -54,6 +54,19 @@ Valem para qualquer componente com tela e não se repetem nas tabelas abaixo. Pe
 
 Margens e Posição no pai valem igual para as duas escritas das âncoras: linha por linha (`anchors.left: parent.left`) ou em bloco (`anchors { left: parent.left; margins: units.gu(2) }`). Com o bloco, o painel lê os valores de dentro dele e grava dentro dele, sem repetir a âncora fora. A fonte segue a mesma regra: com `font { italic: true }`, Negrito, Peso e Estilo leem e gravam dentro do bloco.
 
+## Propriedades do componente
+
+Selecionar a instância de um componente seu (`Cartao { }`, definido em `qml/components/Cartao.qml`) mostra a seção **Propriedades do Cartao**, com uma linha por `property` da raiz do componente que tenha controle no painel. O rótulo é o nome da propriedade e o padrão vem da declaração. Gravar põe a linha na instância, na página; o ↺ apaga a linha e volta ao padrão do componente.
+
+| Tipo declarado | Linha no painel | Grava como | Exemplo |
+|---|---|---|---|
+| `string` | campo de texto | entre aspas | `titulo: "Boa noite"` |
+| `color` | cor | hex ou papel do tema | `fundo: "#336699"` |
+| `bool` | interruptor | `true` / `false` | `ativo: true` |
+| `int`, `real` | campo de texto | número puro | `vezes: 2` |
+
+`var`, `alias` e tipos sem controle (objetos, listas) não aparecem: ajuste-os no código do componente.
+
 ## Índice
 
 - **Básicos:** [Label](#label--rótulo) ✓, [Button](#button--botão) ✓, [AbstractButton](#abstractbutton--botão-básico), [Icon](#icon--ícone), [Image](#image--imagem)

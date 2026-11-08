@@ -23,6 +23,21 @@ pub struct QmlDocument {
     pub root: ObjectId,
     /// Todos os objetos em pré-ordem; o pai sempre vem antes dos filhos.
     pub objects: Vec<QmlObject>,
+    /// `property tipo nome: valor` da raiz (só com valor), na ordem do
+    /// arquivo; o painel do Designer usa para as propriedades próprias
+    /// dos componentes.
+    pub declaracoes: Vec<Declaracao>,
+}
+
+/// Uma `property tipo nome: valor` declarada na raiz.
+#[derive(Debug, PartialEq)]
+pub struct Declaracao {
+    /// Tipo declarado (`string`, `color`, `bool`, `int`, `real`, …).
+    pub tipo: String,
+    /// Nome da propriedade.
+    pub nome: String,
+    /// Texto exato do valor padrão.
+    pub padrao: String,
 }
 
 /// Um `Tipo { … }` do arquivo.

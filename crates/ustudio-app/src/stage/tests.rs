@@ -244,6 +244,8 @@ fn edicao_import_uma_vez_depois_do_ultimo() {
 /// duas janelas não se atropelam e outro usuário não a enxerga.
 #[test]
 fn pasta_privada_e_por_usuario_e_janela() {
+    // Lê o env global: em série, para o desvio do ciclo não vazar aqui.
+    let _serie = SERIE.lock().unwrap_or_else(|e| e.into_inner());
     let pasta = super::pasta_privada();
     let texto = pasta.to_string_lossy().to_string();
     assert!(
@@ -12566,4 +12568,83 @@ fn arvore_fechados_preserva_home_e_ignorar() {
     assert!(t.contains("\"home\": \"LoginPage.qml\""), "{t}");
     assert!(t.contains("us:LoginPage.qml#1:cor-fixa"), "{t}");
     assert!(t.contains("\"LoginPage.qml\": [\"form\"]"), "{t}");
+}
+
+/// Propriedades próprias do componente na instância (item 1, rodada 2):
+/// cada `property` da raiz do componente vira linha na seção
+/// "Propriedades do Cartao" (`var` não entra); o padrão vem da declaração.
+#[test]
+fn painel_mostra_propriedades_do_componente() {
+    use ustudio_core::catalog::Catalogo;
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("painel-comp");
+    std::fs::create_dir_all(origem.join("components")).expect("pasta");
+    std::fs::write(
+        origem.join("components/Cartao.qml"),
+        "import QtQuick 2.15\n\nItem {\n    id: cartao\n    property string titulo: \"Olá\"\n    property color fundo: \"#336699\"\n    property bool ativo: true\n    property int vezes: 2\n    property real peso: 1.5\n    property var livre: 1\n}\n",
+    )
+    .expect("componente");
+    let pagina = origem.join("pages/Comp.qml");
+    std::fs::write(
+        &pagina,
+        "import QtQuick 2.15\nimport Lomiri.Components 1.3\nimport \"../components\"\n\nColumn {\n    id: form\n    Cartao {\n        id: cartao\n    }\n}\n",
+    )
+    .expect("página");
+    let texto = std::fs::read_to_string(&pagina).expect("lê");
+    let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse");
+    let cat = Catalogo::carregar(&PathBuf::from(super::CATALOGO)).expect("catálogo do repo");
+    let obj = doc.por_id("cartao").expect("instância");
+    let linhas = super::painel_do_objeto(&cat, &doc, obj);
+    let sec: Vec<(&str, &str, &str, &str, &str)> = linhas
+        .iter()
+        .filter(|l| l.secao == "Propriedades do Cartao")
+        .map(|l| {
+            (
+                l.nome.as_str(),
+                l.rotulo.as_str(),
+                l.tipo.as_str(),
+                l.controle.as_str(),
+                l.padrao.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        sec,
+        [
+            ("titulo", "titulo", "texto", "campo", "\"Olá\""),
+            ("fundo", "fundo", "cor", "cor", "\"#336699\""),
+            ("ativo", "ativo", "bool", "interruptor", "true"),
+            ("vezes", "vezes", "numero", "campo", "2"),
+            ("peso", "peso", "numero", "campo", "1.5"),
+        ]
+    );
+}
+
+/// Gravar põe `titulo: "…"` na instância; o ↺ apaga a linha e volta ao
+/// padrão do componente.
+#[test]
+fn definir_e_remover_propriedade_do_componente() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("definir-comp"));
+    std::fs::create_dir_all(estado.origem.join("components")).expect("pasta");
+    std::fs::write(
+        estado.origem.join("components/Cartao.qml"),
+        "import QtQuick 2.15\n\nItem {\n    id: cartao\n    property string titulo: \"Olá\"\n    property color fundo: \"#336699\"\n}\n",
+    )
+    .expect("componente");
+    let form = estado
+        .todos
+        .iter()
+        .find(|i| i.id.as_deref() == Some("form"))
+        .unwrap()
+        .chave
+        .clone();
+    let (chave_cartao, _) = super::inserir_em(&mut estado, &form, 99, "Cartao").expect("insere");
+    super::definir_em(&mut estado, &chave_cartao, "titulo", "Boa noite").expect("grava");
+    let arq = estado.origem.join("pages/LoginPage.qml");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(t.contains("titulo: \"Boa noite\""), "{t}");
+    super::remover_em(&mut estado, &chave_cartao, "titulo").expect("volta ao padrão");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(!t.contains("titulo:"), "{t}");
 }
