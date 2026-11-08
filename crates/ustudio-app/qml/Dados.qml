@@ -43,7 +43,38 @@ Secao {
         })[t] || null;
     }
     readonly property var buscavel: buscavelDe(tipo)
-    visible: ehLista || lembravel !== null || buscavel !== null
+    // Botão: envia o texto de um campo da página quando houver conexão.
+    readonly property bool enviavel: tipo === "Button"
+    visible: ehLista || lembravel !== null || buscavel !== null || enviavel
+
+    // Campos de texto da página (ids), tirados da Árvore.
+    property var campos: []
+    function lerCampos() {
+        if (!ponte || tipo !== "Button") {
+            campos = [];
+            return;
+        }
+        campos = String(ponte.arvore()).split("\n").map(function (l) {
+            var rot = l.split("|").slice(2).join("|").split(" · ");
+            return (rot.length > 1 && (rot[1] === "TextField" || rot[1] === "TextArea")
+                    && rot[0].indexOf("(sem id)") < 0) ? rot[0] : "";
+        }).filter(function (id) { return id !== ""; });
+    }
+    property string campoEnvio: ""
+    function enviar(url) {
+        if (campoEnvio === "") {
+            aviso("Escolha o campo cujo texto será enviado.");
+            return false;
+        }
+        var r = String(ponte.enviar_quando_online(chave, url, campoEnvio));
+        if (r.indexOf("ok|") !== 0) {
+            aviso(r);
+            return false;
+        }
+        aviso("Ao clicar, o app guarda " + campoEnvio + ".text e envia para " + url + " quando houver conexão.");
+        selecionar(r.split("|")[1]);
+        return true;
+    }
 
     // Arquivos de dados do projeto (`nome|caminho|formato|…`, um por linha).
     property var arquivos: []
@@ -60,8 +91,11 @@ Secao {
     // partir deles ainda pode estar com o valor antigo.
     function atualizar() {
         lerArquivos();
+        lerCampos();
+        campoEnvio = campos.length > 0 ? campos[0] : "";
         nomeChave.text = sugestao();
         endereco.text = "";
+        enderecoEnvio.text = "";
     }
     onChaveChanged: atualizar()
     onTipoChanged: atualizar()
@@ -198,6 +232,51 @@ Secao {
                 text: "Buscar"
                 height: endereco.height
                 onClicked: dados.buscar(endereco.text)
+            }
+        }
+
+        // ── Botão: enviar quando houver conexão ──────────────────────
+        Text {
+            visible: dados.enviavel
+            width: parent.width
+            text: "Ao clicar, enviar o texto de um campo quando houver conexão"
+            color: estilo.textoSecundario
+            font.pixelSize: estilo.tamanhoMiudo
+            wrapMode: Text.WordWrap
+        }
+        Seletor {
+            objectName: "dadosCampoEnvio"
+            visible: dados.enviavel && dados.campos.length > 0
+            width: parent.width
+            valor: dados.campoEnvio
+            opcoes: dados.campos.map(function (c) { return { valor: c, nome: c, amostra: "" }; })
+            onEscolhido: dados.campoEnvio = valor
+        }
+        Text {
+            visible: dados.enviavel && dados.campos.length === 0
+            width: parent.width
+            text: "A página não tem campo de texto com id para enviar."
+            color: estilo.textoApagado
+            font.pixelSize: estilo.tamanhoMiudo
+            wrapMode: Text.WordWrap
+        }
+        Row {
+            visible: dados.enviavel && dados.campos.length > 0
+            width: parent.width
+            spacing: 6
+            CampoTexto {
+                id: enderecoEnvio
+                objectName: "dadosEnderecoEnvio"
+                width: parent.width - botaoEnviar.width - 6
+                exemplo: "https://… (recebe um POST)"
+                onAccepted: dados.enviar(text)
+            }
+            BotaoPlano {
+                id: botaoEnviar
+                objectName: "dadosEnviar"
+                text: "Ligar"
+                height: enderecoEnvio.height
+                onClicked: dados.enviar(enderecoEnvio.text)
             }
         }
 

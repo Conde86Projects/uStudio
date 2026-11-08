@@ -32,6 +32,8 @@ Item {
             conexoes++;
             return conexoes === 1 ? "erro: propriedade \"" + p + "\" ausente em \"x\"" : "ok|" + n + "|x";
         }
+        function arvore() { return "0|us:A.qml#0|pagina · Page\n1|us:A.qml#3|emailField · TextField\n1|us:A.qml#7|TextField (sem id)\n1|us:A.qml#4|enterButton · Button"; }
+        function enviar_quando_online(c, u, campo) { anotar("enviar " + c + " " + u + " " + campo); return "ok|" + c; }
         function definir(c, p, v) { anotar("definir " + p + " [" + v + "]"); return "ok|" + c + "|x"; }
     }
     Designer.Dados {

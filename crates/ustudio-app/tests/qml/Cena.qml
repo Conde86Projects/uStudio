@@ -27,6 +27,7 @@ Item {
         property var chamadas: []
         function registrar(c) { var l = chamadas.slice(); l.push(c); chamadas = l; }
         function fontes() { return ""; }
+        function arvore() { return ""; }
         function propriedades(chave) {
             // O dropdown (#3) só tem a lista de opções.
             if (chave === "us:A.qml#3") return "model|Opções|texto|Lista|opcoes|||opcoes|Rio\u001eSP\n";

@@ -12448,3 +12448,55 @@ fn buscar_da_internet_pelo_caminho_da_tela() {
     assert!(texto.contains("function carregar_emailField_dados("), "{texto}");
     assert!(texto.contains("https://exemplo.com/nome.txt"), "{texto}");
 }
+
+/// "Enviar quando houver conexão": no botão, registra o endereço (POST),
+/// cria a caixa de saída e a sincronia, e o clique guarda o texto do
+/// campo e tenta enviar. Peça sem id, campo inexistente ou endereço ruim
+/// recusam sem tocar no arquivo.
+#[test]
+fn enviar_quando_online_pelo_botao() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("enviar-online"));
+    let pagina = estado.origem.join("pages/LoginPage.qml");
+    let chave = |estado: &EstadoCanvas, id: &str| estado.todos.iter().find(|i| i.id.as_deref() == Some(id)).unwrap().chave.clone();
+    let botao = chave(&estado, "enterButton");
+    let antes = std::fs::read_to_string(&pagina).unwrap();
+    assert!(super::enviar_quando_online_em(&mut estado, &botao, "exemplo.com", "emailField").is_err());
+    assert!(super::enviar_quando_online_em(&mut estado, &botao, "https://exemplo.com/api", "naoExiste").is_err());
+    assert_eq!(std::fs::read_to_string(&pagina).unwrap(), antes, "recusa não grava");
+    let botao = chave(&estado, "enterButton");
+    super::enviar_quando_online_em(&mut estado, &botao, "https://exemplo.com/api", "emailField").expect("liga");
+    let texto = std::fs::read_to_string(&pagina).unwrap();
+    for trecho in [
+        "function enfileirar_enterButton_envio(",
+        "function sincronizar_enterButton_envio(",
+        "enterButton.enfileirar_enterButton_envio(emailField.text)",
+        "enterButton.sincronizar_enterButton_envio()",
+        "https://exemplo.com/api",
+    ] {
+        assert!(texto.contains(trecho), "falta {trecho}: {texto}");
+    }
+}
+
+/// As listas de vínculo (`chaves`, `requisicoes`, `outboxes`) não existem
+/// nas peças do Lomiri: escritas como propriedade comum, o QML recusa a
+/// página inteira ("non-existent property"). Elas nascem declaradas
+/// (`property var …`) e um segundo vínculo atualiza a mesma declaração.
+#[test]
+fn listas_de_vinculo_nascem_declaradas() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("listas-declaradas"));
+    let chave = |estado: &EstadoCanvas, id: &str| estado.todos.iter().find(|i| i.id.as_deref() == Some(id)).unwrap().chave.clone();
+    let campo = chave(&estado, "emailField");
+    super::vincular_chave_em(&mut estado, &campo, "a").expect("chave a");
+    super::vincular_chave_em(&mut estado, &campo, "b").expect("chave b");
+    let botao = chave(&estado, "enterButton");
+    super::enviar_quando_online_em(&mut estado, &botao, "https://exemplo.com/api", "emailField").expect("envio");
+    let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).unwrap();
+    for nome in ["chaves", "requisicoes", "outboxes"] {
+        assert_eq!(texto.matches(&format!("property var {nome}: [")).count(), 1, "{nome} declarada uma vez: {texto}");
+        let solta = texto.lines().any(|l| l.trim_start().starts_with(&format!("{nome}:")));
+        assert!(!solta, "{nome} sem declaração: {texto}");
+    }
+    assert!(texto.contains("\"a\"") && texto.contains("\"b\""), "as duas chaves na mesma lista: {texto}");
+}

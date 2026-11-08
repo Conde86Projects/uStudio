@@ -365,6 +365,10 @@ pub mod ponte {
         #[qinvokable]
         fn componentes_projeto(self: Pin<&mut Self>) -> QString;
 
+        /// Botão envia o texto de um campo quando houver conexão: `"ok|chave"`.
+        #[qinvokable]
+        fn enviar_quando_online(self: Pin<&mut Self>, chave: QString, url: QString, campo: QString) -> QString;
+
         /// Usa uma fonte de `assets/` na peça de texto: `"ok|chave nova"`.
         #[qinvokable]
         fn usar_fonte(self: Pin<&mut Self>, chave: QString, arquivo: QString) -> QString;
@@ -1010,6 +1014,15 @@ impl ponte::Ponte {
     /// Os componentes do projeto, um por linha.
     pub fn componentes_projeto(self: Pin<&mut Self>) -> QString {
         QString::from(&crate::stage::componentes())
+    }
+
+    /// Botão envia o texto de um campo quando houver conexão: `"ok|chave"`.
+    pub fn enviar_quando_online(mut self: Pin<&mut Self>, chave: QString, url: QString, campo: QString) -> QString {
+        let r = crate::stage::enviar_quando_online(&String::from(&chave), &String::from(&url), &String::from(&campo));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
     }
 
     /// Usa uma fonte de `assets/` na peça de texto: `"ok|chave nova"`.

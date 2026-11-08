@@ -6067,6 +6067,52 @@ pub fn mapa() -> String {
     }
 }
 
+/// "Enviar quando houver conexão" (M40): no objeto com sinal (um botão),
+/// registra o endereço (POST), cria a caixa de saída e a sincronia, e o
+/// primeiro sinal passa a guardar `<campo>.text` na caixa e tentar enviar.
+/// Tudo é validado antes de gravar; devolve a chave do objeto.
+pub fn enviar_quando_online_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    url: &str,
+    id_campo: &str,
+) -> Result<String, String> {
+    use ustudio_core::catalog::Catalogo;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let Some(id) = doc.objeto(obj).id.clone() else {
+        return Err("dê um id à peça antes de ligar o envio".to_string());
+    };
+    url_valida(url)?;
+    if !doc.objects.iter().any(|o| o.id.as_deref() == Some(id_campo)) {
+        return Err(format!("campo fora da página: {id_campo}"));
+    }
+    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let sinal = cat
+        .sinais_de(&alvo.tipo)
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("{} não tem sinal para disparar o envio", alvo.tipo))?;
+    let nome = format!("{id}_envio");
+    // Os vínculos de rede devolvem o nome; só acrescentam propriedades e
+    // funções à peça, então a chave dela não muda entre um passo e outro.
+    vincular_requisicao_em(estado, chave, &nome, url, "POST")?;
+    vincular_outbox_em(estado, chave, &nome, &nome)?;
+    vincular_sincronia_em(estado, chave, &nome)?;
+    let codigo = format!("{id}.enfileirar_{nome}({id_campo}.text); {id}.sincronizar_{nome}()");
+    let (c, _) = acao_em(estado, chave, &sinal, "js", &codigo)?;
+    Ok(c)
+}
+
+/// Envio pelo `PRONTO` (`"ok|chave"` ou `"erro: …"`).
+pub fn enviar_quando_online(chave: &str, url: &str, id_campo: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    enviar_quando_online_em(&mut guarda, chave, url, id_campo)
+        .map_or_else(|e| format!("erro: {e}"), |c| format!("ok|{c}"))
+}
+
 /// Sinais do tipo do objeto (para o painel, T33).
 pub fn sinais_de(chave: &str) -> Result<Vec<String>, String> {
     use ustudio_core::catalog::Catalogo;

@@ -124,6 +124,12 @@ int main(int argc, char **argv) {
     clicar(raiz, "Animar");
     relatar("estado-anima", chamar(raiz, "estado").section("|", 0, 0),
             "transicao * * tipo=NumberAnimation;propriedades=opacity;duracao=LomiriAnimation.BriskDuration;curva=LomiriAnimation.StandardEasing");
+    // Botão: lista os campos com id e liga o envio ao clique.
+    relatar("botao-campos", escolher("Button", "us:A.qml#4", "enterButton"), "true|");
+    QQuickItem *ee = achar("dadosEnderecoEnvio");
+    if (ee) ee->setProperty("text", "https://exemplo.com/api");
+    clicar(raiz, "Ligar");
+    relatar("botao-envia", chamar(raiz, "estado").section("|", 0, 0), "enviar us:A.qml#4 https://exemplo.com/api emailField");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

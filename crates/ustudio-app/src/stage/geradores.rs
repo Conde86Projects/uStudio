@@ -53,6 +53,18 @@ pub(crate) fn id_livre_para(doc: &QmlDocument, base: &str, em_uso: &str) -> Stri
     }
 }
 
+/// Nome para gravar uma lista de vínculo (`chaves`, `requisicoes`,
+/// `outboxes`): as peças do Lomiri não têm essas propriedades, então a
+/// primeira vez entra declarada (`property var chaves`); depois o parser a
+/// enxerga como `chaves` e a troca só muda o valor.
+pub(crate) fn nome_da_lista(doc: &QmlDocument, obj: usize, nome: &str) -> String {
+    if texto_vinculo(doc, obj, nome).is_some() {
+        nome.to_string()
+    } else {
+        format!("property var {nome}")
+    }
+}
+
 /// Valor do vínculo atual (`model:`/`delegate:`) como escrito no
 /// arquivo, com o prefixo (M35.2): prop direta ou filho binding-objeto.
 pub(crate) fn texto_vinculo(doc: &QmlDocument, obj: usize, nome: &str) -> Option<String> {
@@ -1206,7 +1218,7 @@ pub fn vincular_chave_em(
     }
     let op = EditOp::SetProperty {
         obj: doc.referencia(obj),
-        name: "chaves".to_string(),
+        name: nome_da_lista(&doc, obj, "chaves"),
         value: valor_novo,
     };
     let mescla = format!("{chave}|chaves");
@@ -1990,7 +2002,7 @@ pub fn vincular_requisicao_em(
     }
     let op = EditOp::SetProperty {
         obj: doc.referencia(obj),
-        name: "requisicoes".to_string(),
+        name: nome_da_lista(&doc, obj, "requisicoes"),
         value: valor_novo,
     };
     let mescla = format!("{chave}|requisicoes");
@@ -2148,7 +2160,7 @@ pub fn vincular_outbox_em(
     }
     let op = EditOp::SetProperty {
         obj: doc.referencia(obj),
-        name: "outboxes".to_string(),
+        name: nome_da_lista(&doc, obj, "outboxes"),
         value: valor_novo,
     };
     let mescla = format!("{chave}|outboxes");
