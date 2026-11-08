@@ -728,6 +728,35 @@ Column {
         }
     }
 
+    // Fonte de assets/ numa peça de texto e estados da peça.
+    FonteProjeto {
+        width: painel.width
+        visible: painel.temSelecao && painel.aba === "propriedades" && painel.busca === "" && deTexto
+        ponte: painel.ponte
+        chave: painel.selecao
+        tipo: painel.tipoSel
+        onAviso: if (painel.camada) painel.camada.mensagem = texto
+        onSelecionar: if (painel.camada) painel.camada.pendente = chave
+    }
+    Estados {
+        width: painel.width
+        aberto: false
+        visible: painel.temSelecao && painel.aba === "propriedades" && painel.busca === ""
+        ponte: painel.ponte
+        chave: painel.selecao
+        idObj: painel.idDe(painel.selecao, painel.ponte ? painel.ponte.versao : 0)
+        onAviso: if (painel.camada) painel.camada.mensagem = texto
+        onSelecionar: if (painel.camada) painel.camada.pendente = chave
+    }
+
+    // Tipo da peça selecionada (`ListView`, `Button`…), para os blocos abaixo.
+    readonly property string tipoSel: {
+        var v = ponte ? ponte.versao : 0;
+        if (!ponte || selecao === "") return "";
+        var partes = ponte.descrever(selecao).split(" · ");
+        return partes.length > 1 ? partes[1] : partes[0].replace(" (sem id)", "");
+    }
+
     // Dados (lista ligada a um arquivo de assets; valor lembrado no celular).
     Dados {
         width: painel.width
@@ -735,12 +764,7 @@ Column {
                  && (ehLista || lembravel !== null)
         ponte: painel.ponte
         chave: painel.selecao
-        tipo: {
-            var v = painel.ponte ? painel.ponte.versao : 0;
-            if (!painel.ponte || painel.selecao === "") return "";
-            var partes = painel.ponte.descrever(painel.selecao).split(" · ");
-            return partes.length > 1 ? partes[1] : partes[0].replace(" (sem id)", "");
-        }
+        tipo: painel.tipoSel
         idObj: painel.idDe(painel.selecao, painel.ponte ? painel.ponte.versao : 0)
         onAviso: if (painel.camada) painel.camada.mensagem = texto
         onSelecionar: if (painel.camada) painel.camada.pendente = chave

@@ -21,6 +21,10 @@ Item {
             tentativas++;
             return tentativas === 1 ? "erro: propriedade \"" + p + "\" ausente em \"x\"" : "ok|" + n + "|x";
         }
+        function fontes() { return "Titulo.ttf|assets/Titulo.ttf\n"; }
+        function usar_fonte(c, a) { anotar("fonte " + c + " " + a); return "ok|us:A.qml#5"; }
+        function vincular_estado(c, n, alvo, m) { anotar("estado " + c + " " + n + " " + alvo + " " + m); return "ok|" + c + "|x"; }
+        function vincular_transicao(c, de, para, t) { anotar("transicao " + de + " " + para + " " + t.split("\u001e").join(";")); return "ok|" + c + "|x"; }
         function definir(c, p, v) { anotar("definir " + p + " [" + v + "]"); return "ok|" + c + "|x"; }
     }
     Designer.Dados {
@@ -29,6 +33,33 @@ Item {
         ponte: ponteFalsa
         onAviso: raiz.avisos = texto
         onSelecionar: raiz.selecionada = chave
+    }
+    Designer.FonteProjeto {
+        id: blocoFonte
+        y: 200
+        width: 280
+        ponte: ponteFalsa
+        onAviso: raiz.avisos = texto
+        onSelecionar: raiz.selecionada = chave
+    }
+    Designer.Estados {
+        id: blocoEstados
+        y: 260
+        width: 280
+        ponte: ponteFalsa
+        onAviso: raiz.avisos = texto
+        onSelecionar: raiz.selecionada = chave
+    }
+    function fonteEm(tipo, chave) {
+        blocoFonte.chave = chave;
+        blocoFonte.tipo = tipo;
+        return blocoFonte.visible + "|" + blocoFonte.arquivos.join(",");
+    }
+    function estadosEm(chave, id) {
+        blocoEstados.chave = chave;
+        blocoEstados.idObj = id;
+        ponteFalsa.chamadas = [];
+        return "ok";
     }
     function escolher(tipo, chave, id) {
         // Ordem do painel real: a chave chega antes do tipo e do id.

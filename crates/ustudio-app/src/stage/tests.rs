@@ -12373,3 +12373,53 @@ fn lembrar_campo_sem_text_pelo_caminho_da_tela() {
     assert!(texto.contains("text: \"\""), "{texto}");
     assert!(texto.contains("function guardar_emailField_text()"), "{texto}");
 }
+
+/// Usar uma fonte do projeto num texto: carrega a fonte na página
+/// (`FontLoader`) e grava `font.family: <id>.name` na peça, que muda de
+/// chave porque o carregador entra antes dela. Peça sem texto recusa.
+#[test]
+fn usar_fonte_do_projeto_num_botao() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("usar-fonte"));
+    let raiz = estado.origem.parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(raiz.join("assets")).unwrap();
+    std::fs::write(raiz.join("assets/Titulo.ttf"), b"fonte").unwrap();
+    let chave = |estado: &EstadoCanvas, id: &str| estado.todos.iter().find(|i| i.id.as_deref() == Some(id)).unwrap().chave.clone();
+    let botao = chave(&estado, "enterButton");
+    let nova = super::usar_fonte_em(&mut estado, &botao, "Titulo.ttf").expect("usa");
+    assert_eq!(nova, chave(&estado, "enterButton"), "devolve a chave nova da peça");
+    let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).unwrap();
+    assert_eq!(texto.matches("FontLoader {").count(), 1, "{texto}");
+    let id = texto.split("FontLoader {").nth(1).unwrap().split("id: ").nth(1).unwrap().split_whitespace().next().unwrap().to_string();
+    assert!(texto.contains(&format!("font.family: {id}.name")), "{texto}");
+    // De novo, com a chave nova: não duplica o carregador.
+    super::usar_fonte_em(&mut estado, &nova, "Titulo.ttf").expect("de novo");
+    let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).unwrap();
+    assert_eq!(texto.matches("FontLoader {").count(), 1);
+    let form = chave(&estado, "form");
+    assert!(super::usar_fonte_em(&mut estado, &form, "Titulo.ttf").is_err(), "Column não tem texto");
+    assert!(super::usar_fonte_em(&mut estado, &nova, "Nada.ttf").is_err(), "fonte inexistente");
+}
+
+/// O que a tela Estados envia: um estado com `propriedade=valor` e a
+/// transição `*`→`*` com duração do Lomiri (o app não tem o `estilo` da
+/// ferramenta). O QML gerado só usa nomes que existem no app.
+#[test]
+fn estados_pelo_caminho_da_tela() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("estados-tela"));
+    let chave = |estado: &EstadoCanvas| estado.todos.iter().find(|i| i.id.as_deref() == Some("enterButton")).unwrap().chave.clone();
+    let mudancas = super::parse_mudancas("opacity=0.5").expect("mudança");
+    let c = chave(&estado);
+    super::vincular_estado_em(&mut estado, &c, "apagado", "enterButton", &mudancas).expect("estado");
+    let anima = super::parse_mudancas(
+        "tipo=NumberAnimation\u{1e}propriedades=opacity\u{1e}duracao=LomiriAnimation.BriskDuration\u{1e}curva=LomiriAnimation.StandardEasing",
+    )
+    .expect("animação");
+    let c = chave(&estado);
+    super::vincular_transicao_em(&mut estado, &c, "*", "*", &anima).expect("transição");
+    let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).unwrap();
+    assert!(texto.contains("name: \"apagado\"") && texto.contains("opacity: 0.5"), "{texto}");
+    assert!(texto.contains("LomiriAnimation.BriskDuration"), "{texto}");
+    assert!(!texto.contains("estilo."), "nada da ferramenta no app: {texto}");
+}

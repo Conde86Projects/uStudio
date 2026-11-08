@@ -91,6 +91,28 @@ int main(int argc, char **argv) {
     clicar(raiz, "Lembrar");
     relatar("campo-lembra", chamar(raiz, "estado").section("|", 0, 0),
             "chave us:A.qml#3 emailField_text,lembrar emailField_text text texto,definir text [],lembrar emailField_text text texto");
+    // Fonte do projeto: só em peça de texto; escolher usa e reseleciona.
+    QVariant fv;
+    QMetaObject::invokeMethod(raiz, "fonteEm", Q_RETURN_ARG(QVariant, fv), Q_ARG(QVariant, QString("Column")), Q_ARG(QVariant, QString("us:A.qml#1")));
+    relatar("fonte-sem-texto", fv.toString(), "false|");
+    QMetaObject::invokeMethod(raiz, "fonteEm", Q_RETURN_ARG(QVariant, fv), Q_ARG(QVariant, QString("Button")), Q_ARG(QVariant, QString("us:A.qml#4")));
+    relatar("fonte-botao", fv.toString(), "true|Titulo.ttf");
+    QQuickItem *fa = achar("fonteArquivo");
+    if (fa) QMetaObject::invokeMethod(fa, "escolhido", Q_ARG(QString, QString("Titulo.ttf")));
+    QTest::qWait(30);
+    relatar("fonte-usa", chamar(raiz, "estado"),
+            QString::fromUtf8("fonte us:A.qml#4 Titulo.ttf|us:A.qml#5|Fonte Titulo.ttf carregada na página e usada nesta peça."));
+    // Estados: sem id avisa; com id cria e anima com duração do Lomiri.
+    QMetaObject::invokeMethod(raiz, "estadosEm", Q_RETURN_ARG(QVariant, fv), Q_ARG(QVariant, QString("us:A.qml#6")), Q_ARG(QVariant, QString("painel")));
+    QTest::qWait(30);
+    QQuickItem *en = achar("estadoNome"), *ev = achar("estadoValor");
+    if (en) en->setProperty("text", "aberto");
+    if (ev) ev->setProperty("text", "0.5");
+    clicar(raiz, "Criar estado");
+    relatar("estado-cria", chamar(raiz, "estado").section("|", 0, 0), "estado us:A.qml#6 aberto painel opacity=0.5");
+    clicar(raiz, "Animar");
+    relatar("estado-anima", chamar(raiz, "estado").section("|", 0, 0),
+            "transicao * * tipo=NumberAnimation;propriedades=opacity;duracao=LomiriAnimation.BriskDuration;curva=LomiriAnimation.StandardEasing");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

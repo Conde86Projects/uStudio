@@ -28,6 +28,8 @@ fn main() {
             .qml_file("qml/Dialogo.qml")
             .qml_file("qml/CampoTexto.qml")
             .qml_file("qml/Dados.qml")
+            .qml_file("qml/FonteProjeto.qml")
+            .qml_file("qml/Estados.qml")
             .qml_file("qml/Escolha.qml")
             .qml_file("qml/Marcador.qml")
             .qml_file("qml/ItemMenu.qml")

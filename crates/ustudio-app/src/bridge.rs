@@ -365,6 +365,10 @@ pub mod ponte {
         #[qinvokable]
         fn componentes_projeto(self: Pin<&mut Self>) -> QString;
 
+        /// Usa uma fonte de `assets/` na peça de texto: `"ok|chave nova"`.
+        #[qinvokable]
+        fn usar_fonte(self: Pin<&mut Self>, chave: QString, arquivo: QString) -> QString;
+
         /// Renomeia o componente e cada uso dele: `"ok|Novo.qml"`.
         #[qinvokable]
         fn renomear_componente(self: Pin<&mut Self>, nome: QString, novo: QString) -> QString;
@@ -1006,6 +1010,15 @@ impl ponte::Ponte {
     /// Os componentes do projeto, um por linha.
     pub fn componentes_projeto(self: Pin<&mut Self>) -> QString {
         QString::from(&crate::stage::componentes())
+    }
+
+    /// Usa uma fonte de `assets/` na peça de texto: `"ok|chave nova"`.
+    pub fn usar_fonte(mut self: Pin<&mut Self>, chave: QString, arquivo: QString) -> QString {
+        let r = crate::stage::usar_fonte(&String::from(&chave), &String::from(&arquivo));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
     }
 
     /// Renomeia o componente e cada uso dele: `"ok|Novo.qml"`.

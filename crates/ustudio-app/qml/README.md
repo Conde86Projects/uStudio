@@ -27,6 +27,8 @@ UI do Designer em QML (Lomiri/QtQuick): `main.qml` monta a janela com os painéi
 - [Funcoes.qml:ponte](Funcoes.qml) — funções/gestos/navegação (`adicionar_funcao`, `adicionar_gesto`)
 - [Padroes.qml:ponte](Padroes.qml) — padrões da loja (`padroes`, `corrigir_padrao`, `ignorar_padrao`)
 - [Dialogo.qml:titulo](Dialogo.qml) — casca de diálogo (`titulo`, `conteudo`, `acoes`, sinal `pedeFechar`, sem ponte)
+- [FonteProjeto.qml:usar](FonteProjeto.qml) — fonte de `assets/` na peça de texto (`ponte.usar_fonte`, reseleciona pela chave nova)
+- [Estados.qml:criar / animar](Estados.qml) — estado da peça (`vincular_estado`) e transição `*`→`*` com duração do Lomiri (`vincular_transicao`)
 - [Dados.qml:ligarLista / lembrar](Dados.qml) — seção Dados do painel: ListView ← arquivo de `assets/` (`vincular_modelo`); valor lembrado no banco local (`vincular_chave` + `vincular_persistencia`, grava o padrão se falta)
 - [Propriedades.qml:prever](Propriedades.qml) — prévia ao vivo em memória por tecla (`descartarPrevia`, `previaConfirmada`, `previaPara`, ponto `◌`; nunca grava)
 - [Propriedades.qml:gravarCor / reverterCor](Propriedades.qml) — pin com vínculo deslocado via `ponte.destacar_*`; revert restaura e apaga a linha

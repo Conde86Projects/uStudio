@@ -1983,6 +1983,53 @@ pub fn vincular_asset(chave: &str, nome: &str, fonte: &str) -> String {
     }
 }
 
+/// Usa uma fonte de `assets/` na peça de texto: carrega as fontes na
+/// página (`injetar_fontes_em`) e grava `font.family: <id>.name`. O
+/// carregador entra antes da peça, então a chave dela muda: devolve a nova.
+pub fn usar_fonte_em(estado: &mut EstadoCanvas, chave: &str, arquivo: &str) -> Result<String, String> {
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let tipo = doc.objeto(obj).type_name.clone();
+    if !TIPOS_COM_FONTE.contains(&tipo.as_str()) {
+        return Err(format!("fonte só em peça de texto (não {tipo})"));
+    }
+    if !fontes_em(estado)?.iter().any(|f| f.nome == arquivo) {
+        return Err(format!("fonte fora de assets: {arquivo}"));
+    }
+    let carregadores = |d: &QmlDocument| d.objects.iter().filter(|o| o.type_name == "FontLoader").count();
+    let antes = carregadores(&doc);
+    injetar_fontes_em(estado, chave)?;
+    let texto = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
+    let depois_doc = parse(&alvo.caminho, &texto).map_err(|e| format!("parse: {e}"))?;
+    let fim = format!("/{arquivo}\"");
+    let id = depois_doc
+        .objects
+        .iter()
+        .find(|o| {
+            o.type_name == "FontLoader"
+                && o.props.iter().any(|p| p.name == "source" && p.text.ends_with(&fim))
+        })
+        .and_then(|o| o.id.clone())
+        .ok_or_else(|| format!("fonte não carregou: {arquivo}"))?;
+    // Os carregadores novos entram como primeiros filhos da raiz: em
+    // pré-ordem, a peça anda tantas posições quantos entraram.
+    let nova = format!(
+        "us:{}#{}",
+        nome_arquivo(&alvo.caminho)?,
+        obj + carregadores(&depois_doc) - antes
+    );
+    definir_em(estado, &nova, "font.family", &format!("{id}.name"))?;
+    Ok(nova)
+}
+
+/// Usa a fonte pelo `PRONTO` (`"ok|chave"` ou `"erro: …"`).
+pub fn usar_fonte(chave: &str, arquivo: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    usar_fonte_em(&mut guarda, chave, arquivo).map_or_else(|e| format!("erro: {e}"), |c| format!("ok|{c}"))
+}
+
 /// Tipos que aceitam `font.family` (M34.2): rótulos, botões e caixas
 /// de texto.
 const TIPOS_COM_FONTE: &[&str] = &["Label", "Button", "TextField", "TextArea", "Text"];
