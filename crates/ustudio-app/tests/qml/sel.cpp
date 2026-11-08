@@ -114,6 +114,25 @@ int main(int argc, char **argv) {
     relatar("clique-aninhado", chamar(raiz, "sel"), "us:A.qml#2");
     relatar("excluir-id-usado", chamar(raiz, "excluirUsado"),
             "false:form · Column é usado em A.qml:40. Exclua de novo para confirmar.|true:excluir us:A.qml#1");
+    // Tecla Delete com seleção exclui de verdade; sem seleção, nada chama;
+    // com pausa (diálogo ou campo de texto), a tecla não exclui.
+    QTest::mouseClick(&view, Qt::LeftButton, {}, QPoint(50, 40));
+    QTest::qWait(50);
+    QTest::keyClick(&view, Qt::Key_Delete);
+    QTest::qWait(50);
+    relatar("delete-exclui", chamar(raiz, "chamadasJ").split(",").last(), "excluir us:A.qml#2");
+    QString aposDel = chamar(raiz, "nChamadas");
+    QTest::keyClick(&view, Qt::Key_Delete);
+    QTest::qWait(50);
+    relatar("delete-sem-selecao", chamar(raiz, "nChamadas"), aposDel);
+    QTest::mouseClick(&view, Qt::LeftButton, {}, QPoint(50, 40));
+    QTest::qWait(50);
+    chamar(raiz, "pausar");
+    QString antesPausa = chamar(raiz, "nChamadas");
+    QTest::keyClick(&view, Qt::Key_Delete);
+    QTest::qWait(50);
+    relatar("delete-com-pausa", chamar(raiz, "nChamadas"), antesPausa);
+    chamar(raiz, "pausar");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

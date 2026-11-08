@@ -374,7 +374,9 @@ pub fn reexecutar_com_teto(
     }
 }
 
-/// Trava dos testes que desviam `USTUDIO_CONFIG_DIR` (env é global).
+/// Trava dos testes que desviam `USTUDIO_CONFIG_DIR` (env é global) e de
+/// todo teste que escreve no registro sem desviar (despachos do Empacotar):
+/// sem ela, o despacho cai no desvio alheio e o dono lê item estranho.
 #[cfg(test)]
 pub(crate) static BLOQUEIO_CONFIG: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -516,7 +518,9 @@ mod tests {
     /// Atalhos usam o caminho padrão desviado por `USTUDIO_CONFIG_DIR`.
     #[test]
     fn atalhos_usam_config_dir() {
-        let _guarda = super::BLOQUEIO_CONFIG.lock().unwrap();
+        let _guarda = super::BLOQUEIO_CONFIG
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let base = std::env::temp_dir().join(format!("ustudio-m81-cfg-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let antes = std::env::var_os("USTUDIO_CONFIG_DIR");

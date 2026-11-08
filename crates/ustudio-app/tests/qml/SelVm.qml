@@ -94,6 +94,26 @@ Item {
         onMenuPedido: raiz.menu = camada.pais().map(function (p) { return p.nome; }).join(",")
     }
 
+    // Tecla Delete da cena: espelha o guardião do main.qml (a tecla só
+    // exclui com o designer à vista, seleção e sem diálogo/campo de texto;
+    // aqui `pausa` resume os diálogos e o campo). Via real: QTest keyClick.
+    QtObject {
+        id: janelaFalsa
+        property string modo: "canvas"
+        property string vista: "designer"
+        property bool pausa: false
+    }
+    Shortcut {
+        sequences: [StandardKey.Delete]
+        enabled: janelaFalsa.modo === "canvas" && janelaFalsa.vista === "designer"
+                 && camada.chaveSel !== "" && !janelaFalsa.pausa
+        onActivated: camada.excluirSelecionado()
+    }
+    function pausar() {
+        janelaFalsa.pausa = !janelaFalsa.pausa;
+        return janelaFalsa.pausa ? "pausado" : "livre";
+    }
+
     property string menu: ""
     property bool sempre: false
     function etiquetas() { return camada.etiquetas.map(function (e) { return e.texto; }).join(","); }

@@ -349,6 +349,8 @@ mod tests {
 
     /// Desvia o registro de processos para pasta temporária (volta depois).
     /// A guardaMutex serializa com os outros desvios (env é global).
+    /// `into_inner` em vez de `unwrap`: um desvio que quebra não envenena
+    /// os testes vizinhos (cada um falha — ou passa — pelo seu motivo).
     fn desviar_registro(
         nome: &str,
     ) -> (
@@ -356,7 +358,9 @@ mod tests {
         Option<std::ffi::OsString>,
         std::sync::MutexGuard<'static, ()>,
     ) {
-        let guarda = crate::processos::BLOQUEIO_CONFIG.lock().unwrap();
+        let guarda = crate::processos::BLOQUEIO_CONFIG
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let base =
             std::env::temp_dir().join(format!("ustudio-t42-reg-{nome}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
@@ -491,6 +495,7 @@ mod tests {
     fn rodar_recusa_sem_bin() {
         // Sem o cadeado, um gerador vizinho ocupa o pid global e a recusa
         // vira "já rodando": determinismo exige a vez, como nos geradores.
+        // `into_inner`: vizinho quebrado não envenena este.
         let _cadeado = crate::processos::BLOQUEIO_CONFIG
             .lock()
             .unwrap_or_else(|e| e.into_inner());

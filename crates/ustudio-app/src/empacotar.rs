@@ -469,6 +469,11 @@ mod tests {
     #[test]
     fn empacota_com_stub_e_avisa_pronto() {
         let _bloqueio = BLOQUEIO.lock().unwrap();
+        // Escreve no registro sem desviar: segura o BLOQUEIO_CONFIG para o
+        // despacho não cair no desvio de um teste vizinho do Rodar.
+        let _config = crate::processos::BLOQUEIO_CONFIG
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         // Dorme além da janela de falha imediata (2 s) e sai zerado.
         let ok = stub("ok", "#!/bin/sh\nsleep 3\necho build-ok \"$@\"\n");
         let origem = copia_amostra("ok");
@@ -504,6 +509,10 @@ mod tests {
     #[test]
     fn empacotar_falha_cedo() {
         let _bloqueio = BLOQUEIO.lock().unwrap();
+        // Despacha (escreve no registro) sem desviar: mesma trava acima.
+        let _config = crate::processos::BLOQUEIO_CONFIG
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let cai = stub("cai", "#!/bin/sh\necho quebrou-tudo\nexit 3\n");
         let origem = copia_amostra("falha");
         let erro = super::empacotar_em(&estado_em(origem), cai.to_str().expect("texto"), "all")
