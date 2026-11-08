@@ -25,6 +25,13 @@ Item {
         function usar_fonte(c, a) { anotar("fonte " + c + " " + a); return "ok|us:A.qml#5"; }
         function vincular_estado(c, n, alvo, m) { anotar("estado " + c + " " + n + " " + alvo + " " + m); return "ok|" + c + "|x"; }
         function vincular_transicao(c, de, para, t) { anotar("transicao " + de + " " + para + " " + t.split("\u001e").join(";")); return "ok|" + c + "|x"; }
+        property int conexoes: 0
+        function vincular_requisicao(c, n, u, m) { anotar("requisicao " + n + " " + u + " " + m); return u.indexOf("http") === 0 ? "ok|" + n + "|x" : "erro: url inválida: " + u; }
+        function vincular_conexao(c, n, p, f) {
+            anotar("conexao " + n + " " + p + " " + f);
+            conexoes++;
+            return conexoes === 1 ? "erro: propriedade \"" + p + "\" ausente em \"x\"" : "ok|" + n + "|x";
+        }
         function definir(c, p, v) { anotar("definir " + p + " [" + v + "]"); return "ok|" + c + "|x"; }
     }
     Designer.Dados {

@@ -32,7 +32,18 @@ Secao {
         })[t] || null;
     }
     readonly property var lembravel: lembravelDe(tipo)
-    visible: ehLista || lembravel !== null
+    // Onde a resposta da internet entra: propriedade, formato e padrão.
+    function buscavelDe(t) {
+        return ({
+            "Label": ["text", "texto", ""],
+            "Text": ["text", "texto", ""],
+            "TextField": ["text", "texto", ""],
+            "TextArea": ["text", "texto", ""],
+            "ListView": ["model", "json", null]
+        })[t] || null;
+    }
+    readonly property var buscavel: buscavelDe(tipo)
+    visible: ehLista || lembravel !== null || buscavel !== null
 
     // Arquivos de dados do projeto (`nome|caminho|formato|…`, um por linha).
     property var arquivos: []
@@ -50,6 +61,7 @@ Secao {
     function atualizar() {
         lerArquivos();
         nomeChave.text = sugestao();
+        endereco.text = "";
     }
     onChaveChanged: atualizar()
     onTipoChanged: atualizar()
@@ -70,6 +82,38 @@ Secao {
     function sugestao() {
         var l = lembravelDe(tipo);
         return l ? (idObj !== "" ? idObj : tipo.toLowerCase()) + "_" + l[0] : "";
+    }
+
+    // Busca o endereço (GET) ao abrir a página e põe a resposta na peça.
+    function buscar(url) {
+        var b = buscavelDe(tipo);
+        if (!b) return false;
+        var nome = (idObj !== "" ? idObj : tipo.toLowerCase()) + "_dados";
+        var r = String(ponte.vincular_requisicao(chave, nome, url, "GET"));
+        if (r.indexOf("ok|") !== 0) {
+            aviso(r);
+            return false;
+        }
+        var c = String(ponte.vincular_conexao(chave, nome, b[0], b[1]));
+        if (c.indexOf("ausente") >= 0) {
+            // A lista precisa de um modelo; o texto ganha o padrão vazio.
+            if (b[2] === null) {
+                aviso("Dê um modelo (model) à lista antes de buscar da internet.");
+                return false;
+            }
+            var d = String(ponte.definir(chave, b[0], b[2]));
+            if (d.indexOf("ok|") !== 0) {
+                aviso(d);
+                return false;
+            }
+            c = String(ponte.vincular_conexao(chave, nome, b[0], b[1]));
+        }
+        if (c.indexOf("ok|") !== 0) {
+            aviso(c);
+            return false;
+        }
+        aviso("Ao abrir a página, o app busca " + url + " e põe a resposta em " + b[0] + ".");
+        return true;
     }
 
     function lembrar(nome) {
@@ -127,6 +171,34 @@ Secao {
             color: estilo.textoApagado
             font.pixelSize: estilo.tamanhoMiudo
             wrapMode: Text.WordWrap
+        }
+
+        // ── Buscar da internet ao abrir a página ─────────────────────
+        Text {
+            visible: dados.buscavel !== null
+            width: parent.width
+            text: "Buscar da internet ao abrir a página"
+            color: estilo.textoSecundario
+            font.pixelSize: estilo.tamanhoMiudo
+        }
+        Row {
+            visible: dados.buscavel !== null
+            width: parent.width
+            spacing: 6
+            CampoTexto {
+                id: endereco
+                objectName: "dadosEndereco"
+                width: parent.width - botaoBuscar.width - 6
+                exemplo: "https://…"
+                onAccepted: dados.buscar(text)
+            }
+            BotaoPlano {
+                id: botaoBuscar
+                objectName: "dadosBuscar"
+                text: "Buscar"
+                height: endereco.height
+                onClicked: dados.buscar(endereco.text)
+            }
         }
 
         // ── Lembrar o valor ao reabrir o app ─────────────────────────

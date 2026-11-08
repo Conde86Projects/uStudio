@@ -29,7 +29,7 @@ UI do Designer em QML (Lomiri/QtQuick): `main.qml` monta a janela com os painéi
 - [Dialogo.qml:titulo](Dialogo.qml) — casca de diálogo (`titulo`, `conteudo`, `acoes`, sinal `pedeFechar`, sem ponte)
 - [FonteProjeto.qml:usar](FonteProjeto.qml) — fonte de `assets/` na peça de texto (`ponte.usar_fonte`, reseleciona pela chave nova)
 - [Estados.qml:criar / animar](Estados.qml) — estado da peça (`vincular_estado`) e transição `*`→`*` com duração do Lomiri (`vincular_transicao`)
-- [Dados.qml:ligarLista / lembrar](Dados.qml) — seção Dados do painel: ListView ← arquivo de `assets/` (`vincular_modelo`); valor lembrado no banco local (`vincular_chave` + `vincular_persistencia`, grava o padrão se falta)
+- [Dados.qml:ligarLista / buscar / lembrar](Dados.qml) — seção Dados do painel: ListView ← arquivo de `assets/` (`vincular_modelo`); resposta de um GET no `text`/`model` ao abrir (`vincular_requisicao` + `vincular_conexao`); valor lembrado no banco local (`vincular_chave` + `vincular_persistencia`, grava o padrão se falta)
 - [Propriedades.qml:prever](Propriedades.qml) — prévia ao vivo em memória por tecla (`descartarPrevia`, `previaConfirmada`, `previaPara`, ponto `◌`; nunca grava)
 - [Propriedades.qml:gravarCor / reverterCor](Propriedades.qml) — pin com vínculo deslocado via `ponte.destacar_*`; revert restaura e apaga a linha
 - [Propriedades.qml:Lado](Propriedades.qml) — campos de margem/recuo com chave capturada no nascimento e `gravado` local; entram em `pendentes` para gravar na troca de seleção

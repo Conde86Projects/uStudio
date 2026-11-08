@@ -761,7 +761,7 @@ Column {
     Dados {
         width: painel.width
         visible: painel.temSelecao && painel.aba === "propriedades" && painel.busca === ""
-                 && (ehLista || lembravel !== null)
+                 && (ehLista || lembravel !== null || buscavel !== null)
         ponte: painel.ponte
         chave: painel.selecao
         tipo: painel.tipoSel

@@ -75,8 +75,9 @@ int main(int argc, char **argv) {
             if (i->objectName() == nome) return i;
         return nullptr;
     };
-    // Peça sem dado nem valor para lembrar: o bloco some.
-    relatar("label-sem-bloco", escolher("Label", "us:A.qml#2", "titulo"), "false|");
+    // Peça sem nada para ligar some; o rótulo tem o Buscar.
+    relatar("column-sem-bloco", escolher("Column", "us:A.qml#2", "form"), "false|");
+    relatar("label-busca", escolher("Label", "us:A.qml#2", "titulo"), "true|");
     // ListView: lista os arquivos de assets; escolher liga e reseleciona.
     relatar("lista-arquivos", escolher("ListView", "us:A.qml#1", "lista"), "true|itens.json,ficha.xml");
     QQuickItem *arq = achar("dadosArquivo");
@@ -88,6 +89,16 @@ int main(int argc, char **argv) {
     escolher("TextField", "us:A.qml#3", "emailField");
     QQuickItem *campo = achar("dadosChave");
     relatar("campo-sugestao", campo ? campo->property("text").toString() : "sem campo", "emailField_text");
+    // Buscar da internet: endereço ruim recusa; bom registra e liga (o
+    // campo sem `text:` ganha o padrão vazio).
+    QQuickItem *end = achar("dadosEndereco");
+    if (end) end->setProperty("text", "exemplo.com");
+    clicar(raiz, "Buscar");
+    relatar("buscar-recusa", chamar(raiz, "estado").section("|", -1), "erro: url inválida: exemplo.com");
+    if (end) end->setProperty("text", "https://exemplo.com/nome.txt");
+    clicar(raiz, "Buscar");
+    relatar("buscar-liga", chamar(raiz, "estado").section("|", 0, 0),
+            "requisicao emailField_dados https://exemplo.com/nome.txt GET,conexao emailField_dados text texto,definir text [],conexao emailField_dados text texto");
     clicar(raiz, "Lembrar");
     relatar("campo-lembra", chamar(raiz, "estado").section("|", 0, 0),
             "chave us:A.qml#3 emailField_text,lembrar emailField_text text texto,definir text [],lembrar emailField_text text texto");

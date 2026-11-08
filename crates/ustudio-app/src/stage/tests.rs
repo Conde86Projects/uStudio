@@ -12423,3 +12423,28 @@ fn estados_pelo_caminho_da_tela() {
     assert!(texto.contains("LomiriAnimation.BriskDuration"), "{texto}");
     assert!(!texto.contains("estilo."), "nada da ferramenta no app: {texto}");
 }
+
+/// O caminho da tela "Buscar da internet": registra o endereço (GET) e
+/// carrega a resposta no `text` do campo ao abrir; sem `text:`, grava o
+/// padrão antes. Endereço sem http(s) recusa sem tocar no arquivo.
+#[test]
+fn buscar_da_internet_pelo_caminho_da_tela() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("buscar-internet"));
+    let chave = estado.todos.iter().find(|i| i.id.as_deref() == Some("emailField")).unwrap().chave.clone();
+    let pagina = estado.origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&pagina).unwrap();
+    assert!(super::vincular_requisicao_em(&mut estado, &chave, "emailField_dados", "exemplo.com", "GET").is_err());
+    assert_eq!(std::fs::read_to_string(&pagina).unwrap(), antes, "recusa não grava");
+    super::vincular_requisicao_em(&mut estado, &chave, "emailField_dados", "https://exemplo.com/nome.txt", "GET").expect("registra");
+    let r = super::vincular_conexao_em(&mut estado, &chave, "emailField_dados", "text", "texto");
+    if r.as_ref().is_err_and(|e| e.contains("ausente")) {
+        super::definir_em(&mut estado, &chave, "text", "").expect("text vazio");
+        super::vincular_conexao_em(&mut estado, &chave, "emailField_dados", "text", "texto").expect("liga");
+    } else {
+        r.expect("liga");
+    }
+    let texto = std::fs::read_to_string(&pagina).unwrap();
+    assert!(texto.contains("function carregar_emailField_dados("), "{texto}");
+    assert!(texto.contains("https://exemplo.com/nome.txt"), "{texto}");
+}
