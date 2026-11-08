@@ -187,36 +187,43 @@ fn ler_funcao(doc: &mut QmlDocument, dono: ObjectId, no: Node, text: &str) -> Re
     Ok(())
 }
 
-/// `ui_property` (`property tipo nome: valor`): só entra com valor.
+/// `ui_property` (`property tipo nome: valor`): vira propriedade só com
+/// valor; na raiz, toda declaração (com ou sem valor) entra em
+/// `declaracoes` (`property string titulo` sem padrão é o caso comum).
 fn ler_declaracao(
     doc: &mut QmlDocument,
     dono: ObjectId,
     no: Node,
     text: &str,
 ) -> Result<(), Error> {
-    let Some(valor_no) = no.child_by_field_name("value") else {
-        return Ok(());
-    };
-    let valor = normalizar(valor_no);
-    let trecho = valor.byte_range();
     let nome_no = no
         .child_by_field_name("name")
         .ok_or(Error::TrechoInvalido)?;
     let nome_trecho = nome_no.byte_range();
     let nome = fatiar(text, nome_trecho.clone())?.to_string();
-    let padrao = fatiar(text, trecho.clone())?.to_string();
+    let valor_no = no.child_by_field_name("value");
     if dono == doc.root {
         let tipo = no
             .child_by_field_name("type")
             .and_then(|t| text.get(t.byte_range()))
             .unwrap_or("")
             .to_string();
+        let padrao = match valor_no {
+            Some(v) => fatiar(text, normalizar(v).byte_range())?.to_string(),
+            None => String::new(),
+        };
         doc.declaracoes.push(Declaracao {
             tipo,
             nome: nome.clone(),
-            padrao: padrao.clone(),
+            padrao,
         });
     }
+    let Some(valor_no) = valor_no else {
+        return Ok(());
+    };
+    let valor = normalizar(valor_no);
+    let trecho = valor.byte_range();
+    let padrao = fatiar(text, trecho.clone())?.to_string();
     doc.objeto_mut(dono).props.push(Property {
         name: nome,
         // Referência de linha: a declaração inteira (`property …`).
@@ -551,7 +558,7 @@ mod tests {
 
     /// Declarações da raiz (`property tipo nome: valor`): tipo, nome e
     /// padrão entram em `declaracoes`; as de dentro dos filhos, não; sem
-    /// valor, nem na raiz, entra.
+    /// valor também entra (padrão vazio).
     #[test]
     fn componente_declaracoes_raiz() {
         let (caminho, texto) = fixture("componente-props.qml");
@@ -571,6 +578,7 @@ mod tests {
                 ("real", "peso", "1.5"),
                 ("var", "livre", "1"),
                 ("alias", "texto", "etiqueta.text"),
+                ("string", "semPadrao", ""),
             ]
         );
     }

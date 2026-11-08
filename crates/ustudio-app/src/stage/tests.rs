@@ -12611,11 +12611,11 @@ fn painel_mostra_propriedades_do_componente() {
     assert_eq!(
         sec,
         [
-            ("titulo", "titulo", "texto", "campo", "\"Olá\""),
-            ("fundo", "fundo", "cor", "cor", "\"#336699\""),
-            ("ativo", "ativo", "bool", "interruptor", "true"),
-            ("vezes", "vezes", "numero", "campo", "2"),
-            ("peso", "peso", "numero", "campo", "1.5"),
+            ("titulo", "Titulo", "texto", "campo", "\"Olá\""),
+            ("fundo", "Fundo", "cor", "cor", "\"#336699\""),
+            ("ativo", "Ativo", "bool", "interruptor", "true"),
+            ("vezes", "Vezes", "numero", "campo", "2"),
+            ("peso", "Peso", "numero", "campo", "1.5"),
         ]
     );
 }
@@ -12647,4 +12647,46 @@ fn definir_e_remover_propriedade_do_componente() {
     super::remover_em(&mut estado, &chave_cartao, "titulo").expect("volta ao padrão");
     let t = std::fs::read_to_string(&arq).unwrap();
     assert!(!t.contains("titulo:"), "{t}");
+}
+
+/// Propriedades do componente como se escrevem de verdade: sem valor
+/// padrão (`property string subtitulo`) e alias para o texto ou a cor de
+/// uma peça de dentro também entram; o rótulo é legível ("corFundo" →
+/// "Cor fundo"), o nome gravado continua o da propriedade.
+#[test]
+fn painel_componente_sem_padrao_alias_e_rotulo() {
+    use ustudio_core::catalog::Catalogo;
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("painel-comp-real");
+    std::fs::create_dir_all(origem.join("components")).expect("pasta");
+    std::fs::write(
+        origem.join("components/Cartao.qml"),
+        "import QtQuick 2.15\n\nRectangle {\n    id: cartao\n    property string subtitulo\n    property color corFundo: \"#336699\"\n    property alias rotulo: legenda.text\n    property alias tinta: legenda.color\n    property alias filho: legenda\n    Text {\n        id: legenda\n    }\n}\n",
+    )
+    .expect("componente");
+    let pagina = origem.join("pages/Comp.qml");
+    std::fs::write(
+        &pagina,
+        "import QtQuick 2.15\nimport \"../components\"\n\nColumn {\n    id: form\n    Cartao {\n        id: cartao\n    }\n}\n",
+    )
+    .expect("página");
+    let texto = std::fs::read_to_string(&pagina).expect("lê");
+    let doc = ustudio_core::qml_source::parse(&pagina, &texto).expect("parse");
+    let cat = Catalogo::carregar(&PathBuf::from(super::CATALOGO)).expect("catálogo do repo");
+    let obj = doc.por_id("cartao").expect("instância");
+    let sec: Vec<(String, String, String, String)> = super::painel_do_objeto(&cat, &doc, obj)
+        .into_iter()
+        .filter(|l| l.secao == "Propriedades do Cartao")
+        .map(|l| (l.nome, l.rotulo, l.tipo, l.padrao))
+        .collect();
+    let esperado: Vec<(String, String, String, String)> = [
+        ("subtitulo", "Subtitulo", "texto", ""),
+        ("corFundo", "Cor fundo", "cor", "\"#336699\""),
+        ("rotulo", "Rotulo", "texto", ""),
+        ("tinta", "Tinta", "cor", ""),
+    ]
+    .iter()
+    .map(|(a, b, c, d)| (a.to_string(), b.to_string(), c.to_string(), d.to_string()))
+    .collect();
+    assert_eq!(sec, esperado);
 }

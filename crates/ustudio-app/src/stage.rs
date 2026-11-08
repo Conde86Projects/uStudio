@@ -3787,37 +3787,28 @@ fn pasta_componentes(caminho: &std::path::Path) -> Option<std::path::PathBuf> {
 
 fn linhas_do_componente(doc: &QmlDocument, obj: usize) -> Vec<PropriedadePainel> {
     let tipo = doc.objeto(obj).type_name.clone();
-    let caminho = match pasta_componentes(&doc.path) {
-        Some(d) => d.join(format!("{tipo}.qml")),
-        None => return Vec::new(),
-    };
-    let texto = match std::fs::read_to_string(&caminho) {
-        Ok(t) => t,
-        Err(_) => return Vec::new(),
-    };
-    let comp = match parse(&caminho, &texto) {
-        Ok(d) => d,
-        Err(_) => return Vec::new(),
+    let Some(pasta) = pasta_componentes(&doc.path) else {
+        return Vec::new();
     };
     let secao = format!("Propriedades do {tipo}");
-    comp.declaracoes
-        .iter()
+    declaracoes_do_componente(&pasta, &tipo)
+        .into_iter()
         .filter_map(|d| {
-            let (tipo_linha, controle) = match d.tipo.as_str() {
-                "string" => ("texto", "campo"),
-                "color" => ("cor", "cor"),
-                "bool" => ("bool", "interruptor"),
-                "int" | "real" | "double" => ("numero", "campo"),
-                _ => return None,
+            let tipo_linha = tipo_no_painel(&d)?;
+            let controle = match tipo_linha {
+                "cor" => "cor",
+                "bool" => "interruptor",
+                _ => "campo",
             };
             Some(PropriedadePainel {
-                nome: d.nome.clone(),
-                rotulo: d.nome.clone(),
+                rotulo: rotulo_legivel(&d.nome),
+                nome: d.nome,
                 tipo: tipo_linha.to_string(),
                 secao: secao.clone(),
                 controle: controle.to_string(),
                 opcoes: Vec::new(),
-                padrao: d.padrao.clone(),
+                // O alias não tem padrão próprio (o texto é o caminho).
+                padrao: if d.tipo == "alias" { String::new() } else { d.padrao },
                 forma: String::new(),
                 atual: String::new(),
             })
@@ -3825,29 +3816,66 @@ fn linhas_do_componente(doc: &QmlDocument, obj: usize) -> Vec<PropriedadePainel>
         .collect()
 }
 
+/// As `property` da raiz de `{pasta}/{Tipo}.qml` (vazio se o arquivo
+/// falta ou não parseia: só as seções comuns aparecem).
+fn declaracoes_do_componente(
+    pasta: &std::path::Path,
+    tipo: &str,
+) -> Vec<ustudio_core::qml_source::Declaracao> {
+    let caminho = pasta.join(format!("{tipo}.qml"));
+    std::fs::read_to_string(&caminho)
+        .ok()
+        .and_then(|texto| parse(&caminho, &texto).ok())
+        .map(|doc| doc.declaracoes)
+        .unwrap_or_default()
+}
+
+/// Tipo da linha no painel (`texto`, `cor`, `bool`, `numero`) pelo tipo
+/// declarado; o alias segue a propriedade de destino (`legenda.text` →
+/// texto, `legenda.color` → cor). Sem controle (`var`, objeto): `None`.
+fn tipo_no_painel(d: &ustudio_core::qml_source::Declaracao) -> Option<&'static str> {
+    let tipo = if d.tipo == "alias" {
+        match d.padrao.rsplit('.').next().filter(|_| d.padrao.contains('.'))? {
+            "text" | "title" | "placeholderText" => "string",
+            c if c == "color" || c.ends_with("Color") => "color",
+            "checked" | "visible" | "enabled" => "bool",
+            _ => return None,
+        }
+    } else {
+        d.tipo.as_str()
+    };
+    match tipo {
+        "string" => Some("texto"),
+        "color" => Some("cor"),
+        "bool" => Some("bool"),
+        "int" | "real" | "double" => Some("numero"),
+        _ => None,
+    }
+}
+
+/// Rótulo legível do nome da propriedade: `corFundo` → `Cor fundo`.
+fn rotulo_legivel(nome: &str) -> String {
+    let mut saida = String::new();
+    for (i, c) in nome.chars().enumerate() {
+        if i == 0 {
+            saida.extend(c.to_uppercase());
+        } else if c.is_uppercase() {
+            saida.push(' ');
+            saida.extend(c.to_lowercase());
+        } else {
+            saida.push(c);
+        }
+    }
+    saida
+}
+
 /// Categoria de formatação de uma propriedade própria do componente
-/// (`string`→`texto`, `color`→`cor`, `bool`→`bool`, número→`numero`);
-/// desconhecida ou ausente rende `""` (o genérico grava cru).
+/// (a mesma do painel); desconhecida ou ausente rende `""` (grava cru).
 fn categoria_propriedade_componente(estado: &EstadoCanvas, tipo: &str, nome: &str) -> String {
-    let caminho = estado.origem.join("components").join(format!("{tipo}.qml"));
-    let texto = match std::fs::read_to_string(&caminho) {
-        Ok(t) => t,
-        Err(_) => return String::new(),
-    };
-    let comp = match parse(&caminho, &texto) {
-        Ok(d) => d,
-        Err(_) => return String::new(),
-    };
-    comp.declaracoes
+    declaracoes_do_componente(&estado.origem.join("components"), tipo)
         .iter()
         .find(|d| d.nome == nome)
-        .map(|d| match d.tipo.as_str() {
-            "string" => "texto",
-            "color" => "cor",
-            "bool" => "bool",
-            "int" | "real" | "double" => "numero",
-            _ => "",
-        })
+        .and_then(tipo_no_painel)
         .unwrap_or_default()
         .to_string()
 }

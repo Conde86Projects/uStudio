@@ -56,7 +56,7 @@ Margens e Posição no pai valem igual para as duas escritas das âncoras: linha
 
 ## Propriedades do componente
 
-Selecionar a instância de um componente seu (`Cartao { }`, definido em `qml/components/Cartao.qml`) mostra a seção **Propriedades do Cartao**, com uma linha por `property` da raiz do componente que tenha controle no painel. O rótulo é o nome da propriedade e o padrão vem da declaração. Gravar põe a linha na instância, na página; o ↺ apaga a linha e volta ao padrão do componente.
+Selecionar a instância de um componente seu (`Cartao { }`, definido em `qml/components/Cartao.qml`) mostra a seção **Propriedades do Cartao**, com uma linha por `property` da raiz do componente que tenha controle no painel, com ou sem valor padrão (`property string subtitulo` também aparece). O rótulo é o nome da propriedade escrito para leitura (`corFundo` → "Cor fundo") e o padrão vem da declaração. Gravar põe a linha na instância, na página; o ↺ apaga a linha e volta ao padrão do componente.
 
 | Tipo declarado | Linha no painel | Grava como | Exemplo |
 |---|---|---|---|
@@ -64,8 +64,9 @@ Selecionar a instância de um componente seu (`Cartao { }`, definido em `qml/com
 | `color` | cor | hex ou papel do tema | `fundo: "#336699"` |
 | `bool` | interruptor | `true` / `false` | `ativo: true` |
 | `int`, `real` | campo de texto | número puro | `vezes: 2` |
+| `alias` para texto, cor ou liga/desliga de uma peça de dentro (`legenda.text`, `legenda.color`, `caixa.checked`) | o controle da propriedade de destino | como o destino | `rotulo: "Entrar"` |
 
-`var`, `alias` e tipos sem controle (objetos, listas) não aparecem: ajuste-os no código do componente.
+`var`, alias para uma peça inteira (`property alias filho: legenda`) e tipos sem controle (objetos, listas) não aparecem: ajuste-os no código do componente.
 
 ## Índice
 

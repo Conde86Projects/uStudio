@@ -9,6 +9,7 @@ Item {
     property real peso: 1.5
     property var livre: 1
     property alias texto: etiqueta.text
+    property string semPadrao
 
     Text {
         id: etiqueta
