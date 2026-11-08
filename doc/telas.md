@@ -168,6 +168,7 @@ A janela abre com 85% da tela (mínimo 960 × 600) e se adapta ao tamanho:
 | ↶ Desfazer | Desfaz a última edição, em qualquer arquivo; o que estiver digitado em Propriedades é gravado antes | — |
 | </> Código | Abre e fecha o painel do código real ao lado do canvas (T3.8) | T3.8 |
 | ▶ Rodar | Compila os arquivos do disco, instala e abre no dispositivo selecionado | T5 + T6 (veja o [fluxo ▶ Rodar](fluxos.md#2--rodar-do-designer-ao-emulador)) |
+| ▣ Empacotar | Gera o `.click` (`clickable build`) no fundo, com o progresso no Console. Enquanto roda, o botão vira **● Empacotando**; clicar nele de novo para o empacotamento | T6 |
 | UT 20.04 ▾ | Versão do Ubuntu Touch do projeto: troca o `framework` no `manifest.json` (`24.04 noble` ou `20.04 focal`) | — |
 
 O tema do app fica no menu ☀/☾ da barra do canvas (T3.7).
@@ -270,6 +271,7 @@ Excluir, Duplicar, Envolver e Copiar ficam no menu do botão direito (T3.6).
 | Margens | todos | Com âncoras: `anchors.margins` (iguais) ou `anchors.leftMargin`… (separadas); dentro de Column/Row, mostra e edita o `padding` do pai e avisa que a margem é do contêiner |
 | Posição no pai | todos | Grade 3×3 → âncoras (`anchors.left`, `anchors.horizontalCenter`…); "Preencher largura" → `anchors.left` + `anchors.right` (ou `width: parent.width` dentro de Column). Com `anchors { … }` em bloco, Margens e Posição leem e gravam dentro do bloco. Na página raiz, Margens, Posição e tamanho só aparecem se já gravados (o PageStack posiciona a página) |
 | Avançado | todos | + propriedade (qualquer nome e valor QML), `objectName`, `z`, `clip`, tamanho em px |
+| Dados | Lista (`ListView`); Campo, Área de texto, Caixa de opção, Interruptor, Controle deslizante | Na Lista, **Itens da lista vêm de** escolhe um `.json` ou `.xml` da pasta `assets/` do projeto: o uStudio monta o `model` e um rótulo por campo no `delegate` (sem arquivo, explica onde pôr). Nos outros, **Lembrar … ao reabrir o app** guarda o valor (o texto, se está marcado, o valor) no banco local do celular com o nome da chave sugerido (`emailField_text`) e restaura ao abrir; se a propriedade ainda não está no arquivo, grava o padrão antes. Fica no fim do painel |
 
 **Cores do Campo e da Área de texto.** No canvas, o campo não tem texto digitado: o que aparece é o **Texto de ajuda** ("E-mail"). Por isso a Cor do texto pinta também o texto de ajuda, enquanto ele não tem cor própria: fundo Branco + Cor do texto Preto mostra o "E-mail" preto, no claro e no escuro. Com Texto e Texto de ajuda vazios, o campo não tem letra nenhuma para mostrar, e nenhuma cor de texto aparece.
 

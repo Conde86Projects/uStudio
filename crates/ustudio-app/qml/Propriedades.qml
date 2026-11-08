@@ -728,6 +728,24 @@ Column {
         }
     }
 
+    // Dados (lista ligada a um arquivo de assets; valor lembrado no celular).
+    Dados {
+        width: painel.width
+        visible: painel.temSelecao && painel.aba === "propriedades" && painel.busca === ""
+                 && (ehLista || lembravel !== null)
+        ponte: painel.ponte
+        chave: painel.selecao
+        tipo: {
+            var v = painel.ponte ? painel.ponte.versao : 0;
+            if (!painel.ponte || painel.selecao === "") return "";
+            var partes = painel.ponte.descrever(painel.selecao).split(" · ");
+            return partes.length > 1 ? partes[1] : partes[0].replace(" (sem id)", "");
+        }
+        idObj: painel.idDe(painel.selecao, painel.ponte ? painel.ponte.versao : 0)
+        onAviso: if (painel.camada) painel.camada.mensagem = texto
+        onSelecionar: if (painel.camada) painel.camada.pendente = chave
+    }
+
     // ── Uma linha do painel ─────────────────────────────────────────────
     component Linha: Column {
         id: linha

@@ -11,8 +11,8 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - [stage.rs:preparar](stage.rs) — copia o app, instrumenta e gera `Host.qml`
 - [stage.rs:arvore_em / arvore](stage.rs) — `Vec<NoArvore>` do canvas; `arvore_fechados_em`/`arvore_gravar_em` (recolhidos por página no `designer.json`)
 - [stage.rs:busca_em / busca](stage.rs) — `Vec<Achado>` / JSON de busca
-- [stage.rs:tema_*](stage.rs) — `tema_cores`, `tema_criar`, `tema_renomear`, `tema_definir`, `tema_paleta_*`, `tema_base`, `definir_base`
-- [stage.rs:inserir / inserir_cascata_em / mover_em](stage.rs) — edições estruturais via `EditOp`
+- [stage.rs:tema_*](stage.rs) — `tema_cores_app`, `tema_renomear`, `tema_definir`, `tema_prontas`, `tema_aplicar_pronta`, `tema_paleta_aplicar`, `tema_base`, `definir_base`
+- [stage.rs:inserir / mover_em](stage.rs) — edições estruturais via `EditOp`
 - [stage.rs:componentes_em / criar_componente_em / abrir_componente_em / apagar_componente_em / quem_usa_em / renomear_componente_em / duplicar_componente_em](stage.rs) — aba Componentes (`qml/components/*.qml`); `inserir_em` aceita o componente do projeto (fora do catálogo) e põe o `import "../components"`; `nome_sem_uso` impede página e componente com o mesmo nome
 - [stage.rs:marcar_inicial_em / apontar_main](stage.rs) — ⌂ marca a inicial no Designer e no `pageStack.push` do `Main.qml`; renomear e apagar página mantêm o `Main.qml` apontando para uma página que existe
 - [stage.rs:duplicar_pagina_em / quem_abre_em / usos_do_id_em](stage.rs) — duplicar página (`NomeCopia.qml`), quem abre a página (aviso ao apagar) e onde o `id` do componente é usado (aviso ao excluir)

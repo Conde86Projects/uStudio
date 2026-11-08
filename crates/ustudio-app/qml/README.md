@@ -22,11 +22,12 @@ UI do Designer em QML (Lomiri/QtQuick): `main.qml` monta a janela com os painéi
 - [Emulador.qml:ponte](Emulador.qml) — controles do emulador (ligar, toque, tecla, giro)
 - [Ambiente.qml:ponte](Ambiente.qml) — checagens do host via `ponte` genérica (tipo QML `PonteAmbiente`; `verificar`, `telemetria_projetos`)
 - [Avisos.qml:ponte](Avisos.qml) — centro de avisos (`avisos`, `dispensar_aviso`)
-- [Tema.qml:buscou / escolherTema](Tema.qml) — editor de tema (`tema_cores`, `tema_definir`, `tema_paleta_*`)
+- [Tema.qml:buscou / escolherTema](Tema.qml) — editor de tema (`tema_cores_app`, `tema_definir`, `tema_prontas`, `tema_aplicar_pronta`, `tema_renomear`, `tema_paleta_aplicar`)
 - [Estilo.qml:larguraDobra](Estilo.qml) — tokens de estilo do Designer
 - [Funcoes.qml:ponte](Funcoes.qml) — funções/gestos/navegação (`adicionar_funcao`, `adicionar_gesto`)
 - [Padroes.qml:ponte](Padroes.qml) — padrões da loja (`padroes`, `corrigir_padrao`, `ignorar_padrao`)
 - [Dialogo.qml:titulo](Dialogo.qml) — casca de diálogo (`titulo`, `conteudo`, `acoes`, sinal `pedeFechar`, sem ponte)
+- [Dados.qml:ligarLista / lembrar](Dados.qml) — seção Dados do painel: ListView ← arquivo de `assets/` (`vincular_modelo`); valor lembrado no banco local (`vincular_chave` + `vincular_persistencia`, grava o padrão se falta)
 - [Propriedades.qml:prever](Propriedades.qml) — prévia ao vivo em memória por tecla (`descartarPrevia`, `previaConfirmada`, `previaPara`, ponto `◌`; nunca grava)
 - [Propriedades.qml:gravarCor / reverterCor](Propriedades.qml) — pin com vínculo deslocado via `ponte.destacar_*`; revert restaura e apaga a linha
 - [Propriedades.qml:Lado](Propriedades.qml) — campos de margem/recuo com chave capturada no nascimento e `gravado` local; entram em `pendentes` para gravar na troca de seleção

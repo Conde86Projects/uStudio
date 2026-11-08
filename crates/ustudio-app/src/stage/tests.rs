@@ -1026,134 +1026,6 @@ fn inserir_botao_no_fim() {
     assert!(texto2.contains("id: button2"), "gravou button2");
 }
 
-/// M27.2: cascata insere contêiner + filhos num passo só; um desfazer
-/// tira o bloco inteiro sem resíduo e o refazer traz tudo de volta.
-#[test]
-fn inserir_cascata_bloco_unico_desfaz_tudo() {
-    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
-    let origem = copia_amostra("m27-cascata");
-    let mut estado = estado_local(origem);
-    let fundo = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
-    let base = super::medir_em(&estado);
-    let chave_form = estado
-        .todos
-        .iter()
-        .find(|i| i.id.as_deref() == Some("form"))
-        .expect("coluna form")
-        .chave
-        .clone();
-    let (chave, rotulo) =
-        super::inserir_cascata_em(&mut estado, &chave_form, 99, "Column", &["Button", "Label"])
-            .expect("cascata");
-    assert!(chave.starts_with("us:LoginPage.qml#"), "chave: {chave}");
-    assert!(rotulo.contains("Column"), "rótulo: {rotulo}");
-    let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
-    assert!(texto.contains("Column {"), "bloco: {texto}");
-    assert!(texto.contains("id: column1"), "contêiner: {texto}");
-    assert!(texto.contains("spacing: units.gu(2)"), "grade: {texto}");
-    assert!(texto.contains("id: button1"), "filho 1: {texto}");
-    assert!(texto.contains("id: label1"), "filho 2: {texto}");
-    let cheio = super::medir_em(&estado);
-    assert_eq!(cheio.nos, base.nos + 3, "três nós a mais");
-    assert_eq!((cheio.desfazer, cheio.refazer), (1, 0), "um passo só");
-    super::desfazer_em(&mut estado).expect("desfaz o bloco");
-    assert_eq!(
-        std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê"),
-        fundo,
-        "sem resíduo"
-    );
-    let vazio = super::medir_em(&estado);
-    assert_eq!((vazio.desfazer, vazio.refazer), (0, 1), "vai e volta");
-    assert_eq!(vazio.nos, base.nos, "nós de volta");
-    super::refazer_em(&mut estado).expect("refaz o bloco");
-    let texto2 = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê");
-    assert!(texto2.contains("id: column1"), "bloco voltou: {texto2}");
-}
-
-/// M27.2: a grade sai com espaçamento em `gu` como linha e coluna.
-#[test]
-fn inserir_cascata_grade_traz_espacamento() {
-    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
-    let origem = copia_amostra("m27-cascata-grade");
-    let mut estado = estado_local(origem);
-    let chave_form = estado
-        .todos
-        .iter()
-        .find(|i| i.id.as_deref() == Some("form"))
-        .expect("coluna form")
-        .chave
-        .clone();
-    super::inserir_cascata_em(&mut estado, &chave_form, 99, "Grid", &["Label"]).expect("grade");
-    let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
-    assert!(texto.contains("Grid {"), "bloco: {texto}");
-    assert!(texto.contains("spacing: units.gu(2)"), "grade: {texto}");
-    assert!(!texto.contains("Units.gu"), "minúsculo: {texto}");
-    super::desfazer_em(&mut estado).expect("desfaz a grade");
-    let texto2 = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê");
-    assert!(!texto2.contains("Grid {"), "sem resíduo: {texto2}");
-}
-
-/// M27.2: cascata recusa contêiner-folha, filho estrutural e tipo
-/// fora do catálogo sem gravar nada nem empilhar passo.
-#[test]
-fn inserir_cascata_recusa_sem_gravar() {
-    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
-    let origem = copia_amostra("m27-cascata-recusa");
-    let mut estado = estado_local(origem);
-    let fundo = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
-    let chave_form = estado
-        .todos
-        .iter()
-        .find(|i| i.id.as_deref() == Some("form"))
-        .expect("coluna form")
-        .chave
-        .clone();
-    let chave_botao = estado
-        .todos
-        .iter()
-        .find(|i| i.id.as_deref() == Some("enterButton"))
-        .expect("botão")
-        .chave
-        .clone();
-    for (pai, cont, filhos, dica) in [
-        (
-            chave_botao.clone(),
-            "Column",
-            &["Button"][..],
-            "folha não contém",
-        ),
-        (
-            chave_form.clone(),
-            "Button",
-            &["Label"][..],
-            "contêiner-folha",
-        ),
-        (
-            chave_form.clone(),
-            "Column",
-            &["PageHeader"][..],
-            "amarra estrutural",
-        ),
-        (
-            chave_form.clone(),
-            "Column",
-            &["Fantasma"][..],
-            "tipo desconhecido",
-        ),
-    ] {
-        let e = super::inserir_cascata_em(&mut estado, &pai, 99, cont, filhos)
-            .expect_err(&format!("recusa: {dica}"));
-        assert!(!e.is_empty(), "erro explica: {dica}");
-    }
-    assert_eq!(
-        std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("relê"),
-        fundo,
-        "nada gravado"
-    );
-    let base = super::medir_em(&estado);
-    assert_eq!((base.desfazer, base.refazer), (0, 0), "sem passo");
-}
-
 /// M14.1: a fábrica instancia os tipos livres do catálogo — molde no
 /// disco, id sequencial sem colisão, objeto visível no canvas.
 /// M20.1: `PageHeader` e `Sections` saíram da matriz — têm par
@@ -3920,36 +3792,6 @@ fn trocar_tema_fronteira() {
     );
 }
 
-/// T39: criar lista cores, recusa duplicada, nome e hex ruins.
-#[test]
-fn tema_cria_lista_e_recusa() {
-    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
-    let origem = copia_amostra("tema");
-    let mut estado = estado_local(origem);
-    assert!(
-        super::tema_cores_em(&estado).expect("lê").is_empty(),
-        "sem arquivo"
-    );
-    assert_eq!(
-        super::tema_criar_em(&mut estado, "primaria", "#E95420").expect("cria"),
-        "primaria"
-    );
-    let cores = super::tema_cores_em(&estado).expect("relê");
-    assert_eq!(
-        cores,
-        vec![super::CorTema {
-            nome: "primaria".to_string(),
-            valor: "\"#E95420\"".to_string(),
-        }]
-    );
-    let tema = std::fs::read_to_string(estado.origem.join("Theme.qml")).expect("arquivo");
-    assert!(tema.contains("property color primaria:"), "{tema}");
-    super::tema_criar_em(&mut estado, "primaria", "#111111").expect_err("duplicada");
-    super::tema_criar_em(&mut estado, "1x", "#111111").expect_err("nome");
-    super::tema_criar_em(&mut estado, "boa", "vermelho").expect_err("hex");
-    super::tema_criar_em(&mut estado, "boa", "#12345").expect_err("hex curto");
-}
-
 /// T39: renomear atualiza o `Theme.qml` e os usos no projeto.
 #[test]
 fn tema_renomeia_usos() {
@@ -4117,82 +3959,6 @@ fn paleta_aplica_e_desfaz_byte_a_byte() {
     );
 }
 
-/// M28.1: usar token da paleta grava `Theme.*` na página; hex solto e
-/// token ausente recusam sem tocar no disco; desfazer volta byte a byte.
-#[test]
-fn paleta_usar_valida_e_desfaz() {
-    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
-    let origem = copia_amostra("m28-uso");
-    let mut estado = estado_local(origem);
-    super::tema_paleta_aplicar_em(&mut estado, "outono", "primaria=#E95420")
-        .expect("aplica a paleta");
-    let chave_botao = estado
-        .todos
-        .iter()
-        .find(|i| i.id.as_deref() == Some("enterButton"))
-        .expect("botão")
-        .chave
-        .clone();
-    let pagina = estado.origem.join("pages/LoginPage.qml");
-    let antes = std::fs::read_to_string(&pagina).expect("página A");
-    super::tema_paleta_usar_em(&mut estado, &chave_botao, "color", "Theme.outono_primaria")
-        .expect("usa o token");
-    super::tema_paleta_usar_em(
-        &mut estado,
-        &chave_botao,
-        "strokeColor",
-        "theme.palette.normal.positive",
-    )
-    .expect("usa o papel");
-    let depois = std::fs::read_to_string(&pagina).expect("página B");
-    assert!(depois.contains("Theme.outono_primaria"), "{depois}");
-    assert!(depois.contains("theme.palette.normal.positive"), "{depois}");
-    // Hardcoded e ausente recusam sem tocar no disco.
-    for (referencia, pedaco) in [
-        ("#E95420", "fora do tema"),
-        ("\"#E95420\"", "fora do tema"),
-        ("12px", "fora do tema"),
-        ("vermelho", "fora do tema"),
-        ("Theme.sumida", "cor ausente"),
-    ] {
-        let foto = std::fs::read_to_string(&pagina).expect("foto");
-        let erro = super::tema_paleta_usar_em(&mut estado, &chave_botao, "color", referencia)
-            .expect_err("recusa");
-        assert!(erro.contains(pedaco), "{referencia} → {erro}");
-        assert_eq!(
-            std::fs::read_to_string(&pagina).expect("intacta"),
-            foto,
-            "recusa não grava"
-        );
-    }
-    // D1/D4: o uso nunca carrega dado do app de consulta.
-    for proibido in [
-        "hexagrama",
-        "julgamento",
-        "iching",
-        "consulta",
-        "yin",
-        "yang",
-    ] {
-        assert!(
-            !depois.to_lowercase().contains(proibido),
-            "D1/D4: {proibido}"
-        );
-    }
-    super::desfazer_em(&mut estado).expect("desfaz o papel");
-    let meio = std::fs::read_to_string(&pagina).expect("página meio");
-    assert!(
-        meio.contains("Theme.outono_primaria") && !meio.contains("theme.palette"),
-        "{meio}"
-    );
-    super::desfazer_em(&mut estado).expect("desfaz o token");
-    assert_eq!(
-        std::fs::read_to_string(&pagina).expect("página A2"),
-        antes,
-        "desfazer volta byte a byte"
-    );
-}
-
 /// M28.2: reaplicar o esquema idêntico é no-op — sem escrita no disco,
 /// sem passo novo no desfazer e sem reestágio; esquema diferente no
 /// mesmo nome continua recusando.
@@ -4221,93 +3987,6 @@ fn paleta_aplicar_idempotente_sem_reescrita() {
     assert_eq!(estado.versao, versao, "sem reestágio redundante");
     super::tema_paleta_aplicar_em(&mut estado, "outono", "primaria=#111111")
         .expect_err("esquema diferente colide");
-}
-
-/// M28.2: trocar o valor do token reescreve o arquivo de estilo com
-/// reestágio síncrono; valor fora do manual recusa sem gravar; valor
-/// igual é no-op; desfazer volta byte a byte (A→B→A).
-#[test]
-fn paleta_definir_troca_valida_e_desfaz() {
-    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
-    let origem = copia_amostra("m28-def");
-    let mut estado = estado_local(origem);
-    super::tema_paleta_aplicar_em(
-        &mut estado,
-        "outono",
-        "primaria=#E95420; raioPequeno=4; variante=SuruDark",
-    )
-    .expect("aplica");
-    let tema = estado.origem.join("Theme.qml");
-    let antes = std::fs::read_to_string(&tema).expect("tema A");
-    let versao_a = estado.versao;
-    super::tema_paleta_definir_em(&mut estado, "outono_primaria", "#0E8420").expect("troca cor");
-    super::tema_paleta_definir_em(&mut estado, "outono_raioPequeno", "8").expect("troca raio");
-    let depois = std::fs::read_to_string(&tema).expect("tema B");
-    assert!(
-        depois.contains("property color outono_primaria: \"#0E8420\""),
-        "{depois}"
-    );
-    assert!(
-        depois.contains("property int outono_raioPequeno: 8"),
-        "{depois}"
-    );
-    assert!(estado.versao > versao_a, "reestagiou na troca");
-    // Valor igual é no-op.
-    let (desfazer, refazer) = estado.sessao.passos();
-    let versao = estado.versao;
-    super::tema_paleta_definir_em(&mut estado, "outono_primaria", "#0E8420").expect("idem é ok");
-    assert_eq!(
-        estado.sessao.passos(),
-        (desfazer, refazer),
-        "sem passo novo"
-    );
-    assert_eq!(estado.versao, versao, "sem reestágio redundante");
-    // Fora do manual recusa sem tocar no disco.
-    for (nome, valor, pedaco) in [
-        ("outono_sumida", "#111111", "cor ausente"),
-        ("outono_primaria", "#12345", "cor usa #RRGGBB"),
-        ("outono_primaria", "vermelho", "cor usa #RRGGBB"),
-        ("outono_primaria", "", "cor usa #RRGGBB"),
-        ("outono_raioPequeno", "largo", "raio inválido"),
-        ("outono_raioPequeno", "12px", "sem px"),
-        ("outono_raioPequeno", "200", "raio inválido"),
-        ("outono_variante", "Verde", "variante inválida"),
-    ] {
-        let foto = std::fs::read_to_string(&tema).expect("foto");
-        let erro = super::tema_paleta_definir_em(&mut estado, nome, valor).expect_err("recusa");
-        assert!(erro.contains(pedaco), "{nome}={valor} → {erro}");
-        assert_eq!(
-            std::fs::read_to_string(&tema).expect("intacto"),
-            foto,
-            "recusa não grava"
-        );
-    }
-    // Sem Theme.qml, sem edição.
-    let origem2 = copia_amostra("m28-def-sem");
-    let mut estado2 = estado_local(origem2);
-    super::tema_paleta_definir_em(&mut estado2, "outono_primaria", "#0E8420")
-        .expect_err("sem arquivo");
-    // D1/D4: só estética genérica no arquivo de estilo.
-    for proibido in [
-        "hexagrama",
-        "julgamento",
-        "iching",
-        "consulta",
-        "yin",
-        "yang",
-    ] {
-        assert!(
-            !depois.to_lowercase().contains(proibido),
-            "D1/D4: {proibido}"
-        );
-    }
-    super::desfazer_em(&mut estado).expect("desfaz raio");
-    super::desfazer_em(&mut estado).expect("desfaz cor");
-    assert_eq!(
-        std::fs::read_to_string(&tema).expect("tema A2"),
-        antes,
-        "A→B→A byte a byte"
-    );
 }
 
 /// M29.1: restrição de entrada valida máscara, lista do catálogo e
@@ -4741,102 +4420,6 @@ fn dialogo_acao_fia_e_desfaz() {
     super::desfazer_em(&mut estado).expect("desfaz diálogo");
     let antes = std::fs::read_to_string(&pagina).expect("página A");
     assert!(!antes.contains(&id_dialogo), "diálogo removido: {antes}");
-}
-
-/// M30.2: botões de ação do diálogo serializam com cor opcional de
-/// papel; duplicada, segunda cor e cor crua recusam; desfazer volta.
-#[test]
-fn dialogo_botoes_serie_e_recusa() {
-    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
-    let origem = copia_amostra("m30-acoes");
-    let mut estado = estado_local(origem);
-    let chave_pagina = chave_da_pagina(&estado);
-    let (chave_dialogo, _) =
-        super::inserir_em(&mut estado, &chave_pagina, 99, "Dialog").expect("insere");
-    let id_dialogo = estado
-        .todos
-        .iter()
-        .find(|i| i.tipo == "Dialog")
-        .expect("diálogo")
-        .id
-        .clone()
-        .expect("diálogo tem id");
-    let pagina = estado.origem.join("pages/LoginPage.qml");
-    let com_dialogo = std::fs::read_to_string(&pagina).expect("página B");
-    let (desfazer, refazer) = estado.sessao.passos();
-    let ids = super::dialogo_botoes_em(&mut estado, &chave_dialogo, "Fechar|close")
-        .expect("primeira ação");
-    assert_eq!(ids.len(), 1);
-    super::dialogo_botoes_em(
-        &mut estado,
-        &chave_dialogo,
-        "Confirmar|open|theme.palette.normal.positive",
-    )
-    .expect("ação colorida");
-    let depois = std::fs::read_to_string(&pagina).expect("página C");
-    assert!(depois.contains("text: i18n.tr(\"Fechar\")"), "{depois}");
-    assert!(
-        depois.contains(&format!("onClicked: {{ {id_dialogo}.close() }}")),
-        "{depois}"
-    );
-    assert!(
-        depois.contains("color: theme.palette.normal.positive"),
-        "{depois}"
-    );
-    // As duas inserções fundiram num passo só (mesma mescla).
-    assert_eq!(
-        estado.sessao.passos(),
-        (desfazer + 1, refazer),
-        "um passo só"
-    );
-    // Duplicada, segunda cor, cor crua e método ruim recusam.
-    for (esquema, pedaco) in [
-        ("Fechar|close", "duplicada"),
-        (
-            "Outro|open|theme.palette.normal.negative",
-            "duas ações coloridas",
-        ),
-        ("X|open|#fff", "fora do tema"),
-        ("Y|toggle", "método inválido"),
-        ("", "vazio"),
-    ] {
-        let foto = std::fs::read_to_string(&pagina).expect("foto");
-        let erro =
-            super::dialogo_botoes_em(&mut estado, &chave_dialogo, esquema).expect_err("recusa");
-        assert!(erro.contains(pedaco), "{esquema:?} → {erro}");
-        assert_eq!(
-            std::fs::read_to_string(&pagina).expect("intacta"),
-            foto,
-            "recusa não grava"
-        );
-    }
-    // D1/D4: só lógica genérica de ciclo de vida.
-    for proibido in [
-        "hexagrama",
-        "julgamento",
-        "iching",
-        "consulta",
-        "yin",
-        "yang",
-    ] {
-        assert!(
-            !depois.to_lowercase().contains(proibido),
-            "D1/D4: {proibido}"
-        );
-    }
-    super::desfazer_em(&mut estado).expect("desfaz ações");
-    assert_eq!(
-        std::fs::read_to_string(&pagina).expect("página B2"),
-        com_dialogo,
-        "volta ao diálogo"
-    );
-    super::desfazer_em(&mut estado).expect("desfaz diálogo");
-    assert!(
-        !std::fs::read_to_string(&pagina)
-            .expect("página A")
-            .contains(&id_dialogo),
-        "diálogo removido"
-    );
 }
 
 /// M29.2: definir validador grava o binding `RegExpValidator` e desfaz
@@ -12769,4 +12352,24 @@ fn renomear_e_apagar_a_primeira_do_app_atualizam_o_main() {
     super::apagar_em(&mut estado, "Entrada").expect("apaga");
     let t = std::fs::read_to_string(&main).unwrap();
     assert!(t.contains("\"pages/Sobre.qml\""), "{t}");
+}
+
+/// O caminho da tela "Lembrar ao reabrir o app": campo sem `text:` ganha
+/// `text: ""`, a chave é registrada e a persistência liga, sem erro.
+#[test]
+fn lembrar_campo_sem_text_pelo_caminho_da_tela() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("lembrar-campo"));
+    let chave = estado.todos.iter().find(|i| i.id.as_deref() == Some("emailField")).unwrap().chave.clone();
+    let erro = super::vincular_chave_em(&mut estado, &chave, "emailField_text")
+        .and_then(|_| super::vincular_persistencia_em(&mut estado, &chave, "emailField_text", "text", "texto"));
+    if erro.as_ref().is_err_and(|e| e.contains("ausente")) {
+        super::definir_em(&mut estado, &chave, "text", "").expect("text vazio");
+        super::vincular_persistencia_em(&mut estado, &chave, "emailField_text", "text", "texto").expect("liga");
+    } else {
+        erro.expect("liga");
+    }
+    let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).unwrap();
+    assert!(texto.contains("text: \"\""), "{texto}");
+    assert!(texto.contains("function guardar_emailField_text()"), "{texto}");
 }

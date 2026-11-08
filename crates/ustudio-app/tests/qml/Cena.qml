@@ -42,7 +42,6 @@ Item {
             return "ok|" + chave + "|rótulo";
         }
         function renomear_id(chave, novo) { registrar(chave + ":id=" + novo); return "ok|" + chave + "|rótulo"; }
-        function tema_cores() { return ""; }
         // Cores do app (painel de Tema): vazio até o cenário pôr alguma.
         property string coresApp: ""
         function tema_cores_app() { return coresApp; }

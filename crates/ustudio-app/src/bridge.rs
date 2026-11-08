@@ -33,15 +33,6 @@ pub mod ponte {
         #[qsignal]
         fn aviso_chegou(self: Pin<&mut Self>, linha: QString);
 
-        /// Publica aviso (`"ok|id"` ou `"erro: …"`); novo dispara o signal.
-        #[qinvokable]
-        fn notificar(
-            self: Pin<&mut Self>,
-            nivel: QString,
-            origem: QString,
-            texto: QString,
-        ) -> QString;
-
         /// Histórico (`"id|nivel|origem|texto"`, um por linha).
         #[qinvokable]
         fn avisos(self: Pin<&mut Self>) -> QString;
@@ -79,16 +70,6 @@ pub mod ponte {
         fn inserir(self: Pin<&mut Self>, pai: QString, indice: i32, componente: QString)
             -> QString;
 
-        /// Insere a cascata (contêiner + filhos separados por `,`): mesmo protocolo.
-        #[qinvokable]
-        fn inserir_cascata(
-            self: Pin<&mut Self>,
-            pai: QString,
-            indice: i32,
-            componente: QString,
-            filhos: QString,
-        ) -> QString;
-
         /// Move o objeto para o (pai, índice visual): mesmo protocolo.
         #[qinvokable]
         fn mover(self: Pin<&mut Self>, objeto: QString, pai: QString, indice: i32) -> QString;
@@ -112,10 +93,6 @@ pub mod ponte {
         /// Busca global (`"pagina|chave|rotulo|motivo"`, uma por linha).
         #[qinvokable]
         fn busca(self: Pin<&mut Self>, consulta: QString) -> QString;
-
-        /// Cores do projeto (`"nome|valor"`, uma por linha).
-        #[qinvokable]
-        fn tema_cores(self: Pin<&mut Self>) -> QString;
 
         /// Para o Rodar (`"ok|…"` ou `"erro: …"`).
         #[qinvokable]
@@ -177,10 +154,6 @@ pub mod ponte {
         #[qinvokable]
         fn trecho(self: Pin<&mut Self>, chave: QString) -> QString;
 
-        /// Cria a cor (`"ok|nome"` ou `"erro: …"`).
-        #[qinvokable]
-        fn tema_criar(self: Pin<&mut Self>, nome: QString, valor: QString) -> QString;
-
         /// Renomeia a cor e os usos (`"ok|novo"` ou `"erro: …"`).
         #[qinvokable]
         fn tema_renomear(self: Pin<&mut Self>, antigo: QString, novo: QString) -> QString;
@@ -209,19 +182,6 @@ pub mod ponte {
             esquema: QString,
         ) -> QString;
 
-        /// Usa um token da paleta na página (M28.1, `"ok|chave|rotulo"` ou `"erro: …"`).
-        #[qinvokable]
-        fn tema_paleta_usar(
-            self: Pin<&mut Self>,
-            chave: QString,
-            propriedade: QString,
-            referencia: QString,
-        ) -> QString;
-
-        /// Troca o valor de um token no `Theme.qml` (M28.2, `"ok|token"` ou `"erro: …"`).
-        #[qinvokable]
-        fn tema_paleta_definir(self: Pin<&mut Self>, nome: QString, valor: QString) -> QString;
-
         /// Abrir URL, Definir estado ou JavaScript livre no sinal (T3.5,
         /// `tipo` = `url`|`estado`|`js`; `"ok|chave|rotulo"` ou `"erro: …"`).
         #[qinvokable]
@@ -242,10 +202,6 @@ pub mod ponte {
             dialogo: QString,
             metodo: QString,
         ) -> QString;
-
-        /// Botões de ação do diálogo (M30.2, `"ok|id,id"` ou `"erro: …"`).
-        #[qinvokable]
-        fn dialogo_botoes(self: Pin<&mut Self>, chave: QString, esquema: QString) -> QString;
 
         /// Avisos da página (`"chave|regra|mensagem|fix|mais"`, um por linha).
         #[qinvokable]
@@ -315,10 +271,6 @@ pub mod ponte {
             ligacao: QString,
             literal: QString,
         ) -> QString;
-
-        /// Registros do arquivo, um por linha (`chave|propriedade|ligacao|literal`).
-        #[qinvokable]
-        fn destacar_listar(self: Pin<&mut Self>, arquivo: QString) -> QString;
 
         /// Remove o detach do slot (`"ok"` ou `"erro: …"`).
         #[qinvokable]
@@ -476,11 +428,6 @@ pub mod ponte {
         /// `salvar` ou `diff` (`"ok|…"` ou `"erro: …"`).
         #[qinvokable]
         fn codigo_arquivo(self: Pin<&mut Self>, acao: QString, arquivo: QString, texto: QString) -> QString;
-
-        /// Importa a mídia externa para `<raiz>/assets/` (M17.1):
-        /// `"ok|assets/<nome>"` ou `"erro: …"` (a #78 vincula no painel).
-        #[qinvokable]
-        fn importar_asset(self: Pin<&mut Self>, fonte: QString) -> QString;
 
         /// Lista as fontes indexadas (M34.1, sem recarregar: nenhum
         /// `.qml` muda na indexação): `"nome|assets/nome"`, uma por
@@ -754,35 +701,6 @@ fn raiz_projeto(origem: &std::path::Path) -> Option<std::path::PathBuf> {
 use core::pin::Pin;
 
 impl ponte::Ponte {
-    /// Abre a página no canvas (`"ok"` ou `"erro: …"`).
-    /// Publica aviso e dispara o `signal` quando é novidade.
-    pub fn notificar(
-        mut self: Pin<&mut Self>,
-        nivel: QString,
-        origem: QString,
-        texto: QString,
-    ) -> QString {
-        let nivel = match crate::notificacoes::Nivel::de(&String::from(&nivel)) {
-            Ok(nivel) => nivel,
-            Err(e) => return QString::from(&format!("erro: {e}")),
-        };
-        let (id, novo) = crate::notificacoes::publicar(
-            nivel,
-            &String::from(&origem),
-            &String::from(&texto),
-        );
-        if novo {
-            let linha = format!(
-                "{id}|{}|{}|{}",
-                crate::notificacoes::Nivel::nome(nivel),
-                String::from(&origem),
-                String::from(&texto)
-            );
-            self.as_mut().aviso_chegou(QString::from(&linha));
-        }
-        QString::from(&format!("ok|{id}"))
-    }
-
     /// Histórico do centro (`"id|nivel|origem|texto"`, um por linha).
     pub fn avisos(self: Pin<&mut Self>) -> QString {
         QString::from(&crate::notificacoes::ultimos())
@@ -910,33 +828,6 @@ impl ponte::Ponte {
             &String::from(&pai),
             indice.max(0) as usize,
             &String::from(&componente),
-        );
-        if r.starts_with("ok|") {
-            recarregar(self.as_mut());
-        }
-        QString::from(&r)
-    }
-
-    /// Insere a cascata (contêiner + filhos separados por `,`): mesmo protocolo.
-    pub fn inserir_cascata(
-        mut self: Pin<&mut Self>,
-        pai: QString,
-        indice: i32,
-        componente: QString,
-        filhos: QString,
-    ) -> QString {
-        let partes: Vec<String> = String::from(&filhos)
-            .split(',')
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-            .map(str::to_string)
-            .collect();
-        let refs: Vec<&str> = partes.iter().map(String::as_str).collect();
-        let r = crate::stage::inserir_cascata(
-            &String::from(&pai),
-            indice.max(0) as usize,
-            &String::from(&componente),
-            &refs,
         );
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
@@ -1217,13 +1108,6 @@ impl ponte::Ponte {
         if acao == "salvar" && arquivo.ends_with(".qml") && r.starts_with("ok|") {
             recarregar(self.as_mut());
         }
-        QString::from(&r)
-    }
-
-    /// Importa a mídia externa para `<raiz>/assets/` (M17.1, sem
-    /// recarregar: nenhum `.qml` muda na importação).
-    pub fn importar_asset(self: Pin<&mut Self>, fonte: QString) -> QString {
-        let r = crate::stage::importar_asset(&String::from(&fonte));
         QString::from(&r)
     }
 
@@ -1712,22 +1596,6 @@ impl ponte::Ponte {
         QString::from(&saida.unwrap_or_else(|e| e))
     }
 
-    /// Registros do arquivo, um por linha (`chave|propriedade|ligacao|literal`).
-    pub fn destacar_listar(self: Pin<&mut Self>, arquivo: QString) -> QString {
-        let _ = self;
-        let saida = (|| -> Result<String, String> {
-            let raiz = Self::raiz_destaques()?;
-            let arquivo = String::from(&arquivo);
-            let linhas: Vec<String> = ustudio_core::destacar::ler(&raiz)
-                .iter()
-                .filter(|r| r.arquivo == arquivo)
-                .map(|r| format!("{}|{}|{}|{}", r.chave, r.propriedade, r.ligacao, r.literal))
-                .collect();
-            Ok(linhas.join("\n"))
-        })();
-        QString::from(&saida.unwrap_or_else(|e| e))
-    }
-
     /// Remove o detach do slot (`"ok"` ou `"erro: …"`).
     pub fn destacar_reverter(
         self: Pin<&mut Self>,
@@ -1812,11 +1680,6 @@ impl ponte::Ponte {
         QString::from(&crate::stage::busca(&String::from(&consulta)))
     }
 
-    /// Cores do projeto (T39).
-    pub fn tema_cores(self: Pin<&mut Self>) -> QString {
-        QString::from(&crate::stage::tema_cores())
-    }
-
     /// Cores do app no claro e no escuro (painel de Tema).
     pub fn tema_cores_app(self: Pin<&mut Self>) -> QString {
         QString::from(&crate::stage::tema_cores_app())
@@ -1866,15 +1729,6 @@ impl ponte::Ponte {
     /// O bloco QML do componente (Copiar QML).
     pub fn trecho(self: Pin<&mut Self>, chave: QString) -> QString {
         QString::from(&crate::stage::trecho(&String::from(&chave)))
-    }
-
-    /// Cria a cor (T39).
-    pub fn tema_criar(mut self: Pin<&mut Self>, nome: QString, valor: QString) -> QString {
-        let r = crate::stage::tema_criar(&String::from(&nome), &String::from(&valor));
-        if r.starts_with("ok|") {
-            recarregar(self.as_mut());
-        }
-        QString::from(&r)
     }
 
     /// Renomeia a cor e os usos (T39).
@@ -1927,33 +1781,6 @@ impl ponte::Ponte {
         QString::from(&r)
     }
 
-    /// Usa um token da paleta na página (M28.1).
-    pub fn tema_paleta_usar(
-        mut self: Pin<&mut Self>,
-        chave: QString,
-        propriedade: QString,
-        referencia: QString,
-    ) -> QString {
-        let r = crate::stage::tema_paleta_usar(
-            &String::from(&chave),
-            &String::from(&propriedade),
-            &String::from(&referencia),
-        );
-        if r.starts_with("ok|") {
-            recarregar(self.as_mut());
-        }
-        QString::from(&r)
-    }
-
-    /// Troca o valor de um token no `Theme.qml` (M28.2).
-    pub fn tema_paleta_definir(mut self: Pin<&mut Self>, nome: QString, valor: QString) -> QString {
-        let r = crate::stage::tema_paleta_definir(&String::from(&nome), &String::from(&valor));
-        if r.starts_with("ok|") {
-            recarregar(self.as_mut());
-        }
-        QString::from(&r)
-    }
-
     /// Abrir URL, Definir estado ou JavaScript livre (T3.5).
     pub fn acao(
         mut self: Pin<&mut Self>,
@@ -1988,19 +1815,6 @@ impl ponte::Ponte {
             &String::from(&dialogo),
             &String::from(&metodo),
         );
-        if r.starts_with("ok|") {
-            recarregar(self.as_mut());
-        }
-        QString::from(&r)
-    }
-
-    /// Botões de ação do diálogo (M30.2).
-    pub fn dialogo_botoes(
-        mut self: Pin<&mut Self>,
-        chave: QString,
-        esquema: QString,
-    ) -> QString {
-        let r = crate::stage::dialogo_botoes(&String::from(&chave), &String::from(&esquema));
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }

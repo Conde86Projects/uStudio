@@ -657,22 +657,6 @@ pub fn tema_cores_em(estado: &EstadoCanvas) -> Result<Vec<CorTema>, String> {
         .collect())
 }
 
-/// Cores pelo `PRONTO` (`"nome|valor"`, uma por linha).
-pub fn tema_cores() -> String {
-    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
-        Some(guarda) => guarda,
-        None => return "erro: sessão de edição ausente".to_string(),
-    };
-    match tema_cores_em(&guarda) {
-        Ok(cores) => cores
-            .iter()
-            .map(|c| format!("{}|{}", c.nome, c.valor))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        Err(e) => format!("erro: {e}"),
-    }
-}
-
 /// Nome de cor válido: minúscula ou `_` abrindo, resto alfanumérico.
 fn validar_cor(nome: &str) -> Result<(), String> {
     let mut letras = nome.chars();
@@ -695,7 +679,8 @@ fn validar_hex(valor: &str) -> Result<(), String> {
 }
 
 /// Cria a cor no `Theme.qml` (cria o arquivo quando falta, T39).
-pub fn tema_criar_em(estado: &mut EstadoCanvas, nome: &str, valor: &str) -> Result<String, String> {
+#[cfg(test)]
+pub(crate) fn tema_criar_em(estado: &mut EstadoCanvas, nome: &str, valor: &str) -> Result<String, String> {
     validar_cor(nome)?;
     validar_hex(valor)?;
     if tema_cores_em(estado)?.iter().any(|c| c.nome == nome) {
@@ -705,18 +690,6 @@ pub fn tema_criar_em(estado: &mut EstadoCanvas, nome: &str, valor: &str) -> Resu
     // isso, `Theme.x` na página é `undefined`).
     tema_definir_em(estado, &[(nome.to_string(), valor.to_string(), valor.to_string())])?;
     Ok(nome.to_string())
-}
-
-/// Cria pelo `PRONTO` (`"ok|nome"` ou `"erro: …"`).
-pub fn tema_criar(nome: &str, valor: &str) -> String {
-    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
-        Some(guarda) => guarda,
-        None => return "erro: sessão de edição ausente".to_string(),
-    };
-    match tema_criar_em(&mut guarda, nome, valor) {
-        Ok(nome) => format!("ok|{nome}"),
-        Err(e) => format!("erro: {e}"),
-    }
 }
 
 /// Troca textual `Theme.antigo` → `Theme.novo` com fronteira (pura, T39).
@@ -1189,140 +1162,6 @@ pub fn tema_paleta_aplicar(nome: &str, esquema: &str) -> String {
     };
     match tema_paleta_aplicar_em(&mut guarda, nome, esquema) {
         Ok(tokens) => format!("ok|{}", tokens.join(",")),
-        Err(e) => format!("erro: {e}"),
-    }
-}
-
-/// Usa um token da paleta numa propriedade da página (M28.1): só
-/// `Theme.<token>` existente no `Theme.qml` ou papel `theme.palette.…`;
-/// hex solto, `px` e texto fora do tema recusam em português sem tocar no
-/// disco. O hex mora no arquivo de estilo, nunca no uso.
-pub fn tema_paleta_usar_em(
-    estado: &mut EstadoCanvas,
-    chave: &str,
-    propriedade: &str,
-    referencia: &str,
-) -> Result<(String, String), String> {
-    ustudio_core::catalog::validar_uso_tema(referencia)?;
-    if let Some(token) = referencia.strip_prefix("Theme.") {
-        let cores = tema_cores_em(estado)?;
-        if !cores.iter().any(|c| c.nome == token) {
-            return Err(format!("cor ausente: {token}"));
-        }
-    }
-    definir_em(estado, chave, propriedade, referencia)
-}
-
-/// Usa pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
-pub fn tema_paleta_usar(chave: &str, propriedade: &str, referencia: &str) -> String {
-    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
-        Some(guarda) => guarda,
-        None => return "erro: sessão de edição ausente".to_string(),
-    };
-    match tema_paleta_usar_em(&mut guarda, chave, propriedade, referencia) {
-        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
-        Err(e) => format!("erro: {e}"),
-    }
-}
-
-/// Tipo declarado do token (`color`, `int`, `string`): lê a declaração
-/// `property <tipo> <nome>` do trecho de referência (T39+). `None` quando
-/// a linha não é declaração do motor.
-fn tipo_token(doc: &QmlDocument, nome: &str) -> Option<String> {
-    let prop = doc
-        .objeto(doc.root)
-        .props
-        .iter()
-        .find(|p| p.name == nome)?;
-    // A referência é a declaração inteira (`property <tipo> <nome>: …`).
-    let mut partes = doc.text[prop.name_span.clone()].split_whitespace();
-    let (tipo, alvo) = match partes.next()? {
-        "readonly" | "property" => (partes.next()?, partes.next()?),
-        _ => return None,
-    };
-    if alvo.trim_end_matches(':') == nome {
-        Some(tipo.to_string())
-    } else {
-        None
-    }
-}
-
-/// Troca o valor de um token no `Theme.qml` (M28.2): valida pelo tipo
-/// declarado — cor exige `#RRGGBB[AA]`, raio exige número puro `0-128`,
-/// texto de variante exige `Ambiance|SuruDark` — e recusa token ausente ou
-/// valor fora do manual em português sem tocar no disco. Valor igual é
-/// no-op (sem passo no desfazer e sem reestágio); valor novo grava num
-/// passo só do desfazer com reestágio síncrono.
-pub fn tema_paleta_definir_em(
-    estado: &mut EstadoCanvas,
-    nome: &str,
-    valor: &str,
-) -> Result<String, String> {
-    use ustudio_core::qml_source::EditOp;
-    let valor = valor.trim();
-    let caminho = caminho_tema(estado);
-    let texto = std::fs::read_to_string(&caminho)
-        .map_err(|_| "sem Theme.qml: crie uma cor primeiro".to_string())?;
-    let doc = parse(&caminho, &texto).map_err(|e| format!("tema: {e}"))?;
-    if !doc.objeto(doc.root).props.iter().any(|p| p.name == nome) {
-        return Err(format!("cor ausente: {nome}"));
-    }
-    let tipo = tipo_token(&doc, nome).ok_or_else(|| format!("token fora da paleta: {nome}"))?;
-    let canônico = match tipo.as_str() {
-        "color" => {
-            validar_hex(valor)?;
-            format!("\"{valor}\"")
-        }
-        "int" => {
-            if valor.ends_with("px") {
-                return Err(format!("raio usa número puro 0-128 (sem px): {valor}"));
-            }
-            let raio = valor
-                .parse::<u32>()
-                .map_err(|_| format!("raio inválido (0-128): {valor}"))?;
-            if raio > 128 {
-                return Err(format!("raio inválido (0-128): {valor}"));
-            }
-            format!("{raio}")
-        }
-        "string" => {
-            if valor != "Ambiance" && valor != "SuruDark" {
-                return Err(format!("variante inválida (Ambiance|SuruDark): {valor}"));
-            }
-            format!("\"{valor}\"")
-        }
-        _ => return Err(format!("tipo de token sem edição no painel: {tipo}")),
-    };
-    let atual = doc
-        .objeto(doc.root)
-        .props
-        .iter()
-        .find(|p| p.name == nome)
-        .map(|p| p.text.trim().to_string())
-        .unwrap_or_default();
-    if atual == canônico {
-        return Ok(nome.to_string());
-    }
-    let alvo = alvo_arquivo(&caminho, &doc);
-    // O nome vai nu: a declaração (`property <tipo> …`) já existe e o
-    // `SetProperty` troca só os bytes do valor, sem duplicar a linha.
-    let op = EditOp::SetProperty {
-        obj: doc.referencia(doc.root),
-        name: nome.to_string(),
-        value: canônico,
-    };
-    aplicar_e_gravar(estado, &alvo, &doc, &op)?;
-    Ok(nome.to_string())
-}
-
-/// Define pelo `PRONTO` (`"ok|token"` ou `"erro: …"`).
-pub fn tema_paleta_definir(nome: &str, valor: &str) -> String {
-    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
-        Some(guarda) => guarda,
-        None => return "erro: sessão de edição ausente".to_string(),
-    };
-    match tema_paleta_definir_em(&mut guarda, nome, valor) {
-        Ok(token) => format!("ok|{token}"),
         Err(e) => format!("erro: {e}"),
     }
 }
@@ -2865,21 +2704,6 @@ pub fn dados() -> String {
     }
 }
 
-/// Importa pelo `PRONTO` (`"ok|assets/<nome>"` ou `"erro: …"`).
-pub fn importar_asset(fonte: &str) -> String {
-    let guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
-        Some(guarda) => guarda,
-        None => return "erro: sessão de edição ausente".to_string(),
-    };
-    match importar_asset_em(&guarda, Path::new(fonte)) {
-        Ok(destino) => format!(
-            "ok|assets/{}",
-            destino.file_name().and_then(|n| n.to_str()).unwrap_or("?")
-        ),
-        Err(e) => format!("erro: {e}"),
-    }
-}
-
 /// Hash dos fontes originais (confere antes × depois no mesmo processo).
 fn hash_fontes(raiz: &Path) -> Result<u64, String> {
     let mut arquivos = coletar_qml(raiz)?;
@@ -3513,110 +3337,6 @@ fn regra_de_pai(componente: &str, tipo_pai: &str) -> Result<(), String> {
         return Err(format!("{componente} não entra em {tipo_pai}: solte na página"));
     }
     Ok(())
-}
-
-/// Insere o contêiner com os filhos encadeados num passo só do desfazer
-/// (M27.2): um `InsertObject` com o bloco composto. Valida o pai (aceita
-/// filhos), o contêiner (objeto que aceita filhos, no framework) e cada
-/// filho (tipo do catálogo, framework, amarra estrutural); ids
-/// sequenciais estáveis sem colidir entre si nem com o documento.
-pub fn inserir_cascata_em(
-    estado: &mut EstadoCanvas,
-    chave_pai: &str,
-    indice_visual: usize,
-    componente: &str,
-    filhos: &[&str],
-) -> Result<(String, String), String> {
-    use ustudio_core::catalog::Catalogo;
-    use ustudio_core::qml_source::EditOp;
-    let (_alvo, doc, pai) = alvo_por_chave(estado, chave_pai)?;
-    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
-    let tipo_pai = doc.objeto(pai).type_name.clone();
-    if !cat.aceita_filhos(&tipo_pai) {
-        return Err(format!("{tipo_pai} não aceita filho ({componente})"));
-    }
-    regra_de_pai(componente, &tipo_pai)?;
-    for filho in filhos {
-        regra_de_pai(filho, componente)?;
-    }
-    // Amarra estrutural entra pelo inserir simples (vira `header:` ou
-    // `extension:`, nunca objeto em cascata).
-    if matches!(componente, "PageHeader" | "Sections") {
-        return Err(format!("{componente} entra pelo inserir simples"));
-    }
-    if !cat.aceita_filhos(componente) {
-        return Err(format!("{componente} não aceita filho"));
-    }
-    // Mesmo portão de framework do inserir simples, para o contêiner e
-    // cada filho.
-    if let Some(raiz) = estado.origem.parent() {
-        if let Some(fw) = crate::projeto::ler_chave_texto(&raiz.join("manifest.json")) {
-            for tipo in std::iter::once(componente).chain(filhos.iter().copied()) {
-                if !cat.suportado_em(tipo, &fw) {
-                    return Err(format!("{tipo} não roda em {fw}"));
-                }
-            }
-        }
-    }
-    for filho in filhos {
-        if matches!(*filho, "PageHeader" | "Sections")
-            && Catalogo::vinculo_estrutural(filho, componente).is_none()
-        {
-            let esperado = if *filho == "PageHeader" {
-                "Page"
-            } else {
-                "PageHeader"
-            };
-            return Err(format!("{filho} só entra em {esperado}"));
-        }
-    }
-    let mut usados = Vec::new();
-    let id_chapeu = proximo_id_reservado(&doc, &mut usados, &componente.to_lowercase());
-    let base = cat
-        .molde_com_id(componente, &id_chapeu)
-        .map_err(|e| format!("molde: {e}"))?;
-    let Some(base) = base.trim_end().strip_suffix('}') else {
-        return Err(format!("molde sem bloco: {componente}"));
-    };
-    let mut bloco = base.to_string();
-    for filho in filhos {
-        let id_filho = proximo_id_reservado(&doc, &mut usados, &filho.to_lowercase());
-        let pepita = cat
-            .molde_com_id(filho, &id_filho)
-            .map_err(|e| format!("molde: {e}"))?;
-        for linha in pepita.lines() {
-            bloco.push('\n');
-            bloco.push_str("    ");
-            bloco.push_str(linha);
-        }
-    }
-    bloco.push_str("\n}");
-    let relativo: PathBuf = _alvo
-        .caminho
-        .strip_prefix(&estado.origem)
-        .map_err(|_| "fora da origem".to_string())?
-        .to_path_buf();
-    let marcados = marcados_no_staging(estado, &relativo, pai)?;
-    let irmaos: Vec<usize> = doc.objeto(pai).children.clone();
-    let real = indice_real(&irmaos, &marcados, indice_visual);
-    let op = EditOp::InsertObject {
-        parent: doc.referencia(pai),
-        index: real,
-        snippet: bloco,
-    };
-    aplicar_e_gravar(estado, &_alvo, &doc, &op)?;
-    let chave = estado
-        .todos
-        .iter()
-        .find(|i| i.id.as_deref() == Some(&id_chapeu))
-        .map(|i| i.chave.clone())
-        .ok_or("inserido sumiu do mapa")?;
-    let rotulo = estado
-        .mapa
-        .get(&chave)
-        .cloned()
-        .ok_or("inserido sem rótulo")?;
-    Ok((chave, rotulo))
 }
 
 /// Move o bloco para o (pai, índice visual) e reestagia.
@@ -6093,21 +5813,6 @@ fn codigo_dialogo(id_dialogo: &str, metodo: &str) -> Result<String, String> {
     }
 }
 
-/// Botões com `color:` entre os descendentes (M30.2, como a regra
-/// `dialogo-cores`: o diálogo só tem uma ação principal colorida).
-fn botoes_coloridos(doc: &QmlDocument, raiz: usize) -> usize {
-    let mut total = 0;
-    let mut pilha = doc.objeto(raiz).children.clone();
-    while let Some(i) = pilha.pop() {
-        let objeto = doc.objeto(i);
-        if objeto.type_name == "Button" && objeto.props.iter().any(|p| p.name == "color") {
-            total += 1;
-        }
-        pilha.extend(objeto.children.iter().cloned());
-    }
-    total
-}
-
 /// Fia o sinal à abertura/fechamento do diálogo (M30.2): valida o sinal
 /// no catálogo da origem, o alvo como `Dialog`/`Popover` do mesmo
 /// arquivo e o método; idempotente como `navegar_em`.
@@ -6152,146 +5857,6 @@ pub fn dialogo_acao(
     };
     match dialogo_acao_em(&mut guarda, chave_origem, sinal, id_dialogo, metodo) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
-        Err(e) => format!("erro: {e}"),
-    }
-}
-
-/// Ação do diálogo (M30.2): `texto|metodo[|cor]`, cor só papel validado.
-struct AcaoDialogo {
-    texto: String,
-    metodo: String,
-    cor: Option<String>,
-}
-
-/// Interpreta a ação (M30.2): texto não-vazio, método `open`/`close`,
-/// cor opcional só como referência de tema (M28.1, sem hardcode).
-fn parse_acao_dialogo(registro: &str) -> Result<AcaoDialogo, String> {
-    let partes: Vec<&str> = registro.split('|').map(str::trim).collect();
-    if !(2..=3).contains(&partes.len()) || partes.iter().any(|p| p.is_empty()) {
-        return Err(format!("ação inválida (texto|metodo[|cor]): {registro}"));
-    }
-    codigo_dialogo("", partes[1])?;
-    if let Some(cor) = partes.get(2) {
-        ustudio_core::catalog::validar_uso_tema(cor)?;
-    }
-    Ok(AcaoDialogo {
-        texto: partes[0].to_string(),
-        metodo: partes[1].to_string(),
-        cor: partes.get(2).map(|s| s.to_string()),
-    })
-}
-
-/// Texto visível do botão (`i18n.tr("X")` ou `"X"` → `X`).
-fn texto_botao(valor: &str) -> String {
-    traduzido(valor.trim()).unwrap_or_else(|| sem_aspas(valor.trim()))
-}
-
-/// Botões de ação do diálogo (M30.2): serializa `texto|metodo[|cor]` como
-/// filhos `Button` com `onClicked` no ciclo de vida, num passo só do
-/// desfazer. Sem duplicada, sem segunda cor (T40 `dialogo-cores`) e sem
-/// cor crua — tudo antes de tocar no disco.
-pub fn dialogo_botoes_em(
-    estado: &mut EstadoCanvas,
-    chave_dialogo: &str,
-    esquema: &str,
-) -> Result<Vec<String>, String> {
-    use ustudio_core::qml_source::EditOp;
-    let (alvo, doc, obj) = alvo_por_chave(estado, chave_dialogo)?;
-    let tipo = doc.objeto(obj).type_name.clone();
-    if !matches!(tipo.as_str(), "Dialog" | "Popover") {
-        return Err(format!("não é diálogo (Dialog|Popover): {tipo}"));
-    }
-    let id_dialogo = doc
-        .objeto(obj)
-        .id
-        .clone()
-        .ok_or("diálogo sem id".to_string())?;
-    let registros = quebrar_registros(esquema);
-    if registros.is_empty() {
-        return Err("esquema de ações vazio: informe texto|metodo".to_string());
-    }
-    // Fase 1: valida tudo (duplicadas, cor, método) sem gravar nada.
-    let mut acoes = Vec::with_capacity(registros.len());
-    for registro in &registros {
-        acoes.push(parse_acao_dialogo(registro)?);
-    }
-    let existentes: Vec<String> = {
-        let mut textos = Vec::new();
-        let mut pilha = doc.objeto(obj).children.clone();
-        while let Some(i) = pilha.pop() {
-            let objeto = doc.objeto(i);
-            if objeto.type_name == "Button" {
-                if let Some(prop) = objeto.props.iter().find(|p| p.name == "text") {
-                    textos.push(texto_botao(&prop.text));
-                }
-            }
-            pilha.extend(objeto.children.iter().cloned());
-        }
-        textos
-    };
-    for acao in &acoes {
-        if existentes.iter().any(|t| t == &acao.texto) {
-            return Err(format!("ação duplicada: {}", acao.texto));
-        }
-    }
-    let mut vistos: Vec<&str> = Vec::new();
-    for acao in &acoes {
-        if vistos.contains(&acao.texto.as_str()) {
-            return Err(format!("ação duplicada: {}", acao.texto));
-        }
-        vistos.push(&acao.texto);
-    }
-    let com_cor = acoes.iter().filter(|a| a.cor.is_some()).count();
-    if botoes_coloridos(&doc, obj) + com_cor > 1 {
-        return Err("diálogo com duas ações coloridas: deixe só a principal".to_string());
-    }
-    // Fase 2: insere fundido num passo só do desfazer.
-    let mut usados: Vec<String> = Vec::new();
-    let mut planos: Vec<(String, String)> = Vec::new();
-    for acao in &acoes {
-        let id_novo = proximo_id_reservado(&doc, &mut usados, "button");
-        let escapado = acao.texto.replace('\\', "\\\\").replace('"', "\\\"");
-        let codigo = codigo_dialogo(&id_dialogo, &acao.metodo)?;
-        let linha_cor = acao
-            .cor
-            .as_ref()
-            .map(|c| format!("\n    color: {c}"))
-            .unwrap_or_default();
-        let snippet = format!(
-            "Button {{\n    id: {id_novo}\n    text: i18n.tr(\"{escapado}\"){linha_cor}\n    onClicked: {{ {codigo} }}\n}}"
-        );
-        planos.push((id_novo, snippet));
-    }
-    let mescla = format!("dialogo|{id_dialogo}");
-    for (_, snippet) in &planos {
-        let snippet = snippet.clone();
-        let id_dialogo = id_dialogo.clone();
-        estado
-            .sessao
-            .editar_mesclando(&alvo.caminho, &mescla, |doc| {
-                let pai = doc
-                    .por_id(&id_dialogo)
-                    .ok_or_else(|| "diálogo sumiu".to_string())?;
-                Ok(EditOp::InsertObject {
-                    parent: doc.referencia(pai),
-                    index: doc.objeto(pai).children.len(),
-                    snippet,
-                })
-            })
-            .map_err(|e| e.to_string())?;
-    }
-    reestagiar(estado)?;
-    Ok(planos.into_iter().map(|(id, _)| id).collect())
-}
-
-/// Botões pelo `PRONTO` (`"ok|id,id"` ou `"erro: …"`).
-pub fn dialogo_botoes(chave_dialogo: &str, esquema: &str) -> String {
-    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
-        Some(guarda) => guarda,
-        None => return "erro: sessão de edição ausente".to_string(),
-    };
-    match dialogo_botoes_em(&mut guarda, chave_dialogo, esquema) {
-        Ok(ids) => format!("ok|{}", ids.join(",")),
         Err(e) => format!("erro: {e}"),
     }
 }
@@ -7321,24 +6886,6 @@ pub fn inserir(chave_pai: &str, indice_visual: usize, componente: &str) -> Strin
         None => return "erro: sessão de edição ausente".to_string(),
     };
     match inserir_em(&mut guarda, chave_pai, indice_visual, componente) {
-        Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
-        Err(e) => format!("erro: {e}"),
-    }
-}
-
-/// Insere a cascata pelo `PRONTO` (mesmo protocolo do inserir; filhos
-/// como fatia).
-pub fn inserir_cascata(
-    chave_pai: &str,
-    indice_visual: usize,
-    componente: &str,
-    filhos: &[&str],
-) -> String {
-    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
-        Some(guarda) => guarda,
-        None => return "erro: sessão de edição ausente".to_string(),
-    };
-    match inserir_cascata_em(&mut guarda, chave_pai, indice_visual, componente, filhos) {
         Ok((chave, rotulo)) => format!("ok|{chave}|{rotulo}"),
         Err(e) => format!("erro: {e}"),
     }

@@ -269,6 +269,18 @@ Window {
         }
     }
 
+    // ● Empacotando: clicar de novo para o build (o processo e o grupo dele).
+    function pararEmpacotar() {
+        var r = ponte.parar_empacotar();
+        print("EMPACOTAR parar: " + r);
+        if (r.indexOf("ok|") === 0) {
+            empacotando = false;
+            camada.mensagem = "Empacotamento parado.";
+        } else {
+            camada.mensagem = r;
+        }
+    }
+
     // ▣ Empacotar (M16.1): `clickable build` destacado, progresso no Console.
     function empacotarAgora() {
         if (!codigo.salvar()) return;
@@ -708,9 +720,9 @@ Window {
                                         : (janela.empacotando ? "● Empacotando" : "▣ Empacotar")
                     corTexto: janela.empacotando ? estilo.estadoOk : estilo.texto
                     font.bold: true
-                    dica: janela.empacotando ? "O build está rodando no fundo" : (topo.compacta ? "Empacotar" : "")
+                    dica: janela.empacotando ? "Empacotando no fundo: clique para parar" : (topo.compacta ? "Empacotar" : "")
                     dicaAbaixo: true
-                    onClicked: { if (!janela.empacotando) empacotarAgora(); }
+                    onClicked: { if (janela.empacotando) pararEmpacotar(); else empacotarAgora(); }
                 }
             }
         }
