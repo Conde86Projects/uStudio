@@ -21,6 +21,7 @@ Item {
         function descrever(c) {
             if (c === "us:A.qml#1") return "form · Column · A.qml:10";
             if (c === "us:A.qml#4") return "cartao · Cartao · A.qml:30";
+            if (c === "us:A.qml#6") return "etiqueta · Label · A.qml:32";
             return "caixa · Rectangle · A.qml:12";
         }
         function componentes_projeto() { return "Cartao.qml"; }
@@ -59,6 +60,14 @@ Item {
             y: 230
             width: 100
             height: 40
+            Rectangle {
+                objectName: "us:A.qml#6"
+                x: 10
+                y: 10
+                width: 60
+                height: 30
+                color: "gray"
+            }
         }
     }
 
@@ -116,6 +125,7 @@ Item {
     }
     function chamadasJ() { return ponteFalsa.chamadas.join(","); }
     function nChamadas() { return ponteFalsa.chamadas.length; }
+    function sel() { return camada.chaveSel; }
     function excluir() {
         var ok = camada.excluirSelecionado();
         return ok + "|" + camada.chaveSel + "|" + ponteFalsa.chamadas.join(",") + "|" + camada.mensagem;

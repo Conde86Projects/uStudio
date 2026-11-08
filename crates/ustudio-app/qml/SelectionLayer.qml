@@ -138,7 +138,16 @@ MouseArea {
     // Item instrumentado mais interno que contém o ponto (pré-ordem reversa:
     // último filho = topo). Limite anotado: itens sobrepostos resolvem pelo
     // primeiro filho que contém o ponto, sem garantia de `z`.
+    // Instância de componente (tipo de `qml/components`) não abre: clicar
+    // em qualquer peça de dentro seleciona a instância (§2.6). A raiz da
+    // página nunca trava (é nela que se edita o componente em si).
+    function ehComponente(tipo) {
+        if (tipo === "") return false;
+        var comps = String(ponte.componentes_projeto()).split("\n");
+        return comps.indexOf(tipo + ".qml") >= 0;
+    }
     function escolher(item, x, y) {
+        if (item !== alvo && temMarca(item) && ehComponente(tipoDe(item))) return item;
         for (var i = item.children.length - 1; i >= 0; i--) {
             var f = item.children[i];
             if (!f || !f.visible) continue;
@@ -334,9 +343,7 @@ MouseArea {
         var obj = escolher(alvo, x, y);
         if (!obj) return false;
         var tipo = tipoDe(obj);
-        if (tipo === "") return false;
-        var comps = String(ponte.componentes_projeto()).split("\n");
-        if (comps.indexOf(tipo + ".qml") < 0) return false;
+        if (!ehComponente(tipo)) return false;
         var r = ponte.componente("abrir", tipo);
         print("ABRIR: " + r);
         if (r.indexOf("ok|") !== 0) {
