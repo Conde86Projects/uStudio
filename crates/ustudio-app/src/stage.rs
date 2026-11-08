@@ -6571,6 +6571,13 @@ pub fn apagar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<(String, Strin
     if projeto.home.as_deref() == Some(arquivo.as_str()) {
         crate::projeto::marcar_inicial(&raiz, &primeira).map_err(|e| format!("inicial: {e}"))?;
     }
+    // O app não pode abrir a página apagada: passa a abrir a inicial.
+    let inicial = projeto
+        .home
+        .clone()
+        .filter(|h| *h != arquivo)
+        .unwrap_or_else(|| primeira.clone());
+    apontar_main(estado, Some(&arquivo), &inicial)?;
     let nova = if atual_nome == arquivo {
         primeira
     } else {
@@ -6914,6 +6921,67 @@ pub fn componente(acao: &str, nome: &str) -> String {
     r.map_or_else(|e| format!("erro: {e}"), |a| format!("ok|{a}"))
 }
 
+/// Marca a página inicial (⌂): o Designer abre nela e o app também. A
+/// linha `push(…"pages/X.qml"…)` do `Main.qml` passa a abrir a nova; sem
+/// essa linha, só o Designer muda. Fora do desfazer, como criar página.
+pub fn marcar_inicial_em(estado: &mut EstadoCanvas, nome: &str) -> Result<(), String> {
+    travado(estado)?;
+    let raiz = raiz_projeto(estado)?;
+    crate::projeto::marcar_inicial(&raiz, nome)?;
+    if apontar_main(estado, None, nome)? {
+        reestagiar(estado)?;
+    }
+    Ok(())
+}
+
+/// Troca a página que o `Main.qml` abre primeiro (a linha com `push(` e
+/// `"pages/X.qml"`) para `para`; com `so_se`, só quando ela abria essa.
+/// Só o nome do arquivo muda. Devolve se gravou (quem chama reestagia).
+fn apontar_main(estado: &mut EstadoCanvas, so_se: Option<&str>, para: &str) -> Result<bool, String> {
+    let main = estado.origem.join("Main.qml");
+    let Ok(texto) = std::fs::read_to_string(&main) else {
+        return Ok(false);
+    };
+    let mut trocou = false;
+    let mut novo = String::with_capacity(texto.len());
+    for pedaco in texto.split_inclusive('\n') {
+        let alvo = (!trocou && pedaco.contains("push("))
+            .then(|| pedaco.find("\"pages/"))
+            .flatten()
+            .and_then(|i| {
+                let ini = i + "\"pages/".len();
+                pedaco[ini..].find('"').map(|f| (ini, ini + f))
+            })
+            .filter(|(ini, fim)| so_se.is_none_or(|de| &pedaco[*ini..*fim] == de));
+        match alvo {
+            Some((ini, fim)) => {
+                trocou = true;
+                novo.push_str(&pedaco[..ini]);
+                novo.push_str(para);
+                novo.push_str(&pedaco[fim..]);
+            }
+            None => novo.push_str(pedaco),
+        }
+    }
+    if !trocou || novo == texto {
+        return Ok(false);
+    }
+    estado
+        .sessao
+        .substituir(&main, &novo)
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+/// Marca a inicial pelo `PRONTO` (`"ok"` ou `"erro: …"`).
+pub fn marcar_inicial(nome: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    marcar_inicial_em(&mut guarda, nome).map_or_else(|e| format!("erro: {e}"), |()| "ok".to_string())
+}
+
 /// Renomeia a página e atualiza cada `push` que apontava para ela (M7.4).
 /// Devolve o nome novo. O rename do arquivo fica fora do desfazer (como o
 /// criar/apagar da T35); cada push reescrito desfaz byte a byte.
@@ -6985,6 +7053,8 @@ pub fn renomear_em(
     if atual_nome == de {
         estado.pagina = format!("qml/pages/{para}");
     }
+    // A primeira página do app segue o nome novo.
+    apontar_main(estado, Some(&de), &para)?;
     reestagiar(estado)?;
     Ok(para)
 }

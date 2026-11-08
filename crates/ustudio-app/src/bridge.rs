@@ -880,24 +880,14 @@ impl ponte::Ponte {
         }
     }
 
-    /// Marca a página inicial (`"ok"` ou `"erro: …"`).
+    /// Marca a página inicial no Designer e no `Main.qml` (`"ok"` ou `"erro: …"`).
     pub fn marcar_inicial(mut self: Pin<&mut Self>, nome: QString) -> QString {
-        let nome = String::from(&nome);
-        let raiz = match crate::stage::PRONTO
-            .get()
-            .and_then(|m| m.lock().ok())
-            .and_then(|estado| raiz_projeto(&estado.origem))
-        {
-            Some(raiz) => raiz,
-            None => return QString::from("erro: sessão de edição ausente"),
-        };
-        match crate::projeto::marcar_inicial(&raiz, &nome) {
-            Ok(()) => {
-                recarregar_lista(self.as_mut());
-                QString::from("ok")
-            }
-            Err(e) => QString::from(&format!("erro: {e}")),
+        let r = crate::stage::marcar_inicial(&String::from(&nome));
+        if r == "ok" {
+            recarregar(self.as_mut());
+            recarregar_lista(self.as_mut());
         }
+        QString::from(&r)
     }
 
     /// Rótulo da chave (`""` se a chave é ruína).

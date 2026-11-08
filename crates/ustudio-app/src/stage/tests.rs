@@ -12733,3 +12733,40 @@ fn duplicar_componente_copia() {
     assert_eq!(super::duplicar_componente_em(&mut estado, "Cartao").expect("de novo"), "CartaoCopia2.qml");
     assert!(super::duplicar_componente_em(&mut estado, "Nada").is_err());
 }
+
+/// Marcar a inicial também troca a primeira página do app: o
+/// `pageStack.push(Qt.resolvedUrl("pages/X.qml"))` do `Main.qml` passa a
+/// abrir a nova; o resto do arquivo fica igual. Página inexistente recusa
+/// sem tocar o `Main.qml`.
+#[test]
+fn marcar_inicial_troca_o_push_do_main() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("inicial-main"));
+    super::criar_em(&mut estado, "Sobre").expect("cria");
+    let main = estado.origem.join("Main.qml");
+    let antes = std::fs::read_to_string(&main).unwrap();
+    assert!(antes.contains("\"pages/LoginPage.qml\""), "{antes}");
+    super::marcar_inicial_em(&mut estado, "Sobre.qml").expect("marca");
+    let depois = std::fs::read_to_string(&main).unwrap();
+    assert_eq!(depois, antes.replace("\"pages/LoginPage.qml\"", "\"pages/Sobre.qml\""));
+    let raiz = estado.origem.parent().unwrap().to_path_buf();
+    assert_eq!(crate::projeto::abrir(&raiz).unwrap().home.as_deref(), Some("Sobre.qml"));
+    assert!(super::marcar_inicial_em(&mut estado, "Nada.qml").is_err());
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), depois, "recusa não grava");
+}
+
+/// Renomear ou apagar a página que o app abre primeiro não deixa o
+/// `Main.qml` apontando para um arquivo que não existe.
+#[test]
+fn renomear_e_apagar_a_primeira_do_app_atualizam_o_main() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("main-segue"));
+    let main = estado.origem.join("Main.qml");
+    super::criar_em(&mut estado, "Sobre").expect("cria");
+    super::renomear_em(&mut estado, "LoginPage", "Entrada").expect("renomeia");
+    let t = std::fs::read_to_string(&main).unwrap();
+    assert!(t.contains("\"pages/Entrada.qml\"") && !t.contains("LoginPage"), "{t}");
+    super::apagar_em(&mut estado, "Entrada").expect("apaga");
+    let t = std::fs::read_to_string(&main).unwrap();
+    assert!(t.contains("\"pages/Sobre.qml\""), "{t}");
+}
