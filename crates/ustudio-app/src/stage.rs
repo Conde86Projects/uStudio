@@ -1402,6 +1402,53 @@ pub fn definir_base(nome: &str) -> String {
     }
 }
 
+/// Versão do UT do projeto pelo `framework` do `manifest.json`
+/// (`"24.04"`, `"20.04"` ou `""` quando ausente ou desconhecido).
+pub fn versao_ut_em(estado: &EstadoCanvas) -> String {
+    match raiz_projeto(estado)
+        .ok()
+        .and_then(|raiz| crate::projeto::ler_framework(&raiz))
+    {
+        Some(f) => match f.as_str() {
+            "ubuntu-touch-24.04-1.x" => "24.04".to_string(),
+            "ubuntu-sdk-20.04.1" => "20.04".to_string(),
+            _ => String::new(),
+        },
+        None => String::new(),
+    }
+}
+
+/// Troca a versão do UT gravando o `framework` no `manifest.json`.
+pub fn definir_versao_ut_em(estado: &mut EstadoCanvas, versao: &str) -> Result<(), String> {
+    let framework = match versao {
+        "24.04" => "ubuntu-touch-24.04-1.x",
+        "20.04" => "ubuntu-sdk-20.04.1",
+        _ => return Err(format!("versão do UT desconhecida: {versao}")),
+    };
+    let raiz = raiz_projeto(estado)?;
+    crate::projeto::gravar_framework(&raiz, framework)
+}
+
+/// Versão do UT pelo `PRONTO` (`""` sem sessão).
+pub fn versao_ut() -> String {
+    match PRONTO.get().and_then(|m| m.lock().ok()) {
+        None => String::new(),
+        Some(guarda) => versao_ut_em(&guarda),
+    }
+}
+
+/// Define a versão do UT pelo `PRONTO` (`"ok"` ou `"erro: …"`).
+pub fn definir_versao_ut(versao: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match definir_versao_ut_em(&mut guarda, versao) {
+        Ok(()) => "ok".to_string(),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Aviso do Verificador com a chave da página (T40).
 #[derive(Debug, Clone, PartialEq)]
 pub struct AvisoPadrao {

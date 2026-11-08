@@ -183,6 +183,14 @@ pub mod ponte {
         #[qinvokable]
         fn definir_base(self: Pin<&mut Self>, nome: QString) -> QString;
 
+        /// Versão do UT do projeto (`"24.04"`, `"20.04"` ou "").
+        #[qinvokable]
+        fn versao_ut(self: Pin<&mut Self>) -> QString;
+
+        /// Troca a versão do UT (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn definir_versao_ut(self: Pin<&mut Self>, versao: QString) -> QString;
+
         /// Aplica a paleta customizada (M28.1, `"ok|token,token"` ou `"erro: …"`).
         #[qinvokable]
         fn tema_paleta_aplicar(
@@ -1852,6 +1860,20 @@ impl ponte::Ponte {
     /// Grava o tema base (T39).
     pub fn definir_base(mut self: Pin<&mut Self>, nome: QString) -> QString {
         let r = crate::stage::definir_base(&String::from(&nome));
+        if r.starts_with("ok") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Versão do UT do projeto (`"24.04"`, `"20.04"` ou `""`).
+    pub fn versao_ut(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::versao_ut())
+    }
+
+    /// Troca a versão do UT (grava o `framework` no `manifest.json`).
+    pub fn definir_versao_ut(mut self: Pin<&mut Self>, versao: QString) -> QString {
+        let r = crate::stage::definir_versao_ut(&String::from(&versao));
         if r.starts_with("ok") {
             recarregar(self.as_mut());
         }

@@ -171,6 +171,15 @@ Window {
         camada.mensagem = r === "ok" ? "Tema do app: " + nome + "." : r;
     }
 
+    // Versão do UT do projeto (24.04/20.04), relida a cada gravação.
+    property string versaoUT: ponte.versao >= 0 ? ponte.versao_ut() : ""
+    function escolherVersaoUT(v) {
+        var r = ponte.definir_versao_ut(v);
+        print("VERSAO: " + r);
+        versaoUT = ponte.versao_ut();
+        camada.mensagem = r === "ok" ? "Versão do UT: " + v + "." : r;
+    }
+
     // Preferências do Designer (T7). Lidas ao abrir e de novo quando as
     // Configurações fecham, para valer sem reiniciar.
     property bool salvarAuto: true
@@ -647,6 +656,35 @@ Window {
                     dica: "Central de alertas"
                     dicaAbaixo: true
                     onClicked: avisos.gaveta = !avisos.gaveta
+                }
+                BotaoPlano {
+                    id: botaoVersao
+                    text: (topo.compacta ? janela.versaoUT
+                                         : (janela.versaoUT === "" ? "UT" : "UT " + janela.versaoUT)) + "  ▾"
+                    corTexto: estilo.textoSecundario
+                    dica: "Versão do Ubuntu Touch do projeto (framework do manifest.json)"
+                    dicaAbaixo: true
+                    onClicked: menuVersao.open()
+                    QQC.Menu {
+                        id: menuVersao
+                        y: botaoVersao.height + 4
+                        background: Rectangle {
+                            implicitWidth: 230
+                            color: estilo.cartao
+                            border.color: estilo.linha
+                            radius: 4
+                        }
+                        ItemMenu {
+                            text: "24.04 (noble)"
+                            marcado: janela.versaoUT === "24.04"
+                            onTriggered: janela.escolherVersaoUT("24.04")
+                        }
+                        ItemMenu {
+                            text: "20.04 (focal)"
+                            marcado: janela.versaoUT === "20.04"
+                            onTriggered: janela.escolherVersaoUT("20.04")
+                        }
+                    }
                 }
                 BotaoPlano {
                     text: topo.compacta ? (janela.rodando ? "●" : "▶")

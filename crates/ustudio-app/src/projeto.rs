@@ -70,9 +70,7 @@ pub fn abrir(raiz: &std::path::Path) -> Result<Projeto, String> {
     }
     let paginas = listar_qml(&raiz.join("qml/pages"));
     let componentes = listar_qml(&raiz.join("qml/components"));
-    let framework = ler_chave_texto(&raiz.join("manifest.json"))
-        .or_else(|| ler_chave_texto(&raiz.join("manifest.json.in")))
-        .filter(|valor| !valor.starts_with('$'));
+    let framework = ler_framework(raiz);
     let mut projeto = Projeto {
         raiz: raiz.to_path_buf(),
         framework,
@@ -89,6 +87,49 @@ pub fn abrir(raiz: &std::path::Path) -> Result<Projeto, String> {
     }
     projeto.ignorar = ler_ignorar(&designer);
     Ok(projeto)
+}
+
+/// `framework` do `manifest.json` (`.in` como reserva; `$…` = ausente).
+pub fn ler_framework(raiz: &std::path::Path) -> Option<String> {
+    ler_chave_texto(&raiz.join("manifest.json"))
+        .or_else(|| ler_chave_texto(&raiz.join("manifest.json.in")))
+        .filter(|valor| !valor.starts_with('$'))
+}
+
+/// Grava o `framework` no `manifest.json` (seletor de versão do UT).
+///
+/// # Erros
+///
+/// Sem `manifest.json`, só com o modelo (`.in`, que é variável) ou sem a
+/// linha do `framework`, recusa sem tocar o disco.
+pub fn gravar_framework(raiz: &std::path::Path, framework: &str) -> Result<(), String> {
+    let caminho = raiz.join("manifest.json");
+    let texto = std::fs::read_to_string(&caminho).map_err(|_| {
+        if raiz.join("manifest.json.in").is_file() {
+            "versão no modelo (manifest.json.in): edite o modelo".to_string()
+        } else {
+            "sem manifest.json no projeto".to_string()
+        }
+    })?;
+    let mut trocou = false;
+    let saida: Vec<String> = texto
+        .lines()
+        .map(|linha| {
+            if !trocou && linha.split_once("framework").is_some_and(|(_, depois)| depois.contains(':')) {
+                trocou = true;
+                let recuo = &linha[..linha.len() - linha.trim_start().len()];
+                format!("{recuo}\"framework\" : \"{framework}\"")
+            } else {
+                linha.to_string()
+            }
+        })
+        .collect();
+    if !trocou {
+        return Err("manifest.json sem linha de framework".to_string());
+    }
+    std::fs::write(&caminho, saida.join("\n") + "\n")
+        .map_err(|e| format!("gravar manifest.json: {e}"))?;
+    Ok(())
 }
 
 /// Itens ignorados (`"ignorar": ["chave:regra", …]`, T40).

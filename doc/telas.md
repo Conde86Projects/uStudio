@@ -168,8 +168,9 @@ A janela abre com 85% da tela (mínimo 960 × 600) e se adapta ao tamanho:
 | ↶ Desfazer | Desfaz a última edição, em qualquer arquivo; o que estiver digitado em Propriedades é gravado antes | — |
 | </> Código | Abre e fecha o painel do código real ao lado do canvas (T3.8) | T3.8 |
 | ▶ Rodar | Compila os arquivos do disco, instala e abre no dispositivo selecionado | T5 + T6 (veja o [fluxo ▶ Rodar](fluxos.md#2--rodar-do-designer-ao-emulador)) |
+| UT 20.04 ▾ | Versão do Ubuntu Touch do projeto: troca o `framework` no `manifest.json` (`24.04 noble` ou `20.04 focal`) | — |
 
-Planejado e ainda não implementado: o seletor de versão do UT (`24.04 ▾`). O tema do app fica no menu ☀/☾ da barra do canvas (T3.7).
+O tema do app fica no menu ☀/☾ da barra do canvas (T3.7).
 
 ### T3.1 Páginas
 

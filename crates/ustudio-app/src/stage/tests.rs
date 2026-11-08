@@ -12504,3 +12504,32 @@ fn inserir_componente_do_projeto() {
     let e = super::inserir_em(&mut estado, &cartao, 0, "Cartao").expect_err("nele mesmo");
     assert!(e.contains("dentro de si"), "{e}");
 }
+
+/// Seletor de versão do UT (item 4): o framework do `manifest.json`
+/// vira a versão curta (`ubuntu-sdk-20.04.1` → `20.04`).
+#[test]
+fn versao_ut_le_framework_da_amostra() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let estado = estado_local(copia_amostra("versao-le"));
+    assert_eq!(super::versao_ut_em(&estado), "20.04");
+}
+
+/// Trocar a versão grava o framework novo no `manifest.json`; versão
+/// desconhecida recusa sem tocar o arquivo; sem manifesto vira ausente.
+#[test]
+fn definir_versao_ut_troca_framework() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("versao-troca"));
+    let manifesto = estado.origem.parent().unwrap().join("manifest.json");
+    super::definir_versao_ut_em(&mut estado, "24.04").expect("24.04 vale");
+    let t = std::fs::read_to_string(&manifesto).unwrap();
+    assert!(t.contains("\"framework\" : \"ubuntu-touch-24.04-1.x\""), "{t}");
+    assert_eq!(super::versao_ut_em(&estado), "24.04");
+    super::definir_versao_ut_em(&mut estado, "20.04").expect("volta");
+    assert!(std::fs::read_to_string(&manifesto).unwrap().contains("ubuntu-sdk-20.04.1"));
+    let e = super::definir_versao_ut_em(&mut estado, "22.04").expect_err("desconhecida recusa");
+    assert!(e.contains("22.04"), "{e}");
+    assert!(std::fs::read_to_string(&manifesto).unwrap().contains("ubuntu-sdk-20.04.1"), "recusa não grava");
+    std::fs::remove_file(&manifesto).expect("tira o manifesto");
+    assert_eq!(super::versao_ut_em(&estado), "", "sem manifesto é ausente");
+}

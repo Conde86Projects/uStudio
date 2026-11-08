@@ -140,7 +140,7 @@ Se a página usa um componente seu (`MeuCartao { }`, definido em `components/Meu
 
 ## 4. Versões do Ubuntu Touch
 
-A versão vale para **projetos novos** (modelos e imports) e para a validação da paleta. Em projeto aberto, o uStudio **detecta** a versão pelo `framework` do `manifest.json.in` e pelos imports.
+A versão vale para **projetos novos** (modelos e imports) e para a validação da paleta. Em projeto aberto, o seletor `UT ▾` da barra superior mostra a versão pelo `framework` do `manifest.json` e troca entre 24.04 e 20.04 (grava o `framework` novo).
 
 | Alvo | Status no devices.ubuntu-touch.io | Imports | `framework` do clickable |
 |---|---|---|---|
