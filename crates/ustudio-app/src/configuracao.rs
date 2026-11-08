@@ -622,7 +622,7 @@ mod testes {
         let mut cfg = Configuracao::default();
         for (chave, ruim) in [
             ("idioma", "fr"),
-            ("tema", "mormacil"),
+            ("tema", "solar"),
             ("unidade", "pxx"),
             ("etiquetas", "sim"),
             ("ram_padrao", "512"),

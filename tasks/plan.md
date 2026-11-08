@@ -23,7 +23,7 @@ O M0 termina com um relatório (`poc/RESULTADOS.md`) com números medidos e as r
 - Todo comando usado nas provas é anotado no relatório, porque vira a base do `ustudio doctor`, do `vm-runtime` e do `guest-bridge`.
 - Nada é instalado ou configurado no sistema sem a sua confirmação. Tarefas que exigem `sudo` ou mudar o Windows listam o comando para **você** rodar.
 - **Qt 5 e Lomiri: dois caminhos possíveis, escolhidos na T0.** Verificado em 2026-10-20: o host não tem Qt 5 nem Lomiri instalados, mas o `apt` do 26.10 **oferece os dois** (`qtbase5-dev` 5.15.19 e `qml-module-lomiri-components` 1.3.5908). O `clickable` 8.10 e o `docker` também estão instalados, com as imagens 20.04 já baixadas, e o uDecibel já compilou por eles. Caminho recomendado para o canvas: **instalar no host** (precisa de `sudo`, mas a janela usa a tela e a GPU direto). O container fica como reserva.
-- **Mormacil (arquivado, fora do projeto).** Era um overlay privado; o alvo agora é só o tema padrão oficial (Suru/Ambiance). Doc do tema removido do projeto.
+- **Tema:** o alvo é só o tema padrão oficial (Suru/Ambiance).
 
 ## Onde o M0 roda
 
@@ -121,4 +121,4 @@ T0 Ambiente Linux ─┬─► T1 Workspace Rust ─► T2 Ler QML ─► T3 Tro
    - **T13/T14:** instalado no emulador no lugar do app de exemplo do template.
    - **Regra:** os testes só leem e editam **cópias**. O projeto original nunca é alterado.
 6. ~~Caminho ou URL do app do usuário~~ → **respondido:** é o **uDecibel**, em `~/Projetos/uDecibel` (decibelímetro, QML + Lomiri com motor em Rust via `qmetaobject`, GPLv3, para a OpenStore). Por ter backend Rust, ele também testa o caso "componente de plugin vira caixa cinza" no T5 e no T8.
-7. ~~Tema no app do usuário~~ → **respondido:** o Mormacil entra no uDecibel só como **overlay privado**, e no projeto a fonte é só a Ubuntu (doc do tema removido do projeto).
+7. ~~Tema no app do usuário~~ → **respondido:** a fonte é só a Ubuntu (Suru/Ambiance).

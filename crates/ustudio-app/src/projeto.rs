@@ -858,7 +858,7 @@ mod tests {
         params.framework = "ubuntu-16.04".to_string();
         assert!(criar(&base, &params).is_err_and(|e| e.contains("versão do UT")));
         let mut params = boa.clone();
-        params.tema = "Mormacil".to_string();
+        params.tema = "Solar".to_string();
         assert!(criar(&base, &params).is_err_and(|e| e.contains("tema desconhecido")));
         let mut params = boa.clone();
         params.aparelho = "nokia".to_string();
