@@ -35,6 +35,7 @@ UI do Designer em QML (Lomiri/QtQuick): `main.qml` monta a janela com os painéi
 - [ModoTeste.qml / NovoProjeto.qml / Paginas.qml / SelectionLayer.qml](ModoTeste.qml) — modos e camadas do canvas
 - [SelectionLayer.qml:duploCliqueEm](SelectionLayer.qml) — duplo clique na instância abre o componente (`ponte.componente("abrir")`); peça da paleta é ignorada
 - [SelectionLayer.qml:escolher](SelectionLayer.qml) — clique numa peça de dentro da instância trava na instância (`ehComponente` via `ponte.componentes_projeto()`); a raiz da página nunca trava
+- [Codigo.qml:destacarSelecao](Codigo.qml) — linha do selecionado marcada (`estilo.selecao`, sem reler o arquivo); última edição salva pisca 3 vezes (`piscarEdicao`)
 
 ## Invariants
 - Painéis nunca parseiam QML nem tocam o disco; toda mutação passa pelos invokables da ponte e volta como `QString` (`"ok|…"` ou `"erro: …"`).

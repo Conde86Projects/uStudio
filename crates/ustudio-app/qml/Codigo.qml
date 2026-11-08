@@ -25,6 +25,14 @@ Column {
     property bool salvarAuto: true
     // Página mostrada (o Rodar pode mostrar outra sem trocar a aberta).
     property string pagina: ""
+    // Linha destacada no editor (1-based; -1 = nenhuma): a do objeto
+    // selecionado no canvas, ou a da última edição (que pisca).
+    property int linhaSel: -1
+    // Linha da última edição salva (para o teste e o pisca).
+    property int linhaPiscada: -1
+    // Fase do pisca (o Timer alterna); o destaque some nas fases ímpares.
+    property bool piscaFase: true
+    property int contaPisca: 0
 
     // Tema Global (M9.1): a única fonte de tokens da ferramenta.
     Estilo {
@@ -150,6 +158,17 @@ Column {
         flickableDirection: Flickable.AutoFlickIfNeeded
         QQC.ScrollBar.horizontal: QQC.ScrollBar { policy: QQC.ScrollBar.AlwaysOn }
         QQC.ScrollBar.vertical: QQC.ScrollBar { policy: QQC.ScrollBar.AlwaysOn }
+        // Faixa da linha do selecionado (ou da última edição, piscando).
+        Rectangle {
+            id: destaqueLinha
+            objectName: "destaqueLinha"
+            visible: codigo.linhaSel > 0 && !codigo.vendoDiff && codigo.piscaFase
+            width: Math.max(vista.width, texto.implicitWidth)
+            height: codigo.alturaLinha()
+            y: codigo.topoLinha(codigo.linhaSel)
+            color: estilo.selecao
+            opacity: 0.6
+        }
         TextEdit {
             id: texto
             objectName: "editorTexto"
@@ -233,6 +252,26 @@ Column {
         onTriggered: {
             if (codigo.sujo) codigo.salvar();
         }
+    }
+
+    Timer {
+        id: pisca
+        interval: 220
+        repeat: true
+        onTriggered: {
+            codigo.contaPisca++;
+            codigo.piscaFase = (codigo.contaPisca % 2 === 0);
+            if (codigo.contaPisca >= 6) {
+                stop();
+                codigo.piscaFase = true;
+                codigo.destacarSelecao();
+            }
+        }
+    }
+
+    Connections {
+        target: codigo.camada
+        function onChaveSelChanged() { codigo.destacarSelecao(); }
     }
 
     Connections {
@@ -337,6 +376,7 @@ Column {
         texto.text = r;
         sujo = false;
         autoSalvar.stop();
+        destacarSelecao();
         return true;
     }
 
@@ -372,6 +412,7 @@ Column {
             base = texto.text;
             sujo = false;
             camada.mensagem = arquivo.split("/").pop() + " salvo.";
+            piscarEdicao();
             return true;
         }
         if (pagina !== "" && pagina !== baseDaUrl(ponte.pagina)) {
@@ -390,21 +431,65 @@ Column {
         sujo = false;
         camada.pendente = camada.chaveSel;
         camada.mensagem = "Salvo.";
+        piscarEdicao();
         return true;
     }
 
-    function gotoLinha(n) {
+    // Posição (índice) do começo da linha n (1-based) no texto.
+    function posicaoLinha(n) {
         var t = texto.text;
         var p = 0;
         for (var i = 1; i < n && p >= 0; i++) {
             p = t.indexOf("\n", p);
             if (p >= 0) p++;
         }
-        if (p < 0) p = t.length;
+        return p < 0 ? t.length : p;
+    }
+    function topoLinha(n) { return texto.positionToRectangle(posicaoLinha(n)).y; }
+    function alturaLinha() {
+        var linhas = texto.text.split("\n").length;
+        if (linhas < 1 || texto.paintedHeight <= 0) return texto.font.pixelSize * 1.3;
+        return texto.paintedHeight / linhas;
+    }
+    // Rola até a linha sem mexer o cursor (destaque automático).
+    function rolarPara(n) {
+        var r = texto.positionToRectangle(posicaoLinha(n));
+        vista.contentY = Math.max(0, r.y - 40);
+    }
+    function gotoLinha(n) {
+        var p = posicaoLinha(n);
         texto.cursorPosition = p;
         texto.forceActiveFocus();
-        var r = texto.positionToRectangle(p);
-        vista.contentY = Math.max(0, r.y - 40);
+        linhaSel = n;
+        rolarPara(n);
+    }
+    // Linha do objeto selecionado no canvas (sem reler: não mexe no
+    // que está sendo editado). Sem seleção, ou fora da página, apaga.
+    function destacarSelecao() {
+        pisca.stop();
+        piscaFase = true;
+        if (!ponte || arquivo !== "" || !camada || camada.chaveSel === "") {
+            linhaSel = -1;
+            return;
+        }
+        var linha = ponte.codigo_linha(camada.chaveSel);
+        if (linha < 1) {
+            linhaSel = -1;
+            return;
+        }
+        linhaSel = linha;
+        rolarPara(linha);
+    }
+    // Marca a linha da última edição e pisca 3 vezes; no fim volta ao
+    // destaque da seleção.
+    function piscarEdicao() {
+        var antes = texto.text.slice(0, texto.cursorPosition);
+        linhaPiscada = antes.split("\n").length;
+        linhaSel = linhaPiscada;
+        rolarPara(linhaPiscada);
+        piscaFase = true;
+        contaPisca = 0;
+        pisca.restart();
     }
 
     // `</>`: abre a página (sempre a aberta) na linha do objeto.

@@ -18,6 +18,8 @@ Item {
         property var chamadas: []
         function registrar(c) { chamadas = chamadas.concat([c]); }
         function codigo_ler() { return "Page {}\n"; }
+        function codigo_linha(chave) { return chave === "us:LoginPage.qml#1" ? 2 : -1; }
+        function codigo_salvar(texto) { return "ok"; }
         function raiz_aberta() { return "/tmp/MeuApp"; }
         function abrir_pagina(n) { registrar("abrir " + n); return "ok"; }
         function codigo_arquivo(acao, rel, texto) {
@@ -57,5 +59,21 @@ Item {
         if (!f) return "-1,-1";
         var p = f.mapToItem(raiz, f.width / 2, f.height / 2);
         return Math.round(p.x) + "," + Math.round(p.y);
+    }
+    function procurar(item, nome) {
+        for (var i = 0; i < item.children.length; i++) {
+            var f = item.children[i];
+            if (f.objectName === nome) return f;
+            var r = procurar(f, nome);
+            if (r) return r;
+        }
+        return null;
+    }
+    function trocarSel(c) { camadaFalsa.chaveSel = c; return "ok"; }
+    function linhaSel() { return codigo.linhaSel; }
+    function linhaPiscada() { return codigo.linhaPiscada; }
+    function destaque() {
+        var f = procurar(codigo, "destaqueLinha");
+        return f ? (f.visible ? "visivel" : "oculto") : "ausente";
     }
 }

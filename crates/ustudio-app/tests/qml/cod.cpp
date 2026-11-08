@@ -69,6 +69,22 @@ int main(int argc, char **argv) {
     QTest::mouseClick(&view, Qt::LeftButton, {}, ponto(raiz, "arquivo:qml/pages/Sobre.qml"));
     QTest::qWait(30);
     relatar("pagina-no-canvas", chamar(raiz, "chamadas").split(",").last(), "abrir Sobre.qml");
+    // Selecionar no canvas destaca a linha no código; limpar esconde.
+    chamar(raiz, "trocarSel", "us:LoginPage.qml#1");
+    QTest::qWait(50);
+    relatar("destaca-linha", chamar(raiz, "linhaSel"), "2");
+    relatar("destaque-visivel", chamar(raiz, "destaque"), "visivel");
+    chamar(raiz, "trocarSel", "");
+    QTest::qWait(50);
+    relatar("limpa-linha", chamar(raiz, "linhaSel"), "-1");
+    relatar("destaque-oculto", chamar(raiz, "destaque"), "oculto");
+    // Editar no fim e salvar pisca a linha da última edição.
+    QTest::mouseClick(&view, Qt::LeftButton, {}, ponto(raiz, "editorTexto"));
+    QTest::keyClick(&view, Qt::Key_End, Qt::ControlModifier);
+    QTest::keyClick(&view, '#');
+    QTest::keyClick(&view, Qt::Key_S, Qt::ControlModifier);
+    QTest::qWait(30);
+    relatar("pisca-edicao", chamar(raiz, "linhaPiscada"), "2");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

@@ -376,12 +376,11 @@ O **seu arquivo de verdade**, editável. É o mesmo arquivo que o Designer alter
 | ◉ Selecionar | Seleciona no canvas o objeto da linha do cursor (só nas páginas) | T3.6 + T3.4 |
 | ▸ Arquivos | Os arquivos do projeto: `clickable.yaml`, manifesto, apparmor e `.desktop` da raiz, e todo `.qml`. Uma página abre no canvas e o código acompanha; os outros abrem aqui mesmo. Gravar um `.qml` passa pelo Desfazer e pela checagem de sintaxe; o manifesto e o apparmor precisam ser JSON válido; o resto grava como está | T3.6 (páginas) |
 | Clicar num objeto | Seleciona ele no canvas | T3.6 + T3.4 |
+| Linha destacada | A linha do objeto selecionado no canvas fica marcada no código (só na página; sem mexer no que está sendo editado). A linha da última edição salva pisca 3 vezes | T3.6 + T3.4 |
 | Digitar | Edita o arquivo; grava 1,5 s depois de parar de digitar (se "Salvar automático" estiver ligado em T7), no botão Salvar ou com `Ctrl+S`; o canvas recarrega. Com erro de sintaxe, o canvas mostra a última versão boa e uma faixa com o erro | T3.6 |
 | Abrir pasta | A pasta do projeto no gerenciador de arquivos do sistema | — |
 | Abrir no editor externo | O arquivo à vista no programa padrão do sistema para ele. As mudanças feitas lá chegam ao Designer sozinhas | — |
 | Ver mudanças | `git diff` do arquivo no lugar do texto (só leitura; "Voltar ao código" volta). Projeto sem git explica | — |
-
-Planejado e ainda não implementado: destacar a linha do objeto selecionado e piscar a linha da última edição.
 
 ### T3.9 Busca (Ctrl+K)
 

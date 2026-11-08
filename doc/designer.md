@@ -129,6 +129,7 @@ Se a página usa um componente seu (`MeuCartao { }`, definido em `components/Meu
 | **Nome visível** | Etiqueta `id · Tipo` (ex.: `enterButton · Button`) ao passar o mouse no canvas, na Árvore e no topo do painel de Propriedades |
 | **Clique → código** | `</>` abre o arquivo certo com a linha do objeto destacada (T3.8) |
 | **Código → clique** | Clicar num objeto no editor de código seleciona ele no canvas |
+| **Linha do selecionado** | A linha do objeto selecionado no canvas fica marcada no código; a última edição salva pisca 3 vezes |
 | **Nome QML ao lado do rótulo** | O painel mostra "Texto de ajuda · `placeholderText`": você aprende o nome real da propriedade enquanto edita |
 | **Copiar referência** | Copiar `id`, caminho (`LoginPage › Column › enterButton`) ou o bloco QML |
 | **Ficha do componente** | O que faz, propriedades principais e link para a doc do Lomiri UI Toolkit |
