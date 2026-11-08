@@ -327,6 +327,25 @@ MouseArea {
         }
     }
 
+    // Duplo clique na instância abre o componente no canvas (T3.1, §2.6);
+    // peça da paleta não tem arquivo para abrir e é ignorada em silêncio.
+    function duploCliqueEm(x, y) {
+        if (!alvo || !ponte) return false;
+        var obj = escolher(alvo, x, y);
+        if (!obj) return false;
+        var tipo = tipoDe(obj);
+        if (tipo === "") return false;
+        var comps = String(ponte.componentes_projeto()).split("\n");
+        if (comps.indexOf(tipo + ".qml") < 0) return false;
+        var r = ponte.componente("abrir", tipo);
+        print("ABRIR: " + r);
+        if (r.indexOf("ok|") !== 0) {
+            mensagem = r;
+            return false;
+        }
+        return true;
+    }
+
     // Acha o item pela chave (`objectName`) sob o alvo.
     function porChave(item, chave) {
         if (temMarca(item) && item.objectName === chave) return item;
@@ -497,4 +516,6 @@ MouseArea {
         movendo = false;
         esconderLinha();
     }
+
+    onDoubleClicked: duploCliqueEm(mouse.x, mouse.y)
 }

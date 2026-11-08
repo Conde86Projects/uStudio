@@ -187,7 +187,7 @@ Planejado e ainda não implementado: o seletor de versão do UT (`24.04 ▾`). O
 
 Para usar o componente numa página, arraste-o da Paleta › **Meus componentes** (T3.3).
 
-Planejado e ainda não implementado: duplo clique na instância abrir o componente (hoje, pela aba); as peças de dentro do componente também são selecionáveis na página.
+Planejado e ainda não implementado: as peças de dentro do componente também são selecionáveis na página.
 
 ### T3.2 Árvore
 

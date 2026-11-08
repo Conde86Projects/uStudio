@@ -33,6 +33,7 @@ UI do Designer em QML (Lomiri/QtQuick): `main.qml` monta a janela com os painéi
 - [main.qml:carregador](main.qml) — `onLoaded` descarta a prévia (recarga rebuilda do arquivo)
 - [Seletor.qml / Escolha.qml / CampoTexto.qml / BotaoPlano.qml / ItemMenu.qml / Secao.qml / Marcador.qml / IconeAlinhamento.qml](Seletor.qml) — controles compartilhados
 - [ModoTeste.qml / NovoProjeto.qml / Paginas.qml / SelectionLayer.qml](ModoTeste.qml) — modos e camadas do canvas
+- [SelectionLayer.qml:duploCliqueEm](SelectionLayer.qml) — duplo clique na instância abre o componente (`ponte.componente("abrir")`); peça da paleta é ignorada
 
 ## Invariants
 - Painéis nunca parseiam QML nem tocam o disco; toda mutação passa pelos invokables da ponte e volta como `QString` (`"ok|…"` ou `"erro: …"`).

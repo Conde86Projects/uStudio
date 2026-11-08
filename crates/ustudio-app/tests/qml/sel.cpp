@@ -95,7 +95,15 @@ int main(int argc, char **argv) {
     raiz->setProperty("sempre", true);
     QTest::qWait(500);
     relatar("etiquetas-sempre", chamar(raiz, "etiquetas") + "|" + (etq ? etq->property("visible").toString() : ""),
-            "form · Column › caixa · Rectangle|false");
+            "form · Column › caixa · Rectangle,cartao · Cartao|false");
+    // Duplo clique no componente abre; em peça da paleta, nada chama.
+    QString antes = chamar(raiz, "nChamadas");
+    QTest::mouseDClick(&view, Qt::LeftButton, {}, QPoint(70, 250));
+    QTest::qWait(50);
+    relatar("duplo-componente", chamar(raiz, "chamadasJ").split(",").last(), "componente abrir Cartao");
+    QTest::mouseDClick(&view, Qt::LeftButton, {}, QPoint(50, 40));
+    QTest::qWait(50);
+    relatar("duplo-paleta", chamar(raiz, "nChamadas"), QString::number(antes.toInt() + 1));
     relatar("excluir-id-usado", chamar(raiz, "excluirUsado"),
             "false:form · Column é usado em A.qml:40. Exclua de novo para confirmar.|true:excluir us:A.qml#1");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");

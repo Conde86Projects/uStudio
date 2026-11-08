@@ -19,7 +19,14 @@ Item {
             return "ok|" + obj + "|entrar · Button";
         }
         function descrever(c) {
-            return c === "us:A.qml#1" ? "form · Column · A.qml:10" : "caixa · Rectangle · A.qml:12";
+            if (c === "us:A.qml#1") return "form · Column · A.qml:10";
+            if (c === "us:A.qml#4") return "cartao · Cartao · A.qml:30";
+            return "caixa · Rectangle · A.qml:12";
+        }
+        function componentes_projeto() { return "Cartao.qml"; }
+        function componente(acao, nome) {
+            chamadas = chamadas.concat(["componente " + acao + " " + nome]);
+            return "ok|" + nome + ".qml";
         }
         function usos_do_id(c) {
             return c === "us:A.qml#1" ? "A.qml:40" : "";
@@ -45,6 +52,13 @@ Item {
                 height: 60
                 color: "gray"
             }
+        }
+        Item {
+            objectName: "us:A.qml#4"
+            x: 20
+            y: 230
+            width: 100
+            height: 40
         }
     }
 
@@ -101,6 +115,7 @@ Item {
         return cab + "|" + form + "|" + antes + "|" + Object.keys(arv.fechados).join(",");
     }
     function chamadasJ() { return ponteFalsa.chamadas.join(","); }
+    function nChamadas() { return ponteFalsa.chamadas.length; }
     function excluir() {
         var ok = camada.excluirSelecionado();
         return ok + "|" + camada.chaveSel + "|" + ponteFalsa.chamadas.join(",") + "|" + camada.mensagem;
