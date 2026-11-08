@@ -12,7 +12,7 @@ UI do Designer em QML (Lomiri/QtQuick): `main.qml` monta a janela com os painéi
 - [Storyboard.qml:nos / setas / alertas / pos](Storyboard.qml) — mapa de páginas (`ponte`, `camada`, `lista`, `janela`)
 - [Propriedades.qml:ponte / camada / codigo / aba](Propriedades.qml) — painel de propriedades (`revisao`, `temaBase`, `unidade`)
 - [Paleta.qml:pairar](Paleta.qml) — paleta de componentes (`ponte`, `janela`, `fichaPeca`)
-- [Arvore.qml:ponte](Arvore.qml) — árvore `id · Tipo · linha`
+- [Arvore.qml:ponte](Arvore.qml) — árvore `id · Tipo · linha` (`carregarFechados`/`salvarFechados` via `ponte.arvore_fechados()`/`arvore_gravar()`, por página no `designer.json`)
 - [Busca.qml:ponte](Busca.qml) — busca no canvas
 - [Chave.qml:ligado](Chave.qml) — interruptor visual (`ligado`, sinal `alternado`, sem ponte)
 - [Codigo.qml:ponte](Codigo.qml) — editor de código (`codigo_ler`, `codigo_arquivo`)

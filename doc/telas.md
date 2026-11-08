@@ -195,7 +195,7 @@ Na página, a instância do componente é uma peça só: clicar em qualquer part
 | Elemento | O que faz | Leva para |
 |---|---|---|
 | Linha `id · Tipo` | Seleciona o elemento; mostra **o id que está no código** e o tipo Lomiri, recuada pelo nível. Objetos sem id aparecem como `Tipo (sem id)`; o selecionado fica destacado | T3.4 |
-| ▾ / ▸ | À direita de quem tem filhos: recolhe (▸) ou mostra (▾) o que está dentro. Só muda a Árvore, não o arquivo; guardado pelo `id` durante a sessão (componente sem `id` volta aberto quando a estrutura da página muda). Selecionar no canvas um componente escondido abre os pais dele | — |
+| ▾ / ▸ | À direita de quem tem filhos: recolhe (▸) ou mostra (▾) o que está dentro. Só muda a Árvore, não o arquivo; guardado pelo `id` no `.ustudio/designer.json`, por página (fechar e reabrir o app mantém; componente sem `id` volta aberto quando a estrutura da página muda). Selecionar no canvas um componente escondido abre os pais dele | — |
 | Arrastar linha | Muda o componente de lugar no arquivo. Soltar na metade de cima de uma linha põe **antes** dela; na metade de baixo, **depois** (linha laranja); no meio de um contêiner (Column, Row, ColumnLayout, RowLayout, a mesma regra do canvas), **dentro**, no fim (moldura laranja). Antes/depois só vale entre irmãos de um contêiner (não ao lado do cabeçalho, na Page); na borda de um contêiner, vira dentro. Não solta dentro dele mesmo. Um passo do Desfazer | — |
 | Botão direito | Seleciona e abre o **menu do componente**, o mesmo do canvas (T3.6): Excluir (Delete), Ver no código, Duplicar, Envolver em Coluna/Linha/Item, Copiar id, Copiar QML, Desfazer, Refazer e ↑ Pai | T3.8 em "Ver no código" |
 

@@ -169,7 +169,7 @@ pub fn ignorar(raiz: &std::path::Path, item: &str) -> Result<bool, String> {
     }
     itens.push(item.to_string());
     itens.sort();
-    gravar_designer(raiz, home.as_deref(), &itens)?;
+    gravar_designer(raiz, home.as_deref(), &itens, &ler_fechados(raiz))?;
     Ok(true)
 }
 
@@ -273,12 +273,13 @@ pub fn gravar_canvas(
     Ok(true)
 }
 
-/// Único escritor do `.ustudio/designer.json`: grava `home` e `ignorar`
-/// juntos, para uma chave nunca apagar a outra.
+/// Único escritor do `.ustudio/designer.json`: grava `home`, `ignorar` e
+/// `fechados` juntos, para uma chave nunca apagar a outra.
 fn gravar_designer(
     raiz: &std::path::Path,
     home: Option<&str>,
     ignorar: &[String],
+    fechados: &std::collections::BTreeMap<String, Vec<String>>,
 ) -> Result<(), String> {
     let lista = ignorar
         .iter()
@@ -289,11 +290,97 @@ fn gravar_designer(
     let home = home
         .map(|h| format!("\"home\": \"{h}\",\n"))
         .unwrap_or_default();
-    let texto = format!("{{\n{home}\"ignorar\": [{lista}]\n}}\n");
+    let mapa = fechados
+        .iter()
+        .map(|(pagina, marcas)| {
+            let marcas = marcas
+                .iter()
+                .map(|m| {
+                    serde_json::to_string(m).map_err(|e| format!("serializar fechados: {e}"))
+                })
+                .collect::<Result<Vec<_>, _>>()?
+                .join(", ");
+            Ok(format!("\"{pagina}\": [{marcas}]"))
+        })
+        .collect::<Result<Vec<_>, String>>()?
+        .join(", ");
+    let texto = format!("{{\n{home}\"ignorar\": [{lista}],\n\"fechados\": {{{mapa}}}\n}}\n");
     let dir = raiz.join(".ustudio");
     std::fs::create_dir_all(&dir).map_err(|e| format!("criar .ustudio: {e}"))?;
     std::fs::write(dir.join("designer.json"), &texto)
         .map_err(|e| format!("gravar designer.json: {e}"))
+}
+
+/// Nós recolhidos da Árvore por página (`fechados` do
+/// `.ustudio/designer.json`). Ausente ou inválido: vazio, sem erro; chave
+/// fora do formato de página é ignorada.
+pub fn ler_fechados(raiz: &std::path::Path) -> std::collections::BTreeMap<String, Vec<String>> {
+    let mut saidas = std::collections::BTreeMap::new();
+    let texto = match std::fs::read_to_string(raiz.join(".ustudio/designer.json")) {
+        Ok(texto) => texto,
+        Err(_) => return saidas,
+    };
+    let valor: serde_json::Value = match serde_json::from_str(&texto) {
+        Ok(valor) => valor,
+        Err(_) => return saidas,
+    };
+    let mapa = match valor.get("fechados").and_then(|f| f.as_object()) {
+        Some(mapa) => mapa,
+        None => return saidas,
+    };
+    for (pagina, marcas) in mapa {
+        if !pagina_canvas_valida(pagina) {
+            continue;
+        }
+        let lista = marcas
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| m.as_str())
+                    .filter(|m| !m.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        saidas.insert(pagina.clone(), lista);
+    }
+    saidas
+}
+
+/// Guarda os nós recolhidos da Árvore de uma página (item 5): funde no
+/// `designer.json` sem tocar em `home` nem `ignorar`. Lista vazia apaga a
+/// entrada da página.
+///
+/// # Erros
+///
+/// Página fora de `qml/pages` e `qml/components`, ou gravação impossível.
+pub fn gravar_fechados(
+    raiz: &std::path::Path,
+    pagina: &str,
+    marcas: &[String],
+) -> Result<(), String> {
+    let projeto = abrir(raiz).ok();
+    let conhecidas: Vec<&String> = projeto
+        .as_ref()
+        .map(|p| p.paginas.iter().chain(p.componentes.iter()).collect())
+        .unwrap_or_default();
+    if !pagina_canvas_valida(pagina)
+        || (!conhecidas.is_empty() && !conhecidas.iter().any(|p| p.as_str() == pagina))
+    {
+        return Err(format!("página inválida para fechados: {pagina}"));
+    }
+    let mut mapa = ler_fechados(raiz);
+    if marcas.is_empty() {
+        mapa.remove(pagina);
+    } else {
+        let mut lista = marcas.to_vec();
+        lista.sort();
+        mapa.insert(pagina.to_string(), lista);
+    }
+    let (home, ignorar) = projeto
+        .map(|p| (p.home, p.ignorar))
+        .unwrap_or((None, ler_ignorar(&raiz.join(".ustudio/designer.json"))));
+    gravar_designer(raiz, home.as_deref(), &ignorar, &mapa)
 }
 
 /// Marca a página inicial (`home` do `.ustudio/designer.json`).
@@ -309,7 +396,7 @@ pub fn marcar_inicial(raiz: &std::path::Path, pagina: &str) -> Result<(), String
     {
         return Err(format!("página inválida para inicial: {pagina}"));
     }
-    gravar_designer(raiz, Some(pagina), &projeto.ignorar)
+    gravar_designer(raiz, Some(pagina), &projeto.ignorar, &ler_fechados(raiz))
 }
 
 /// Parâmetros do assistente de Novo projeto (T2): o diálogo coleta e o
@@ -425,7 +512,7 @@ pub fn criar(raiz: &std::path::Path, params: &NovoProjeto) -> Result<Projeto, St
     let inicial = pagina_do_modelo(&params.modelo, nome);
     std::fs::write(paginas.join(PAGINA_INICIAL), inicial)
         .map_err(|e| format!("gravar {PAGINA_INICIAL}: {e}"))?;
-    gravar_designer(raiz, Some(PAGINA_INICIAL), &[])?;
+    gravar_designer(raiz, Some(PAGINA_INICIAL), &[], &std::collections::BTreeMap::new())?;
     abrir(raiz)
 }
 

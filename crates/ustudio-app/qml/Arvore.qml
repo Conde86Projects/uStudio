@@ -44,8 +44,11 @@ Column {
     // ── Recolher e expandir ─────────────────────────────────────────
     // A seta à direita de quem tem filhos esconde ou mostra o que está
     // dentro. Guardado pelo id (sem id, pela chave), que não muda quando
-    // outro componente sai ou entra.
+    // outro componente sai ou entra. A página aberta guarda os seus no
+    // `.ustudio/designer.json`: fechar e reabrir o app mantém.
     property var fechados: ({})
+    // Página cujos recolhidos estão à vista (`paginaAtual` vindo da ponte).
+    property string paginaArvore: ""
     // Sem id, a marca é a posição no arquivo: quando a estrutura muda
     // (mover, excluir, inserir), essas marcas já apontam para outro.
     property string estrutura: ""
@@ -57,6 +60,33 @@ Column {
             fechados = f;
         }
         estrutura = agora;
+        if (paginaAtual() !== paginaArvore) carregarFechados();
+    }
+    // Nome do arquivo da página à vista (`LoginPage.qml`).
+    function paginaAtual() {
+        if (!ponte || !ponte.pagina_atual) return "";
+        return String(ponte.pagina_atual).split("/").pop();
+    }
+    // Recolhidos da página vindos do disco (troca de página ou reabrir).
+    function carregarFechados() {
+        paginaArvore = paginaAtual();
+        var f = {};
+        if (ponte && paginaArvore !== "") {
+            var r = ponte.arvore_fechados();
+            if (String(r).indexOf("ok|") === 0) {
+                var marcas = String(r).slice(3).split("\n");
+                for (var i = 0; i < marcas.length; i++)
+                    if (marcas[i] !== "") f[marcas[i]] = true;
+            }
+        }
+        fechados = f;
+    }
+    // Grava os recolhidos da página no disco (cada troca de seta e cada
+    // abertura automática pelo selecionado).
+    function salvarFechados() {
+        if (!ponte || paginaArvore === "") return;
+        var r = ponte.arvore_gravar(Object.keys(fechados).join("\n"));
+        if (r !== "ok" && camada) camada.mensagem = r;
     }
     function marca(i) {
         var p = lista[i].texto.split(" · ")[0];
@@ -68,6 +98,7 @@ Column {
         if (f[marca(i)]) delete f[marca(i)];
         else f[marca(i)] = true;
         fechados = f;
+        salvarFechados();
     }
     // Linhas escondidas por um pai recolhido (uma passada na lista).
     readonly property var ocultas: {
@@ -97,8 +128,11 @@ Column {
                 }
             }
             arvore.fechados = f;
+            arvore.salvarFechados();
         }
     }
+
+    Component.onCompleted: carregarFechados()
 
     // ── Arrastar para mudar de lugar ────────────────────────────────
     // Soltar na metade de cima de uma linha põe antes dela; na de baixo,

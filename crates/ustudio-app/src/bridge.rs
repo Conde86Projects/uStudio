@@ -99,6 +99,14 @@ pub mod ponte {
         #[qinvokable]
         fn arvore(self: Pin<&mut Self>) -> QString;
 
+        /// Nós recolhidos da Árvore na página atual (`"ok|m1\nm2"`).
+        #[qinvokable]
+        fn arvore_fechados(self: Pin<&mut Self>) -> QString;
+
+        /// Guarda os recolhidos da Árvore (`"ok"` ou `"erro: …"`).
+        #[qinvokable]
+        fn arvore_gravar(self: Pin<&mut Self>, marcas: QString) -> QString;
+
         /// Busca global (`"pagina|chave|rotulo|motivo"`, uma por linha).
         #[qinvokable]
         fn busca(self: Pin<&mut Self>, consulta: QString) -> QString;
@@ -2102,6 +2110,16 @@ impl ponte::Ponte {
             ),
             Err(e) => QString::from(&format!("erro: {e}")),
         }
+    }
+
+    /// Nós recolhidos da Árvore na página atual (`"ok|m1\nm2"`).
+    pub fn arvore_fechados(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::stage::arvore_fechados())
+    }
+
+    /// Guarda os recolhidos da Árvore (`"ok"` ou `"erro: …"`).
+    pub fn arvore_gravar(self: Pin<&mut Self>, marcas: QString) -> QString {
+        QString::from(&crate::stage::arvore_gravar(&String::from(&marcas)))
     }
 }
 

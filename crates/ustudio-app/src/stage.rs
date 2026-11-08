@@ -1449,6 +1449,56 @@ pub fn definir_versao_ut(versao: &str) -> String {
     }
 }
 
+/// Nome do arquivo da página do estado (`qml/pages/LoginPage.qml` → `LoginPage.qml`).
+fn nome_pagina(estado: &EstadoCanvas) -> String {
+    estado.pagina.split('/').next_back().unwrap_or("").to_string()
+}
+
+/// Nós recolhidos da Árvore na página atual (`"ok|marca1\nmarca2"`; `"ok|"` vazio).
+pub fn arvore_fechados_em(estado: &EstadoCanvas) -> String {
+    let marcas = raiz_projeto(estado)
+        .ok()
+        .and_then(|raiz| {
+            crate::projeto::ler_fechados(&raiz)
+                .get(&nome_pagina(estado))
+                .cloned()
+        })
+        .unwrap_or_default();
+    format!("ok|{}", marcas.join("\n"))
+}
+
+/// Guarda os nós recolhidos da Árvore na página atual (lista com `\n`).
+pub fn arvore_gravar_em(estado: &mut EstadoCanvas, marcas: &str) -> Result<(), String> {
+    let raiz = raiz_projeto(estado)?;
+    let lista: Vec<String> = marcas
+        .split('\n')
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_string)
+        .collect();
+    crate::projeto::gravar_fechados(&raiz, &nome_pagina(estado), &lista)
+}
+
+/// Nós recolhidos pelo `PRONTO` (`"ok|…"`; `"ok|"` sem sessão).
+pub fn arvore_fechados() -> String {
+    match PRONTO.get().and_then(|m| m.lock().ok()) {
+        None => "ok|".to_string(),
+        Some(guarda) => arvore_fechados_em(&guarda),
+    }
+}
+
+/// Guarda os recolhidos pelo `PRONTO` (`"ok"` ou `"erro: …"`).
+pub fn arvore_gravar(marcas: &str) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match arvore_gravar_em(&mut guarda, marcas) {
+        Ok(()) => "ok".to_string(),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 /// Aviso do Verificador com a chave da página (T40).
 #[derive(Debug, Clone, PartialEq)]
 pub struct AvisoPadrao {

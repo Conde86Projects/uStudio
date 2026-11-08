@@ -9,7 +9,7 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - [stage.rs:destino](stage.rs) — base do staging versionado (`$USTUDIO_STAGING` ou `pasta_privada/canvas`)
 - [stage.rs:pasta_privada](stage.rs) — `$XDG_RUNTIME_DIR/ustudio-<pid>` (só usuário+janela)
 - [stage.rs:preparar](stage.rs) — copia o app, instrumenta e gera `Host.qml`
-- [stage.rs:arvore_em / arvore](stage.rs) — `Vec<NoArvore>` do canvas
+- [stage.rs:arvore_em / arvore](stage.rs) — `Vec<NoArvore>` do canvas; `arvore_fechados_em`/`arvore_gravar_em` (recolhidos por página no `designer.json`)
 - [stage.rs:busca_em / busca](stage.rs) — `Vec<Achado>` / JSON de busca
 - [stage.rs:tema_*](stage.rs) — `tema_cores`, `tema_criar`, `tema_renomear`, `tema_definir`, `tema_paleta_*`, `tema_base`, `definir_base`
 - [stage.rs:inserir / inserir_cascata_em / mover_em](stage.rs) — edições estruturais via `EditOp`
@@ -31,7 +31,7 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - [sessao.rs:ErroSessao](sessao.rs) — `Travado`, `NadaADesfazer`, `NadaARefazer`, `Edicao`, `Disco`
 - [sessao.rs:Observado](sessao.rs) — `Igual`, `Mudou`, `Quebrou`
 - [bridge.rs:ponte](bridge.rs) — módulo da ponte principal `RustQt`
-- [bridge.rs:PonteRust](bridge.rs) — QObject com os invokables do Designer (`abrir_pagina`, `inserir`, `definir`, `duplicar`, `envolver`, `trecho`, `rodar`, `empacotar`, `tema_*`, `arvore`, `destacar_*`, …)
+- [bridge.rs:PonteRust](bridge.rs) — QObject com os invokables do Designer (`abrir_pagina`, `inserir`, `definir`, `duplicar`, `envolver`, `trecho`, `rodar`, `empacotar`, `tema_*`, `arvore`, `arvore_fechados`, `arvore_gravar`, `versao_ut`, `definir_versao_ut`, `destacar_*`, …)
 - [ponte_amb.rs:PonteAmbienteRust](ponte_amb.rs) — `verificar`, `telemetria_projetos`
 - [ponte_conf.rs:PonteConfigRust](ponte_conf.rs) — `ler`, `valor`, `definir`
 - [ponte_cons.rs:PonteConsoleRust](ponte_cons.rs) — `ler`, `ler_empacotar`, `ler_convidado`, `ir_para`, `processos_*`, `shell_*`
@@ -47,7 +47,7 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - [rodar.rs:rodar_em / checar_tudo](rodar.rs) — roda o app no emulador
 - [console.rs:ler_cauda / executar_no_convidado](console.rs) — cauda de log e shell no convidado
 - [processos.rs:listar_em / reexecutar_com_teto](processos.rs) — registro de processos com teto
-- [projeto.rs:criar / abrir / marcar_inicial](projeto.rs) — criação/abertura (`MODELOS`, `PAGINA_INICIAL`)
+- [projeto.rs:criar / abrir / marcar_inicial](projeto.rs) — criação/abertura (`MODELOS`, `PAGINA_INICIAL`); `ler_framework`/`gravar_framework` (versão do UT) e `ler_fechados`/`gravar_fechados` (recolhidos da Árvore) no `.ustudio/designer.json`
 - [recentes.rs:tocar_em / remover_em / MAXIMO](recentes.rs) — recentes (teto 10)
 - [notificacoes.rs:Centro](notificacoes.rs) — `notificar`, `dispensar`, `linhas` (teto 200)
 - [observar.rs:verificar / Veredito](observar.rs) — observador de mudanças externas

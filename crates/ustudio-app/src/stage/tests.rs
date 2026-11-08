@@ -12533,3 +12533,37 @@ fn definir_versao_ut_troca_framework() {
     std::fs::remove_file(&manifesto).expect("tira o manifesto");
     assert_eq!(super::versao_ut_em(&estado), "", "sem manifesto é ausente");
 }
+
+/// Árvore lembrar recolhidos (item 5): `fechados` por página via
+/// `arvore_fechados_em`/`arvore_gravar_em` (lê e grava de volta).
+#[test]
+fn arvore_fechados_roundtrip() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("arv-fechados"));
+    assert_eq!(super::arvore_fechados_em(&estado), "ok|");
+    super::arvore_gravar_em(&mut estado, "form\ncoluna").expect("grava");
+    assert_eq!(super::arvore_fechados_em(&estado), "ok|coluna\nform");
+    super::arvore_gravar_em(&mut estado, "").expect("limpa");
+    assert_eq!(super::arvore_fechados_em(&estado), "ok|");
+    let raiz = estado.origem.parent().unwrap().to_path_buf();
+    let antes = std::fs::read_to_string(raiz.join(".ustudio/designer.json")).unwrap();
+    estado.pagina = "qml/pages/Sobre.qml".to_string();
+    let e = super::arvore_gravar_em(&mut estado, "x").expect_err("fora recusa");
+    assert!(e.contains("Sobre.qml"), "{e}");
+    assert_eq!(std::fs::read_to_string(raiz.join(".ustudio/designer.json")).unwrap(), antes, "recusa não grava");
+}
+
+/// `gravar_fechados` preserva `home` e `ignorar` do `designer.json`.
+#[test]
+fn arvore_fechados_preserva_home_e_ignorar() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("arv-preserva"));
+    let raiz = estado.origem.parent().unwrap().to_path_buf();
+    crate::projeto::marcar_inicial(&raiz, "LoginPage.qml").expect("home");
+    crate::projeto::ignorar(&raiz, "us:LoginPage.qml#1:cor-fixa").expect("ignora");
+    super::arvore_gravar_em(&mut estado, "form").expect("grava");
+    let t = std::fs::read_to_string(raiz.join(".ustudio/designer.json")).unwrap();
+    assert!(t.contains("\"home\": \"LoginPage.qml\""), "{t}");
+    assert!(t.contains("us:LoginPage.qml#1:cor-fixa"), "{t}");
+    assert!(t.contains("\"LoginPage.qml\": [\"form\"]"), "{t}");
+}
