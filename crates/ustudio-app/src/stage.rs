@@ -2959,10 +2959,38 @@ fn gerar_host(destino: &Path, pagina: &str, base: &str) -> Result<(), String> {
 /// Catálogo de componentes do repo.
 pub const CATALOGO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../catalog");
 
+/// Pasta do catálogo em uso (uma vez por processo): ver [`catalogo_de`].
+pub fn catalogo() -> PathBuf {
+    static PASTA: OnceLock<PathBuf> = OnceLock::new();
+    PASTA
+        .get_or_init(|| {
+            catalogo_de(
+                std::env::var_os("USTUDIO_CATALOGO").map(PathBuf::from),
+                std::env::current_exe().ok(),
+            )
+        })
+        .clone()
+}
+
+/// Escolhe o catálogo: a variável `USTUDIO_CATALOGO`; instalado, a pasta
+/// `share/ustudio/catalog` ao lado do `bin/` do programa; senão, a do
+/// código-fonte ([`CATALOGO`], só existe em quem compilou).
+pub(crate) fn catalogo_de(variavel: Option<PathBuf>, programa: Option<PathBuf>) -> PathBuf {
+    if let Some(pasta) = variavel {
+        return pasta;
+    }
+    programa
+        .as_deref()
+        .and_then(|exe| exe.parent()?.parent())
+        .map(|prefixo| prefixo.join("share/ustudio/catalog"))
+        .filter(|pasta| pasta.is_dir())
+        .unwrap_or_else(|| PathBuf::from(CATALOGO))
+}
+
 /// Ficha da paleta (T3.3): `"descricao|doc|rótulos"` com as quatro primeiras
 /// propriedades; `""` para tipo fora do catálogo.
 pub fn ficha(tipo: &str) -> String {
-    let Ok(cat) = ustudio_core::catalog::Catalogo::carregar(std::path::Path::new(CATALOGO)) else {
+    let Ok(cat) = ustudio_core::catalog::Catalogo::carregar(&catalogo()) else {
         return String::new();
     };
     cat.por_nome(tipo).map_or_else(String::new, |t| {
@@ -3194,7 +3222,7 @@ pub fn inserir_em(
     use ustudio_core::catalog::Catalogo;
     use ustudio_core::qml_source::EditOp;
     let (_alvo, doc, pai) = alvo_por_chave(estado, chave_pai)?;
-    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let cat = Catalogo::carregar(&catalogo()).map_err(|e| format!("catálogo: {e}"))?;
     let tipo_pai = doc.objeto(pai).type_name.clone();
     // Componente do projeto (`qml/components/Cartao.qml`): fora do catálogo.
     let pasta_comp = estado.origem.join("components");
@@ -3456,7 +3484,7 @@ pub fn propriedades_de(chave: &str) -> Result<Vec<PropriedadePainel>, String> {
     use ustudio_core::catalog::Catalogo;
     let guarda = PRONTO.get().ok_or("sessão de edição ausente")?;
     let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
-    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let cat = Catalogo::carregar(&catalogo()).map_err(|e| format!("catálogo: {e}"))?;
     let (_, doc, obj) = alvo_por_chave(&estado, chave)?;
     Ok(painel_do_objeto(&cat, &doc, obj))
 }
@@ -4878,7 +4906,7 @@ pub fn definir_em(
         return gravar_tema_em(estado, chave, nome, Some(texto));
     }
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
-    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let cat = Catalogo::carregar(&catalogo()).map_err(|e| format!("catálogo: {e}"))?;
     let tipo_objeto = doc.objeto(obj).type_name.clone();
     // Campo/Área de texto: a Cor do texto pinta também o texto de ajuda (o
     // Lomiri o colore pelo tema), enquanto a ajuda não tem cor própria.
@@ -5665,7 +5693,7 @@ pub fn gesto_em(
         return Err("sinal vazio".to_string());
     }
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
-    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let cat = Catalogo::carregar(&catalogo()).map_err(|e| format!("catálogo: {e}"))?;
     let tipo = doc.objeto(obj).type_name.clone();
     if !cat.sinais_de(&tipo).iter().any(|s| s == sinal) {
         return Err(format!("sinal desconhecido para {tipo}: {sinal}"));
@@ -5876,7 +5904,7 @@ pub fn dialogo_acao_em(
     }
     let codigo = codigo_dialogo(id_dialogo, metodo)?;
     let (_, doc, obj) = alvo_por_chave(estado, chave_origem)?;
-    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let cat = Catalogo::carregar(&catalogo()).map_err(|e| format!("catálogo: {e}"))?;
     let tipo_origem = doc.objeto(obj).type_name.clone();
     if !cat.sinais_de(&tipo_origem).iter().any(|s| s == sinal) {
         return Err(format!("sinal desconhecido para {tipo_origem}: {sinal}"));
@@ -6086,7 +6114,7 @@ pub fn enviar_quando_online_em(
     if !doc.objects.iter().any(|o| o.id.as_deref() == Some(id_campo)) {
         return Err(format!("campo fora da página: {id_campo}"));
     }
-    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let cat = Catalogo::carregar(&catalogo()).map_err(|e| format!("catálogo: {e}"))?;
     let sinal = cat
         .sinais_de(&alvo.tipo)
         .into_iter()
@@ -6123,7 +6151,7 @@ pub fn sinais_de(chave: &str) -> Result<Vec<String>, String> {
         .get(chave)
         .cloned()
         .ok_or_else(|| format!("chave fora do mapa: {chave}"))?;
-    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let cat = Catalogo::carregar(&catalogo()).map_err(|e| format!("catálogo: {e}"))?;
     Ok(cat.sinais_de(&alvo.tipo))
 }
 
@@ -6168,7 +6196,7 @@ pub fn criar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String>
         return Err(format!("nome de página inválido: {nome}"));
     };
     let id = format!("{}{}", inicial.to_lowercase(), letra.as_str());
-    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let cat = Catalogo::carregar(&catalogo()).map_err(|e| format!("catálogo: {e}"))?;
     let molde = cat
         .molde_com_id("Page", &id)
         .map_err(|e| format!("molde: {e}"))?;

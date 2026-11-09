@@ -12500,3 +12500,23 @@ fn listas_de_vinculo_nascem_declaradas() {
     }
     assert!(texto.contains("\"a\"") && texto.contains("\"b\""), "as duas chaves na mesma lista: {texto}");
 }
+
+/// Onde o catálogo das peças é lido: a variável `USTUDIO_CATALOGO` manda;
+/// instalado (`/usr/bin/ustudio-app`), a pasta `/usr/share/ustudio/catalog`;
+/// sem nenhuma das duas, a do código-fonte (quem compila). Instalado em
+/// outro computador, a pasta do código não existe.
+#[test]
+fn catalogo_instalado_ao_lado_do_programa() {
+    let base = std::env::temp_dir().join(format!("ustudio-catalogo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let instalado = base.join("usr/share/ustudio/catalog");
+    std::fs::create_dir_all(&instalado).unwrap();
+    let exe = base.join("usr/bin/ustudio-app");
+    let var = base.join("outro");
+    assert_eq!(super::catalogo_de(Some(var.clone()), Some(exe.clone())), var, "a variável manda");
+    assert_eq!(super::catalogo_de(None, Some(exe)), instalado, "instalado");
+    let solto = base.join("solto/ustudio-app");
+    assert_eq!(super::catalogo_de(None, Some(solto)), PathBuf::from(super::CATALOGO), "código-fonte");
+    assert_eq!(super::catalogo_de(None, None), PathBuf::from(super::CATALOGO));
+    let _ = std::fs::remove_dir_all(&base);
+}

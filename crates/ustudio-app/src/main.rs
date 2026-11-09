@@ -146,6 +146,14 @@ fn escala_do_xft(recursos: &str) -> Option<String> {
 
 fn main() {
     ajustar_moldura();
+    // Sem o catálogo, a Paleta fica vazia e o painel não monta: avisa já.
+    let catalogo = crate::stage::catalogo();
+    if !catalogo.is_dir() {
+        eprintln!(
+            "uStudio: catálogo das peças não encontrado em {} (reinstale o pacote ou defina USTUDIO_CATALOGO)",
+            catalogo.display()
+        );
+    }
     let pasta = match decidir_boot(&std::env::args().collect::<Vec<_>>()) {
         DestinoBoot::Pasta(pasta) => pasta,
         DestinoBoot::Inicio => return ligar(),

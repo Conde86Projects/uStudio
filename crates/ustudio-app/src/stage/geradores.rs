@@ -572,7 +572,7 @@ pub fn vincular_estado_em(
         .por_id(id_alvo)
         .ok_or_else(|| format!("alvo inexistente: {id_alvo}"))?;
     let tipo_alvo = doc.objeto(alvo_id).type_name.clone();
-    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let cat = Catalogo::carregar(&catalogo()).map_err(|e| format!("catálogo: {e}"))?;
     let mut formatadas = Vec::with_capacity(mudancas.len());
     for (prop, valor) in mudancas {
         let categoria = categoria_estado(&cat, &tipo_alvo, prop)?;
@@ -2792,7 +2792,7 @@ pub fn vincular_telemetria_em(
 ) -> Result<(String, String), String> {
     use ustudio_core::catalog::Catalogo;
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
-    let cat = Catalogo::carregar(Path::new(CATALOGO)).map_err(|e| format!("catálogo: {e}"))?;
+    let cat = Catalogo::carregar(&catalogo()).map_err(|e| format!("catálogo: {e}"))?;
     let sensor_id = id_sensor.trim();
     if !eh_id_qml(sensor_id) {
         return Err(format!("id de sensor inválido: {id_sensor}"));

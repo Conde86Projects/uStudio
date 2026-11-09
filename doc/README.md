@@ -24,6 +24,8 @@ A referência de produto é o FlutterLow: canvas de celular, paleta, storyboard 
 | [emulador.md](emulador.md) | Spec do emulador: VM QEMU/KVM, imagens, toque, instalação e logs |
 | [dispositivos.md](dispositivos.md) | Perfis dos 6 aparelhos com estrela do devices.ubuntu-touch.io e as versões do UT |
 | [arquitetura.md](arquitetura.md) | Stack (Rust + QML/Lomiri), módulos, comandos, estrutura de pastas e testes |
+| [limitacoes.md](limitacoes.md) | Limitações conhecidas: o Lomiri exige OpenGL, módulos QML que o computador não tem, notch |
+| [testar.md](testar.md) | Para quem vai testar: instalar o `.deb`, o roteiro do que testar e como avisar um problema (português e inglês) |
 | [telas.md](telas.md) | O app tela por tela: cada botão, painel e para onde ele leva |
 | [propriedades.md](propriedades.md) | Cada componente no painel de Propriedades: seções, propriedades QML, controles, opções e padrões |
 | [fluxos.md](fluxos.md) | Fluxogramas: navegação, ▶ Rodar, clique → cor → código, arrastar → inserção, ciclo de vida da VM, painel de Propriedades |

@@ -28,6 +28,10 @@ strip --strip-unneeded "$ESTAGIO/usr/bin/ustudio-app" "$ESTAGIO/usr/bin/ustudio"
 cp "$DEB/usr/share/applications/ustudio-app.desktop" "$ESTAGIO/usr/share/applications/"
 cp "$DEB/usr/share/icons/hicolor/scalable/apps/ustudio-app.svg" \
     "$ESTAGIO/usr/share/icons/hicolor/scalable/apps/"
+# Catálogo das peças (Paleta e painel): o programa instalado o lê em
+# /usr/share/ustudio/catalog (a pasta do código não existe em outra máquina).
+mkdir -p "$ESTAGIO/usr/share/ustudio/catalog"
+cp "$RAIZ"/catalog/*.toml "$ESTAGIO/usr/share/ustudio/catalog/"
 
 # Dependências das bibliotecas ligadas (calculadas no binário estagiado;
 # o shlibdeps exige um debian/control no cwd, daí o temp dir) + módulos

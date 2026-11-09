@@ -27,7 +27,7 @@ passar "controle"
 # 2: conteúdo esperado (lista inteira num arquivo: evita pipe quebrado).
 dpkg-deb --contents "$DEB" > "$TMP_LISTA" 2>/dev/null || true
 for p in usr/bin/ustudio usr/bin/ustudio-app usr/share/applications/ustudio-app.desktop \
-    usr/share/icons/hicolor/scalable/apps/ustudio-app.svg; do
+    usr/share/icons/hicolor/scalable/apps/ustudio-app.svg usr/share/ustudio/catalog/Button.toml; do
     grep -q "$p" "$TMP_LISTA" || falhar "conteudo-$p"
 done
 passar "conteudo"
@@ -47,13 +47,24 @@ passar "fumaça-offscreen"
 if docker info >/dev/null 2>&1 && timeout 180 docker pull ubuntu:24.04 >/dev/null 2>&1; then
     ID=$(docker run -d ubuntu:24.04 sleep infinity)
     docker cp "$DEB" "$ID:/tmp/ustudio.deb" >/dev/null
-    if timeout 240 docker exec "$ID" bash -c \
-            "apt-get update >/dev/null 2>&1; dpkg -i /tmp/ustudio.deb >/dev/null 2>&1; apt-get install -f -y >/dev/null 2>&1; ustudio --version" \
+    docker cp "$RAIZ/tests/fixtures/amostra" "$ID:/tmp/amostra" >/dev/null
+    # Instala com as dependências (apt resolve o Qt e o Lomiri) e abre o
+    # Designer com um projeto: o catálogo tem que vir do pacote. O Lomiri
+    # exige OpenGL (sem desenho por software); o container ganha a tela
+    # virtual (Xvfb) e o Mesa que todo desktop tem.
+    if timeout 900 docker exec "$ID" bash -c \
+            "export DEBIAN_FRONTEND=noninteractive; apt-get update >/dev/null 2>&1; apt-get install -y /tmp/ustudio.deb >/tmp/apt.log 2>&1 || { tail -5 /tmp/apt.log; exit 1; }; apt-get install -y xvfb xauth libgl1-mesa-dri >/dev/null 2>&1; ustudio --version" \
             | grep -q "ustudio $VER"; then
-        passar "container-limpo"
+        passar "container-instala"
     else
-        falhar "container-limpo"
+        falhar "container-instala"
     fi
+    SAIDA_APP=$(timeout 120 docker exec "$ID" bash -c \
+        "cd /tmp && HOME=/tmp/h USTUDIO_STAGING=/tmp/st xvfb-run -a -s \"-screen 0 1280x800x24\" ustudio-app /tmp/amostra --tamanho=1280x800 --selecionar=enterButton --captura=/tmp/boot.png 2>&1; ls /tmp/boot.png" || true)
+    echo "$SAIDA_APP" | grep -q "catálogo das peças não encontrado" && falhar "container-catalogo"
+    echo "$SAIDA_APP" | grep -q "^/tmp/boot.png" || { echo "$SAIDA_APP" | tail -15; falhar "container-designer"; }
+    docker cp "$ID:/tmp/boot.png" "$RAIZ/dist/boot-container.png" >/dev/null 2>&1 || true
+    passar "container-designer"
     docker rm -f "$ID" >/dev/null
 else
     echo "SKIP container-limpo (sem Docker ou sem rede para a imagem)"

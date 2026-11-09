@@ -1676,9 +1676,8 @@ impl ponte::Ponte {
 
     /// Componentes do catálogo (`"tipo|rotulo|grupo|busca"`, um por linha).
     pub fn componentes(self: Pin<&mut Self>) -> QString {
-        use std::path::Path;
         use ustudio_core::catalog::Catalogo;
-        match Catalogo::carregar(Path::new(crate::stage::CATALOGO)) {
+        match Catalogo::carregar(&crate::stage::catalogo()) {
             Ok(cat) => QString::from(
                 &cat.componentes()
                     .iter()
