@@ -65,6 +65,21 @@ int main(int argc, char **argv) {
     QTest::mouseClick(&view, Qt::LeftButton, {}, ponto(raiz, "+"));
     QTest::qWait(30);
     relatar("url", chamar(raiz, "chamadas").split(",").last(), "acao clicked url https://ubports.com");
+    // Peças da página com id viram ações do clique (mídia, foto, vibrar,
+    // Bluetooth); a sem id fica de fora.
+    relatar("midia-sem-id", ponto(raiz, "pecaAcao:Audio (sem id):play") == QPoint(-1, -1) ? "fora" : "dentro", "fora");
+    QTest::mouseClick(&view, Qt::LeftButton, {}, ponto(raiz, "pecaAcao:som:pause"));
+    QTest::qWait(30);
+    relatar("midia", chamar(raiz, "chamadas").split(",").last(), "playback som pause");
+    QTest::mouseClick(&view, Qt::LeftButton, {}, ponto(raiz, "pecaAcao:camera:foto"));
+    QTest::qWait(30);
+    relatar("camera", chamar(raiz, "chamadas").split(",").last(), "camera camera assets/camera.jpg");
+    QTest::mouseClick(&view, Qt::LeftButton, {}, ponto(raiz, "pecaAcao:toque:vibrar"));
+    QTest::qWait(30);
+    relatar("haptico", chamar(raiz, "chamadas").split(",").last(), "haptico toque");
+    QTest::mouseClick(&view, Qt::LeftButton, {}, ponto(raiz, "pecaAcao:radio:buscar"));
+    QTest::qWait(30);
+    relatar("bluetooth", chamar(raiz, "chamadas").split(",").last(), "bluetooth radio");
     if (qEnvironmentVariableIsSet("CAPTURA")) view.grabWindow().save(qEnvironmentVariable("CAPTURA"));
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;

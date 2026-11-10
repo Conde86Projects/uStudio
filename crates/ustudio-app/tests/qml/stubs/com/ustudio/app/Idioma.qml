@@ -5,5 +5,6 @@ import QtQuick 2.15
 // volta como está, em português.
 QtObject {
     function tr(texto) { return texto; }
+    function msg(texto) { return texto; }
     function atual() { return "pt-BR"; }
 }

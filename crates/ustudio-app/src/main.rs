@@ -39,14 +39,45 @@ use std::pin::Pin;
 enum DestinoBoot {
     Pasta(std::path::PathBuf),
     Inicio,
+    /// `--help`/`-h`: a ajuda no terminal, sem janela.
+    Ajuda,
+    /// `--version`/`-V`: a versão no terminal, sem janela.
+    Versao,
 }
 
-/// Primeira não-flag (`--x`) é a pasta; só flags ou nada cai na T1.
+/// Ajuda e versão primeiro; depois, a primeira não-flag (`--x`) é a pasta;
+/// só flags ou nada cai na T1.
 fn decidir_boot(args: &[String]) -> DestinoBoot {
-    match args.iter().skip(1).find(|a| !a.starts_with("--")) {
+    let resto = &args[args.len().min(1)..];
+    if resto.iter().any(|a| a == "--help" || a == "-h") {
+        return DestinoBoot::Ajuda;
+    }
+    if resto.iter().any(|a| a == "--version" || a == "-V") {
+        return DestinoBoot::Versao;
+    }
+    match resto.iter().find(|a| !a.starts_with("--")) {
         Some(pasta) => DestinoBoot::Pasta(std::path::PathBuf::from(pasta)),
         None => DestinoBoot::Inicio,
     }
+}
+
+/// Texto do `--help` no idioma (uma linha do dicionário por linha).
+fn ajuda(idioma: &str) -> String {
+    [
+        "uStudio — estúdio para criar apps do Ubuntu Touch.",
+        "",
+        "Uso: ustudio-app [PASTA_DO_PROJETO]",
+        "",
+        "Sem pasta, abre o Início (projetos recentes e Novo projeto).",
+        "  -h, --help     mostra esta ajuda",
+        "  -V, --version  mostra a versão",
+        "",
+        "Idioma: ⚙ Configurações › Idioma (Automático segue o sistema).",
+    ]
+    .iter()
+    .map(|l| crate::localidade::tr_em(idioma, l))
+    .collect::<Vec<_>>()
+    .join("\n")
 }
 
 /// O que a moldura da janela depende: o ambiente gráfico da pessoa.
@@ -157,17 +188,28 @@ fn main() {
     let catalogo = crate::stage::catalogo();
     if !catalogo.is_dir() {
         eprintln!(
-            "uStudio: catálogo das peças não encontrado em {} (reinstale o pacote ou defina USTUDIO_CATALOGO)",
-            catalogo.display()
+            "{}",
+            crate::localidade::msg(&format!(
+                "uStudio: catálogo das peças não encontrado em {} (reinstale o pacote ou defina USTUDIO_CATALOGO)",
+                catalogo.display()
+            ))
         );
     }
     let pasta = match decidir_boot(&std::env::args().collect::<Vec<_>>()) {
         DestinoBoot::Pasta(pasta) => pasta,
         DestinoBoot::Inicio => return ligar(),
+        DestinoBoot::Ajuda => {
+            println!("{}", ajuda(crate::localidade::idioma_ativo()));
+            return;
+        }
+        DestinoBoot::Versao => {
+            println!("ustudio-app {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
     };
     match crate::projeto::abrir(&pasta) {
         Err(e) => {
-            eprintln!("{e}");
+            eprintln!("{}", crate::localidade::msg(&e));
             crate::bridge::definir_erro_inicial(&e);
         }
         Ok(projeto) => {
@@ -290,6 +332,28 @@ mod testes {
             super::decidir_boot(&prog(&["/casa/MeuApp"])),
             super::DestinoBoot::Pasta(std::path::PathBuf::from("/casa/MeuApp"))
         );
+    }
+
+    /// `--help`/`-h` e `--version`/`-V` respondem no terminal sem abrir a
+    /// janela (antes abriam o Início, e `-h` virava pasta).
+    #[test]
+    fn boot_ajuda_e_versao_nao_abrem_janela() {
+        let prog = |resto: &[&str]| {
+            std::iter::once("ustudio-app")
+                .chain(resto.iter().copied())
+                .map(String::from)
+                .collect::<Vec<_>>()
+        };
+        for a in ["--help", "-h"] {
+            assert_eq!(super::decidir_boot(&prog(&[a])), super::DestinoBoot::Ajuda, "{a}");
+        }
+        for a in ["--version", "-V"] {
+            assert_eq!(super::decidir_boot(&prog(&[a])), super::DestinoBoot::Versao, "{a}");
+        }
+        assert_eq!(super::decidir_boot(&prog(&["/casa/MeuApp", "--help"])), super::DestinoBoot::Ajuda);
+        let texto = super::ajuda("en");
+        assert!(texto.contains("ustudio-app [PROJECT_FOLDER]"), "{texto}");
+        assert!(super::ajuda("pt-BR").contains("ustudio-app [PASTA_DO_PROJETO]"));
     }
 
     /// M8.4: flags (`--captura`, `--tamanho`) não são pasta; pasta vale em

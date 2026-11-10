@@ -250,7 +250,7 @@ Dialogo {
 
     Text {
         visible: erro !== ""
-        text: erro
+        text: Idioma.msg(erro)
         color: estilo.estadoCritico
         wrapMode: Text.Wrap
         width: parent.width

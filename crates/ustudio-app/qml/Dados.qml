@@ -46,7 +46,48 @@ Secao {
     readonly property var buscavel: buscavelDe(tipo)
     // Botão: envia o texto de um campo da página quando houver conexão.
     readonly property bool enviavel: tipo === "Button"
-    visible: ehLista || lembravel !== null || buscavel !== null || enviavel
+    // Gestos e sensores que o núcleo sabe escutar (leituras no Console).
+    readonly property bool escutavel: ["MultiPointTouchArea", "PinchArea", "ProximitySensor",
+        "AmbientLightSensor", "OrientationSensor", "Magnetometer", "Compass", "Gyroscope"].indexOf(tipo) >= 0
+    // Sensores da página (GPS e acelerômetro) cujas leituras podem ir
+    // para propriedades desta peça: um campo do sensor por propriedade.
+    readonly property var camposSensor: ({ "PositionSource": ["latitude", "longitude"], "Accelerometer": ["x", "y", "z"] })
+    property var sensores: []
+    function lerSensores() {
+        // Só peças que mostram um valor recebem leituras.
+        var mostram = ["Label", "Text", "TextField", "ProgressBar", "Slider", "Button"];
+        if (!ponte || idObj === "" || mostram.indexOf(tipo) < 0) {
+            sensores = [];
+            return;
+        }
+        sensores = String(ponte.arvore()).split("\n").map(function (l) {
+            // Rótulo real: `id · Tipo · Arquivo.qml:linha`.
+            var m = /^(\w+) · (\w+)( · |$)/.exec(l.split("|").slice(2).join("|"));
+            return m && camposSensor[m[2]] !== undefined ? { id: m[1], campos: camposSensor[m[2]] } : null;
+        }).filter(function (x) { return x !== null; });
+    }
+    visible: ehLista || lembravel !== null || buscavel !== null || enviavel || escutavel || sensores.length > 0
+
+    function escutar() {
+        var r = String(ponte.vincular_gesto(chave));
+        if (r.indexOf("ok|") !== 0) {
+            aviso(r);
+            return false;
+        }
+        aviso(Idioma.tr("As leituras de %1 aparecem no Console do app.").arg(idObj !== "" ? idObj : tipo));
+        selecionar(chave);
+        return true;
+    }
+    function ligarSensor(sensor, canais) {
+        var r = String(ponte.vincular_telemetria(chave, sensor, canais.replace(/ /g, "")));
+        if (r.indexOf("ok|") !== 0) {
+            aviso(r);
+            return false;
+        }
+        aviso(Idioma.tr("As leituras de %1 vão para %2 (%3).").arg(sensor).arg(idObj).arg(canais));
+        selecionar(chave);
+        return true;
+    }
 
     // Campos de texto da página (ids), tirados da Árvore.
     property var campos: []
@@ -64,7 +105,7 @@ Secao {
     property string campoEnvio: ""
     function enviar(url) {
         if (campoEnvio === "") {
-            aviso("Escolha o campo cujo texto será enviado.");
+            aviso(Idioma.tr("Escolha o campo cujo texto será enviado."));
             return false;
         }
         var r = String(ponte.enviar_quando_online(chave, url, campoEnvio));
@@ -72,7 +113,7 @@ Secao {
             aviso(r);
             return false;
         }
-        aviso("Ao clicar, o app guarda " + campoEnvio + ".text e envia para " + url + " quando houver conexão.");
+        aviso(Idioma.tr("Ao clicar, o app guarda %1.text e envia para %2 quando houver conexão.").arg(campoEnvio).arg(url));
         selecionar(r.split("|")[1]);
         return true;
     }
@@ -91,6 +132,7 @@ Secao {
     // Lê `tipo` e `idObj` direto: num handler, a propriedade calculada a
     // partir deles ainda pode estar com o valor antigo.
     function atualizar() {
+        lerSensores();
         lerArquivos();
         lerCampos();
         campoEnvio = campos.length > 0 ? campos[0] : "";
@@ -108,7 +150,7 @@ Secao {
             aviso(r);
             return false;
         }
-        aviso("Lista ligada a " + arquivo + ": um item por registro.");
+        aviso(Idioma.tr("Lista ligada a %1: um item por registro.").arg(arquivo));
         selecionar(r.split("|")[1]);
         return true;
     }
@@ -133,7 +175,7 @@ Secao {
         if (c.indexOf("ausente") >= 0) {
             // A lista precisa de um modelo; o texto ganha o padrão vazio.
             if (b[2] === null) {
-                aviso("Dê um modelo (model) à lista antes de buscar da internet.");
+                aviso(Idioma.tr("Dê um modelo (model) à lista antes de buscar da internet."));
                 return false;
             }
             var d = String(ponte.definir(chave, b[0], b[2]));
@@ -147,7 +189,7 @@ Secao {
             aviso(c);
             return false;
         }
-        aviso("Ao abrir a página, o app busca " + url + " e põe a resposta em " + b[0] + ".");
+        aviso(Idioma.tr("Ao abrir a página, o app busca %1 e põe a resposta em %2.").arg(url).arg(b[0]));
         return true;
     }
 
@@ -173,7 +215,7 @@ Secao {
             aviso(p);
             return false;
         }
-        aviso("O app guarda " + lembravel[3] + " em \"" + nome + "\" e restaura ao abrir.");
+        aviso(Idioma.tr("O app guarda %1 em \"%2\" e restaura ao abrir.").arg(Idioma.tr(lembravel[3])).arg(nome));
         return true;
     }
 
@@ -269,7 +311,7 @@ Secao {
                 id: enderecoEnvio
                 objectName: "dadosEnderecoEnvio"
                 width: parent.width - botaoEnviar.width - 6
-                exemplo: "https://… (recebe um POST)"
+                exemplo: Idioma.tr("https://… (recebe um POST)")
                 onAccepted: dados.enviar(text)
             }
             BotaoPlano {
@@ -285,7 +327,7 @@ Secao {
         Text {
             visible: dados.lembravel !== null
             width: parent.width
-            text: Idioma.tr("Lembrar ") + (dados.lembravel ? dados.lembravel[3] : "") + Idioma.tr(" ao reabrir o app")
+            text: Idioma.tr("Lembrar %1 ao reabrir o app").arg(dados.lembravel ? Idioma.tr(dados.lembravel[3]) : "")
             color: estilo.textoSecundario
             font.pixelSize: estilo.tamanhoMiudo
             wrapMode: Text.WordWrap
@@ -307,6 +349,48 @@ Secao {
                 text: Idioma.tr("Lembrar")
                 height: nomeChave.height
                 onClicked: dados.lembrar(nomeChave.text)
+            }
+        }
+
+        // ── Gesto ou sensor: escutar as leituras ─────────────────────
+        BotaoPlano {
+            objectName: "dadosEscutar"
+            visible: dados.escutavel
+            text: Idioma.tr("Escutar (leituras no Console)")
+            onClicked: dados.escutar()
+        }
+
+        // ── Leituras de um sensor da página nesta peça ───────────────
+        Repeater {
+            model: dados.sensores
+            delegate: Column {
+                width: parent.width
+                spacing: 4
+                Text {
+                    width: parent.width
+                    text: Idioma.tr("Leituras de %1 (%2) vão para as propriedades:").arg(modelData.id).arg(modelData.campos.join(", "))
+                    color: estilo.textoSecundario
+                    font.pixelSize: estilo.tamanhoMiudo
+                    wrapMode: Text.WordWrap
+                }
+                Row {
+                    width: parent.width
+                    spacing: 6
+                    CampoTexto {
+                        id: canais
+                        objectName: "dadosCanais:" + modelData.id
+                        width: parent.width - botaoSensor.width - 6
+                        exemplo: modelData.campos.length === 2 ? "text, opacity" : "text, opacity, rotation"
+                        onAccepted: dados.ligarSensor(modelData.id, text)
+                    }
+                    BotaoPlano {
+                        id: botaoSensor
+                        objectName: "dadosSensor:" + modelData.id
+                        text: Idioma.tr("Ligar %1").arg(modelData.id)
+                        height: canais.height
+                        onClicked: dados.ligarSensor(modelData.id, canais.text)
+                    }
+                }
             }
         }
     }

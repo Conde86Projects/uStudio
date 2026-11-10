@@ -13,7 +13,7 @@ Dialogo {
         id: estilo
     }
 
-    titulo: nome === "" ? "Emulador" : nome + " · " + (estado === "" ? "…" : estado)
+    titulo: nome === "" ? Idioma.tr("Emulador") : nome + " · " + (estado === "" ? "…" : estado)
     // Medidas da tela iguais às de antes (o teste de giro confere a
     // proporção e o toque por elas): 322 retrato, 504 paisagem.
     largura: (paisagem ? 504 : 322) + 80
@@ -105,7 +105,7 @@ Dialogo {
         for (var i = 0; i < urls.length; i++)
             if (String(urls[i]).toLowerCase().slice(-6) === ".click") url = String(urls[i]);
         if (url === "") {
-            erro = "Solte um arquivo .click.";
+            erro = Idioma.tr("Solte um arquivo .click.");
             return;
         }
         var caminho = decodeURIComponent(url.replace(/^file:\/\//, ""));
@@ -127,13 +127,13 @@ Dialogo {
             if (r === "") return;
             stop();
             emu.instalando = "";
-            if (r.indexOf("ok|") === 0) camada.mensagem = "Instalado e aberto: " + r.slice(3) + ".";
+            if (r.indexOf("ok|") === 0) camada.mensagem = Idioma.tr("Instalado e aberto: %1.").arg(r.slice(3));
             else emu.erro = r;
         }
     }
     function janela() {
         var r = ponte.janela(nome);
-        if (r.indexOf("ok|") === 0) camada.mensagem = "Tela de " + nome + " aberta no " + r.slice(3) + ".";
+        if (r.indexOf("ok|") === 0) camada.mensagem = Idioma.tr("Tela de %1 aberta no %2.").arg(nome).arg(r.slice(3));
         else erro = r;
     }
 
@@ -184,9 +184,9 @@ Dialogo {
                 + Qt.formatDateTime(new Date(), "yyyyMMdd-hhmmss") + ".png";
             print("EMULADOR: " + arq);
             if (res.saveToFile(arq)) {
-                camada.mensagem = "Captura salva: " + arq + ".";
+                camada.mensagem = Idioma.tr("Captura salva: %1.").arg(arq);
             } else {
-                erro = "não salvou a captura";
+                erro = Idioma.tr("não salvou a captura");
             }
         });
     }
@@ -198,12 +198,12 @@ Dialogo {
         spacing: 10
         Text {
             width: parent.width
-            text: "Nenhum dispositivo ligado. Ligue um no Device Manager para ver a tela aqui."
+            text: Idioma.tr("Nenhum dispositivo ligado. Ligue um no Device Manager para ver a tela aqui.")
             color: estilo.textoSecundario
             wrapMode: Text.Wrap
         }
         BotaoPlano {
-            text: "Abrir Dispositivos"
+            text: Idioma.tr("Abrir Dispositivos")
             primario: true
             onClicked: {
                 emu.fechar();
@@ -311,36 +311,36 @@ Dialogo {
                 width: 36
                 height: 36
                 text: "⏻"
-                dica: "Energia (segure: menu de desligar)"
+                dica: Idioma.tr("Energia (segure: menu de desligar)")
                 onClicked: emu.tecla("power")
-                onPressAndHold: camada.mensagem = "Menu de desligar: pare no Dispositivos (■)."
+                onPressAndHold: camada.mensagem = Idioma.tr("Menu de desligar: pare no Dispositivos (■).")
             }
             BotaoPlano {
                 width: 36
                 height: 36
                 text: "🔊"
-                dica: "Volume +"
+                dica: Idioma.tr("Volume +")
                 onClicked: emu.tecla("volume_up")
             }
             BotaoPlano {
                 width: 36
                 height: 36
                 text: "🔉"
-                dica: "Volume −"
+                dica: Idioma.tr("Volume −")
                 onClicked: emu.tecla("volume_down")
             }
             BotaoPlano {
                 width: 36
                 height: 36
                 text: "⟳"
-                dica: "Girar"
+                dica: Idioma.tr("Girar")
                 onClicked: emu.girar()
             }
             BotaoPlano {
                 width: 36
                 height: 36
                 text: "📷"
-                dica: "Captura"
+                dica: Idioma.tr("Captura")
                 onClicked: emu.capturar()
             }
             BotaoPlano {
@@ -348,7 +348,7 @@ Dialogo {
                 width: 36
                 height: 36
                 text: "⧉"
-                dica: "Abrir a tela em outra janela"
+                dica: Idioma.tr("Abrir a tela em outra janela")
                 onClicked: emu.janela()
             }
         }
@@ -357,14 +357,14 @@ Dialogo {
     Text {
         visible: nome !== ""
         width: parent.width
-        text: emu.instalando !== "" ? "Instalando " + emu.instalando + "…" : "⤓ Solte um .click na tela para instalar e abrir."
+        text: emu.instalando !== "" ? Idioma.tr("Instalando %1…").arg(emu.instalando) : Idioma.tr("⤓ Solte um .click na tela para instalar e abrir.")
         color: estilo.textoSecundario
         wrapMode: Text.Wrap
     }
 
     Text {
         visible: erro !== ""
-        text: erro
+        text: Idioma.msg(erro)
         color: estilo.estadoCritico
         wrapMode: Text.Wrap
         width: parent.width

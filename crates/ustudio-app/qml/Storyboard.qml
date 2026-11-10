@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 import Lomiri.Components 1.3
 
 // Storyboard (T43+M8.2): miniaturas fiéis das páginas (Loader do
@@ -280,7 +281,7 @@ Item {
                             visible: modelData.mini === "" || modelData.mini.indexOf("erro: ") === 0 || no.quebrou
                             Text {
                                 anchors.centerIn: parent
-                                text: nomeNo + "\n(sem prévia)"
+                                text: nomeNo + "\n" + Idioma.tr("(sem prévia)")
                                 color: estilo.textoSecundario
                                 horizontalAlignment: Text.AlignHCenter
                             }
@@ -296,7 +297,7 @@ Item {
                         height: altPe
                         verticalAlignment: Text.AlignVCenter
                         anchors.leftMargin: 6
-                        text: modelData.itens + " itens" + (modelData.voltar ? " · ↩" : "")
+                        text: Idioma.tr("%1 itens").arg(modelData.itens) + (modelData.voltar ? " · ↩" : "")
                         color: estilo.textoSecundario
                         font.pointSize: estilo.tamanhoMiudo
                     }
@@ -342,7 +343,7 @@ Item {
                 x: 10
                 y: 100
                 width: parent.width - 20
-                text: mapa.erro
+                text: Idioma.msg(mapa.erro)
                 color: estilo.estadoCritico
                 wrapMode: Text.WordWrap
             }
@@ -386,8 +387,8 @@ Item {
     }
 
     function textoAlerta(a) {
-        if (a.tipo === "destino-quebrado") return "⚠ destino quebrado: " + a.texto;
-        if (a.tipo === "inalcancavel") return "⚠ inalcançável da inicial: " + a.texto;
-        return "⚠ sem saída: " + a.texto;
+        if (a.tipo === "destino-quebrado") return Idioma.tr("⚠ destino quebrado: %1").arg(a.texto);
+        if (a.tipo === "inalcancavel") return Idioma.tr("⚠ inalcançável da inicial: %1").arg(a.texto);
+        return Idioma.tr("⚠ sem saída: %1").arg(a.texto);
     }
 }

@@ -130,6 +130,18 @@ int main(int argc, char **argv) {
     if (ee) ee->setProperty("text", "https://exemplo.com/api");
     clicar(raiz, "Ligar");
     relatar("botao-envia", chamar(raiz, "estado").section("|", 0, 0), "enviar us:A.qml#4 https://exemplo.com/api emailField");
+    // Sensor de gesto ou leitura: "Escutar" fia as leituras no Console.
+    relatar("gesto-visivel", escolher("ProximitySensor", "us:A.qml#11", "perto").section("|", 0, 0), "true");
+    clicar(raiz, "Escutar (leituras no Console)");
+    relatar("gesto", chamar(raiz, "estado").section("|", 0, 0), "gesto us:A.qml#11");
+    // Peça com id e sensor na página: as leituras do gps vão para as
+    // propriedades escritas (uma por campo); o sem id não aparece.
+    relatar("telemetria-visivel", escolher("Label", "us:A.qml#2", "titulo").section("|", 0, 0), "true");
+    relatar("telemetria-sem-id", achar("dadosSensor:PositionSource (sem id)") ? "dentro" : "fora", "fora");
+    QQuickItem *cs = achar("dadosCanais:gps");
+    if (cs) cs->setProperty("text", "text,opacity");
+    clicar(raiz, "Ligar gps");
+    relatar("telemetria", chamar(raiz, "estado").section("|", 0, 0), "telemetria us:A.qml#2 gps text,opacity");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

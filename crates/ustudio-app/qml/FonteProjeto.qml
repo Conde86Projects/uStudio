@@ -40,7 +40,7 @@ Secao {
             aviso(r);
             return false;
         }
-        aviso("Fonte " + arquivo + " carregada na página e usada nesta peça.");
+        aviso(Idioma.tr("Fonte %1 carregada na página e usada nesta peça.").arg(arquivo));
         selecionar(r.split("|")[1]);
         return true;
     }

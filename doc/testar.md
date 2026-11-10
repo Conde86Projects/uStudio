@@ -16,7 +16,7 @@ numa sessão gráfica normal: o Lomiri desenha as peças com OpenGL (veja
 **Pelo pacote `.deb`** (o jeito mais fácil):
 
 ```bash
-sudo apt install ./ustudio_0.1.1_amd64.deb
+sudo apt install ./ustudio_0.2.0_amd64.deb
 ```
 
 O `apt` instala junto o que falta (Qt 5 e o Lomiri). Depois, abra
@@ -62,7 +62,7 @@ Abra uma issue em
 
 - o que você fez, passo a passo, e o que esperava;
 - o que aconteceu (uma captura de tela ajuda muito);
-- sua versão do Ubuntu (`lsb_release -d`) e do uStudio (`ustudio --version`);
+- sua versão do Ubuntu (`lsb_release -d`) e do uStudio (`ustudio-app --version`);
 - se o app fechou ou travou: o que apareceu no terminal ao rodar `ustudio-app`
   ali, e o painel **Console** do uStudio (Ctrl+J).
 
@@ -83,11 +83,11 @@ session: Lomiri draws its components with OpenGL only (see
 [known limitations](limitacoes.md), in Portuguese).
 
 ```bash
-sudo apt install ./ustudio_0.1.1_amd64.deb
+sudo apt install ./ustudio_0.2.0_amd64.deb
 ```
 
 `apt` pulls in Qt 5 and Lomiri. Then open **uStudio** from the app menu,
-or run `ustudio-app` in a terminal. To **▶ Run** the app you build, also
+or run `ustudio-app` in a terminal (`ustudio-app --help` lists the options). To **▶ Run** the app you build, also
 install [clickable](https://clickable-ut.dev) (`pip install clickable-ut`).
 To build from source, see "Como clonar e rodar" in the
 [README](../README.md).
@@ -104,8 +104,9 @@ state and animate it → switch light/dark in ◐ Theme → ▶ Run and ▣ Pack
 
 The interface follows your system language: English, or Portuguese on a
 Portuguese system. To pick one yourself (even if your system is in another
-language): ⚙ Settings › Language, then click **Reopen now**. Some screens and messages are still only in Portuguese; see
-[known limitations](limitacoes.md). Translations live in
+language): ⚙ Settings › Language, then click **Reopen now**. The whole
+interface and its messages are translated; only your app's own texts stay
+as you typed them. Translations live in
 `crates/ustudio-app/traducoes/en.toml` (Portuguese text = English text):
 fixes are welcome as issues or merge requests.
 
@@ -113,6 +114,6 @@ fixes are welcome as issues or merge requests.
 
 Open an issue at **<https://gitlab.com/Conde86Projects/ustudio/-/issues>**
 with the steps, what you expected, what happened (a screenshot helps),
-your Ubuntu version (`lsb_release -d`), `ustudio --version`, and, if it
+your Ubuntu version (`lsb_release -d`), `ustudio-app --version`, and, if it
 crashed, the terminal output of `ustudio-app` and the **Console** panel
 (Ctrl+J). Ideas and confusing spots are welcome too.

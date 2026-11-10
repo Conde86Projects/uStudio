@@ -17,7 +17,7 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - [stage/geradores.rs:nome_da_lista](stage/geradores.rs) — `chaves`, `requisicoes` e `outboxes` nascem `property var` (as peças do Lomiri não têm essas propriedades; sem declaração o QML recusa a página)
 - [stage.rs:enviar_quando_online_em](stage.rs) — requisição POST + caixa de saída + sincronia + ação no clique (`<id>.enfileirar_…(<campo>.text)`), validado antes de gravar
 - [localidade.rs:idioma_do_sistema / idioma_efetivo / tr](localidade.rs) — idioma da interface (`auto` = `LANG`; pt → pt-BR, outro → en) e tradução pelo `traducoes/en.toml` (sem entrada, o português)
-- [ponte_idioma.rs:Idioma](ponte_idioma.rs) — singleton QML: `Idioma.tr("Páginas")`
+- [ponte_idioma.rs:Idioma](ponte_idioma.rs) — singleton QML: `Idioma.tr("Páginas")` (texto da interface) e `Idioma.msg(texto)` (mensagem do núcleo, por molde `{}` em `localidade::msg_em`)
 - [stage.rs:catalogo / catalogo_de](stage.rs) — pasta do catálogo: `USTUDIO_CATALOGO`, a instalada (`<prefixo>/share/ustudio/catalog`) ou a do código; o `main` avisa se faltar
 - [stage.rs:usar_fonte_em](stage.rs) — injeta as fontes de `assets/` na página e grava `font.family: <id>.name`; devolve a chave nova da peça
 - [stage.rs:marcar_inicial_em / apontar_main](stage.rs) — ⌂ marca a inicial no Designer e no `pageStack.push` do `Main.qml`; renomear e apagar página mantêm o `Main.qml` apontando para uma página que existe

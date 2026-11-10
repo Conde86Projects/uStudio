@@ -7,7 +7,7 @@ import com.ustudio.app 1.0
 // copiar com Ctrl+C) e o usuário roda.
 Dialogo {
     id: ambiente
-    titulo: "Preparando o uStudio"
+    titulo: Idioma.tr("Preparando o uStudio")
     largura: 560
     onPedeFechar: fechar()
 
@@ -89,16 +89,16 @@ Dialogo {
     function continuar() {
         fechar();
         if (camada && resumo === "critico") {
-            camada.mensagem = "Emulador desabilitado: falta item crítico (verifique o ambiente).";
+            camada.mensagem = Idioma.tr("Emulador desabilitado: falta item crítico (verifique o ambiente).");
         }
     }
 
     Text {
         objectName: "resumoAmb"
         visible: resumo !== ""
-        text: resumo === "ok" ? "Tudo pronto para usar."
-             : resumo === "aviso" ? "Faltam itens opcionais. O uStudio funciona; alguns recursos ficam limitados."
-             : "Faltam itens críticos. O Designer funciona; o que depende deles fica desabilitado."
+        text: resumo === "ok" ? Idioma.tr("Tudo pronto para usar.")
+             : resumo === "aviso" ? Idioma.tr("Faltam itens opcionais. O uStudio funciona; alguns recursos ficam limitados.")
+             : Idioma.tr("Faltam itens críticos. O Designer funciona; o que depende deles fica desabilitado.")
         color: estilo.textoSecundario
         wrapMode: Text.Wrap
         width: parent.width
@@ -126,14 +126,14 @@ Dialogo {
                     width: lista.width - 28
                     spacing: 3
                     Text {
-                        text: modelData.rotulo
+                        text: Idioma.msg(modelData.rotulo)
                         font.bold: true
                         color: estilo.texto
                         wrapMode: Text.Wrap
                         width: parent.width
                     }
                     Text {
-                        text: modelData.detalhe
+                        text: Idioma.msg(modelData.detalhe)
                         color: estilo.textoSecundario
                         wrapMode: Text.Wrap
                         width: parent.width
@@ -169,11 +169,11 @@ Dialogo {
                                 rightMargin: 2
                                 verticalCenter: parent.verticalCenter
                             }
-                            text: "Copiar"
+                            text: Idioma.tr("Copiar")
                             corTexto: estilo.textoSecundario
                             onClicked: {
                                 Clipboard.push(modelData.comando);
-                                if (camada) camada.mensagem = "Comando copiado.";
+                                if (camada) camada.mensagem = Idioma.tr("Comando copiado.");
                             }
                         }
                     }
@@ -185,7 +185,7 @@ Dialogo {
     Text {
         objectName: "erroAmb"
         visible: erro !== ""
-        text: erro
+        text: Idioma.msg(erro)
         color: estilo.estadoCritico
         wrapMode: Text.Wrap
         width: parent.width
@@ -193,7 +193,7 @@ Dialogo {
 
     Text {
         visible: projetos.length > 0
-        text: "Projetos abertos"
+        text: Idioma.tr("Projetos abertos")
         font.bold: true
         color: estilo.texto
         wrapMode: Text.Wrap
@@ -222,14 +222,14 @@ Dialogo {
                     width: listaProjetos.width - 28
                     spacing: 3
                     Text {
-                        text: modelData.rotulo
+                        text: Idioma.msg(modelData.rotulo)
                         font.bold: true
                         color: estilo.texto
                         wrapMode: Text.Wrap
                         width: parent.width
                     }
                     Text {
-                        text: modelData.detalhe
+                        text: Idioma.msg(modelData.detalhe)
                         color: estilo.textoSecundario
                         wrapMode: Text.Wrap
                         width: parent.width
@@ -241,11 +241,11 @@ Dialogo {
 
     acoes: [
         BotaoPlano {
-            text: "Verificar de novo"
+            text: Idioma.tr("Verificar de novo")
             onClicked: ambiente.atualizar()
         },
         BotaoPlano {
-            text: "Continuar mesmo assim"
+            text: Idioma.tr("Continuar mesmo assim")
             primario: true
             onClicked: ambiente.continuar()
         }

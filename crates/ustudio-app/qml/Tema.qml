@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 import Lomiri.Components 1.3
 
 // Painel de Tema (barra lateral): o tema do app (claro/escuro) e as cores
@@ -28,18 +29,18 @@ Column {
 
     // Cores sugeridas, por grupo: o nome é o que as peças usam (`Theme.x`).
     readonly property var grupos: [
-        { titulo: "Marca", cores: [
+        { titulo: Idioma.tr("Marca"), cores: [
             { nome: "primaria", rotulo: "Primária" },
             { nome: "secundaria", rotulo: "Secundária" },
             { nome: "destaque", rotulo: "Destaque" } ] },
-        { titulo: "Texto", cores: [
+        { titulo: Idioma.tr("Texto"), cores: [
             { nome: "textoPrincipal", rotulo: "Texto principal" },
             { nome: "textoSecundario", rotulo: "Texto secundário" } ] },
-        { titulo: "Fundos", cores: [
+        { titulo: Idioma.tr("Fundos"), cores: [
             { nome: "fundoPrincipal", rotulo: "Fundo principal" },
             { nome: "fundoSecundario", rotulo: "Fundo secundário" },
             { nome: "campo", rotulo: "Campo" } ] },
-        { titulo: "Status", cores: [
+        { titulo: Idioma.tr("Status"), cores: [
             { nome: "sucesso", rotulo: "Sucesso" },
             { nome: "erro", rotulo: "Erro" },
             { nome: "aviso", rotulo: "Aviso" } ] }
@@ -50,7 +51,7 @@ Column {
 
     // ── Tema do app ─────────────────────────────────────────────────────
     Text {
-        text: "Tema do app"
+        text: Idioma.tr("Tema do app")
         color: estilo.textoSecundario
         font.pixelSize: estilo.tamanhoMiudo
     }
@@ -61,7 +62,7 @@ Column {
             delegate: BotaoPlano {
                 objectName: "temaApp:" + modelData.q
                 readonly property bool ativo: (tema.temaBase === "" ? "Ambiance" : tema.temaBase) === modelData.q
-                text: modelData.nome
+                text: Idioma.tr(modelData.nome)
                 corTexto: ativo ? estilo.acento : estilo.textoSecundario
                 onClicked: if (!ativo) tema.escolherTema(modelData.q)
             }
@@ -72,7 +73,7 @@ Column {
         objectName: "comecarDe"
         width: parent.width
         valor: ""
-        vazio: "Começar de…"
+        vazio: Idioma.tr("Começar de…")
         // Paletas prontas vêm do núcleo (são cores do app, não da ferramenta).
         opcoes: {
             var saida = [];
@@ -89,7 +90,7 @@ Column {
 
     Text {
         width: parent.width
-        text: "Cada cor tem o valor do claro e do escuro (= usa o mesmo nos dois). As peças escolhem a cor pelo nome, em \"Cores do app\", e ela obedece nos dois temas."
+        text: Idioma.tr("Cada cor tem o valor do claro e do escuro (= usa o mesmo nos dois). As peças escolhem a cor pelo nome, em \"Cores do app\", e ela obedece nos dois temas.")
         color: estilo.textoApagado
         font.pixelSize: estilo.tamanhoMiudo
         wrapMode: Text.WordWrap
@@ -119,7 +120,7 @@ Column {
 
     // ── Personalizadas ──────────────────────────────────────────────────
     Text {
-        text: "Personalizadas"
+        text: Idioma.tr("Personalizadas")
         color: estilo.textoForte
         font.bold: true
     }
@@ -139,7 +140,7 @@ Column {
             id: novoNome
             objectName: "novoNome"
             width: (parent.width - 80 - 12) * 0.55
-            exemplo: "nome (borda)"
+            exemplo: Idioma.tr("nome (borda)")
         }
         CampoTexto {
             id: novoHex
@@ -150,7 +151,7 @@ Column {
         }
         BotaoPlano {
             width: 80
-            text: "+ Cor"
+            text: Idioma.tr("+ Cor")
             corTexto: estilo.elo
             onClicked: tema.criar()
         }
@@ -158,12 +159,12 @@ Column {
 
     // ── Paleta com nome (avançado) ──────────────────────────────────────
     Text {
-        text: "Nova paleta"
+        text: Idioma.tr("Nova paleta")
         color: estilo.textoSecundario
     }
     Text {
         width: parent.width
-        text: "Um conjunto de valores com nome, gravado de uma vez no Theme.qml. Escreva nome=valor separados por ponto e vírgula."
+        text: Idioma.tr("Um conjunto de valores com nome, gravado de uma vez no Theme.qml. Escreva nome=valor separados por ponto e vírgula.")
         color: estilo.textoApagado
         font.pixelSize: estilo.tamanhoMiudo
         wrapMode: Text.WordWrap
@@ -171,7 +172,7 @@ Column {
     CampoTexto {
         id: novaPaleta
         width: parent.width * 0.6
-        exemplo: "nome da paleta (outono)"
+        exemplo: Idioma.tr("nome da paleta (outono)")
     }
     Row {
         width: parent.width
@@ -179,12 +180,12 @@ Column {
         CampoTexto {
             id: novoEsquema
             width: parent.width - 100 - 6
-            exemplo: "primaria=#rrggbb; raioPequeno=4"
+            exemplo: Idioma.tr("primaria=#rrggbb; raioPequeno=4")
             onAccepted: tema.criarPaleta()
         }
         BotaoPlano {
             width: 100
-            text: "+ Paleta"
+            text: Idioma.tr("+ Paleta")
             corTexto: estilo.elo
             onClicked: tema.criarPaleta()
         }
@@ -194,7 +195,7 @@ Column {
         objectName: "erroTema"
         width: parent.width
         visible: erro !== ""
-        text: erro
+        text: Idioma.msg(erro)
         wrapMode: Text.WordWrap
         color: estilo.estadoCritico
     }
@@ -224,7 +225,7 @@ Column {
             Text {
                 visible: !linha.personalizada
                 width: parent.width - (linha.valor ? 80 : 0) - 6
-                text: linha.rotulo + "  ·  Theme." + linha.nome
+                text: Idioma.tr(linha.rotulo) + "  ·  Theme." + linha.nome
                 color: estilo.textoSecundario
                 font.pixelSize: estilo.tamanhoMiudo
                 elide: Text.ElideRight
@@ -233,7 +234,7 @@ Column {
                 visible: linha.valor !== undefined
                 width: 80
                 height: 18
-                text: "Onde usa"
+                text: Idioma.tr("Onde usa")
                 corTexto: estilo.textoApagado
                 onClicked: if (tema.busca) { tema.buscou(); tema.busca.buscarPor("Theme." + linha.nome); }
             }
@@ -253,7 +254,7 @@ Column {
                 objectName: "claro:" + linha.nome
                 width: linha.igual ? parent.width - 20 - 28 - 8 : (parent.width - 40 - 28 - 16) / 2
                 text: linha.valor ? linha.valor.claro : ""
-                exemplo: linha.igual ? "#rrggbb (claro e escuro)" : "claro"
+                exemplo: linha.igual ? Idioma.tr("#rrggbb (claro e escuro)") : Idioma.tr("claro")
                 onAccepted: linha.gravar()
             }
             Rectangle {
@@ -270,7 +271,7 @@ Column {
                 visible: !linha.igual
                 width: (parent.width - 40 - 28 - 16) / 2
                 text: linha.valor ? linha.valor.escuro : ""
-                exemplo: "escuro"
+                exemplo: Idioma.tr("escuro")
                 onAccepted: linha.gravar()
             }
             BotaoPlano {
@@ -278,7 +279,7 @@ Column {
                 width: 28
                 text: linha.igual ? "◐" : "="
                 corTexto: estilo.elo
-                dica: linha.igual ? "Um valor no claro e outro no escuro" : "Mesmo valor nos dois temas"
+                dica: linha.igual ? Idioma.tr("Um valor no claro e outro no escuro") : Idioma.tr("Mesmo valor nos dois temas")
                 dicaEsquerda: true
                 onClicked: {
                     linha.igual = !linha.igual;
@@ -338,7 +339,7 @@ Column {
     function criar() {
         var n = novoNome.text.trim(), h = novoHex.text.trim();
         if (n === "" || h === "") {
-            erro = "Dê um nome e um #RRGGBB.";
+            erro = Idioma.tr("Dê um nome e um #RRGGBB.");
             return;
         }
         if (definir([[n, h, h]])) {
@@ -356,7 +357,7 @@ Column {
 
     function criarPaleta() {
         if (!ponte || novaPaleta.text === "" || novoEsquema.text === "") {
-            erro = "Dê um nome e um esquema nome=valor.";
+            erro = Idioma.tr("Dê um nome e um esquema nome=valor.");
             return;
         }
         var r = ponte.tema_paleta_aplicar(novaPaleta.text, novoEsquema.text);

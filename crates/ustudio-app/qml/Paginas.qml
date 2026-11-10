@@ -128,7 +128,7 @@ Column {
 
     function criar() {
         if (novaNome.text === "") {
-            paginas.erro = "Dê um nome (só letras e números).";
+            paginas.erro = Idioma.tr("Dê um nome (só letras e números).");
             return;
         }
         var r = emComponentes ? ponte.componente("criar", novaNome.text) : ponte.criar_pagina(novaNome.text);
@@ -145,7 +145,7 @@ Column {
 
     Text {
         visible: erro !== ""
-        text: erro
+        text: Idioma.msg(erro)
         color: "red"
         wrapMode: Text.Wrap
         width: parent.width
@@ -267,8 +267,8 @@ Column {
                         var quem = ponte.quem_abre(nome);
                         if (quem !== "" && quem.indexOf("erro") !== 0) {
                             paginas.confirmando = nome;
-                            paginas.erro = nome.replace(/\.qml$/, "") + " é aberta por " + quem
-                                + ". Clique × de novo para apagar.";
+                            paginas.erro = Idioma.tr("%1 é aberta por %2. Clique × de novo para apagar.")
+                                .arg(nome.replace(/\.qml$/, "")).arg(quem);
                             return;
                         }
                     }
@@ -366,8 +366,8 @@ Column {
                         var quem = ponte.componente("quem_usa", nome);
                         if (quem !== "" && quem.indexOf("erro") !== 0) {
                             paginas.confirmando = nome;
-                            paginas.erro = nome.replace(/\.qml$/, "") + " é usado em " + quem
-                                + ". Clique × de novo para apagar.";
+                            paginas.erro = Idioma.tr("%1 é usado em %2. Clique × de novo para apagar.")
+                                .arg(nome.replace(/\.qml$/, "")).arg(quem);
                             return;
                         }
                     }

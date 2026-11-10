@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 import QtQuick.Controls 2.15 as QQC
 import Lomiri.Components 1.3
 
@@ -41,7 +42,7 @@ Column {
 
     Text {
         visible: comTitulo
-        text: "Código"
+        text: Idioma.tr("Código")
         font.bold: true
         color: estilo.texto
     }
@@ -70,25 +71,25 @@ Column {
         Text {
             height: 28
             verticalAlignment: Text.AlignVCenter
-            text: sujo ? "● editado" : "salvo"
+            text: sujo ? Idioma.tr("● editado") : Idioma.tr("salvo")
             color: estilo.texto
             opacity: 0.7
         }
         BotaoPlano {
             height: 28
-            text: "Salvar"
+            text: Idioma.tr("Salvar")
             font.bold: true
             onClicked: codigo.salvar()
         }
         BotaoPlano {
             height: 28
-            text: "Copiar"
+            text: Idioma.tr("Copiar")
             onClicked: codigo.copiar()
         }
         BotaoPlano {
             visible: codigo.arquivo === ""
             height: 28
-            text: "◉ Selecionar"
+            text: Idioma.tr("◉ Selecionar")
             onClicked: codigo.selecionarDoCodigo()
         }
     }
@@ -144,7 +145,7 @@ Column {
                 selectByMouse: true
                 font.family: "monospace"
                 color: estilo.texto
-                text: codigo.diff === "" ? "Sem mudanças desde o último commit." : codigo.diff
+                text: codigo.diff === "" ? Idioma.tr("Sem mudanças desde o último commit.") : codigo.diff
             }
         }
         Flickable {
@@ -192,17 +193,17 @@ Column {
         spacing: 8
         BotaoPlano {
             height: 26
-            text: "Abrir pasta"
+            text: Idioma.tr("Abrir pasta")
             onClicked: codigo.abrirFora(codigo.raiz())
         }
         BotaoPlano {
             height: 26
-            text: "Abrir no editor externo"
+            text: Idioma.tr("Abrir no editor externo")
             onClicked: codigo.abrirFora(codigo.raiz() + "/" + codigo.relAtual())
         }
         BotaoPlano {
             height: 26
-            text: codigo.vendoDiff ? "Voltar ao código" : "Ver mudanças"
+            text: codigo.vendoDiff ? Idioma.tr("Voltar ao código") : Idioma.tr("Ver mudanças")
             onClicked: codigo.verMudancas()
         }
     }
@@ -211,7 +212,7 @@ Column {
         id: avisoConflito
         width: parent.width
         visible: codigo.conflito
-        text: "Mudou fora do Designer."
+        text: Idioma.tr("Mudou fora do Designer.")
         wrapMode: Text.WordWrap
         color: estilo.texto
     }
@@ -223,7 +224,7 @@ Column {
         visible: codigo.conflito
         BotaoPlano {
             height: 28
-            text: "Salvar por cima"
+            text: Idioma.tr("Salvar por cima")
             font.bold: true
             onClicked: {
                 codigo.conflito = false;
@@ -232,7 +233,7 @@ Column {
         }
         BotaoPlano {
             height: 28
-            text: "Recarregar"
+            text: Idioma.tr("Recarregar")
             onClicked: {
                 codigo.conflito = false;
                 codigo.reler();
@@ -349,7 +350,7 @@ Column {
         texto.copy();
         texto.deselect();
         texto.cursorPosition = c;
-        camada.mensagem = relAtual().split("/").pop() + " copiado.";
+        camada.mensagem = Idioma.tr("%1 copiado.").arg(relAtual().split("/").pop());
     }
     function verMudancas() {
         if (vendoDiff) { vendoDiff = false; return; }
@@ -413,12 +414,12 @@ Column {
             }
             base = texto.text;
             sujo = false;
-            camada.mensagem = arquivo.split("/").pop() + " salvo.";
+            camada.mensagem = Idioma.tr("%1 salvo.").arg(arquivo.split("/").pop());
             piscarEdicao();
             return true;
         }
         if (pagina !== "" && pagina !== baseDaUrl(ponte.pagina)) {
-            camada.mensagem = "Mostrando " + pagina + ": corrija no disco e abra a página.";
+            camada.mensagem = Idioma.tr("Mostrando %1: corrija no disco e abra a página.").arg(pagina);
             return false;
         }
         var r = ponte.codigo_salvar(texto.text);
@@ -432,7 +433,7 @@ Column {
         base = texto.text;
         sujo = false;
         camada.pendente = camada.chaveSel;
-        camada.mensagem = "Salvo.";
+        camada.mensagem = Idioma.tr("Salvo.");
         piscarEdicao();
         return true;
     }
@@ -504,7 +505,7 @@ Column {
         var linha = ponte.codigo_linha(chave);
         print("CÓDIGO: ir para " + chave + " linha " + linha);
         if (linha < 0) {
-            camada.mensagem = "Fora da página atual.";
+            camada.mensagem = Idioma.tr("Fora da página atual.");
             return;
         }
         gotoLinha(linha);
@@ -518,7 +519,7 @@ Column {
         var chave = ponte.codigo_objeto(linha);
         print("CÓDIGO: objeto " + chave + " na linha " + linha);
         if (chave === "") {
-            camada.mensagem = "Nenhum objeto nessa linha.";
+            camada.mensagem = Idioma.tr("Nenhum objeto nessa linha.");
             return;
         }
         camada.selecionar(chave);

@@ -4258,6 +4258,33 @@ fn toque_nasce_e_filtra_filho() {
     );
 }
 
+/// "Ao <sinal>…" (Funções) num sinal com parâmetros no catálogo já nasce
+/// lendo esses parâmetros, como o fiar gesto; sem parâmetro, vazio.
+#[test]
+fn funcao_nasce_com_os_parametros_do_sinal() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("funcao-parametros");
+    let mut estado = estado_local(origem);
+    let chave_form = estado
+        .todos
+        .iter()
+        .find(|i| i.id.as_deref() == Some("form"))
+        .expect("coluna form")
+        .chave
+        .clone();
+    let (chave_toque, _) = super::inserir_em(&mut estado, &chave_form, 99, "MultiPointTouchArea")
+        .expect("insere toque");
+    let pagina = estado.origem.join("pages/LoginPage.qml");
+    super::funcao_em(&mut estado, &chave_toque, "pressed").expect("cria função");
+    let depois = std::fs::read_to_string(&pagina).expect("página");
+    assert!(depois.contains("onPressed"), "{depois}");
+    assert!(depois.contains("console.log(point.x, point.y)"), "{depois}");
+    super::funcao_em(&mut estado, &chave_toque, "canceled").expect("sem parâmetro");
+    let depois2 = std::fs::read_to_string(&pagina).expect("página 2");
+    assert!(depois2.contains("onCanceled: {"), "{depois2}");
+    let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+}
+
 /// M32.2: fiar gesto captura `point.*` do catálogo; sinal fora do
 /// catálogo recusa; religar é idempotente; desfazer volta byte a byte.
 #[test]

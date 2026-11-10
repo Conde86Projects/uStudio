@@ -32,7 +32,9 @@ Item {
             conexoes++;
             return conexoes === 1 ? "erro: propriedade \"" + p + "\" ausente em \"x\"" : "ok|" + n + "|x";
         }
-        function arvore() { return "0|us:A.qml#0|pagina · Page\n1|us:A.qml#3|emailField · TextField\n1|us:A.qml#7|TextField (sem id)\n1|us:A.qml#4|enterButton · Button"; }
+        function arvore() { return "0|us:A.qml#0|pagina · Page\n1|us:A.qml#3|emailField · TextField\n1|us:A.qml#7|TextField (sem id)\n1|us:A.qml#4|enterButton · Button\n1|us:A.qml#8|gps · PositionSource · A.qml:30\n1|us:A.qml#9|PositionSource (sem id) · PositionSource · A.qml:31"; }
+        function vincular_gesto(c) { anotar("gesto " + c); return "ok|" + c + "|x"; }
+        function vincular_telemetria(c, s, canais) { anotar("telemetria " + c + " " + s + " " + canais); return "ok|" + s + "|x"; }
         function enviar_quando_online(c, u, campo) { anotar("enviar " + c + " " + u + " " + campo); return "ok|" + c; }
         function definir(c, p, v) { anotar("definir " + p + " [" + v + "]"); return "ok|" + c + "|x"; }
     }

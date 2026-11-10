@@ -35,7 +35,7 @@ Rectangle {
             "Pronto": "ligado", "Ocupado": "ocupado", "Desligando": "desligando",
             "Desligado": "parado", "Erro": "erro"
         };
-        return mapa[estado] || estado;
+        return mapa[estado] ? Idioma.tr(mapa[estado]) : estado;
     }
 
     function abrir() {
@@ -96,8 +96,8 @@ Rectangle {
             return;
         }
         erroGerir = "";
-        camada.mensagem = acao === "apagar" ? "Imagem " + nomeCanal(canal) + " apagada."
-                        : "Baixando de novo " + nomeCanal(canal) + " (acompanhe em Criar dispositivo).";
+        camada.mensagem = acao === "apagar" ? Idioma.tr("Imagem %1 apagada.").arg(nomeCanal(canal))
+                        : Idioma.tr("Baixando de novo %1 (acompanhe em Criar dispositivo).").arg(nomeCanal(canal));
         lerImagens();
     }
     property string erroGerir: ""
@@ -139,11 +139,11 @@ Rectangle {
             return;
         }
         pedindo.visible = false;
-        camada.mensagem = ({ recursos: "Recursos de " + pedidoNome + " trocados (valem no próximo ligar).",
-                             foto: "Foto salva em " + pedidoNome + ".",
-                             voltar: pedidoNome + " volta à foto " + fotoEscolhida + " no próximo ligar.",
-                             restaurar: pedidoNome + " restaurado de fábrica.",
-                             apagar: pedidoNome + " apagado." })[pedido];
+        camada.mensagem = ({ recursos: Idioma.tr("Recursos de %1 trocados (valem no próximo ligar).").arg(pedidoNome),
+                             foto: Idioma.tr("Foto salva em %1.").arg(pedidoNome),
+                             voltar: Idioma.tr("%1 volta à foto %2 no próximo ligar.").arg(pedidoNome).arg(fotoEscolhida),
+                             restaurar: Idioma.tr("%1 restaurado de fábrica.").arg(pedidoNome),
+                             apagar: Idioma.tr("%1 apagado.").arg(pedidoNome) })[pedido];
         atualizar();
         lerImagens();
     }
@@ -177,7 +177,7 @@ Rectangle {
         if (!visible) return;
         var r = ponte.baixar_estado(canal);
         if (r === "") {
-            estadoImagem.text = "ainda não baixada";
+            estadoImagem.text = Idioma.tr("ainda não baixada");
             return;
         }
         if (r.indexOf("ok|") === 0) {
@@ -186,20 +186,20 @@ Rectangle {
         }
         if (r.indexOf("erro: ") === 0) {
             erro = r;
-            estadoImagem.text = "falhou (tente de novo)";
+            estadoImagem.text = Idioma.tr("falhou (tente de novo)");
             return;
         }
         var p = r.split("|");
         if (p.length > 1 && p[1].indexOf("descomprimindo") === 0) {
-            estadoImagem.text = "descomprimindo " + p[0] + "%";
+            estadoImagem.text = Idioma.tr("descomprimindo %1%").arg(p[0]);
             return;
         }
-        estadoImagem.text = "baixando " + p[0] + "%" + (p.length > 1 ? " (" + p[1] + ")" : "");
+        estadoImagem.text = Idioma.tr("baixando %1%").arg(p[0]) + (p.length > 1 ? " (" + p[1] + ")" : "");
     }
 
     function criar() {
         if (nome.text.trim() === "") {
-            erro = "Dê um nome ao dispositivo.";
+            erro = Idioma.tr("Dê um nome ao dispositivo.");
             return;
         }
         var r = ponte.criar(nome.text, perfil, canal, ram.text, cpus.text);
@@ -211,7 +211,7 @@ Rectangle {
         erro = "";
         nome.text = "";
         criando.visible = false;
-        camada.mensagem = "Dispositivo criado.";
+        camada.mensagem = Idioma.tr("Dispositivo criado.");
         atualizar();
     }
 
@@ -246,7 +246,7 @@ Rectangle {
                 height: 40
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Dispositivos"
+                    text: Idioma.tr("Dispositivos")
                     color: estilo.texto
                     font.pixelSize: estilo.tamanhoTitulo
                     font.bold: true
@@ -256,7 +256,7 @@ Rectangle {
                         right: parent.right
                         verticalCenter: parent.verticalCenter
                     }
-                    text: "+ Criar dispositivo"
+                    text: Idioma.tr("+ Criar dispositivo")
                     primario: true
                     onClicked: { erro = ""; criando.visible = true; }
                 }
@@ -265,7 +265,7 @@ Rectangle {
             Text {
                 visible: linhas.length === 0
                 width: parent.width
-                text: "Nenhum dispositivo ainda. Crie o primeiro para rodar o app num Ubuntu Touch virtual."
+                text: Idioma.tr("Nenhum dispositivo ainda. Crie o primeiro para rodar o app num Ubuntu Touch virtual.")
                 color: estilo.textoSecundario
                 wrapMode: Text.Wrap
             }
@@ -342,18 +342,18 @@ Rectangle {
                                 spacing: 4
                                 BotaoPlano {
                                     visible: !ligado
-                                    text: "▶ Ligar"
+                                    text: Idioma.tr("▶ Ligar")
                                     primario: true
                                     onClicked: operar("ligar", partes[0])
                                 }
                                 BotaoPlano {
                                     visible: ligado
-                                    text: "■ Parar"
+                                    text: Idioma.tr("■ Parar")
                                     onClicked: operar("parar", partes[0])
                                 }
                                 BotaoPlano {
                                     visible: ligado
-                                    text: "⤢ Ver"
+                                    text: Idioma.tr("⤢ Ver")
                                     onClicked: { if (disp.aoVer) disp.aoVer(partes[0]); }
                                 }
                                 BotaoPlano {
@@ -361,7 +361,7 @@ Rectangle {
                                     objectName: "menu:" + partes[0]
                                     text: "⋮"
                                     corTexto: estilo.textoSecundario
-                                    dica: "Mais ações"
+                                    dica: Idioma.tr("Mais ações")
                                     onClicked: menuDisp.open()
                                     QQC.Menu {
                                         id: menuDisp
@@ -372,28 +372,28 @@ Rectangle {
                                             border.color: estilo.linha
                                         }
                                         ItemMenu {
-                                            text: "Editar recursos…"
+                                            text: Idioma.tr("Editar recursos…")
                                             enabled: !ligado
                                             onTriggered: disp.pedir("recursos", partes[0])
                                         }
                                         ItemMenu {
-                                            text: "Salvar foto…"
+                                            text: Idioma.tr("Salvar foto…")
                                             enabled: ligado
                                             onTriggered: disp.pedir("foto", partes[0])
                                         }
                                         ItemMenu {
-                                            text: "Voltar a uma foto…"
+                                            text: Idioma.tr("Voltar a uma foto…")
                                             enabled: !ligado
                                             onTriggered: disp.pedir("voltar", partes[0])
                                         }
                                         ItemMenu {
-                                            text: "Restaurar de fábrica…"
+                                            text: Idioma.tr("Restaurar de fábrica…")
                                             perigo: true
                                             enabled: !ligado
                                             onTriggered: disp.pedir("restaurar", partes[0])
                                         }
                                         ItemMenu {
-                                            text: "Apagar dispositivo…"
+                                            text: Idioma.tr("Apagar dispositivo…")
                                             perigo: true
                                             enabled: !ligado
                                             onTriggered: disp.pedir("apagar", partes[0])
@@ -412,14 +412,14 @@ Rectangle {
                 Text {
                     objectName: "linhaImagens"
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Imagens baixadas: " + (disp.imagens.length === 0 ? "nenhuma"
+                    text: Idioma.tr("Imagens baixadas: ") + (disp.imagens.length === 0 ? Idioma.tr("nenhuma")
                           : disp.imagens.map(function (i) { return disp.nomeCanal(i.canal) + " " + disp.tamanho(i.bytes); }).join(" · "))
                     color: estilo.textoSecundario
                 }
                 BotaoPlano {
                     objectName: "gerirImagens"
                     visible: disp.imagens.length > 0
-                    text: "Gerir"
+                    text: Idioma.tr("Gerir")
                     onClicked: { disp.confirmarApagar = ""; gerindo.visible = true; }
                 }
             }
@@ -427,7 +427,7 @@ Rectangle {
             Text {
                 visible: erro !== "" && !criando.visible
                 width: parent.width
-                text: erro
+                text: Idioma.msg(erro)
                 color: estilo.estadoCritico
                 wrapMode: Text.Wrap
             }
@@ -438,11 +438,11 @@ Rectangle {
     Dialogo {
         id: criando
         anchors.fill: parent
-        titulo: "Criar dispositivo"
+        titulo: Idioma.tr("Criar dispositivo")
         largura: 520
         onPedeFechar: visible = false
 
-        Text { text: "1. Aparelho"; color: estilo.texto; font.bold: true }
+        Text { text: Idioma.tr("1. Aparelho"); color: estilo.texto; font.bold: true }
         Escolha {
             width: parent.width
             valor: disp.perfil
@@ -457,7 +457,7 @@ Rectangle {
             onEscolhido: disp.perfil = valor
         }
 
-        Text { text: "2. Sistema"; color: estilo.texto; font.bold: true }
+        Text { text: Idioma.tr("2. Sistema"); color: estilo.texto; font.bold: true }
         Escolha {
             width: parent.width
             valor: disp.canal
@@ -472,7 +472,7 @@ Rectangle {
             spacing: 10
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Imagem:"
+                text: Idioma.tr("Imagem:")
                 color: estilo.textoSecundario
             }
             Text {
@@ -482,11 +482,11 @@ Rectangle {
                 width: parent.width - 220
                 color: estilo.texto
                 elide: Text.ElideRight
-                text: "ainda não baixada"
+                text: Idioma.tr("ainda não baixada")
             }
             BotaoPlano {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Baixar imagem"
+                text: Idioma.tr("Baixar imagem")
                 onClicked: disp.baixar()
             }
         }
@@ -497,18 +497,18 @@ Rectangle {
             onTriggered: disp.progresso()
         }
 
-        Text { text: "3. Recursos"; color: estilo.texto; font.bold: true }
-        Text { text: "Nome"; color: estilo.textoSecundario }
+        Text { text: Idioma.tr("3. Recursos"); color: estilo.texto; font.bold: true }
+        Text { text: Idioma.tr("Nome"); color: estilo.textoSecundario }
         CampoTexto {
             id: nome
             width: parent.width
-            exemplo: "fp5"
+            exemplo: Idioma.tr("fp5")
         }
         Row {
             spacing: 16
             Column {
                 spacing: 4
-                Text { text: "RAM (MB)"; color: estilo.textoSecundario }
+                Text { text: Idioma.tr("RAM (MB)"); color: estilo.textoSecundario }
                 CampoTexto {
                     id: ram
                     objectName: "campoRam"
@@ -518,7 +518,7 @@ Rectangle {
             }
             Column {
                 spacing: 4
-                Text { text: "CPUs"; color: estilo.textoSecundario }
+                Text { text: Idioma.tr("CPUs"); color: estilo.textoSecundario }
                 CampoTexto {
                     id: cpus
                     objectName: "campoCpus"
@@ -531,18 +531,18 @@ Rectangle {
         Text {
             visible: erro !== ""
             width: parent.width
-            text: erro
+            text: Idioma.msg(erro)
             color: estilo.estadoCritico
             wrapMode: Text.Wrap
         }
 
         acoes: [
             BotaoPlano {
-                text: "Cancelar"
+                text: Idioma.tr("Cancelar")
                 onClicked: criando.visible = false
             },
             BotaoPlano {
-                text: "Criar"
+                text: Idioma.tr("Criar")
                 primario: true
                 onClicked: disp.criar()
             }
@@ -554,8 +554,9 @@ Rectangle {
         id: pedindo
         objectName: "pedindo"
         anchors.fill: parent
-        titulo: ({ recursos: "Recursos de ", foto: "Salvar foto de ", voltar: "Voltar a uma foto de ",
-                   restaurar: "Restaurar de fábrica: ", apagar: "Apagar " })[disp.pedido] + disp.pedidoNome
+        // Sem pedido aberto o diálogo nem aparece; "%1" só evita o .arg vazio.
+        titulo: (({ recursos: Idioma.tr("Recursos de %1"), foto: Idioma.tr("Salvar foto de %1"), voltar: Idioma.tr("Voltar a uma foto de %1"),
+                   restaurar: Idioma.tr("Restaurar de fábrica: %1"), apagar: Idioma.tr("Apagar %1") })[disp.pedido] || "%1").arg(disp.pedidoNome)
         onPedeFechar: visible = false
 
         Row {
@@ -563,19 +564,19 @@ Rectangle {
             spacing: 16
             Column {
                 spacing: 4
-                Text { text: "RAM (MB)"; color: estilo.textoSecundario }
+                Text { text: Idioma.tr("RAM (MB)"); color: estilo.textoSecundario }
                 CampoTexto { id: campoRam; objectName: "campoRecursosRam"; width: 110; exemplo: "3072" }
             }
             Column {
                 spacing: 4
-                Text { text: "CPUs"; color: estilo.textoSecundario }
+                Text { text: Idioma.tr("CPUs"); color: estilo.textoSecundario }
                 CampoTexto { id: campoCpus; objectName: "campoRecursosCpus"; width: 80; exemplo: "4" }
             }
         }
         Text {
             visible: disp.pedido === "recursos"
             width: parent.width
-            text: "Valem no próximo ligar."
+            text: Idioma.tr("Valem no próximo ligar.")
             color: estilo.textoSecundario
             wrapMode: Text.Wrap
         }
@@ -583,13 +584,13 @@ Rectangle {
             visible: disp.pedido === "foto"
             width: parent.width
             spacing: 4
-            Text { text: "Nome da foto (letras, números, - e _)"; color: estilo.textoSecundario }
-            CampoTexto { id: campoFoto; objectName: "campoFoto"; width: parent.width; exemplo: "antes-do-teste" }
+            Text { text: Idioma.tr("Nome da foto (letras, números, - e _)"); color: estilo.textoSecundario }
+            CampoTexto { id: campoFoto; objectName: "campoFoto"; width: parent.width; exemplo: Idioma.tr("antes-do-teste") }
         }
         Text {
             visible: disp.pedido === "voltar" && disp.fotos.length === 0 && disp.erroPedido === ""
             width: parent.width
-            text: "Nenhuma foto ainda. Ligue o dispositivo e use Salvar foto."
+            text: Idioma.tr("Nenhuma foto ainda. Ligue o dispositivo e use Salvar foto.")
             color: estilo.textoSecundario
             wrapMode: Text.Wrap
         }
@@ -606,28 +607,28 @@ Rectangle {
         Text {
             visible: disp.pedido === "voltar" || disp.pedido === "restaurar" || disp.pedido === "apagar"
             width: parent.width
-            text: disp.pedido === "voltar" ? "O disco volta a como estava na foto; o que mudou depois dela se perde."
-                : disp.pedido === "restaurar" ? "O disco volta ao da imagem: apps instalados, fotos e dados somem."
-                : "O dispositivo, o disco e as fotos dele saem de vez."
+            text: disp.pedido === "voltar" ? Idioma.tr("O disco volta a como estava na foto; o que mudou depois dela se perde.")
+                : disp.pedido === "restaurar" ? Idioma.tr("O disco volta ao da imagem: apps instalados, fotos e dados somem.")
+                : Idioma.tr("O dispositivo, o disco e as fotos dele saem de vez.")
             color: estilo.texto
             wrapMode: Text.Wrap
         }
         Text {
             visible: disp.erroPedido !== ""
             width: parent.width
-            text: disp.erroPedido
+            text: Idioma.msg(disp.erroPedido)
             color: estilo.estadoCritico
             wrapMode: Text.Wrap
         }
 
         acoes: [
             BotaoPlano {
-                text: "Cancelar"
+                text: Idioma.tr("Cancelar")
                 onClicked: pedindo.visible = false
             },
             BotaoPlano {
                 objectName: "confirmarPedido"
-                text: ({ recursos: "Salvar", foto: "Salvar foto", voltar: "Voltar à foto",
+                text: ({ recursos: Idioma.tr("Salvar"), foto: Idioma.tr("Salvar foto"), voltar: Idioma.tr("Voltar à foto"),
                          restaurar: "Restaurar", apagar: "Apagar" })[disp.pedido] || "OK"
                 primario: true
                 enabled: disp.pedido !== "voltar" || disp.fotoEscolhida !== ""
@@ -641,7 +642,7 @@ Rectangle {
         id: gerindo
         objectName: "gerindo"
         anchors.fill: parent
-        titulo: "Imagens baixadas"
+        titulo: Idioma.tr("Imagens baixadas")
         onPedeFechar: visible = false
 
         Repeater {
@@ -656,12 +657,12 @@ Rectangle {
                 }
                 BotaoPlano {
                     objectName: "atualizar:" + modelData.canal
-                    text: "Atualizar"
+                    text: Idioma.tr("Atualizar")
                     onClicked: disp.imagem("atualizar", modelData.canal)
                 }
                 BotaoPlano {
                     objectName: "apagarImagem:" + modelData.canal
-                    text: disp.confirmarApagar === modelData.canal ? "Confirmar apagar" : "Apagar"
+                    text: disp.confirmarApagar === modelData.canal ? Idioma.tr("Confirmar apagar") : Idioma.tr("Apagar")
                     corTexto: estilo.estadoCritico
                     onClicked: {
                         if (disp.confirmarApagar === modelData.canal) disp.imagem("apagar", modelData.canal);
@@ -672,20 +673,20 @@ Rectangle {
         }
         Text {
             width: parent.width
-            text: "A imagem que um dispositivo usa não sai nem atualiza: o disco dele depende dela."
+            text: Idioma.tr("A imagem que um dispositivo usa não sai nem atualiza: o disco dele depende dela.")
             color: estilo.textoSecundario
             wrapMode: Text.Wrap
         }
         Text {
             visible: disp.erroGerir !== ""
             width: parent.width
-            text: disp.erroGerir
+            text: Idioma.msg(disp.erroGerir)
             color: estilo.estadoCritico
             wrapMode: Text.Wrap
         }
         acoes: [
             BotaoPlano {
-                text: "Fechar"
+                text: Idioma.tr("Fechar")
                 onClicked: gerindo.visible = false
             }
         ]

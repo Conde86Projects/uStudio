@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 import Lomiri.Components 1.3
 
 // Busca global (T38): Ctrl+K abre, filtra por id, tipo, texto visível,
@@ -6,7 +7,7 @@ import Lomiri.Components 1.3
 Dialogo {
     id: busca
     anchors.fill: parent
-    titulo: "Buscar"
+    titulo: Idioma.tr("Buscar")
     largura: 520
     onPedeFechar: fechar()
 
@@ -72,7 +73,7 @@ Dialogo {
     CampoTexto {
         id: campo
         width: parent.width
-        exemplo: "id, tipo, texto, cor, página ou função"
+        exemplo: Idioma.tr("id, tipo, texto, cor, página ou função")
         onAccepted: {
             var r = busca.resultados(text);
             if (r.length > 0) busca.escolher(r[0].pagina, r[0].chave);
@@ -81,7 +82,7 @@ Dialogo {
 
     Text {
         visible: campo.text !== "" && busca.resultados(campo.text).length === 0
-        text: "Nada achado."
+        text: Idioma.tr("Nada achado.")
         color: estilo.textoSecundario
     }
 
@@ -113,7 +114,7 @@ Dialogo {
                     }
                     Text {
                         width: parent.width - x
-                        text: modelData.texto
+                        text: Idioma.msg(modelData.texto)
                         color: estilo.texto
                         elide: Text.ElideRight
                     }

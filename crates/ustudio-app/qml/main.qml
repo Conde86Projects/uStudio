@@ -67,7 +67,7 @@ Window {
 
     function iniciarArrasto(tipo, x, y) {
         if (modo !== "canvas") {
-            camada.mensagem = "Modo Teste: só usa.";
+            camada.mensagem = Idioma.tr("Modo Teste: só usa.");
             print("TESTE: arrasto travado");
             return;
         }
@@ -88,7 +88,7 @@ Window {
             return;
         }
         if (andou < 12) {
-            camada.mensagem = "Segure a peça e arraste até a página (só clicar não insere).";
+            camada.mensagem = Idioma.tr("Segure a peça e arraste até a página (só clicar não insere).");
             print("PALETA: clique curto, sem inserir");
             return;
         }
@@ -158,8 +158,8 @@ Window {
             var codigoSaida = e.split("|")[1];
             janela.fechou = true;
             camada.mensagem = codigoSaida === "0"
-                ? "O app fechou."
-                : "O app fechou com erro (código " + codigoSaida + "); veja o Console.";
+                ? Idioma.tr("O app fechou.")
+                : Idioma.tr("O app fechou com erro (código %1); veja o Console.").arg(codigoSaida);
         }
     }
 
@@ -168,7 +168,7 @@ Window {
     function escolherTema(nome) {
         var r = ponte.definir_base(nome);
         print("TEMA: base " + r);
-        camada.mensagem = r === "ok" ? "Tema do app: " + nome + "." : r;
+        camada.mensagem = r === "ok" ? Idioma.tr("Tema do app: %1.").arg(nome) : r;
     }
 
     // Versão do UT do projeto (24.04/20.04), relida a cada gravação.
@@ -177,7 +177,7 @@ Window {
         var r = ponte.definir_versao_ut(v);
         print("VERSAO: " + r);
         versaoUT = ponte.versao_ut();
-        camada.mensagem = r === "ok" ? "Versão do UT: " + v + "." : r;
+        camada.mensagem = r === "ok" ? Idioma.tr("Versão do UT: %1.").arg(v) : r;
     }
 
     // Preferências do Designer (T7). Lidas ao abrir e de novo quando as
@@ -215,14 +215,14 @@ Window {
         print("RODAR: " + r);
         // Dependência ausente: abre a T0 (link "Ver o que falta").
         if (r.indexOf("erro: sem ") === 0) {
-            camada.mensagem = r + " Ver o que falta em Verificar ambiente.";
+            camada.mensagem = r + " " + Idioma.tr("Ver o que falta em Verificar ambiente.");
             ambiente.abrir();
             return;
         }
         if (r.indexOf("ok|") === 0) {
             rodando = true;
             fechou = false;
-            camada.mensagem = "Rodando no desktop (log em " + r.slice(3) + ").";
+            camada.mensagem = Idioma.tr("Rodando no desktop (log em %1).").arg(r.slice(3));
             return;
         }
         if (r.indexOf("erro-sintaxe|") === 0) {
@@ -247,7 +247,7 @@ Window {
         rodando = false;
         var r = ponte.parar();
         print("PARAR: " + r);
-        camada.mensagem = r.indexOf("ok|") === 0 ? "Rodar parado." : r;
+        camada.mensagem = r.indexOf("ok|") === 0 ? Idioma.tr("Rodar parado.") : r;
     }
 
     // Empacotar em andamento; `pronto` quando o `clickable build` termina
@@ -264,8 +264,8 @@ Window {
             if (e.indexOf("pronto|") !== 0) return;
             var codigoSaida = e.split("|")[1];
             camada.mensagem = codigoSaida === "0"
-                ? "Pacote pronto."
-                : "O pacote falhou (código " + codigoSaida + "); veja o Console.";
+                ? Idioma.tr("Pacote pronto.")
+                : Idioma.tr("O pacote falhou (código %1); veja o Console.").arg(codigoSaida);
         }
     }
 
@@ -275,7 +275,7 @@ Window {
         print("EMPACOTAR parar: " + r);
         if (r.indexOf("ok|") === 0) {
             empacotando = false;
-            camada.mensagem = "Empacotamento parado.";
+            camada.mensagem = Idioma.tr("Empacotamento parado.");
         } else {
             camada.mensagem = r;
         }
@@ -288,13 +288,13 @@ Window {
         print("EMPACOTAR: " + r);
         // Dependência ausente: abre a T0 (link "Ver o que falta").
         if (r.indexOf("erro: sem ") === 0) {
-            camada.mensagem = r + " Ver o que falta em Verificar ambiente.";
+            camada.mensagem = r + " " + Idioma.tr("Ver o que falta em Verificar ambiente.");
             ambiente.abrir();
             return;
         }
         if (r.indexOf("ok|") === 0) {
             empacotando = true;
-            camada.mensagem = "Empacotando (log em " + r.slice(3) + ").";
+            camada.mensagem = Idioma.tr("Empacotando (log em %1).").arg(r.slice(3));
             return;
         }
         if (r.indexOf("erro-sintaxe|") === 0) {
@@ -368,7 +368,8 @@ Window {
         if (argumento("--selecionar") !== "") selecionarDepois.start();
     }
 
-    // Desenvolvimento: `--selecionar=id` seleciona o objeto ao abrir.
+    // Desenvolvimento: `--selecionar=id` seleciona o objeto ao abrir
+    // (com `--aba=funcoes`, na aba Funções).
     Timer {
         id: selecionarDepois
         interval: 700
@@ -379,6 +380,8 @@ Window {
                 var p = linhas[i].split("|");
                 if (p.length > 2 && p.slice(2).join("|").indexOf(alvo + " ") === 0) {
                     camada.selecionar(p[1]);
+                    // `--aba=funcoes` (ou `codigo`) abre essa aba do painel.
+                    if (argumento("--aba") !== "") propriedades.aba = argumento("--aba");
                     return;
                 }
             }
@@ -417,7 +420,7 @@ Window {
             if (r === "igual" || r === "") return;
             if (r.indexOf("mudou ") === 0) {
                 camada.pendente = camada.chaveSel;
-                camada.mensagem = "Arquivo atualizado de fora: " + r.slice(6) + ".";
+                camada.mensagem = Idioma.tr("Arquivo atualizado de fora: %1.").arg(r.slice(6));
             } else {
                 camada.mensagem = r;
             }
@@ -754,7 +757,7 @@ Window {
                     rightMargin: abrirDeNovo.visible ? abrirDeNovo.width + 16 : 10
                 }
                 verticalAlignment: Text.AlignVCenter
-                text: camada.mensagem
+                text: Idioma.msg(camada.mensagem)
                 elide: Text.ElideRight
                 color: estilo.textoForte
             }
@@ -1278,14 +1281,14 @@ Window {
         print("DUPLICAR: " + r);
         if (r.indexOf("ok|") !== 0) { camada.mensagem = r; return; }
         camada.pendente = r.split("|")[1];
-        camada.mensagem = "Duplicado (Desfazer volta).";
+        camada.mensagem = Idioma.tr("Duplicado (Desfazer volta).");
     }
     function envolverSelecionado(tipo, nome) {
         var r = ponte.envolver(camada.chaveSel, tipo);
         print("ENVOLVER: " + r);
         if (r.indexOf("ok|") !== 0) { camada.mensagem = r; return; }
         camada.pendente = r.split("|")[1];
-        camada.mensagem = "Envolvido em " + nome + " (Desfazer volta).";
+        camada.mensagem = Idioma.tr("Envolvido em %1 (Desfazer volta).").arg(nome);
     }
     function copiarTexto(texto, aviso) {
         if (texto.indexOf("erro: ") === 0) { camada.mensagem = texto; return; }
@@ -1346,12 +1349,12 @@ Window {
             visible: menuComponente.idAgora !== ""
             height: visible ? implicitHeight : 0
             text: Idioma.tr("Copiar id (") + menuComponente.idAgora + ")"
-            onTriggered: janela.copiarTexto(menuComponente.idAgora, "id copiado: " + menuComponente.idAgora + ".")
+            onTriggered: janela.copiarTexto(menuComponente.idAgora, Idioma.tr("id copiado: %1.").arg(menuComponente.idAgora))
         }
         ItemMenu {
             objectName: "menuCopiarQml"
             text: Idioma.tr("Copiar QML")
-            onTriggered: janela.copiarTexto(ponte.trecho(camada.chaveSel), "QML do componente copiado.")
+            onTriggered: janela.copiarTexto(ponte.trecho(camada.chaveSel), Idioma.tr("QML do componente copiado."))
         }
         QQC.MenuSeparator {
             contentItem: Rectangle { implicitHeight: 1; color: estilo.linha }

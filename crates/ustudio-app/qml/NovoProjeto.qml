@@ -52,7 +52,7 @@ Dialogo {
 
     function criar() {
         if (nome.text.trim() === "") {
-            erro = "Dê um nome ao app.";
+            erro = Idioma.tr("Dê um nome ao app.");
             return;
         }
         var r = ponte.criar_projeto(nome.text, appId.text, ut, tema, aparelho, pasta.text, modelo);
@@ -65,7 +65,7 @@ Dialogo {
         lista.atual = partes[1];
         camada.mensagem = partes.length > 2 && partes[2] !== ""
             ? partes[2] + "."
-            : "Projeto criado e aberto no canvas.";
+            : Idioma.tr("Projeto criado e aberto no canvas.");
         erro = "";
         fechar();
         criado();
@@ -172,9 +172,9 @@ Dialogo {
             anchors.verticalCenter: parent.verticalCenter
             text: novo.tema === "Ambiance"
                   ? Idioma.tr("Ambiance: fundo claro, o tema padrão dos componentes Lomiri.")
-                    + "\n\nDá para trocar depois no menu ☀/☾ ao lado do aparelho, na barra do canvas."
-                  : "SuruDark: fundo escuro, mais confortável à noite e em telas OLED."
-                    + "\n\nDá para trocar depois no menu ☀/☾ ao lado do aparelho, na barra do canvas."
+                    + "\n\n" + Idioma.tr("Dá para trocar depois no menu ☀/☾ ao lado do aparelho, na barra do canvas.")
+                  : Idioma.tr("SuruDark: fundo escuro, mais confortável à noite e em telas OLED.")
+                    + "\n\n" + Idioma.tr("Dá para trocar depois no menu ☀/☾ ao lado do aparelho, na barra do canvas.")
             wrapMode: Text.WordWrap
             color: estilo.textoSecundario
             font.pixelSize: estilo.tamanhoMiudo
@@ -205,7 +205,7 @@ Dialogo {
 
     Text {
         visible: erro !== ""
-        text: erro
+        text: Idioma.msg(erro)
         color: estilo.estadoCritico
         wrapMode: Text.Wrap
         width: parent.width

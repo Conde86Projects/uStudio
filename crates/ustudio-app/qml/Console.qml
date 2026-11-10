@@ -45,7 +45,7 @@ Column {
         var r;
         if (fonte === "convidado") {
             if (convidado === "") {
-                linhas = ["abra um dispositivo no Emulador para ver o log do convidado"];
+                linhas = [Idioma.tr("abra um dispositivo no Emulador para ver o log do convidado")];
                 return;
             }
             r = cons.ler_convidado("200", convidado);
@@ -112,7 +112,7 @@ Column {
 
     function enviarShell() {
         if (convidado === "") {
-            saidaShell = saidaShell.concat(["abra um dispositivo no Emulador para usar o Shell"]);
+            saidaShell = saidaShell.concat([Idioma.tr("abra um dispositivo no Emulador para usar o Shell")]);
             return;
         }
         if (entradaShell.text.trim() === "") {
@@ -174,25 +174,25 @@ Column {
         leftPadding: 10
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: "Console"
+            text: Idioma.tr("Console")
             font.bold: true
             color: estilo.texto
         }
         BotaoPlano {
             anchors.verticalCenter: parent.verticalCenter
-            text: "Logs"
+            text: Idioma.tr("Logs")
             corTexto: consola.aba === "logs" ? estilo.elo : estilo.texto
             onClicked: consola.mostrarAba("logs")
         }
         BotaoPlano {
             anchors.verticalCenter: parent.verticalCenter
-            text: "Comandos"
+            text: Idioma.tr("Comandos")
             corTexto: consola.aba === "comandos" ? estilo.elo : estilo.texto
             onClicked: consola.mostrarAba("comandos")
         }
         BotaoPlano {
             anchors.verticalCenter: parent.verticalCenter
-            text: "Shell"
+            text: Idioma.tr("Shell")
             corTexto: consola.aba === "shell" ? estilo.elo : estilo.texto
             onClicked: consola.mostrarAba("shell")
         }
@@ -201,7 +201,7 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             width: 200
             height: 26
-            exemplo: "filtrar"
+            exemplo: Idioma.tr("filtrar")
             visible: consola.aba === "logs"
             onTextChanged: consola.atualizar()
         }
@@ -212,17 +212,17 @@ Column {
         spacing: 6
         visible: consola.aba === "logs"
         BotaoPlano {
-            text: "Local"
+            text: Idioma.tr("Local")
             corTexto: consola.fonte === "local" ? estilo.elo : estilo.texto
             onClicked: { consola.fonte = "local"; consola.atualizar(); }
         }
         BotaoPlano {
-            text: "Convidado"
+            text: Idioma.tr("Convidado")
             corTexto: consola.fonte === "convidado" ? estilo.elo : estilo.texto
             onClicked: { consola.fonte = "convidado"; consola.atualizar(); }
         }
         BotaoPlano {
-            text: "Empacotar"
+            text: Idioma.tr("Empacotar")
             corTexto: consola.fonte === "empacotar" ? estilo.elo : estilo.texto
             onClicked: { consola.fonte = "empacotar"; consola.atualizar(); }
         }
@@ -286,7 +286,7 @@ Column {
             spacing: 2
             Text {
                 width: parent.width
-                text: processos.length === 0 ? "nenhum processo registrado ainda (rode ou rode de novo)" : ""
+                text: processos.length === 0 ? Idioma.tr("nenhum processo registrado ainda (rode ou rode de novo)") : ""
                 color: estilo.texto
                 font.pointSize: estilo.tamanhoMiudo
                 visible: text !== ""
@@ -316,15 +316,15 @@ Column {
                         font.pointSize: estilo.tamanhoMiudo
                     }
                     BotaoPlano {
-                        text: "Copiar"
+                        text: Idioma.tr("Copiar")
                         onClicked: { campoComando.selectAll(); campoComando.copy(); }
                     }
                     BotaoPlano {
-                        text: "Rodar de novo"
+                        text: Idioma.tr("Rodar de novo")
                         onClicked: consola.rodarDeNovo(comandoProc, pastaProc)
                     }
                     BotaoPlano {
-                        text: "Abrir pasta"
+                        text: Idioma.tr("Abrir pasta")
                         onClicked: consola.abrirPasta(pastaProc)
                     }
                 }
@@ -420,13 +420,13 @@ Column {
                         verticalCenter: parent.verticalCenter
                     }
                     visible: entradaShell.text === ""
-                    text: "comando no dispositivo (como phablet)"
+                    text: Idioma.tr("comando no dispositivo (como phablet)")
                     color: estilo.textoSecundario
                     font.pointSize: estilo.tamanhoMiudo
                 }
             }
             BotaoPlano {
-                text: "Enviar"
+                text: Idioma.tr("Enviar")
                 onClicked: consola.enviarShell()
             }
         }

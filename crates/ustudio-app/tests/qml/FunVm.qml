@@ -5,7 +5,7 @@ import "../../qml" as Designer
 Item {
     id: raiz
     width: 320
-    height: 520
+    height: 900
     Designer.Estilo { id: estilo }
     Rectangle { anchors.fill: parent; color: estilo.fundo }
 
@@ -14,13 +14,19 @@ Item {
         property int versao: 0
         property string paginas: "LoginPage.qml\nSobre.qml"
         property var chamadas: []
-        function registrar(c) { chamadas = chamadas.concat([c]); return "ok|us:A.qml#1|entrar · Button"; }
+        function registrar(c) { chamadas = chamadas.concat([c]); return "ok|us:A.qml#1|entrar · Button · A.qml:9"; }
         function sinais(chave) { return "clicked"; }
         function arvore() {
-            return "0|us:A.qml#0|pagina · Page\n1|us:A.qml#1|entrar · Button\n1|us:A.qml#2|aviso · Dialog\n1|us:A.qml#3|Dialog (sem id) · Dialog";
+            return "0|us:A.qml#0|pagina · Page · A.qml:9\n1|us:A.qml#1|entrar · Button · A.qml:9\n1|us:A.qml#2|aviso · Dialog · A.qml:9\n1|us:A.qml#3|Dialog (sem id) · Dialog · A.qml:9"
+                + "\n1|us:A.qml#4|som · Audio · A.qml:9\n1|us:A.qml#5|camera · Camera · A.qml:9\n1|us:A.qml#6|toque · HapticsEffect · A.qml:9"
+                + "\n1|us:A.qml#7|radio · BluetoothDiscoveryModel · A.qml:9\n1|us:A.qml#8|Audio (sem id) · Audio · A.qml:9";
         }
         function acao(c, s, t, v) { return registrar("acao " + s + " " + t + " " + v); }
         function dialogo_acao(c, s, d, m) { return registrar("dialogo " + s + " " + d + " " + m); }
+        function vincular_playback(c, m, metodo) { return registrar("playback " + m + " " + metodo); }
+        function vincular_camera(c, cam, destino) { return registrar("camera " + cam + " " + destino); }
+        function vincular_haptico(c, e) { return registrar("haptico " + e); }
+        function vincular_bluetooth(c, d) { return registrar("bluetooth " + d); }
     }
     QtObject {
         id: camadaFalsa

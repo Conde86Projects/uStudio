@@ -44,11 +44,11 @@ Secao {
 
     function criar(nome, valor) {
         if (idObj === "") {
-            aviso("Dê um id à peça para criar estados.");
+            aviso(Idioma.tr("Dê um id à peça para criar estados."));
             return false;
         }
         if (nome === "" || valor === "") {
-            aviso("Preencha o nome do estado e o valor.");
+            aviso(Idioma.tr("Preencha o nome do estado e o valor."));
             return false;
         }
         var r = String(ponte.vincular_estado(chave, nome, idObj, prop + "=" + valor));
@@ -56,7 +56,7 @@ Secao {
             aviso(r);
             return false;
         }
-        aviso("Estado \"" + nome + "\" criado. Troque para ele numa Função (Ações: Estado).");
+        aviso(Idioma.tr("Estado \"%1\" criado. Troque para ele numa Função (Ações: Estado).").arg(nome));
         selecionar(r.split("|")[1]);
         return true;
     }
@@ -69,7 +69,7 @@ Secao {
             aviso(r);
             return false;
         }
-        aviso("A troca de estado agora anima " + prop + ".");
+        aviso(Idioma.tr("A troca de estado agora anima %1.").arg(prop));
         selecionar(r.split("|")[1]);
         return true;
     }

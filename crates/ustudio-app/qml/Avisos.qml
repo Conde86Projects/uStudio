@@ -5,6 +5,7 @@
 // Estilo.qml: sem hex, sem px, sem duração crua (Timer.interval é prazo
 // funcional, não animação).
 import QtQuick 2.15
+import com.ustudio.app 1.0
 import QtQuick.Controls 2.15 as QQC
 import Lomiri.Components 1.3
 
@@ -188,7 +189,7 @@ Item {
                         }
                         Text {
                             width: parent.width
-                            text: modelData.texto
+                            text: Idioma.msg(modelData.texto)
                             color: estilo.texto
                             wrapMode: Text.Wrap
                         }
@@ -246,7 +247,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
                 Text {
-                    text: "Avisos"
+                    text: Idioma.tr("Avisos")
                     font.bold: true
                     color: estilo.textoForte
                     font.pixelSize: estilo.tamanhoGrande
@@ -267,7 +268,7 @@ Item {
                 spacing: 2
                 BotaoPlano {
                     visible: raiz.historico.length > 0
-                    text: "Limpar tudo"
+                    text: Idioma.tr("Limpar tudo")
                     corTexto: estilo.textoSecundario
                     onClicked: raiz.limpar()
                 }
@@ -304,7 +305,7 @@ Item {
                 font.bold: true
             }
             Text {
-                text: "Nenhum aviso."
+                text: Idioma.tr("Nenhum aviso.")
                 color: estilo.textoSecundario
             }
         }
@@ -364,7 +365,7 @@ Item {
                             }
                             Text {
                                 width: parent.width
-                                text: modelData.texto
+                                text: Idioma.msg(modelData.texto)
                                 color: estilo.texto
                                 wrapMode: Text.Wrap
                             }

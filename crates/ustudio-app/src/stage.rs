@@ -2829,7 +2829,7 @@ StyledItem {
             }
             pilha.push(pagina);
             raiz.paginaOk = pilha.currentPage !== null;
-            if (!raiz.paginaOk && raiz.motivo === "") raiz.motivo = "a página não montou";
+            if (!raiz.paginaOk && raiz.motivo === "") raiz.motivo = @T_NAO_MONTOU@;
         }
     }
 
@@ -2842,7 +2842,7 @@ StyledItem {
         spacing: units.gu(1.5)
         Label {
             width: parent.width
-            text: "Esta página não aparece no canvas"
+            text: @T_TITULO@
             textSize: Label.Large
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
@@ -2852,9 +2852,7 @@ StyledItem {
             // Só os conhecidos: de módulo desconhecido não dá para garantir o aparelho.
             readonly property var conhecidos: raiz.faltam.filter(function (m) { return raiz.pacotes[m]; })
             visible: conhecidos.length > 0
-            text: "Ela usa " + conhecidos.join(" e ")
-                  + (conhecidos.length > 1 ? ", que não estão instalados" : ", que não está instalado")
-                  + " neste computador. No aparelho funciona normalmente."
+            text: (conhecidos.length > 1 ? @T_USA_VARIOS@ : @T_USA_UM@).arg(conhecidos.join(@T_E@))
             color: theme.palette.normal.baseText
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
@@ -2862,8 +2860,7 @@ StyledItem {
         Label {
             width: parent.width
             visible: raiz.desconhecidos.length > 0
-            text: raiz.desconhecidos.join(" e ")
-                  + ": confira se o nome do módulo está certo; o uStudio não conhece um pacote que o instale."
+            text: @T_DESCONHECIDO@.arg(raiz.desconhecidos.join(@T_E@))
             color: theme.palette.normal.baseText
             textSize: Label.Small
             wrapMode: Text.WordWrap
@@ -2872,7 +2869,7 @@ StyledItem {
         Label {
             width: parent.width
             visible: raiz.faltam.length > raiz.desconhecidos.length
-            text: "Para ver aqui, instale:"
+            text: @T_INSTALE@
             color: theme.palette.normal.baseText
             textSize: Label.Small
             horizontalAlignment: Text.AlignHCenter
@@ -2902,7 +2899,7 @@ StyledItem {
         Label {
             width: parent.width
             visible: raiz.nomeAntigo
-            text: "Ela importa Ubuntu.Components, o nome antigo do toolkit. No Ubuntu Touch atual o certo é Lomiri.Components: troque a linha do import no código."
+            text: @T_NOME_ANTIGO@
             color: theme.palette.normal.baseText
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
@@ -2952,6 +2949,20 @@ fn gerar_host(destino: &Path, pagina: &str, base: &str) -> Result<(), String> {
         .replace("@TEMA@", &tema)
         .replace("@ESCURO@", &escuro)
         .replace("@PAGINA@", pagina);
+    // Textos do aviso no idioma da interface (literal JavaScript).
+    let t = |texto: &str| format!("{:?}", crate::localidade::tr(texto));
+    let host = host
+        .replace("@T_NAO_MONTOU@", &t("a página não montou"))
+        .replace("@T_TITULO@", &t("Esta página não aparece no canvas"))
+        .replace("@T_USA_UM@", &t("Ela usa %1, que não está instalado neste computador. No aparelho funciona normalmente."))
+        .replace("@T_USA_VARIOS@", &t("Ela usa %1, que não estão instalados neste computador. No aparelho funciona normalmente."))
+        .replace("@T_E@", &t(" e "))
+        .replace("@T_DESCONHECIDO@", &t("%1: confira se o nome do módulo está certo; o uStudio não conhece um pacote que o instale."))
+        .replace("@T_INSTALE@", &t("Para ver aqui, instale:"))
+        .replace(
+            "@T_NOME_ANTIGO@",
+            &t("Ela importa Ubuntu.Components, o nome antigo do toolkit. No Ubuntu Touch atual o certo é Lomiri.Components: troque a linha do import no código."),
+        );
     std::fs::write(destino.join("Host.qml"), host).map_err(|e| format!("gravar Host: {e}"))?;
     Ok(())
 }
@@ -5637,11 +5648,20 @@ pub fn funcao_em(
         .handlers
         .iter()
         .find(|h| h.signal == handler);
+    let tipo = doc.objeto(obj).type_name.clone();
+    // O corpo pronto do sinal (quando há) ou a leitura dos parâmetros que o
+    // catálogo declara (`console.log(point.x, point.y)`), como no gesto.
     let corpo = doc
         .objeto(obj)
         .id
         .clone()
-        .and_then(|id| codigo_sinal(&doc.objeto(obj).type_name, sinal, &id));
+        .and_then(|id| codigo_sinal(&tipo, sinal, &id))
+        .or_else(|| {
+            let cat = Catalogo::carregar(&catalogo()).ok()?;
+            let (nome, campos) = cat.parametro_de(&tipo, sinal)?;
+            let usos: Vec<String> = campos.iter().map(|c| format!("{nome}.{c}")).collect();
+            Some(format!("console.log({})", usos.join(", ")))
+        });
     // Idempotente: corpo igual não grava; código do usuário nunca é
     // alterado; vazio recebe o corpo; inexistente nasce com ele (ou vazio).
     let codigo = match (existente, corpo) {

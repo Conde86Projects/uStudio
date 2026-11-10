@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 
 // Camada de seleção do canvas (T29): cobre a página, clica para selecionar
 // e arrasta o item para reordenar dentro do contêiner, com tolerância:
@@ -17,7 +18,7 @@ MouseArea {
 
     property var alvo: null
     property var ponte: null
-    property string mensagem: "Clique num item para selecionar; arraste para mover."
+    property string mensagem: Idioma.tr("Clique num item para selecionar; arraste para mover.")
     // Componente cujo id é usado e que espera o segundo Excluir ("" = nenhum).
     property string confirmandoExcluir: ""
     // Tolerância de soltura (px): o critério da T29.
@@ -45,7 +46,7 @@ MouseArea {
     onExited: sobMouse = null
     function rotuloDe(item) {
         var p = ponte.descrever(item.objectName).split(" · ");
-        return p[0].indexOf("(sem id)") >= 0 || p.length < 2 ? p[0] : p[0] + " · " + p[1];
+        return p[0].indexOf("(sem id)") >= 0 || p.length < 2 ? Idioma.msg(p[0]) : p[0] + " · " + p[1];
     }
     function etiquetaDe(item) {
         var q = item.mapToItem(selecao, 0, 0);
@@ -335,7 +336,7 @@ MouseArea {
         } else {
             mostrarEscolhido(null);
             chaveSel = "";
-            mensagem = "Nada marcado aqui.";
+            mensagem = Idioma.tr("Nada marcado aqui.");
             print("CLIQUE: (vazio)");
         }
     }
@@ -372,7 +373,7 @@ MouseArea {
         if (!alvo || !ponte) return false;
         var obj = porChave(alvo, chave);
         if (!obj) {
-            mensagem = "Fora da página atual.";
+            mensagem = Idioma.tr("Fora da página atual.");
             return false;
         }
         var rot = ponte.descrever(chave);
@@ -387,14 +388,14 @@ MouseArea {
         if (!alvo || !ponte) return false;
         var pos = posicaoSoltar(x, y);
         if (!pos) {
-            mensagem = "Solte dentro de uma Column ou Row.";
+            mensagem = Idioma.tr("Solte dentro de uma Column ou Row.");
             print("PALETA: fora — " + mensagem);
             return false;
         }
         var q = pos.pai.mapFromItem(selecao, x, y);
         var indice = indicePara(pos.pai, q);
         if (indice < 0) {
-            mensagem = "Solte dentro de uma Column ou Row.";
+            mensagem = Idioma.tr("Solte dentro de uma Column ou Row.");
             print("PALETA: fora — " + mensagem);
             return false;
         }
@@ -406,7 +407,7 @@ MouseArea {
         }
         var partes = r.split("|");
         pendente = partes[1];
-        mensagem = partes[2] + " (inserido)";
+        mensagem = Idioma.tr("%1 (inserido)").arg(partes[2]);
         return true;
     }
 
@@ -419,7 +420,7 @@ MouseArea {
             var usos = ponte.usos_do_id(chaveSel);
             if (usos !== "" && usos.indexOf("erro") !== 0) {
                 confirmandoExcluir = chaveSel;
-                mensagem = nome + " é usado em " + usos + ". Exclua de novo para confirmar.";
+                mensagem = Idioma.tr("%1 é usado em %2. Exclua de novo para confirmar.").arg(nome).arg(usos);
                 return false;
             }
         }
@@ -432,7 +433,7 @@ MouseArea {
         }
         mostrarEscolhido(null);
         chaveSel = "";
-        mensagem = nome + " excluído (Desfazer volta).";
+        mensagem = Idioma.tr("%1 excluído (Desfazer volta).").arg(nome);
         return true;
     }
 
@@ -460,7 +461,7 @@ MouseArea {
         if (!pos) {
             var sob = escolher(alvo, x, y);
             var nome = sob ? ponte.descrever(sob.objectName) : "nada marcado";
-            mensagem = "Solte dentro de uma Column ou Row (sob o mouse: " + nome + ").";
+            mensagem = Idioma.tr("Solte dentro de uma Column ou Row (sob o mouse: %1).").arg(nome);
             print("SOLTAR: fora — " + mensagem);
             return false;
         }
@@ -468,7 +469,7 @@ MouseArea {
         if (pos.pai === obj.parent) {
             var agora = visualAtualDe(obj);
             if (pos.indice === agora || pos.indice === agora + 1) {
-                mensagem = "Sem mudança: já está aí.";
+                mensagem = Idioma.tr("Sem mudança: já está aí.");
                 print("SOLTAR: sem mudança");
                 return true;
             }
@@ -482,7 +483,7 @@ MouseArea {
         var partes = r.split("|");
         mostrarEscolhido(null);
         chaveSel = "";
-        mensagem = partes[2] + " (movido)";
+        mensagem = Idioma.tr("%1 (movido)").arg(partes[2]);
         return true;
     }
 

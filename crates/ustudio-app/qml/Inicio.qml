@@ -127,7 +127,7 @@ Rectangle {
 
     function abrirRecente(caminho, existe) {
         if (!existe) {
-            erro = "pasta não encontrada: " + caminho + " (apagada ou movida)";
+            erro = Idioma.tr("pasta não encontrada: %1 (apagada ou movida)").arg(caminho);
             return;
         }
         var r = ponte.abrir_projeto(caminho);
@@ -146,7 +146,7 @@ Rectangle {
         var hoje = new Date();
         var ontem = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1);
         if (d.toDateString() === hoje.toDateString())
-            return "hoje " + Qt.formatTime(d, "hh:mm");
+            return Idioma.tr("hoje %1").arg(Qt.formatTime(d, "hh:mm"));
         if (d.toDateString() === ontem.toDateString()) return "ontem";
         return Qt.formatDate(d, "dd/MM/yyyy");
     }
@@ -612,7 +612,7 @@ Rectangle {
                 objectName: "erroInicio"
                 visible: erro !== ""
                 width: parent.width
-                text: erro
+                text: Idioma.msg(erro)
                 color: estilo.estadoCritico
                 wrapMode: Text.Wrap
             }

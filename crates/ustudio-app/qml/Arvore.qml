@@ -216,7 +216,7 @@ Column {
         }
         var partes = r.split("|");
         camada.pendente = partes[1];
-        camada.mensagem = partes[2] + " (movido)";
+        camada.mensagem = Idioma.tr("%1 (movido)").arg(partes[2]);
         return true;
     }
 
@@ -254,7 +254,7 @@ Column {
                     verticalCenter: parent.verticalCenter
                 }
                 text: partes[0].indexOf("(sem id)") >= 0 || partes.length < 2
-                      ? partes[0] : partes[0] + " · " + partes[1]
+                      ? Idioma.msg(partes[0]) : partes[0] + " · " + partes[1]
                 color: estilo.texto
                 elide: Text.ElideRight
             }

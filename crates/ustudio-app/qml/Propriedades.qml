@@ -489,7 +489,7 @@ Column {
         if (!ponte || chave === "" || typeof ponte.codigo_ler !== "function") return "";
         var texto = ponte.codigo_ler();
         var n = ponte.codigo_linha(chave);
-        if (texto.indexOf("erro: ") === 0 || n < 1) return "Fora da página atual.";
+        if (texto.indexOf("erro: ") === 0 || n < 1) return Idioma.tr("Fora da página atual.");
         var linhasTexto = texto.split("\n");
         var saida = [];
         var nivel = 0;
@@ -706,9 +706,9 @@ Column {
         delegate: Secao {
             id: secaoAtual
             width: painel.width
-            // Seções do catálogo no idioma da interface ("Propriedades do X" à parte).
-            titulo: modelData.indexOf("Propriedades do ") === 0
-                    ? Idioma.tr("Propriedades do ") + modelData.slice(16) : Idioma.tr(modelData)
+            // Seções do catálogo no idioma da interface; "Propriedades do X"
+            // (componente da pessoa) vai pelo molde "Propriedades do {}".
+            titulo: Idioma.msg(modelData)
             aberto: modelData !== "Avançado"
             property var daSecao: painel.linhasDaSecao(painel.todas, modelData, painel.busca)
             visible: daSecao.length > 0
@@ -764,7 +764,7 @@ Column {
     Dados {
         width: painel.width
         visible: painel.temSelecao && painel.aba === "propriedades" && painel.busca === ""
-                 && (ehLista || lembravel !== null || buscavel !== null || enviavel)
+                 && (ehLista || lembravel !== null || buscavel !== null || enviavel || escutavel || sensores.length > 0)
         ponte: painel.ponte
         chave: painel.selecao
         tipo: painel.tipoSel
@@ -1413,7 +1413,7 @@ Column {
                     corTexto: estilo.elo
                     onClicked: {
                         var lista = opcoesDd.itens.slice();
-                        lista.push("Opção " + (lista.length + 1));
+                        lista.push(Idioma.tr("Opção %1").arg(lista.length + 1));
                         opcoesDd.gravar(lista);
                     }
                 }

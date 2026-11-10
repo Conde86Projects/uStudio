@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 import Lomiri.Components 1.3
 
 // Padrões (T3.10): duas verificações num painel. "Esta página" traz os
@@ -68,14 +69,14 @@ Column {
 
     // ── Esta página ─────────────────────────────────────────────────────
     Subtitulo {
-        titulo: "Esta página"
-        explicacao: "Medidas, fontes e cores fora do padrão do Ubuntu Touch."
+        titulo: Idioma.tr("Esta página")
+        explicacao: Idioma.tr("Medidas, fontes e cores fora do padrão do Ubuntu Touch.")
     }
 
     Text {
         width: padroes.width
         visible: padroes.erro(padroes.chaveAtual()) !== ""
-        text: padroes.erro(padroes.chaveAtual())
+        text: Idioma.msg(padroes.erro(padroes.chaveAtual()))
         wrapMode: Text.WordWrap
         color: estilo.estadoCritico
     }
@@ -83,7 +84,7 @@ Column {
     Tudo {
         visible: padroes.erro(padroes.chaveAtual()) === ""
                  && padroes.avisos(padroes.chaveAtual()).length === 0
-        texto: "Nada fora do padrão nesta página."
+        texto: Idioma.tr("Nada fora do padrão nesta página.")
     }
 
     Repeater {
@@ -94,7 +95,7 @@ Column {
                 width: parent.width
                 spacing: 4
                 BotaoPlano {
-                    text: "Ver"
+                    text: Idioma.tr("Ver")
                     onClicked: {
                         print("PADRÕES: ver " + modelData.chave);
                         if (camada) camada.selecionar(modelData.chave);
@@ -102,17 +103,17 @@ Column {
                 }
                 BotaoPlano {
                     visible: modelData.fix === "1"
-                    text: "Corrigir"
+                    text: Idioma.tr("Corrigir")
                     primario: true
                     onClicked: padroes.corrigir(modelData.chave, modelData.regra)
                 }
                 BotaoPlano {
-                    text: "Por quê?"
+                    text: Idioma.tr("Por quê?")
                     corTexto: estilo.elo
                     onClicked: { if (camada) camada.mensagem = modelData.mais; }
                 }
                 BotaoPlano {
-                    text: "Ignorar aqui"
+                    text: Idioma.tr("Ignorar aqui")
                     corTexto: estilo.textoSecundario
                     onClicked: padroes.ignorar(modelData.chave, modelData.regra)
                 }
@@ -122,13 +123,13 @@ Column {
 
     // ── Loja (OpenStore) ────────────────────────────────────────────────
     Subtitulo {
-        titulo: "Loja (OpenStore)"
-        explicacao: "O que a OpenStore exige para publicar: manifesto, app-id nome.autor, metadados, apparmor, atalho .desktop e ícone."
+        titulo: Idioma.tr("Loja (OpenStore)")
+        explicacao: Idioma.tr("O que a OpenStore exige para publicar: manifesto, app-id nome.autor, metadados, apparmor, atalho .desktop e ícone.")
     }
 
     Tudo {
         visible: padroes.avisosLoja(padroes.chaveAtual()).length === 0
-        texto: "Pronto para a loja: passa nas 7 regras da OpenStore."
+        texto: Idioma.tr("Pronto para a loja: passa nas 7 regras da OpenStore.")
     }
 
     Repeater {
@@ -137,11 +138,70 @@ Column {
             onde: modelData.onde
             mensagem: modelData.mensagem
             BotaoPlano {
-                text: "Por quê?"
+                text: Idioma.tr("Por quê?")
                 corTexto: estilo.elo
                 onClicked: { if (camada) camada.mensagem = modelData.mais; }
             }
         }
+    }
+
+    // Gerar os manifestos (manifest.json, .apparmor, .desktop) na raiz do
+    // projeto: valida tudo antes e só grava se estiver certo.
+    property bool gerando: false
+    BotaoPlano {
+        objectName: "gerarManifestos"
+        visible: !padroes.gerando
+        text: Idioma.tr("Gerar manifestos…")
+        onClicked: padroes.gerando = true
+    }
+    Column {
+        visible: padroes.gerando
+        width: padroes.width
+        spacing: 4
+        Text {
+            width: parent.width
+            text: Idioma.tr("Grava manifest.json, <app-id>.apparmor e <app-id>.desktop na raiz do projeto (por cima dos que existirem).")
+            color: estilo.textoApagado
+            font.pixelSize: estilo.tamanhoMiudo
+            wrapMode: Text.WordWrap
+        }
+        CampoTexto { id: mAppId; objectName: "manifestoAppId"; width: parent.width; exemplo: Idioma.tr("app-id (meuapp.meuautor)") }
+        CampoTexto { id: mNome; objectName: "manifestoNome"; width: parent.width; exemplo: Idioma.tr("nome do app") }
+        CampoTexto { id: mDescricao; objectName: "manifestoDescricao"; width: parent.width; exemplo: Idioma.tr("descrição em uma frase") }
+        CampoTexto { id: mVersao; objectName: "manifestoVersao"; width: parent.width; text: "1.0.0"; exemplo: "1.0.0" }
+        CampoTexto { id: mMantenedor; objectName: "manifestoMantenedor"; width: parent.width; exemplo: Idioma.tr("Nome <email>") }
+        Escolha {
+            id: mFramework
+            width: parent.width
+            valor: "ubuntu-sdk-20.04.1"
+            opcoes: [{ valor: "ubuntu-sdk-20.04.1", nome: "UT 20.04" }, { valor: "ubuntu-touch-24.04-1.x", nome: "UT 24.04" }]
+            onEscolhido: mFramework.valor = valor
+        }
+        Row {
+            spacing: 6
+            BotaoPlano {
+                objectName: "manifestoGerar"
+                primario: true
+                text: Idioma.tr("Gerar")
+                onClicked: padroes.gerarManifestos()
+            }
+            BotaoPlano {
+                text: Idioma.tr("Cancelar")
+                onClicked: padroes.gerando = false
+            }
+        }
+    }
+    function gerarManifestos() {
+        var r = String(ponte.gerar_manifestos(mAppId.text.trim(), mNome.text.trim(), mDescricao.text.trim(),
+                                              mVersao.text.trim(), mMantenedor.text.trim(), mFramework.valor));
+        print("PADRÕES: manifestos " + r);
+        if (r.indexOf("ok|") !== 0) {
+            if (camada) camada.mensagem = r;
+            return;
+        }
+        if (camada) camada.mensagem = Idioma.tr("Manifestos gravados: %1.").arg(r.slice(3).split(",").join(", "));
+        padroes.gerando = false;
+        giro++;   // relê as regras da loja
     }
 
     // Versão + giro: recarrega a cada edição e a cada ignorar.
@@ -240,7 +300,7 @@ Column {
             }
             Text {
                 width: parent.width
-                text: cartao.mensagem
+                text: Idioma.msg(cartao.mensagem)
                 color: estilo.texto
                 wrapMode: Text.WordWrap
             }
