@@ -372,12 +372,27 @@ fn versao_de_bin(bin: &str) -> Option<String> {
     if !saida.status.success() {
         return None;
     }
-    let texto = String::from_utf8_lossy(&saida.stdout);
-    texto
+    linha_versao(
+        &String::from_utf8_lossy(&saida.stdout),
+        &String::from_utf8_lossy(&saida.stderr),
+    )
+}
+
+/// Linha da versão: a primeira com número `X.Y`, senão a primeira não vazia.
+/// Olha o stderr também: o clickable escreve a versão lá, e o snap dele
+/// pode pôr avisos de conexão antes no stdout.
+fn linha_versao(stdout: &str, stderr: &str) -> Option<String> {
+    let linhas: Vec<String> = stdout
         .lines()
-        .next()
+        .chain(stderr.lines())
         .map(|l| sem_ansi(l).trim().to_string())
         .filter(|l| !l.is_empty())
+        .collect();
+    linhas
+        .iter()
+        .find(|l| versao_de(l).is_some())
+        .or(linhas.first())
+        .cloned()
 }
 
 /// Tira sequências ANSI (`clickable --version` colore a saída).
@@ -521,6 +536,24 @@ mod tests {
             versao_de("QEMU emulator version 9.2.0 (Debian 1:9.2.0+ds-1)"),
             Some((9, 2, 0))
         );
+    }
+
+    /// O clickable escreve a versão (colorida) no stderr; o snap avisa antes.
+    #[test]
+    fn versao_no_stderr_e_depois_de_avisos() {
+        assert_eq!(
+            linha_versao("", "\u{1b}[92mclickable 8.10.0\u{1b}[0m\nlatest!"),
+            Some("clickable 8.10.0".to_string())
+        );
+        assert_eq!(
+            linha_versao("Missing connection(s). You can add\n", "clickable 8.10.0\n"),
+            Some("clickable 8.10.0".to_string())
+        );
+        assert_eq!(
+            linha_versao("git version 2.43.0\n", "aviso 1.2"),
+            Some("git version 2.43.0".to_string())
+        );
+        assert_eq!(linha_versao("", ""), None);
     }
 
     /// Versão curta e texto sem número.
