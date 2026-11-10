@@ -1424,7 +1424,11 @@ Window {
         ponte: ponte
         lista: lista
         camada: camada
-        onCriado: telaInicio.fechar()
+        onCriado: {
+            // O canvas abre no aparelho escolhido em "Visualizar em".
+            janela.aparelhoCanvas = novo.aparelho;
+            telaInicio.fechar();
+        }
     }
 
     PonteDispositivos {

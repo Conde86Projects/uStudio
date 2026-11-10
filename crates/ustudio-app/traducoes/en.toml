@@ -1402,7 +1402,7 @@
 "{} só entra em {}" = "{} only goes in {}"
 "{} vazio: escolha um valor da lista" = "{} empty: pick a value from the list"
 "~/uStudio" = "~/uStudio"
-"~/uStudio/MeuApp" = "~/uStudio/MyApp"
+"~/uStudio/meuapp" = "~/uStudio/myapp"
 "À direita" = "Right"
 "À esquerda" = "Left"
 "Área de dispensa" = "Dismiss area"

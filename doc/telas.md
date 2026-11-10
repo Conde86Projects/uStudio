@@ -110,7 +110,7 @@ Abrir um recente ou criar um projeto funciona também com o app aberto puro (sem
 │  └──────────┘                             │
 │ Começar com      [App vazio|Login|Lista|Abas] │
 │ Visualizar em    [Fairphone 5      ▾] │  ← perfis de dispositivos.md
-│ Pasta            [~/uStudio/MeuApp ] 📁│
+│ Pasta            [~/uStudio/meuapp ] 📁│
 │               [Cancelar]  [Criar]     │
 └───────────────────────────────────────┘
 ```
@@ -121,7 +121,8 @@ Abrir um recente ou criar um projeto funciona também com o app aberto puro (sem
 | App ID | Valida o formato `nome.autor` (minúsculas, sem espaços), como exige o clickable | — |
 | Versão do UT | Define os imports e o `framework` escritos no projeto novo; componentes indisponíveis somem da paleta | — |
 | Tema | Ambiance (claro) ou SuruDark (escuro), com uma prévia ao lado feita com os componentes Lomiri de verdade (rótulo, campo e botão) no tema escolhido, e a dica de que dá para trocar depois no menu de tema da barra do canvas (T3.6) | — |
-| Visualizar em | Perfil do canvas; avisa se o aparelho não roda a versão escolhida (ex.: Volla 22 só tem 20.04) | — |
+| Visualizar em | Aparelho da moldura: o canvas abre o projeto novo já nele; avisa se o aparelho não roda a versão escolhida (ex.: Volla 22 só tem 20.04) | — |
+| Pasta | Acompanha o nome do app (`Meu Novo App` vira `~/uStudio/meunovoapp`) até você editar o campo; pasta que já tem arquivos é recusada, nada é sobrescrito | — |
 | Criar | `ustudio new`: escreve um projeto clickable comum na pasta + abre | T3 (página inicial selecionada) |
 | Cancelar | Fecha | tela anterior |
 

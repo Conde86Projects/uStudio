@@ -26,6 +26,8 @@ Dialogo {
     property string modelo: "vazio"
     property string erro: ""
     property bool appIdManual: false
+    // A pasta acompanha o nome até a pessoa mexer nela.
+    property bool pastaManual: false
     property bool gerando: false
     // O projeto foi criado e já está no canvas (o Início sai da frente).
     signal criado()
@@ -34,7 +36,8 @@ Dialogo {
         modelo = qual || "vazio";
         erro = "";
         appIdManual = false;
-        if (pasta.text === "") pasta.text = "~/uStudio/" + (nome.text === "" ? "MeuApp" : nome.text);
+        pastaManual = false;
+        gerarAppId();
         visible = true;
     }
 
@@ -43,10 +46,11 @@ Dialogo {
     }
 
     function gerarAppId() {
-        if (appIdManual) return;
         var base = nome.text.toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (base === "") base = "meuapp";
         gerando = true;
-        appId.text = (base === "" ? "meuapp" : base) + ".seunome";
+        if (!appIdManual) appId.text = base + ".seunome";
+        if (!pastaManual) pasta.text = "~/uStudio/" + base;
         gerando = false;
     }
 
@@ -200,7 +204,8 @@ Dialogo {
     CampoTexto {
         id: pasta
         width: parent.width
-        exemplo: Idioma.tr("~/uStudio/MeuApp")
+        exemplo: Idioma.tr("~/uStudio/meuapp")
+        onTextChanged: if (!gerando) pastaManual = true
     }
 
     Text {
