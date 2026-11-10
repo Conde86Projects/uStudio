@@ -18,6 +18,7 @@ pub mod estilo;
 pub mod localidade;
 pub mod recentes;
 mod ponte_amb;
+mod ponte_idioma;
 mod ponte_inicio;
 mod ponte_conf;
 mod ponte_cons;
@@ -146,6 +147,12 @@ fn escala_do_xft(recursos: &str) -> Option<String> {
 
 fn main() {
     ajustar_moldura();
+    // Idioma da interface: o das Configurações, ou o do sistema (`auto`).
+    let cfg = crate::configuracao::carregar().unwrap_or_default();
+    let _ = crate::localidade::ativar_idioma(crate::localidade::idioma_efetivo(
+        &cfg.idioma,
+        crate::localidade::idioma_do_ambiente(),
+    ));
     // Sem o catálogo, a Paleta fica vazia e o painel não monta: avisa já.
     let catalogo = crate::stage::catalogo();
     if !catalogo.is_dir() {

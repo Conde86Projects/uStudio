@@ -1,11 +1,12 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 
 // Seção "Fonte do projeto" do painel Propriedades: numa peça de texto,
 // escolhe uma fonte .ttf/.otf da pasta assets/. O uStudio carrega a fonte
 // na página e grava `font.family` na peça.
 Secao {
     id: fonte
-    titulo: "Fonte do projeto"
+    titulo: Idioma.tr("Fonte do projeto")
     property var ponte: null
     property string chave: ""
     property string tipo: ""
@@ -54,14 +55,14 @@ Secao {
             visible: fonte.arquivos.length > 0
             width: parent.width
             valor: ""
-            vazio: "escolha uma fonte"
+            vazio: Idioma.tr("escolha uma fonte")
             opcoes: fonte.arquivos.map(function (a) { return { valor: a, nome: a, amostra: "" }; })
             onEscolhido: fonte.usar(valor)
         }
         Text {
             visible: fonte.arquivos.length === 0
             width: parent.width
-            text: "Ponha um arquivo .ttf ou .otf na pasta assets do projeto para usar aqui."
+            text: Idioma.tr("Ponha um arquivo .ttf ou .otf na pasta assets do projeto para usar aqui.")
             color: estilo.textoApagado
             font.pixelSize: estilo.tamanhoMiudo
             wrapMode: Text.WordWrap

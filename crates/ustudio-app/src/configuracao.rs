@@ -44,7 +44,8 @@ impl Default for Configuracao {
     fn default() -> Self {
         Self {
             pasta_projetos: "~/uStudio".to_string(),
-            idioma: "pt-BR".to_string(),
+            // `auto`: o idioma do sistema (português ou inglês).
+            idioma: "auto".to_string(),
             tema: "escuro".to_string(),
             unidade: "gu".to_string(),
             etiquetas: true,
@@ -83,6 +84,16 @@ pub const CHAVES: &[&str] = &[
 
 /// Faixa das larguras das colunas do Designer (px).
 pub const FAIXA_COLUNA: std::ops::RangeInclusive<u32> = 200..=900;
+
+/// Argumentos para reabrir o uStudio (troca de idioma): o projeto aberto,
+/// se houver; senão os da abertura sem as opções `--…` (de teste e captura).
+#[must_use]
+pub fn argumentos_ao_reabrir(atuais: &[String], projeto_aberto: Option<&str>) -> Vec<String> {
+    match projeto_aberto {
+        Some(raiz) => vec![raiz.to_string()],
+        None => atuais.iter().filter(|a| !a.starts_with("--")).cloned().collect(),
+    }
+}
 
 /// Caminho do arquivo (`~/.config/ustudio/config.toml`).
 pub fn caminho() -> Result<PathBuf, String> {
@@ -209,7 +220,7 @@ pub fn definir(cfg: &mut Configuracao, chave: &str, valor: &str) -> Result<(), S
             cfg.pasta_projetos = valor.trim().to_string();
         }
         "idioma" => {
-            if !crate::localidade::disponiveis().contains(&valor) {
+            if valor != "auto" && !crate::localidade::disponiveis().contains(&valor) {
                 return Err(crate::localidade::erro_desconhecido(valor));
             }
             cfg.idioma = valor.to_string();
@@ -375,6 +386,23 @@ pub fn salvar(cfg: &Configuracao) -> Result<(), String> {
 
 #[cfg(test)]
 mod testes {
+    /// "Reabrir agora" (troca de idioma): reabre no projeto aberto; sem
+    /// projeto, com os argumentos da abertura, sem os de teste (`--captura`,
+    /// `--tamanho`…), que fechariam o app de novo.
+    #[test]
+    fn argumentos_para_reabrir() {
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            argumentos_ao_reabrir(&args(&["poc/sample", "--captura=x.png"]), Some("/home/a/MeuApp")),
+            args(&["/home/a/MeuApp"])
+        );
+        assert_eq!(
+            argumentos_ao_reabrir(&args(&["/p/App", "--tamanho=800x600", "--tela=cores"]), None),
+            args(&["/p/App"])
+        );
+        assert!(argumentos_ao_reabrir(&args(&[]), None).is_empty());
+    }
+
     use super::*;
 
     /// T7: o padrão segue a spec (pt-BR, gu, virgl, all).
@@ -382,7 +410,11 @@ mod testes {
     fn padrao_da_spec() {
         let cfg = Configuracao::default();
         assert_eq!(cfg.pasta_projetos, "~/uStudio");
-        assert_eq!(cfg.idioma, "pt-BR");
+        assert_eq!(cfg.idioma, "auto", "segue o idioma do sistema");
+        let mut outra = Configuracao::default();
+        definir(&mut outra, "idioma", "auto").expect("auto vale");
+        definir(&mut outra, "idioma", "en").expect("en vale");
+        assert!(definir(&mut outra, "idioma", "fr").is_err());
         assert_eq!(cfg.tema, "escuro");
         assert_eq!(cfg.unidade, "gu");
         assert!(cfg.etiquetas && cfg.salvar_auto && cfg.desligar_vms);

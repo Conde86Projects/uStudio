@@ -7,7 +7,7 @@ import com.ustudio.app 1.0
 // gravam ao parar de digitar ou no Enter.
 Dialogo {
     id: ajustes
-    titulo: "Configurações"
+    titulo: Idioma.tr("Configurações")
     largura: 520
     onPedeFechar: fechar()
 
@@ -99,25 +99,46 @@ Dialogo {
         }
     }
 
-    Grupo { text: "Geral" }
-    Text { text: "Pasta dos projetos"; color: estilo.textoSecundario }
+    Grupo { text: Idioma.tr("Geral") }
+    Text { text: Idioma.tr("Pasta dos projetos"); color: estilo.textoSecundario }
     CampoTexto {
         width: parent.width
         text: pastaProjetos
-        exemplo: "~/uStudio"
+        exemplo: Idioma.tr("~/uStudio")
         onAccepted: definir("pasta_projetos", text)
         onParou: definir("pasta_projetos", text)
     }
-    Text { text: "Idioma"; color: estilo.textoSecundario }
+    Text { text: Idioma.tr("Idioma"); color: estilo.textoSecundario }
     Escolha {
+        objectName: "escolhaIdioma"
         width: parent.width
         valor: idioma
-        opcoes: [{ valor: "pt-BR", nome: "Português" }, { valor: "en", nome: "English" }]
+        opcoes: [{ valor: "auto", nome: Idioma.tr("Automático (do sistema)") },
+                 { valor: "pt-BR", nome: "Português" }, { valor: "en", nome: "English" }]
         // M26.2: só assume a seleção se a troca reestagiou (`erro === ""`);
         // em falha o `definir` já recarregou o idioma do disco.
-        onEscolhido: { definir("idioma", valor); if (erro === "") idioma = valor; }
+        onEscolhido: {
+            definir("idioma", valor);
+            if (erro === "") {
+                idioma = valor;
+                ajustes.idiomaMexido = true;
+            }
+        }
     }
-    Text { text: "Tema do uStudio"; color: estilo.textoSecundario }
+    // O idioma vale ao reabrir: com a troca, o botão reabre na hora (no
+    // mesmo projeto; cada edição já está gravada no arquivo).
+    property bool idiomaMexido: false
+    // Pede a quem abriu a tela (main) para fechar este uStudio: o novo já
+    // foi aberto pela ponte.
+    signal reabrirPedido()
+    Text {
+        width: parent.width
+        text: Idioma.tr("O idioma muda ao reabrir o uStudio.")
+        color: estilo.textoApagado
+        font.pixelSize: estilo.tamanhoMiudo
+        wrapMode: Text.WordWrap
+    }
+    Text { text: Idioma.tr("Tema do uStudio"); color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: tema
@@ -127,13 +148,13 @@ Dialogo {
     Text {
         visible: tema === "claro"
         width: parent.width
-        text: "A interface clara chega numa próxima etapa; por enquanto o uStudio segue escuro."
+        text: Idioma.tr("A interface clara chega numa próxima etapa; por enquanto o uStudio segue escuro.")
         color: estilo.textoSecundario
         wrapMode: Text.Wrap
     }
 
-    Grupo { text: "Designer" }
-    Text { text: "Unidade"; color: estilo.textoSecundario }
+    Grupo { text: Idioma.tr("Designer") }
+    Text { text: Idioma.tr("Unidade"); color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: unidade
@@ -141,22 +162,22 @@ Dialogo {
         onEscolhido: { definir("unidade", valor); unidade = valor; }
     }
     Marcador {
-        text: "Mostrar etiquetas id · Tipo"
+        text: Idioma.tr("Mostrar etiquetas id · Tipo")
         marcado: etiquetas
         onAlternado: { definir("etiquetas", marcado ? "true" : "false"); etiquetas = marcado; }
     }
     Marcador {
-        text: "Salvar automático"
+        text: Idioma.tr("Salvar automático")
         marcado: salvarAuto
         onAlternado: { definir("salvar_auto", marcado ? "true" : "false"); salvarAuto = marcado; }
     }
 
-    Grupo { text: "Emulador" }
-    Text { text: "Pasta das imagens"; color: estilo.textoSecundario }
+    Grupo { text: Idioma.tr("Emulador") }
+    Text { text: Idioma.tr("Pasta das imagens"); color: estilo.textoSecundario }
     CampoTexto {
         width: parent.width
         text: pastaImagens
-        exemplo: "vazio = pasta padrão"
+        exemplo: Idioma.tr("vazio = pasta padrão")
         onAccepted: definir("pasta_imagens", text)
         onParou: definir("pasta_imagens", text)
     }
@@ -164,7 +185,7 @@ Dialogo {
         spacing: 16
         Column {
             spacing: 4
-            Text { text: "RAM (MB)"; color: estilo.textoSecundario }
+            Text { text: Idioma.tr("RAM (MB)"); color: estilo.textoSecundario }
             CampoTexto {
                 objectName: "ajusteRam"
                 width: 110
@@ -176,7 +197,7 @@ Dialogo {
         }
         Column {
             spacing: 4
-            Text { text: "CPUs"; color: estilo.textoSecundario }
+            Text { text: Idioma.tr("CPUs"); color: estilo.textoSecundario }
             CampoTexto {
                 width: 80
                 text: cpusPadrao
@@ -186,7 +207,7 @@ Dialogo {
             }
         }
     }
-    Text { text: "GPU"; color: estilo.textoSecundario }
+    Text { text: Idioma.tr("GPU"); color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: gpu
@@ -194,21 +215,21 @@ Dialogo {
         onEscolhido: { definir("gpu", valor); gpu = valor; }
     }
     Marcador {
-        text: "Desligar VMs ao sair"
+        text: Idioma.tr("Desligar VMs ao sair")
         marcado: desligarVms
         onAlternado: { definir("desligar_vms", marcado ? "true" : "false"); desligarVms = marcado; }
     }
 
-    Grupo { text: "Build" }
-    Text { text: "Clickable"; color: estilo.textoSecundario }
+    Grupo { text: Idioma.tr("Build") }
+    Text { text: Idioma.tr("Clickable"); color: estilo.textoSecundario }
     CampoTexto {
         width: parent.width
         text: clickable
-        exemplo: "clickable"
+        exemplo: Idioma.tr("clickable")
         onAccepted: definir("clickable", text)
         onParou: definir("clickable", text)
     }
-    Text { text: "Arquitetura"; color: estilo.textoSecundario }
+    Text { text: Idioma.tr("Arquitetura"); color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: arch
@@ -216,9 +237,9 @@ Dialogo {
         onEscolhido: { definir("arch", valor); arch = valor; }
     }
 
-    Grupo { text: "Ambiente" }
+    Grupo { text: Idioma.tr("Ambiente") }
     BotaoPlano {
-        text: "Verificar ambiente"
+        text: Idioma.tr("Verificar ambiente")
         onClicked: {
             if (ambiente) {
                 ajustes.fechar();
@@ -235,10 +256,21 @@ Dialogo {
         width: parent.width
     }
 
+    // "Reabrir agora" à esquerda do Fechar, só depois de trocar o idioma.
     acoes: [
         BotaoPlano {
-            text: "Fechar"
+            objectName: "reabrirIdioma"
+            visible: ajustes.idiomaMexido
             primario: true
+            text: Idioma.tr("Reabrir agora")
+            onClicked: {
+                var r = ponte.reabrir();
+                if (r === "ok") ajustes.reabrirPedido(); else erro = r;
+            }
+        },
+        BotaoPlano {
+            text: Idioma.tr("Fechar")
+            primario: !ajustes.idiomaMexido
             onClicked: ajustes.fechar()
         }
     ]

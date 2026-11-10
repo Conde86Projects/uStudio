@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 
 // Escolha entre opções (versão do UT, tema, aparelho…): botões planos lado
 // a lado que quebram linha; a escolhida fica com borda e texto em laranja.
@@ -29,7 +30,7 @@ Flow {
             Text {
                 id: nomeOpcao
                 anchors.centerIn: parent
-                text: modelData.nome
+                text: Idioma.tr(modelData.nome)
                 color: parent.ativa ? estilo.textoForte : estilo.texto
             }
             MouseArea {

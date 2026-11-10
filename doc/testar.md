@@ -16,11 +16,15 @@ numa sessão gráfica normal: o Lomiri desenha as peças com OpenGL (veja
 **Pelo pacote `.deb`** (o jeito mais fácil):
 
 ```bash
-sudo apt install ./ustudio_0.1.0_amd64.deb
+sudo apt install ./ustudio_0.1.1_amd64.deb
 ```
 
 O `apt` instala junto o que falta (Qt 5 e o Lomiri). Depois, abra
 **uStudio** no menu de apps, ou rode `ustudio-app` no terminal.
+
+O uStudio abre no idioma do sistema: português num computador em
+português, inglês nos outros. Para trocar (vale mesmo com o sistema em
+outro idioma): ⚙ Configurações › Idioma e clique em **Reabrir agora**.
 
 **Pelo código** (para quem quer a versão mais nova): veja "Como clonar e
 rodar" no [README](../README.md).
@@ -79,7 +83,7 @@ session: Lomiri draws its components with OpenGL only (see
 [known limitations](limitacoes.md), in Portuguese).
 
 ```bash
-sudo apt install ./ustudio_0.1.0_amd64.deb
+sudo apt install ./ustudio_0.1.1_amd64.deb
 ```
 
 `apt` pulls in Qt 5 and Lomiri. Then open **uStudio** from the app menu,
@@ -96,7 +100,14 @@ with Ctrl+Z → create, rename, duplicate, mark as start (⌂) and delete
 pages → create a component and drag it from Palette › My components →
 "Remember the text when the app reopens" on a text field → give a piece a
 state and animate it → switch light/dark in ◐ Theme → ▶ Run and ▣ Package
-(needs clickable). The interface is in Portuguese for now.
+(needs clickable).
+
+The interface follows your system language: English, or Portuguese on a
+Portuguese system. To pick one yourself (even if your system is in another
+language): ⚙ Settings › Language, then click **Reopen now**. Some screens and messages are still only in Portuguese; see
+[known limitations](limitacoes.md). Translations live in
+`crates/ustudio-app/traducoes/en.toml` (Portuguese text = English text):
+fixes are welcome as issues or merge requests.
 
 ## 3. Report a problem
 

@@ -47,7 +47,7 @@ Column {
 
     Text {
         visible: comTitulo
-        text: "Páginas"
+        text: Idioma.tr("Páginas")
         font.bold: true
         color: estilo.textoForte
     }
@@ -57,14 +57,14 @@ Column {
         spacing: 2
         BotaoPlano {
             objectName: "abaPaginas"
-            text: "Páginas"
+            text: Idioma.tr("Páginas")
             corTexto: paginas.emComponentes ? estilo.textoSecundario : estilo.acento
             font.bold: !paginas.emComponentes
             onClicked: { paginas.emComponentes = false; paginas.erro = ""; }
         }
         BotaoPlano {
             objectName: "abaComponentes"
-            text: "Componentes"
+            text: Idioma.tr("Componentes")
             corTexto: paginas.emComponentes ? estilo.acento : estilo.textoSecundario
             font.bold: paginas.emComponentes
             onClicked: { paginas.emComponentes = true; paginas.erro = ""; paginas.atualizarComp(); }
@@ -76,7 +76,7 @@ Column {
         objectName: "ajudaComponentes"
         visible: paginas.emComponentes
         width: parent.width
-        text: "Peça sua, montada uma vez e usada em várias páginas. Clique no nome para montar o conteúdo; para usar, arraste da Paleta › Meus componentes."
+        text: Idioma.tr("Peça sua, montada uma vez e usada em várias páginas. Clique no nome para montar o conteúdo; para usar, arraste da Paleta › Meus componentes.")
         color: estilo.textoSecundario
         font.pixelSize: estilo.tamanhoMiudo
         wrapMode: Text.WordWrap
@@ -113,7 +113,7 @@ Column {
                     verticalCenter: parent.verticalCenter
                 }
                 visible: novaNome.text === "" && !novaNome.activeFocus
-                text: paginas.emComponentes ? "novo componente" : "nova página"
+                text: paginas.emComponentes ? Idioma.tr("novo componente") : Idioma.tr("nova página")
                 color: estilo.textoApagado
             }
         }
@@ -229,7 +229,7 @@ Column {
                 width: 28
                 height: 26
                 text: "⧉"
-                dica: "Duplicar página"
+                dica: Idioma.tr("Duplicar página")
                 dicaEsquerda: true
                 corTexto: estilo.textoSecundario
                 onClicked: {
@@ -249,7 +249,7 @@ Column {
                 objectName: "inicial:" + nome
                 // A inicial fica laranja; nas outras, o ⌂ marca.
                 corTexto: nome === ponte.pagina_inicial ? estilo.acento : estilo.textoSecundario
-                dica: nome === ponte.pagina_inicial ? "Página inicial" : "Marcar como inicial"
+                dica: nome === ponte.pagina_inicial ? Idioma.tr("Página inicial") : Idioma.tr("Marcar como inicial")
                 dicaEsquerda: true
                 onClicked: {
                     var r = ponte.marcar_inicial(nome);
@@ -333,7 +333,7 @@ Column {
                 width: 28
                 height: 26
                 text: "✎"
-                dica: "Renomear componente"
+                dica: Idioma.tr("Renomear componente")
                 dicaEsquerda: true
                 corTexto: paginas.editando === nome ? estilo.acento : estilo.textoSecundario
                 onClicked: paginas.editando = (paginas.editando === nome) ? "" : nome
@@ -342,7 +342,7 @@ Column {
                 width: 28
                 height: 26
                 text: "⧉"
-                dica: "Duplicar componente"
+                dica: Idioma.tr("Duplicar componente")
                 dicaEsquerda: true
                 corTexto: estilo.textoSecundario
                 onClicked: {

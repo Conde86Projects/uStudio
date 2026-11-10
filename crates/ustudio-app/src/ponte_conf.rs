@@ -30,6 +30,11 @@ pub mod ponte_conf {
         /// Um campo (`valor`, `""` quando ausente, `"erro: …"` se falhar).
         #[qinvokable]
         fn valor(self: Pin<&mut Self>, chave: QString) -> QString;
+
+        /// Abre outro uStudio no mesmo projeto (para o idioma novo valer);
+        /// quem chama fecha este: `"ok"` ou `"erro: …"`.
+        #[qinvokable]
+        fn reabrir(self: Pin<&mut Self>) -> QString;
     }
 }
 
@@ -76,7 +81,9 @@ impl crate::ponte_conf::ponte_conf::PonteConfig {
         let chave = String::from(&chave);
         let valor = String::from(&valor);
         if chave == "idioma" {
-            if let Err(e) = crate::stage::trocar_idioma(&valor) {
+            let idioma =
+                crate::localidade::idioma_efetivo(&valor, crate::localidade::idioma_do_ambiente());
+            if let Err(e) = crate::stage::trocar_idioma(idioma) {
                 return QString::from(&format!("erro: {e}"));
             }
         }
@@ -89,6 +96,23 @@ impl crate::ponte_conf::ponte_conf::PonteConfig {
         }
         match crate::configuracao::salvar(&cfg) {
             Ok(()) => QString::from("ok"),
+            Err(e) => QString::from(&format!("erro: {e}")),
+        }
+    }
+
+    pub fn reabrir(self: Pin<&mut Self>) -> QString {
+        let projeto = crate::stage::PRONTO
+            .get()
+            .and_then(|m| m.lock().ok())
+            .and_then(|estado| estado.origem.parent().map(|r| r.display().to_string()));
+        let atuais: Vec<String> = std::env::args().skip(1).collect();
+        let args = crate::configuracao::argumentos_ao_reabrir(&atuais, projeto.as_deref());
+        let exe = match std::env::current_exe() {
+            Ok(exe) => exe,
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
+        match std::process::Command::new(exe).args(&args).spawn() {
+            Ok(_) => QString::from("ok"),
             Err(e) => QString::from(&format!("erro: {e}")),
         }
     }

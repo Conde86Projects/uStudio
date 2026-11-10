@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 import QtQuick.Controls 2.15 as QQC
 
 // Lista com o valor atual e um menu das opções (com amostra de cor).
@@ -50,8 +51,9 @@ Rectangle {
             rightMargin: 4
             verticalCenter: parent.verticalCenter
         }
-        text: seletor.escolhida ? seletor.escolhida.nome
-              : (seletor.valor !== "" ? seletor.nomear(seletor.valor) : seletor.vazio)
+        // Nomes de opção no idioma da interface (valor cru, como hex, passa intacto).
+        text: Idioma.tr(seletor.escolhida ? seletor.escolhida.nome
+              : (seletor.valor !== "" ? seletor.nomear(seletor.valor) : seletor.vazio))
         color: (seletor.escolhida || seletor.valor !== "") ? estilo.texto : estilo.textoApagado
         elide: Text.ElideRight
     }
@@ -108,7 +110,7 @@ Rectangle {
                         Text {
                             x: modelData.grupo ? 8 : (modelData.amostra !== "" ? 28 : 8)
                             anchors.verticalCenter: parent.verticalCenter
-                            text: modelData.grupo ? modelData.grupo : modelData.nome
+                            text: Idioma.tr(modelData.grupo ? modelData.grupo : modelData.nome)
                             color: modelData.grupo ? estilo.textoApagado : estilo.texto
                             font.pixelSize: modelData.grupo ? estilo.tamanhoMiudo : estilo.tamanhoMedio
                         }

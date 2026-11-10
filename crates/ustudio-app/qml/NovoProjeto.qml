@@ -11,7 +11,7 @@ Dialogo {
         id: estilo
     }
 
-    titulo: "Novo projeto"
+    titulo: Idioma.tr("Novo projeto")
     largura: 460
     onPedeFechar: fechar()
 
@@ -71,23 +71,23 @@ Dialogo {
         criado();
     }
 
-    Text { text: "Nome do app"; color: estilo.textoSecundario }
+    Text { text: Idioma.tr("Nome do app"); color: estilo.textoSecundario }
     CampoTexto {
         id: nome
         width: parent.width
-        exemplo: "MeuApp"
+        exemplo: Idioma.tr("MeuApp")
         onTextChanged: novo.gerarAppId()
     }
 
-    Text { text: "App ID"; color: estilo.textoSecundario }
+    Text { text: Idioma.tr("App ID"); color: estilo.textoSecundario }
     CampoTexto {
         id: appId
         width: parent.width
-        exemplo: "meuapp.seunome"
+        exemplo: Idioma.tr("meuapp.seunome")
         onTextChanged: if (!gerando) appIdManual = true
     }
 
-    Text { text: "Começar com"; color: estilo.textoSecundario }
+    Text { text: Idioma.tr("Começar com"); color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: novo.modelo
@@ -100,7 +100,7 @@ Dialogo {
         onEscolhido: novo.modelo = valor
     }
 
-    Text { text: "Versão do Ubuntu Touch"; color: estilo.textoSecundario }
+    Text { text: Idioma.tr("Versão do Ubuntu Touch"); color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: novo.ut
@@ -111,7 +111,7 @@ Dialogo {
         onEscolhido: novo.ut = valor
     }
 
-    Text { text: "Tema"; color: estilo.textoSecundario }
+    Text { text: Idioma.tr("Tema"); color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: novo.tema
@@ -147,7 +147,7 @@ Dialogo {
                     spacing: units.gu(1)
                     Label {
                         width: parent.width
-                        text: nome.text !== "" ? nome.text : "MeuApp"
+                        text: nome.text !== "" ? nome.text : Idioma.tr("MeuApp")
                         textSize: Label.Large
                         elide: Text.ElideRight
                     }
@@ -157,7 +157,7 @@ Dialogo {
                     }
                     Button {
                         width: parent.width
-                        text: "Entrar"
+                        text: Idioma.tr("Entrar")
                         color: previa.theme.palette.normal.positive
                     }
                 }
@@ -171,7 +171,7 @@ Dialogo {
             width: parent.width - previa.width - 12
             anchors.verticalCenter: parent.verticalCenter
             text: novo.tema === "Ambiance"
-                  ? "Ambiance: fundo claro, o tema padrão dos componentes Lomiri."
+                  ? Idioma.tr("Ambiance: fundo claro, o tema padrão dos componentes Lomiri.")
                     + "\n\nDá para trocar depois no menu ☀/☾ ao lado do aparelho, na barra do canvas."
                   : "SuruDark: fundo escuro, mais confortável à noite e em telas OLED."
                     + "\n\nDá para trocar depois no menu ☀/☾ ao lado do aparelho, na barra do canvas."
@@ -181,7 +181,7 @@ Dialogo {
         }
     }
 
-    Text { text: "Visualizar em"; color: estilo.textoSecundario }
+    Text { text: Idioma.tr("Visualizar em"); color: estilo.textoSecundario }
     Escolha {
         width: parent.width
         valor: novo.aparelho
@@ -196,11 +196,11 @@ Dialogo {
         onEscolhido: novo.aparelho = valor
     }
 
-    Text { text: "Pasta"; color: estilo.textoSecundario }
+    Text { text: Idioma.tr("Pasta"); color: estilo.textoSecundario }
     CampoTexto {
         id: pasta
         width: parent.width
-        exemplo: "~/uStudio/MeuApp"
+        exemplo: Idioma.tr("~/uStudio/MeuApp")
     }
 
     Text {
@@ -213,11 +213,11 @@ Dialogo {
 
     acoes: [
         BotaoPlano {
-            text: "Cancelar"
+            text: Idioma.tr("Cancelar")
             onClicked: novo.fechar()
         },
         BotaoPlano {
-            text: "Criar"
+            text: Idioma.tr("Criar")
             primario: true
             onClicked: novo.criar()
         }

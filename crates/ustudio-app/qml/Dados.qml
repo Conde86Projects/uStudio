@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 
 // Seção "Dados" do painel Propriedades: liga a peça selecionada a dados.
 // Numa ListView, os itens vêm de um arquivo de `assets/` (.json ou .xml);
@@ -6,7 +7,7 @@ import QtQuick 2.15
 // guardado no celular e volta quando o app reabre.
 Secao {
     id: dados
-    titulo: "Dados"
+    titulo: Idioma.tr("Dados")
     property var ponte: null
     // Peça selecionada: chave, tipo (`ListView`, `TextField`…) e id.
     property string chave: ""
@@ -185,7 +186,7 @@ Secao {
         // ── ListView: de onde vêm os itens ───────────────────────────
         Text {
             visible: dados.ehLista
-            text: "Itens da lista vêm de"
+            text: Idioma.tr("Itens da lista vêm de")
             color: estilo.textoSecundario
             font.pixelSize: estilo.tamanhoMiudo
         }
@@ -194,14 +195,14 @@ Secao {
             visible: dados.ehLista && dados.arquivos.length > 0
             width: parent.width
             valor: ""
-            vazio: "escolha um arquivo"
+            vazio: Idioma.tr("escolha um arquivo")
             opcoes: dados.arquivos.map(function (a) { return { valor: a, nome: a, amostra: "" }; })
             onEscolhido: dados.ligarLista(valor)
         }
         Text {
             visible: dados.ehLista && dados.arquivos.length === 0
             width: parent.width
-            text: "Ponha um arquivo .json ou .xml na pasta assets do projeto para listar aqui."
+            text: Idioma.tr("Ponha um arquivo .json ou .xml na pasta assets do projeto para listar aqui.")
             color: estilo.textoApagado
             font.pixelSize: estilo.tamanhoMiudo
             wrapMode: Text.WordWrap
@@ -211,7 +212,7 @@ Secao {
         Text {
             visible: dados.buscavel !== null
             width: parent.width
-            text: "Buscar da internet ao abrir a página"
+            text: Idioma.tr("Buscar da internet ao abrir a página")
             color: estilo.textoSecundario
             font.pixelSize: estilo.tamanhoMiudo
         }
@@ -229,7 +230,7 @@ Secao {
             BotaoPlano {
                 id: botaoBuscar
                 objectName: "dadosBuscar"
-                text: "Buscar"
+                text: Idioma.tr("Buscar")
                 height: endereco.height
                 onClicked: dados.buscar(endereco.text)
             }
@@ -239,7 +240,7 @@ Secao {
         Text {
             visible: dados.enviavel
             width: parent.width
-            text: "Ao clicar, enviar o texto de um campo quando houver conexão"
+            text: Idioma.tr("Ao clicar, enviar o texto de um campo quando houver conexão")
             color: estilo.textoSecundario
             font.pixelSize: estilo.tamanhoMiudo
             wrapMode: Text.WordWrap
@@ -255,7 +256,7 @@ Secao {
         Text {
             visible: dados.enviavel && dados.campos.length === 0
             width: parent.width
-            text: "A página não tem campo de texto com id para enviar."
+            text: Idioma.tr("A página não tem campo de texto com id para enviar.")
             color: estilo.textoApagado
             font.pixelSize: estilo.tamanhoMiudo
             wrapMode: Text.WordWrap
@@ -274,7 +275,7 @@ Secao {
             BotaoPlano {
                 id: botaoEnviar
                 objectName: "dadosEnviar"
-                text: "Ligar"
+                text: Idioma.tr("Ligar")
                 height: enderecoEnvio.height
                 onClicked: dados.enviar(enderecoEnvio.text)
             }
@@ -284,7 +285,7 @@ Secao {
         Text {
             visible: dados.lembravel !== null
             width: parent.width
-            text: "Lembrar " + (dados.lembravel ? dados.lembravel[3] : "") + " ao reabrir o app"
+            text: Idioma.tr("Lembrar ") + (dados.lembravel ? dados.lembravel[3] : "") + Idioma.tr(" ao reabrir o app")
             color: estilo.textoSecundario
             font.pixelSize: estilo.tamanhoMiudo
             wrapMode: Text.WordWrap
@@ -297,13 +298,13 @@ Secao {
                 id: nomeChave
                 objectName: "dadosChave"
                 width: parent.width - botaoLembrar.width - 6
-                exemplo: "nome da chave"
+                exemplo: Idioma.tr("nome da chave")
                 onAccepted: dados.lembrar(text)
             }
             BotaoPlano {
                 id: botaoLembrar
                 objectName: "dadosLembrar"
-                text: "Lembrar"
+                text: Idioma.tr("Lembrar")
                 height: nomeChave.height
                 onClicked: dados.lembrar(nomeChave.text)
             }

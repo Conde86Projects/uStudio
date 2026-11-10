@@ -212,7 +212,7 @@ Rectangle {
             width: parent.width - 28
             spacing: 6
             Text {
-                text: "uStudio"
+                text: Idioma.tr("uStudio")
                 color: estilo.textoForte
                 font.bold: true
                 font.pixelSize: estilo.tamanhoGrande
@@ -223,14 +223,14 @@ Rectangle {
                 width: parent.width
                 aEsquerda: true
                 primario: true
-                text: "+ Novo projeto"
+                text: Idioma.tr("+ Novo projeto")
                 onClicked: { if (aoNovo) aoNovo(); }
             }
             BotaoPlano {
                 objectName: "abrir"
                 width: parent.width
                 aEsquerda: true
-                text: "▤ Abrir…"
+                text: Idioma.tr("▤ Abrir…")
                 onClicked: tela.abrirNativo()
             }
             Item { width: 1; height: 14 }
@@ -241,7 +241,7 @@ Rectangle {
                 width: parent.width
                 aEsquerda: true
                 corTexto: estilo.textoSecundario
-                text: "✔ Verificar ambiente"
+                text: Idioma.tr("✔ Verificar ambiente")
                 onClicked: { if (aoAmbiente) aoAmbiente(); }
             }
         }
@@ -266,14 +266,14 @@ Rectangle {
             spacing: 10
 
             Text {
-                text: linhas.length > 0 ? "Bem-vindo de volta" : "Bem-vindo ao uStudio"
+                text: linhas.length > 0 ? Idioma.tr("Bem-vindo de volta") : Idioma.tr("Bem-vindo ao uStudio")
                 color: estilo.textoForte
                 font.bold: true
                 font.pixelSize: estilo.tamanhoGrande
             }
             Text {
-                text: linhas.length > 0 ? "Comece um app ou continue de onde parou."
-                                        : "Crie apps para Ubuntu Touch vendo a tela de verdade."
+                text: linhas.length > 0 ? Idioma.tr("Comece um app ou continue de onde parou.")
+                                        : Idioma.tr("Crie apps para Ubuntu Touch vendo a tela de verdade.")
                 color: estilo.textoSecundario
             }
             Item { width: 1; height: 6 }
@@ -295,23 +295,23 @@ Rectangle {
                     spacing: 6
                     Text {
                         width: parent.width
-                        text: "Abrir pasta: " + pastaAtual
+                        text: Idioma.tr("Abrir pasta: ") + pastaAtual
                         color: estilo.texto
                         elide: Text.ElideMiddle
                     }
                     Row {
                         spacing: 8
                         BotaoPlano {
-                            text: "↑ Subir"
+                            text: Idioma.tr("↑ Subir")
                             onClicked: tela.subir()
                         }
                         BotaoPlano {
-                            text: "Abrir esta pasta"
+                            text: Idioma.tr("Abrir esta pasta")
                             primario: true
                             onClicked: tela.confirmarPasta()
                         }
                         BotaoPlano {
-                            text: "Cancelar"
+                            text: Idioma.tr("Cancelar")
                             onClicked: { escolhendo = false; }
                         }
                     }
@@ -328,7 +328,7 @@ Rectangle {
             }
 
             Text {
-                text: "Começar com um modelo"
+                text: Idioma.tr("Começar com um modelo")
                 color: estilo.textoSecundario
                 font.pixelSize: estilo.tamanhoMiudo
             }
@@ -399,7 +399,7 @@ Rectangle {
                             x: 10
                             anchors.top: desenho.bottom
                             anchors.topMargin: 10
-                            text: modelData.nome
+                            text: Idioma.tr(modelData.nome)
                             color: estilo.texto
                         }
                         MouseArea {
@@ -425,7 +425,7 @@ Rectangle {
                 height: buscaRecentes.height
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Recentes"
+                    text: Idioma.tr("Recentes")
                     color: estilo.textoSecundario
                     font.pixelSize: estilo.tamanhoMiudo
                 }
@@ -435,7 +435,7 @@ Rectangle {
                     anchors.right: parent.right
                     width: 220
                     visible: linhas.length > 0
-                    exemplo: "buscar nos recentes…"
+                    exemplo: Idioma.tr("buscar nos recentes…")
                     onTextChanged: tela.filtro = text
                 }
             }
@@ -443,7 +443,7 @@ Rectangle {
             Text {
                 visible: linhas.length === 0
                 width: parent.width
-                text: "Nenhum projeto recente. Crie um projeto novo ou abra a pasta de um que já existe."
+                text: Idioma.tr("Nenhum projeto recente. Crie um projeto novo ou abra a pasta de um que já existe.")
                 color: estilo.textoSecundario
                 wrapMode: Text.Wrap
             }
@@ -500,7 +500,7 @@ Rectangle {
                             Text {
                                 visible: !modelData.existe
                                 anchors.centerIn: parent
-                                text: "pasta não encontrada"
+                                text: Idioma.tr("pasta não encontrada")
                                 color: estilo.textoApagado
                                 font.pixelSize: estilo.tamanhoMiudo
                             }
@@ -513,7 +513,7 @@ Rectangle {
                             spacing: 3
                             Text {
                                 width: parent.width
-                                text: modelData.nome
+                                text: Idioma.tr(modelData.nome)
                                 color: modelData.existe ? estilo.texto : estilo.textoSecundario
                                 font.bold: true
                                 elide: Text.ElideRight
@@ -557,7 +557,7 @@ Rectangle {
                             anchors.topMargin: 4
                             text: "⋯"
                             corTexto: estilo.textoSecundario
-                            dica: "Ações do projeto"
+                            dica: Idioma.tr("Ações do projeto")
                             onClicked: menuCartao.open()
                             QQC.Menu {
                                 id: menuCartao
@@ -568,15 +568,15 @@ Rectangle {
                                     border.color: estilo.linha
                                 }
                                 ItemMenu {
-                                    text: "Abrir"
+                                    text: Idioma.tr("Abrir")
                                     onTriggered: tela.abrirRecente(modelData.caminho, true)
                                 }
                                 ItemMenu {
-                                    text: "Mostrar na pasta"
+                                    text: Idioma.tr("Mostrar na pasta")
                                     onTriggered: Qt.openUrlExternally(tela.urlDe(modelData.caminho))
                                 }
                                 ItemMenu {
-                                    text: "Remover da lista"
+                                    text: Idioma.tr("Remover da lista")
                                     onTriggered: tela.esquecer(modelData.caminho)
                                 }
                                 QQC.MenuSeparator {
@@ -587,7 +587,7 @@ Rectangle {
                                 }
                                 ItemMenu {
                                     objectName: "itemLixeira"
-                                    text: "Mover para a lixeira…"
+                                    text: Idioma.tr("Mover para a lixeira…")
                                     perigo: true
                                     onTriggered: tela.paraLixeira = modelData.caminho
                                 }
@@ -600,7 +600,7 @@ Rectangle {
                             anchors.rightMargin: 6
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 6
-                            text: "remover da lista"
+                            text: Idioma.tr("remover da lista")
                             corTexto: estilo.elo
                             onClicked: tela.esquecer(modelData.caminho)
                         }
@@ -622,23 +622,23 @@ Rectangle {
     Dialogo {
         anchors.fill: parent
         visible: tela.paraLixeira !== ""
-        titulo: "Mover para a lixeira?"
+        titulo: Idioma.tr("Mover para a lixeira?")
         largura: 460
         onPedeFechar: tela.paraLixeira = ""
         Text {
             width: parent.width
-            text: "A pasta " + tela.paraLixeira + " vai para a lixeira do sistema, com todos os arquivos do projeto. Dá para restaurar pela lixeira."
+            text: Idioma.tr("A pasta ") + tela.paraLixeira + Idioma.tr(" vai para a lixeira do sistema, com todos os arquivos do projeto. Dá para restaurar pela lixeira.")
             color: estilo.texto
             wrapMode: Text.Wrap
         }
         acoes: [
             BotaoPlano {
-                text: "Cancelar"
+                text: Idioma.tr("Cancelar")
                 onClicked: tela.paraLixeira = ""
             },
             BotaoPlano {
                 objectName: "confirmaLixeira"
-                text: "Mover para a lixeira"
+                text: Idioma.tr("Mover para a lixeira")
                 primario: true
                 onClicked: tela.confirmarLixeira()
             }

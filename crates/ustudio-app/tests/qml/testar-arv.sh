@@ -7,5 +7,5 @@ SAIDA=${TMPDIR:-/tmp}/ustudio-teste-arv
 mkdir -p "$SAIDA"
 g++ -std=c++17 -fPIC "$AQUI/arv.cpp" -o "$SAIDA/arv" \
     $(pkg-config --cflags --libs Qt5Quick Qt5Test Qt5Qml Qt5Gui)
-QT_QPA_PLATFORM=offscreen "$SAIDA/arv" "$AQUI/ArvVm.qml" 2>&1 | grep -E "^(PASS|FAIL)|rror"
+QML2_IMPORT_PATH="$AQUI/stubs" QT_QPA_PLATFORM=offscreen "$SAIDA/arv" "$AQUI/ArvVm.qml" 2>&1 | grep -E "^(PASS|FAIL)|rror"
 exit "${PIPESTATUS[0]}"

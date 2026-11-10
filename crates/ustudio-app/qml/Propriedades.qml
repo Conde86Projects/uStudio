@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 import QtQuick.Controls 2.15 as QQC
 import Lomiri.Components 1.3
 
@@ -128,7 +129,7 @@ Column {
                 verticalCenter: parent.verticalCenter
             }
             text: "</>"
-            dica: "Ver no código"
+            dica: Idioma.tr("Ver no código")
             onClicked: { if (codigo && painel.temSelecao) codigo.ir_para(camada.chaveSel); }
         }
     }
@@ -138,7 +139,7 @@ Column {
         id: campoId
         width: painel.width
         visible: painel.temSelecao
-        exemplo: "sem id"
+        exemplo: Idioma.tr("sem id")
         text: painel.idDe(painel.selecao, ponte ? ponte.versao : 0)
         property string gravado: ""
         Component.onCompleted: gravado = text
@@ -173,7 +174,7 @@ Column {
                     color: painel.aba === modelData.qual ? estilo.superficie : "transparent"
                     Text {
                         anchors.centerIn: parent
-                        text: modelData.nome
+                        text: Idioma.tr(modelData.nome)
                         color: painel.aba === modelData.qual ? estilo.textoForte : estilo.textoSecundario
                     }
                     MouseArea {
@@ -192,7 +193,7 @@ Column {
     Text {
         width: painel.width
         visible: !painel.temSelecao
-        text: "Selecione um objeto no canvas ou na árvore."
+        text: Idioma.tr("Selecione um objeto no canvas ou na árvore.")
         wrapMode: Text.WordWrap
         color: estilo.textoSecundario
     }
@@ -201,7 +202,7 @@ Column {
     CampoTexto {
         width: painel.width
         visible: painel.temSelecao && painel.aba === "propriedades"
-        exemplo: "🔍 buscar propriedade…"
+        exemplo: Idioma.tr("🔍 buscar propriedade…")
         onTextChanged: painel.busca = text
     }
 
@@ -229,7 +230,7 @@ Column {
             }
         }
         BotaoPlano {
-            text: "Editar no código"
+            text: Idioma.tr("Editar no código")
             onClicked: { if (codigo && painel.temSelecao) codigo.ir_para(camada.chaveSel); }
         }
     }
@@ -244,7 +245,7 @@ Column {
             if (bruto[i] === "" || bruto[i].indexOf("erro: ") === 0) continue;
             var p = bruto[i].split("|");
             saida.push({
-                nome: p[0], texto: p[1], tipo: p[2],
+                nome: p[0], texto: Idioma.tr(p[1]), tipo: p[2],
                 secao: (p.length > 3 && p[3] !== "") ? p[3] : "Geral",
                 controle: (p.length > 4 && p[4] !== "") ? p[4] : "campo",
                 opcoes: (p.length > 5 && p[5] !== "") ? p[5].split(",") : [],
@@ -705,7 +706,9 @@ Column {
         delegate: Secao {
             id: secaoAtual
             width: painel.width
-            titulo: modelData
+            // Seções do catálogo no idioma da interface ("Propriedades do X" à parte).
+            titulo: modelData.indexOf("Propriedades do ") === 0
+                    ? Idioma.tr("Propriedades do ") + modelData.slice(16) : Idioma.tr(modelData)
             aberto: modelData !== "Avançado"
             property var daSecao: painel.linhasDaSecao(painel.todas, modelData, painel.busca)
             visible: daSecao.length > 0
@@ -818,9 +821,9 @@ Column {
                 spacing: 5
                 anchors.verticalCenter: parent.verticalCenter
                 Text {
-                    text: linha.grupo === "estilo" ? "Estilo"
-                          : (linha.grupo === "margens" ? "Cada lado"
-                          : (linha.grupo === "recuo" ? "Margens internas" : linha.item.texto))
+                    text: linha.grupo === "estilo" ? Idioma.tr("Estilo")
+                          : (linha.grupo === "margens" ? Idioma.tr("Cada lado")
+                          : (linha.grupo === "recuo" ? Idioma.tr("Margens internas") : linha.item.texto))
                     color: estilo.textoSecundario
                     font.pixelSize: estilo.tamanhoMiudo
                     elide: Text.ElideRight
@@ -900,12 +903,12 @@ Column {
             Row {
                 spacing: 4
                 BotaoPlano {
-                    text: "Editar no código"
+                    text: Idioma.tr("Editar no código")
                     corTexto: estilo.elo
                     onClicked: { if (codigo) codigo.ir_para(linha.chave); }
                 }
                 BotaoPlano {
-                    text: "Substituir"
+                    text: Idioma.tr("Substituir")
                     corTexto: estilo.elo
                     onClicked: linha.substituindo = true
                 }
@@ -998,7 +1001,7 @@ Column {
                     id: campoArq
                     width: parent.width
                     text: linha.item.forma === "expressao" ? "" : linha.item.atual
-                    exemplo: "assets/foto.png ou /caminho/externo.png"
+                    exemplo: Idioma.tr("assets/foto.png ou /caminho/externo.png")
                     onFocadoChanged: painel.campoEmFoco = focado
                     onTextChanged: {
                         if (text === gravado) return;
@@ -1011,7 +1014,7 @@ Column {
                     spacing: 4
                     anchors.right: parent.right
                     BotaoPlano {
-                        text: "Importar e vincular"
+                        text: Idioma.tr("Importar e vincular")
                         corTexto: estilo.elo
                         onClicked: arquivo.gravarPendente()
                     }
@@ -1062,7 +1065,7 @@ Column {
                            ? "\"" + linha.item.atual + "\"" : linha.item.atual
                     vazio: painel.padraoLimpo(linha.item.padrao)
                     opcoes: painel.coresDisponiveis(ponte ? ponte.versao : 0)
-                    rodape: "Outra cor (hex)…"
+                    rodape: Idioma.tr("Outra cor (hex)…")
                     onEscolhido: {
                         var lig = (linha.item.atual === "" ? "theme-default" : linha.item.atual);
                         if (painel.gravarCor(linha.chave, linha.nome, valor, lig)
@@ -1074,12 +1077,12 @@ Column {
                     visible: deslocada !== ""
                     spacing: 8
                     Text {
-                        text: "fixa (era " + deslocada + ")"
+                        text: Idioma.tr("fixa (era ") + deslocada + ")"
                         color: estilo.textoSecundario
                         font.pixelSize: estilo.tamanhoMiudo
                     }
                     Text {
-                        text: "↺ tema"
+                        text: Idioma.tr("↺ tema")
                         color: toqueTema.containsMouse ? estilo.textoForte : estilo.textoSecundario
                         font.pixelSize: estilo.tamanhoMiudo
                         MouseArea {
@@ -1299,7 +1302,7 @@ Column {
                 }
                 Text {
                     visible: acoes.itens.length === 0
-                    text: "Nenhuma ação."
+                    text: Idioma.tr("Nenhuma ação.")
                     color: estilo.textoApagado
                     font.pixelSize: estilo.tamanhoMiudo
                 }
@@ -1311,7 +1314,7 @@ Column {
                         CampoTexto {
                             width: 64
                             text: modelData.icone
-                            exemplo: "ícone"
+                            exemplo: Idioma.tr("ícone")
                             onFocadoChanged: painel.campoEmFoco = focado
                             onAccepted: if (text !== modelData.icone) acoes.trocar(index, "icone", text)
                             onParou: if (painel.salvarAuto && text !== "" && text !== modelData.icone) acoes.trocar(index, "icone", text)
@@ -1319,7 +1322,7 @@ Column {
                         CampoTexto {
                             width: acoes.width - 64 - 96 - 28 - 12
                             text: modelData.texto
-                            exemplo: "texto"
+                            exemplo: Idioma.tr("texto")
                             onFocadoChanged: painel.campoEmFoco = focado
                             onAccepted: if (text !== modelData.texto) acoes.trocar(index, "texto", text)
                             onParou: if (painel.salvarAuto && text !== "" && text !== modelData.texto) acoes.trocar(index, "texto", text)
@@ -1328,7 +1331,7 @@ Column {
                             nomear: painel.nomeDe
                             width: 96
                             valor: modelData.destino
-                            vazio: "destino"
+                            vazio: Idioma.tr("destino")
                             opcoes: painel.destinos(ponte ? ponte.paginas : "")
                             onEscolhido: acoes.trocar(index, "destino", valor)
                         }
@@ -1336,7 +1339,7 @@ Column {
                             width: 28
                             text: "×"
                             corTexto: estilo.textoSecundario
-                            dica: "Tirar a ação"
+                            dica: Idioma.tr("Tirar a ação")
                             onClicked: {
                                 var lista = acoes.itens.slice();
                                 lista.splice(index, 1);
@@ -1346,7 +1349,7 @@ Column {
                     }
                 }
                 BotaoPlano {
-                    text: "+ Ação"
+                    text: Idioma.tr("+ Ação")
                     corTexto: estilo.elo
                     onClicked: {
                         var lista = acoes.itens.slice();
@@ -1384,7 +1387,7 @@ Column {
                             objectName: "opcao:" + index
                             width: opcoesDd.width - 28 - 4
                             text: modelData
-                            exemplo: "opção"
+                            exemplo: Idioma.tr("opção")
                             onFocadoChanged: painel.campoEmFoco = focado
                             onAccepted: if (text !== "" && text !== modelData) opcoesDd.trocar(index, text)
                             onParou: if (painel.salvarAuto && text !== "" && text !== modelData) opcoesDd.trocar(index, text)
@@ -1395,7 +1398,7 @@ Column {
                             text: "×"
                             enabled: opcoesDd.itens.length > 1
                             corTexto: estilo.textoSecundario
-                            dica: "Tirar a opção"
+                            dica: Idioma.tr("Tirar a opção")
                             onClicked: {
                                 var lista = opcoesDd.itens.slice();
                                 lista.splice(index, 1);
@@ -1406,7 +1409,7 @@ Column {
                 }
                 BotaoPlano {
                     objectName: "maisOpcao"
-                    text: "+ Opção"
+                    text: Idioma.tr("+ Opção")
                     corTexto: estilo.elo
                     onClicked: {
                         var lista = opcoesDd.itens.slice();
@@ -1454,8 +1457,8 @@ Column {
                 Text {
                     width: parent.width
                     text: linha.item.forma === "esquema"
-                          ? "Cada item da lista tem estes campos:"
-                          : "Monte os campos de cada item e gere dados de exemplo:"
+                          ? Idioma.tr("Cada item da lista tem estes campos:")
+                          : Idioma.tr("Monte os campos de cada item e gere dados de exemplo:")
                     color: estilo.textoSecundario
                     font.pixelSize: estilo.tamanhoMiudo
                     wrapMode: Text.WordWrap
@@ -1467,8 +1470,8 @@ Column {
                         spacing: 4
                         CampoTexto {
                             width: esquema.width - 110 - 28 - 8
-                            text: modelData.nome
-                            exemplo: "nome do campo"
+                            text: Idioma.tr(modelData.nome)
+                            exemplo: Idioma.tr("nome do campo")
                             // Guarda sem remontar a lista (manteria o foco).
                             onTextChanged: esquema.rascunho[index].nome = text
                         }
@@ -1487,7 +1490,7 @@ Column {
                             width: 28
                             text: "×"
                             corTexto: estilo.textoSecundario
-                            dica: "Tirar o campo"
+                            dica: Idioma.tr("Tirar o campo")
                             onClicked: {
                                 var lista = esquema.rascunho.slice();
                                 lista.splice(index, 1);
@@ -1499,7 +1502,7 @@ Column {
                 Row {
                     spacing: 6
                     BotaoPlano {
-                        text: "+ Campo"
+                        text: Idioma.tr("+ Campo")
                         corTexto: estilo.elo
                         onClicked: {
                             var lista = esquema.rascunho.slice();
@@ -1508,7 +1511,7 @@ Column {
                         }
                     }
                     BotaoPlano {
-                        text: linha.item.forma === "esquema" ? "Gerar de novo" : "Gerar 3 itens de exemplo"
+                        text: linha.item.forma === "esquema" ? Idioma.tr("Gerar de novo") : Idioma.tr("Gerar 3 itens de exemplo")
                         primario: true
                         onClicked: {
                             var t = esquema.texto();
@@ -1519,7 +1522,7 @@ Column {
                 Text {
                     visible: linha.item.forma === "esquema"
                     width: parent.width
-                    text: "Gerar de novo troca os itens por exemplos; valores reais você troca no código."
+                    text: Idioma.tr("Gerar de novo troca os itens por exemplos; valores reais você troca no código.")
                     color: estilo.textoApagado
                     font.pixelSize: estilo.tamanhoMiudo
                     wrapMode: Text.WordWrap
@@ -1536,14 +1539,14 @@ Column {
                 Text {
                     width: parent.width - irCodigo.width - 8
                     anchors.verticalCenter: parent.verticalCenter
-                    text: linha.escrita ? "Definido no código." : "Objeto: monte no código."
+                    text: linha.escrita ? Idioma.tr("Definido no código.") : Idioma.tr("Objeto: monte no código.")
                     color: estilo.textoApagado
                     font.pixelSize: estilo.tamanhoMiudo
                     elide: Text.ElideRight
                 }
                 BotaoPlano {
                     id: irCodigo
-                    text: "Editar no código"
+                    text: Idioma.tr("Editar no código")
                     corTexto: estilo.elo
                     onClicked: { if (codigo) codigo.ir_para(linha.chave); }
                 }
@@ -1588,7 +1591,7 @@ Column {
                         border.color: estilo.linha
                         Text {
                             anchors.centerIn: parent
-                            text: "objeto"
+                            text: Idioma.tr("objeto")
                             color: estilo.textoApagado
                             font.pixelSize: estilo.tamanhoMiudo
                         }
@@ -1598,7 +1601,7 @@ Column {
                     spacing: 8
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Iguais"
+                        text: Idioma.tr("Iguais")
                         color: estilo.textoSecundario
                         font.pixelSize: estilo.tamanhoMiudo
                     }
@@ -1626,7 +1629,7 @@ Column {
                 }
                 Text {
                     visible: !parent.eixoH && !parent.eixoV
-                    text: "O contêiner posiciona este objeto."
+                    text: Idioma.tr("O contêiner posiciona este objeto.")
                     color: estilo.textoApagado
                     font.pixelSize: estilo.tamanhoMiudo
                 }
@@ -1665,7 +1668,7 @@ Column {
                         spacing: 8
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Preencher largura"
+                            text: Idioma.tr("Preencher largura")
                             color: estilo.textoSecundario
                             font.pixelSize: estilo.tamanhoMiudo
                         }
@@ -1696,7 +1699,7 @@ Column {
                         Text {
                             id: rotuloSo
                             anchors.centerIn: parent
-                            text: modelData.nome
+                            text: Idioma.tr(modelData.nome)
                             color: parent.ativo ? estilo.textoForte : estilo.textoSecundario
                         }
                         MouseArea {

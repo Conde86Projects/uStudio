@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 import QtQuick.Controls 2.15 as QQC
 
 // Paleta (T31): peças do catálogo; arrastar solta um fantasma que segue o
@@ -25,7 +26,7 @@ Column {
     BotaoPlano {
         visible: comTitulo
         width: paleta.width
-        text: (aberto ? "▾ " : "▸ ") + "Paleta"
+        text: (aberto ? "▾ " : "▸ ") + Idioma.tr("Paleta")
         font.bold: true
         onClicked: paleta.aberto = !paleta.aberto
     }
@@ -95,7 +96,7 @@ Column {
                 Text {
                     width: parent.width
                     visible: ficha.dados[2] !== ""
-                    text: "Propriedades: " + ficha.dados[2]
+                    text: Idioma.tr("Propriedades: ") + ficha.dados[2]
                     color: estilo.textoSecundario
                     font.pixelSize: estilo.tamanhoMiudo
                     wrapMode: Text.WordWrap
@@ -103,7 +104,7 @@ Column {
                 Text {
                     objectName: "fichaDoc"
                     visible: ficha.dados[1] !== ""
-                    text: "Documentação oficial ↗"
+                    text: Idioma.tr("Documentação oficial ↗")
                     color: estilo.acento
                     font.underline: linkDoc.containsMouse
                     MouseArea {
@@ -129,8 +130,9 @@ Column {
             return l !== "" && l.indexOf("erro: ") !== 0;
         }).map(function(l) {
             var p = l.split("|");
-            return { tipo: p[0], rotulo: p[1], grupo: p.length > 2 ? p[2] : "Outros",
-                     busca: p.length > 3 && p[3] !== "" ? p[3].split(",") : [] };
+            // Rótulo no idioma da interface; a busca acha também pelo português.
+            return { tipo: p[0], rotulo: Idioma.tr(p[1]), grupo: p.length > 2 ? p[2] : "Outros",
+                     busca: (p.length > 3 && p[3] !== "" ? p[3].split(",") : []).concat([p[1].toLowerCase()]) };
         });
     }
     function pecas() {
@@ -206,7 +208,7 @@ Column {
                     verticalCenter: parent.verticalCenter
                 }
                 visible: busca.text === "" && !busca.activeFocus
-                text: "buscar peça…"
+                text: Idioma.tr("buscar peça…")
                 color: estilo.textoSecundario
             }
         }
@@ -231,7 +233,7 @@ Column {
                             leftMargin: 4
                             verticalCenter: parent.verticalCenter
                         }
-                        text: (paleta.grupoAberto(grupo, paleta.gruposAbertos) ? "▾ " : "▸ ") + grupo
+                        text: (paleta.grupoAberto(grupo, paleta.gruposAbertos) ? "▾ " : "▸ ") + Idioma.tr(grupo)
                         color: estilo.textoSecundario
                     }
                     MouseArea {

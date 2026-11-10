@@ -1,11 +1,12 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 
 // Seção "Estados" do painel Propriedades: cria um estado da peça (um nome
 // e uma propriedade com outro valor, como "aberto: altura 40 gu") e anima a
 // troca. Quem troca o estado é a Função (Funções › Ações: Estado).
 Secao {
     id: estados
-    titulo: "Estados"
+    titulo: Idioma.tr("Estados")
     property var ponte: null
     property string chave: ""
     property string idObj: ""
@@ -82,7 +83,7 @@ Secao {
         Text {
             visible: estados.idObj === ""
             width: parent.width
-            text: "Dê um id à peça para criar estados."
+            text: Idioma.tr("Dê um id à peça para criar estados.")
             color: estilo.textoApagado
             font.pixelSize: estilo.tamanhoMiudo
             wrapMode: Text.WordWrap
@@ -95,7 +96,7 @@ Secao {
                 id: nomeEstado
                 objectName: "estadoNome"
                 width: parent.width
-                exemplo: "nome do estado (ex.: aberto)"
+                exemplo: Idioma.tr("nome do estado (ex.: aberto)")
             }
             Row {
                 width: parent.width
@@ -115,16 +116,16 @@ Secao {
                     id: valorEstado
                     objectName: "estadoValor"
                     width: (parent.width - 6) / 2
-                    exemplo: "valor"
+                    exemplo: Idioma.tr("valor")
                 }
             }
             BotaoPlano {
                 objectName: "estadoCriar"
-                text: "Criar estado"
+                text: Idioma.tr("Criar estado")
                 onClicked: estados.criar(nomeEstado.text, valorEstado.text)
             }
             Text {
-                text: "Animar a troca"
+                text: Idioma.tr("Animar a troca")
                 color: estilo.textoSecundario
                 font.pixelSize: estilo.tamanhoMiudo
             }
@@ -145,7 +146,7 @@ Secao {
                 BotaoPlano {
                     id: botaoAnimar
                     objectName: "estadoAnimar"
-                    text: "Animar"
+                    text: Idioma.tr("Animar")
                     enabled: estados.animavel
                     onClicked: estados.animar()
                 }
@@ -153,7 +154,7 @@ Secao {
             Text {
                 visible: !estados.animavel
                 width: parent.width
-                text: "Visível e Ativo trocam na hora, sem animação."
+                text: Idioma.tr("Visível e Ativo trocam na hora, sem animação.")
                 color: estilo.textoApagado
                 font.pixelSize: estilo.tamanhoMiudo
                 wrapMode: Text.WordWrap

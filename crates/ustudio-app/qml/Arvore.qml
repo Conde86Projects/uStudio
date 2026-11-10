@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import com.ustudio.app 1.0
 import Lomiri.Components 1.3
 
 // Árvore da página (T30): pré-ordem com recuo; clicar seleciona no canvas.
@@ -23,7 +24,7 @@ Column {
 
     Text {
         visible: comTitulo
-        text: "Árvore"
+        text: Idioma.tr("Árvore")
         font.bold: true
         color: estilo.texto
     }

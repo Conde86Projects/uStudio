@@ -542,7 +542,7 @@ $ ssh phablet@127.0.0.1 -p 22201 lomiri-app-launch meuapp…   ✓ 0,6 s
 
 | Seção | Opções |
 |---|---|
-| Geral | Pasta padrão de projetos, idioma (pt-BR/en), tema do uStudio (claro/escuro) |
+| Geral | Pasta padrão de projetos, **idioma** (Automático, Português ou English; o padrão Automático segue o idioma do sistema: computador em português abre em português, qualquer outro em inglês; a troca vale ao reabrir o uStudio: ao trocar, aparece **Reabrir agora** ao lado do Fechar, que abre o uStudio de novo no mesmo projeto, já no idioma escolhido; a escolha manual vale mesmo que o sistema esteja em outro idioma), tema do uStudio (claro/escuro) |
 | Designer | **Unidade** (gu/px): a de um número puro digitado numa medida sem valor (com px, `16` grava `16`; com gu, `units.gu(16)`); o campo mostra a unidade do valor que já está no arquivo. **Mostrar etiquetas `id · Tipo`** de todos os componentes no canvas (desligado, só a do mouse). **Salvar automático**: Propriedades e Código gravam ao parar de digitar; desligado, só Enter, Salvar ou `Ctrl+S` |
 | Emulador | Pasta das imagens, RAM/CPU padrão, GPU (virgl/software), **desligar VMs ao sair** (ao fechar o uStudio, os dispositivos ligados recebem o desligamento limpo, todos de uma vez) |
 | Build | Caminho do clickable (usado pelo ▶ Rodar, pelo Empacotar e pela verificação T0), `--arch` do Empacotar (`clickable build --arch all` ou `amd64`) |

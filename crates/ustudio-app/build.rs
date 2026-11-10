@@ -46,6 +46,7 @@ fn main() {
         "src/ponte_conf.rs",
         "src/ponte_amb.rs",
         "src/ponte_inicio.rs",
+        "src/ponte_idioma.rs",
     ])
     .build();
 }

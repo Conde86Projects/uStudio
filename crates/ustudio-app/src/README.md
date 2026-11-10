@@ -16,6 +16,8 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - [stage.rs:componentes_em / criar_componente_em / abrir_componente_em / apagar_componente_em / quem_usa_em / renomear_componente_em / duplicar_componente_em](stage.rs) — aba Componentes (`qml/components/*.qml`); `inserir_em` aceita o componente do projeto (fora do catálogo) e põe o `import "../components"`; `nome_sem_uso` impede página e componente com o mesmo nome
 - [stage/geradores.rs:nome_da_lista](stage/geradores.rs) — `chaves`, `requisicoes` e `outboxes` nascem `property var` (as peças do Lomiri não têm essas propriedades; sem declaração o QML recusa a página)
 - [stage.rs:enviar_quando_online_em](stage.rs) — requisição POST + caixa de saída + sincronia + ação no clique (`<id>.enfileirar_…(<campo>.text)`), validado antes de gravar
+- [localidade.rs:idioma_do_sistema / idioma_efetivo / tr](localidade.rs) — idioma da interface (`auto` = `LANG`; pt → pt-BR, outro → en) e tradução pelo `traducoes/en.toml` (sem entrada, o português)
+- [ponte_idioma.rs:Idioma](ponte_idioma.rs) — singleton QML: `Idioma.tr("Páginas")`
 - [stage.rs:catalogo / catalogo_de](stage.rs) — pasta do catálogo: `USTUDIO_CATALOGO`, a instalada (`<prefixo>/share/ustudio/catalog`) ou a do código; o `main` avisa se faltar
 - [stage.rs:usar_fonte_em](stage.rs) — injeta as fontes de `assets/` na página e grava `font.family: <id>.name`; devolve a chave nova da peça
 - [stage.rs:marcar_inicial_em / apontar_main](stage.rs) — ⌂ marca a inicial no Designer e no `pageStack.push` do `Main.qml`; renomear e apagar página mantêm o `Main.qml` apontando para uma página que existe

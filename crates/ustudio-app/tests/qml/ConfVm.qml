@@ -18,6 +18,8 @@ Item {
             var l = gravados.slice(); l.push(chave + "=" + valor); gravados = l;
             return "ok";
         }
+        property bool reabriu: false
+        function reabrir() { reabriu = true; return "ok"; }
         function valor(chave) {
             if (falhar && chave === "cpus_padrao") return "erro: falha";
             var mapa = {
@@ -57,6 +59,30 @@ Item {
         anchors.fill: parent
         ponte: confFalsa
         camada: camadaFalsa
+        onReabrirPedido: raiz.fechouParaReabrir = true
+    }
+    property bool fechouParaReabrir: false
+    // Escolher English grava, mostra "Reabrir agora"; o botão abre outro
+    // uStudio (ponte) e pede para fechar este.
+    function trocarIdioma() {
+        ajust.abrir();
+        var esc = achar(ajust, function(f) { return f.objectName === "escolhaIdioma"; });
+        // O botão começa escondido: busca sem olhar a visibilidade.
+        function todos(item, nome) {
+            for (var i = 0; i < item.children.length; i++) {
+                var f = item.children[i];
+                if (f.objectName === nome) return f;
+                var r = todos(f, nome);
+                if (r) return r;
+            }
+            return null;
+        }
+        var botao = todos(ajust, "reabrirIdioma");
+        var antes = botao ? botao.visible : "sem botão";
+        if (esc) esc.escolhido("en");
+        var depois = botao ? botao.visible : "sem botão";
+        if (botao) botao.clicked();
+        return antes + "|" + depois + "|" + confFalsa.gravados.slice(-1)[0] + "|" + confFalsa.reabriu + "|" + raiz.fechouParaReabrir;
     }
     function abrirDisp() { disp.abrir(); }
     // Abre, baixa (fundo falso) e lê o progresso: o texto sai do C++.

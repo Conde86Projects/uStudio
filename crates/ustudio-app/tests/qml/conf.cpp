@@ -95,6 +95,7 @@ int main(int argc, char **argv) {
         }
     }
     // 5: nenhum aviso do QML no caminho novo.
+    relatar("idioma-reabrir", chamar(raiz, "trocarIdioma").toString(), "false|true|idioma=en|true|true");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

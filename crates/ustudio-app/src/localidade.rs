@@ -102,6 +102,77 @@ impl Localidade {
     }
 }
 
+/// Idioma do sistema pelas variáveis do POSIX (`LC_ALL`, `LC_MESSAGES`,
+/// `LANG`, nesta ordem; vazia não conta): português vira `pt-BR`, qualquer
+/// outro (ou nenhum) vira `en`.
+#[must_use]
+pub fn idioma_do_sistema(
+    lc_all: Option<&str>,
+    lc_messages: Option<&str>,
+    lang: Option<&str>,
+) -> &'static str {
+    let valor = [lc_all, lc_messages, lang]
+        .into_iter()
+        .flatten()
+        .find(|v| !v.is_empty())
+        .unwrap_or("");
+    if valor.starts_with("pt") {
+        "pt-BR"
+    } else {
+        "en"
+    }
+}
+
+/// Idioma do sistema lido do ambiente deste processo.
+#[must_use]
+pub fn idioma_do_ambiente() -> &'static str {
+    let var = |n: &str| std::env::var(n).ok();
+    idioma_do_sistema(
+        var("LC_ALL").as_deref(),
+        var("LC_MESSAGES").as_deref(),
+        var("LANG").as_deref(),
+    )
+}
+
+/// Idioma em uso: o da configuração quando é um dos disponíveis; `auto`
+/// (o padrão) ou desconhecido segue o sistema.
+#[must_use]
+pub fn idioma_efetivo<'a>(configurado: &'a str, sistema: &'a str) -> &'a str {
+    if disponiveis().contains(&configurado) {
+        configurado
+    } else {
+        sistema
+    }
+}
+
+/// Dicionário português → inglês da interface (`traducoes/en.toml`,
+/// embutido no programa e lido uma vez).
+pub(crate) fn dicionario_en() -> &'static std::collections::HashMap<String, String> {
+    static DIC: std::sync::OnceLock<std::collections::HashMap<String, String>> =
+        std::sync::OnceLock::new();
+    DIC.get_or_init(|| {
+        toml::from_str(include_str!("../traducoes/en.toml")).unwrap_or_default()
+    })
+}
+
+/// Traduz o texto da interface para o idioma: em inglês, pelo dicionário;
+/// sem entrada, ou em português, devolve o texto como está.
+#[must_use]
+pub fn tr_em(idioma: &str, texto: &str) -> String {
+    if idioma == "en" {
+        if let Some(t) = dicionario_en().get(texto) {
+            return t.clone();
+        }
+    }
+    texto.to_string()
+}
+
+/// Traduz para o idioma ativo da sessão.
+#[must_use]
+pub fn tr(texto: &str) -> String {
+    tr_em(idioma_ativo(), texto)
+}
+
 /// Localidade da sessão (M26.2): um idioma por processo, thread-safe.
 static SESSAO: std::sync::OnceLock<std::sync::Mutex<Localidade>> = std::sync::OnceLock::new();
 
@@ -128,6 +199,99 @@ pub fn ativar_idioma(idioma: &str) -> Result<bool, String> {
 
 #[cfg(test)]
 mod testes {
+    /// Idioma do sistema pelas variáveis do ambiente (na ordem do POSIX):
+    /// português vira pt-BR; qualquer outro, ou nenhum, vira inglês.
+    #[test]
+    fn idioma_do_sistema_pelo_ambiente() {
+        use super::idioma_do_sistema as sis;
+        assert_eq!(sis(None, None, Some("pt_BR.UTF-8")), "pt-BR");
+        assert_eq!(sis(None, None, Some("pt_PT.UTF-8")), "pt-BR");
+        assert_eq!(sis(None, None, Some("en_US.UTF-8")), "en");
+        assert_eq!(sis(None, None, Some("de_DE.UTF-8")), "en");
+        assert_eq!(sis(Some("en_US.UTF-8"), None, Some("pt_BR.UTF-8")), "en", "LC_ALL manda");
+        assert_eq!(sis(None, Some("pt_BR.UTF-8"), Some("en_US.UTF-8")), "pt-BR", "LC_MESSAGES antes de LANG");
+        assert_eq!(sis(Some(""), None, Some("pt_BR.UTF-8")), "pt-BR", "vazio não conta");
+        assert_eq!(sis(None, None, Some("C.UTF-8")), "en");
+        assert_eq!(sis(None, None, None), "en");
+    }
+
+    /// A configuração escolhe; "auto" (o padrão) segue o sistema.
+    #[test]
+    fn idioma_efetivo_config_ou_sistema() {
+        assert_eq!(super::idioma_efetivo("auto", "pt-BR"), "pt-BR");
+        assert_eq!(super::idioma_efetivo("auto", "en"), "en");
+        assert_eq!(super::idioma_efetivo("en", "pt-BR"), "en");
+        assert_eq!(super::idioma_efetivo("pt-BR", "en"), "pt-BR");
+        assert_eq!(super::idioma_efetivo("fr", "en"), "en", "desconhecido segue o sistema");
+    }
+
+    /// Tradução da interface: em inglês, pelo `traducoes/en.toml`; sem
+    /// entrada, ou em português, o texto volta como está.
+    #[test]
+    fn traduz_pelo_dicionario_com_reserva() {
+        assert_eq!(super::tr_em("en", "Páginas"), "Pages");
+        assert_eq!(super::tr_em("en", "texto sem tradução"), "texto sem tradução");
+        assert_eq!(super::tr_em("pt-BR", "Páginas"), "Páginas");
+    }
+
+    /// Trava: todo rótulo, grupo e seção do catálogo (`catalog/*.toml`) tem
+    /// tradução: peça nova não aparece metade em português na Paleta.
+    #[test]
+    fn todo_rotulo_do_catalogo_tem_traducao() {
+        let dic = super::dicionario_en();
+        let pasta = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalog");
+        let mut faltam = Vec::new();
+        for entrada in std::fs::read_dir(&pasta).expect("catalog") {
+            let caminho = entrada.expect("entrada").path();
+            if caminho.extension().and_then(|e| e.to_str()) != Some("toml") {
+                continue;
+            }
+            let valor: toml::Value = toml::from_str(&std::fs::read_to_string(&caminho).unwrap()).unwrap();
+            let mut textos: Vec<String> = ["label", "group"]
+                .iter()
+                .filter_map(|k| valor.get(*k).and_then(|v| v.as_str()).map(str::to_string))
+                .collect();
+            for p in valor.get("propriedades").and_then(|v| v.as_array()).into_iter().flatten() {
+                for k in ["rotulo", "secao"] {
+                    if let Some(t) = p.get(k).and_then(|v| v.as_str()) {
+                        textos.push(t.to_string());
+                    }
+                }
+            }
+            for t in textos {
+                if !dic.contains_key(t.as_str()) {
+                    faltam.push(format!("{}: {t}", caminho.file_name().unwrap().to_string_lossy()));
+                }
+            }
+        }
+        assert!(faltam.is_empty(), "sem tradução em traducoes/en.toml:\n{}", faltam.join("\n"));
+    }
+
+    /// Trava: todo `Idioma.tr("…")` dos QML tem tradução no `en.toml`, e o
+    /// dicionário não tem chave nem valor vazio.
+    #[test]
+    fn todo_texto_marcado_tem_traducao() {
+        let dic = super::dicionario_en();
+        assert!(dic.iter().all(|(k, v)| !k.is_empty() && !v.trim().is_empty()));
+        let pasta = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("qml");
+        let mut faltam = Vec::new();
+        for entrada in std::fs::read_dir(&pasta).expect("qml") {
+            let caminho = entrada.expect("entrada").path();
+            if caminho.extension().and_then(|e| e.to_str()) != Some("qml") {
+                continue;
+            }
+            let texto = std::fs::read_to_string(&caminho).expect("lê");
+            for pedaco in texto.split("Idioma.tr(\"").skip(1) {
+                let Some(fim) = pedaco.find("\")") else { continue };
+                let chave = pedaco[..fim].replace("\\\"", "\"");
+                if !dic.contains_key(chave.as_str()) {
+                    faltam.push(format!("{}: {chave}", caminho.file_name().unwrap().to_string_lossy()));
+                }
+            }
+        }
+        assert!(faltam.is_empty(), "sem tradução em traducoes/en.toml:\n{}", faltam.join("\n"));
+    }
+
     /// M26.1: começa em pt-BR, ativa en, recusa desconhecido sem mudar.
     #[test]
     fn ativar_troca_e_recusa_sem_mudar() {

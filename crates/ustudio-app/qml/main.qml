@@ -524,7 +524,7 @@ Window {
                         corTexto: semProjeto ? estilo.textoApagado
                                  : (janela.vista === modelData.qual ? estilo.acento : estilo.textoSecundario)
                         opacity: semProjeto ? 0.5 : 1
-                        dica: semProjeto ? modelData.nome + ": abra ou crie um projeto primeiro" : modelData.nome
+                        dica: semProjeto ? modelData.nome + Idioma.tr(": abra ou crie um projeto primeiro") : modelData.nome
                         onClicked: janela.irPara(modelData.qual)
                     }
                 }
@@ -542,7 +542,7 @@ Window {
             text: "⚙"
             font.pixelSize: estilo.tamanhoGrande
             corTexto: estilo.textoSecundario
-            dica: "Configurações"
+            dica: Idioma.tr("Configurações")
             onClicked: ajustes.abrir()
         }
     }
@@ -592,7 +592,7 @@ Window {
 
                 BotaoPlano {
                     id: botaoApp
-                    text: (lista.atual !== "" ? lista.atual : "uStudio") + "  ▾"
+                    text: (lista.atual !== "" ? lista.atual : Idioma.tr("uStudio")) + "  ▾"
                     font.bold: true
                     onClicked: menuApp.open()
 
@@ -616,31 +616,31 @@ Window {
                                 color: itemMenu.highlighted ? estilo.superficie : "transparent"
                             }
                         }
-                        QQC.Action { text: "+ Novo projeto"; onTriggered: novo.abrir() }
-                        QQC.Action { text: "Dispositivos"; onTriggered: dispositivos.abrir() }
-                        QQC.Action { text: "Emulador"; onTriggered: emulador.abrir("") }
-                        QQC.Action { text: "Console (Ctrl+J)"; onTriggered: consola.visivel = !consola.visivel }
-                        QQC.Action { text: "Configurações"; onTriggered: ajustes.abrir() }
-                        QQC.Action { text: "Verificar ambiente"; onTriggered: ambiente.abrir() }
-                        QQC.Action { text: "Início"; onTriggered: abrirInicio() }
+                        QQC.Action { text: Idioma.tr("+ Novo projeto"); onTriggered: novo.abrir() }
+                        QQC.Action { text: Idioma.tr("Dispositivos"); onTriggered: dispositivos.abrir() }
+                        QQC.Action { text: Idioma.tr("Emulador"); onTriggered: emulador.abrir("") }
+                        QQC.Action { text: Idioma.tr("Console (Ctrl+J)"); onTriggered: consola.visivel = !consola.visivel }
+                        QQC.Action { text: Idioma.tr("Configurações"); onTriggered: ajustes.abrir() }
+                        QQC.Action { text: Idioma.tr("Verificar ambiente"); onTriggered: ambiente.abrir() }
+                        QQC.Action { text: Idioma.tr("Início"); onTriggered: abrirInicio() }
                     }
                 }
                 BotaoPlano {
-                    text: topo.compacta ? "🔍" : "🔍 Buscar (Ctrl+K)"
-                    dica: topo.compacta ? "Buscar (Ctrl+K)" : ""
+                    text: topo.compacta ? "🔍" : Idioma.tr("🔍 Buscar (Ctrl+K)")
+                    dica: topo.compacta ? Idioma.tr("Buscar (Ctrl+K)") : ""
                     dicaAbaixo: true
                     onClicked: busca.abrir()
                 }
                 BotaoPlano {
-                    text: topo.compacta ? "↶" : "↶ Desfazer"
-                    dica: topo.compacta ? "Desfazer" : ""
+                    text: topo.compacta ? "↶" : Idioma.tr("↶ Desfazer")
+                    dica: topo.compacta ? Idioma.tr("Desfazer") : ""
                     dicaAbaixo: true
                     onClicked: funcoes.desfazer()
                 }
                 // Botão Refazer: refaz a última edição desfeita.
                 BotaoPlano {
-                    text: topo.compacta ? "↷" : "↷ Refazer"
-                    dica: topo.compacta ? "Refazer" : ""
+                    text: topo.compacta ? "↷" : Idioma.tr("↷ Refazer")
+                    dica: topo.compacta ? Idioma.tr("Refazer") : ""
                     dicaAbaixo: true
                     onClicked: funcoes.refazer()
                 }
@@ -655,26 +655,26 @@ Window {
                 spacing: 4
 
                 BotaoPlano {
-                    text: topo.compacta ? "</>" : "</> Código"
+                    text: topo.compacta ? "</>" : Idioma.tr("</> Código")
                     corTexto: codigo.aberto ? estilo.acento : estilo.texto
-                    dica: topo.compacta ? "Código" : ""
+                    dica: topo.compacta ? Idioma.tr("Código") : ""
                     dicaAbaixo: true
                     onClicked: codigo.aberto = !codigo.aberto
                 }
                 BotaoPlano {
-                    text: (topo.compacta ? "⚠" : "⚠ Avisos")
+                    text: (topo.compacta ? "⚠" : Idioma.tr("⚠ Avisos"))
                           + (avisos.historico.length > 0 ? " " + avisos.historico.length : "")
                     corTexto: avisos.historico.length > 0 ? estilo.acento : estilo.texto
-                    dica: "Central de alertas"
+                    dica: Idioma.tr("Central de alertas")
                     dicaAbaixo: true
                     onClicked: avisos.gaveta = !avisos.gaveta
                 }
                 BotaoPlano {
                     id: botaoVersao
                     text: (topo.compacta ? janela.versaoUT
-                                         : (janela.versaoUT === "" ? "UT" : "UT " + janela.versaoUT)) + "  ▾"
+                                         : (janela.versaoUT === "" ? Idioma.tr("UT") : Idioma.tr("UT ") + janela.versaoUT)) + "  ▾"
                     corTexto: estilo.textoSecundario
-                    dica: "Versão do Ubuntu Touch do projeto (framework do manifest.json)"
+                    dica: Idioma.tr("Versão do Ubuntu Touch do projeto (framework do manifest.json)")
                     dicaAbaixo: true
                     onClicked: menuVersao.open()
                     QQC.Menu {
@@ -687,12 +687,12 @@ Window {
                             radius: 4
                         }
                         ItemMenu {
-                            text: "24.04 (noble)"
+                            text: Idioma.tr("24.04 (noble)")
                             marcado: janela.versaoUT === "24.04"
                             onTriggered: janela.escolherVersaoUT("24.04")
                         }
                         ItemMenu {
-                            text: "20.04 (focal)"
+                            text: Idioma.tr("20.04 (focal)")
                             marcado: janela.versaoUT === "20.04"
                             onTriggered: janela.escolherVersaoUT("20.04")
                         }
@@ -700,27 +700,27 @@ Window {
                 }
                 BotaoPlano {
                     text: topo.compacta ? (janela.rodando ? "●" : "▶")
-                                        : (janela.rodando ? "● Rodando" : "▶ Rodar")
+                                        : (janela.rodando ? Idioma.tr("● Rodando") : Idioma.tr("▶ Rodar"))
                     corTexto: janela.rodando ? estilo.estadoOk : estilo.texto
                     font.bold: true
-                    dica: janela.rodando ? "O app está aberto no desktop" : (topo.compacta ? "Rodar" : "")
+                    dica: janela.rodando ? Idioma.tr("O app está aberto no desktop") : (topo.compacta ? Idioma.tr("Rodar") : "")
                     dicaAbaixo: true
                     onClicked: { if (!janela.rodando) rodarAgora(); }
                 }
                 BotaoPlano {
-                    text: topo.compacta ? "■" : "■ Parar"
+                    text: topo.compacta ? "■" : Idioma.tr("■ Parar")
                     font.bold: true
-                    dica: topo.compacta ? "Parar" : ""
+                    dica: topo.compacta ? Idioma.tr("Parar") : ""
                     dicaAbaixo: true
                     onClicked: pararRodar()
                 }
                 // Botão Empacotar: build destacado com progresso no Console.
                 BotaoPlano {
                     text: topo.compacta ? (janela.empacotando ? "●" : "▣")
-                                        : (janela.empacotando ? "● Empacotando" : "▣ Empacotar")
+                                        : (janela.empacotando ? Idioma.tr("● Empacotando") : Idioma.tr("▣ Empacotar"))
                     corTexto: janela.empacotando ? estilo.estadoOk : estilo.texto
                     font.bold: true
-                    dica: janela.empacotando ? "Empacotando no fundo: clique para parar" : (topo.compacta ? "Empacotar" : "")
+                    dica: janela.empacotando ? Idioma.tr("Empacotando no fundo: clique para parar") : (topo.compacta ? Idioma.tr("Empacotar") : "")
                     dicaAbaixo: true
                     onClicked: { if (janela.empacotando) pararEmpacotar(); else empacotarAgora(); }
                 }
@@ -768,7 +768,7 @@ Window {
                     verticalCenter: parent.verticalCenter
                 }
                 height: 22
-                text: "▶ Abrir de novo"
+                text: Idioma.tr("▶ Abrir de novo")
                 corTexto: estilo.acento
                 onClicked: rodarAgora()
             }
@@ -827,7 +827,7 @@ Window {
                     Secao {
                         visible: janela.painelTema
                         width: parent.width
-                        titulo: "Tema"
+                        titulo: Idioma.tr("Tema")
                         Tema {
                             id: tema
                             x: 8
@@ -842,7 +842,7 @@ Window {
                     Secao {
                         visible: !janela.painelTema
                         width: parent.width
-                        titulo: "Páginas"
+                        titulo: Idioma.tr("Páginas")
                         Paginas {
                             id: lista
                             width: parent.width
@@ -853,7 +853,7 @@ Window {
                     Secao {
                         visible: !janela.painelTema
                         width: parent.width
-                        titulo: "Árvore"
+                        titulo: Idioma.tr("Árvore")
                         Arvore {
                             width: parent.width
                             comTitulo: false
@@ -865,7 +865,7 @@ Window {
                     Secao {
                         visible: !janela.painelTema
                         width: parent.width
-                        titulo: "Paleta"
+                        titulo: Idioma.tr("Paleta")
                         Paleta {
                             width: parent.width
                             comTitulo: false
@@ -909,7 +909,7 @@ Window {
                             rightMargin: 8
                             verticalCenter: parent.verticalCenter
                         }
-                        text: (area.perfil ? area.perfil.nome : "Livre") + "  ▾"
+                        text: (area.perfil ? area.perfil.nome : Idioma.tr("Livre")) + "  ▾"
                         corTexto: estilo.textoSecundario
                         onClicked: menuAparelho.open()
 
@@ -936,7 +936,7 @@ Window {
                             Instantiator {
                                 model: janela.perfisCanvas()
                                 delegate: ItemMenu {
-                                    text: modelData.nome
+                                    text: Idioma.tr(modelData.nome)
                                     marcado: janela.aparelhoCanvas === modelData.id
                                     onTriggered: janela.aparelhoCanvas = modelData.id
                                 }
@@ -944,7 +944,7 @@ Window {
                                 onObjectRemoved: menuAparelho.removeItem(object)
                             }
                             ItemMenu {
-                                text: "Livre (sem moldura)"
+                                text: Idioma.tr("Livre (sem moldura)")
                                 marcado: janela.aparelhoCanvas === "livre"
                                 onTriggered: janela.aparelhoCanvas = "livre"
                             }
@@ -962,10 +962,10 @@ Window {
                         }
                         // Em pouco espaço, só o ícone (o nome fica na dica).
                         readonly property bool curto: parent.width < 480
-                        text: (janela.temaBase === "Ambiance" ? (curto ? "☀" : "☀ Ambiance")
-                                                              : (curto ? "☾" : "☾ SuruDark")) + "  ▾"
+                        text: (janela.temaBase === "Ambiance" ? (curto ? "☀" : Idioma.tr("☀ Ambiance"))
+                                                              : (curto ? "☾" : Idioma.tr("☾ SuruDark"))) + "  ▾"
                         corTexto: estilo.textoSecundario
-                        dica: "Tema do app"
+                        dica: Idioma.tr("Tema do app")
                         dicaAbaixo: true
                         onClicked: menuTema.open()
                         QQC.Menu {
@@ -978,12 +978,12 @@ Window {
                                 radius: 4
                             }
                             ItemMenu {
-                                text: "Ambiance (claro)"
+                                text: Idioma.tr("Ambiance (claro)")
                                 marcado: janela.temaBase === "Ambiance"
                                 onTriggered: janela.escolherTema("Ambiance")
                             }
                             ItemMenu {
-                                text: "SuruDark (escuro)"
+                                text: Idioma.tr("SuruDark (escuro)")
                                 marcado: janela.temaBase === "SuruDark"
                                 onTriggered: janela.escolherTema("SuruDark")
                             }
@@ -994,7 +994,7 @@ Window {
                                 }
                             }
                             ItemMenu {
-                                text: "Cores do app (painel de Tema)…"
+                                text: Idioma.tr("Cores do app (painel de Tema)…")
                                 onTriggered: janela.irPara("tema")
                             }
                         }
@@ -1020,7 +1020,7 @@ Window {
                                 Text {
                                     id: nomeAba
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: modelData.nome
+                                    text: Idioma.tr(modelData.nome)
                                     color: modo === modelData.modo ? estilo.textoForte : estilo.textoSecundario
                                 }
                                 Rectangle {
@@ -1091,7 +1091,7 @@ Window {
                                 bottom: parent.bottom
                                 bottomMargin: 6
                             }
-                            text: area.comMoldura ? area.perfil.nome + " · tamanho estimado" : ""
+                            text: area.comMoldura ? area.perfil.nome + Idioma.tr(" · tamanho estimado") : ""
                             color: estilo.textoApagado
                             font.pixelSize: estilo.tamanhoMiudo
                         }
@@ -1224,7 +1224,7 @@ Window {
                     Secao {
                         width: parent.width
                         id: secaoPadroes
-                        titulo: "Padrões"
+                        titulo: Idioma.tr("Padrões")
                         aberto: false
                         // Avisos da página e da loja somados.
                         selo: padroes.total > 0 ? String(padroes.total) : ""
@@ -1313,55 +1313,55 @@ Window {
         }
         ItemMenu {
             objectName: "menuExcluir"
-            text: "Excluir (Delete)"
+            text: Idioma.tr("Excluir (Delete)")
             perigo: true
             onTriggered: camada.excluirSelecionado()
         }
         ItemMenu {
-            text: "Ver no código"
+            text: Idioma.tr("Ver no código")
             onTriggered: codigo.ir_para(camada.chaveSel)
         }
         ItemMenu {
             objectName: "menuDuplicar"
-            text: "Duplicar"
+            text: Idioma.tr("Duplicar")
             onTriggered: janela.duplicarSelecionado()
         }
         ItemMenu {
             objectName: "menuEnvolverColumn"
-            text: "Envolver em Coluna"
+            text: Idioma.tr("Envolver em Coluna")
             onTriggered: janela.envolverSelecionado("Column", "Coluna")
         }
         ItemMenu {
             objectName: "menuEnvolverRow"
-            text: "Envolver em Linha"
+            text: Idioma.tr("Envolver em Linha")
             onTriggered: janela.envolverSelecionado("Row", "Linha")
         }
         ItemMenu {
             objectName: "menuEnvolverItem"
-            text: "Envolver em Item"
+            text: Idioma.tr("Envolver em Item")
             onTriggered: janela.envolverSelecionado("Item", "Item")
         }
         ItemMenu {
             objectName: "menuCopiarId"
             visible: menuComponente.idAgora !== ""
             height: visible ? implicitHeight : 0
-            text: "Copiar id (" + menuComponente.idAgora + ")"
+            text: Idioma.tr("Copiar id (") + menuComponente.idAgora + ")"
             onTriggered: janela.copiarTexto(menuComponente.idAgora, "id copiado: " + menuComponente.idAgora + ".")
         }
         ItemMenu {
             objectName: "menuCopiarQml"
-            text: "Copiar QML"
+            text: Idioma.tr("Copiar QML")
             onTriggered: janela.copiarTexto(ponte.trecho(camada.chaveSel), "QML do componente copiado.")
         }
         QQC.MenuSeparator {
             contentItem: Rectangle { implicitHeight: 1; color: estilo.linha }
         }
         ItemMenu {
-            text: "Desfazer"
+            text: Idioma.tr("Desfazer")
             onTriggered: funcoes.desfazer()
         }
         ItemMenu {
-            text: "Refazer"
+            text: Idioma.tr("Refazer")
             onTriggered: funcoes.refazer()
         }
         QQC.MenuSeparator {
@@ -1371,7 +1371,7 @@ Window {
         Instantiator {
             model: menuComponente.paisAgora
             delegate: ItemMenu {
-                text: "↑ Pai: " + modelData.nome
+                text: Idioma.tr("↑ Pai: ") + modelData.nome
                 onTriggered: camada.selecionar(modelData.chave)
             }
             onObjectAdded: menuComponente.insertItem(menuComponente.count, object)
@@ -1478,6 +1478,8 @@ Window {
         camada: camada
         ambiente: ambiente
         onVisibleChanged: if (!visible) janela.lerPreferencias()
+        // Troca de idioma: o uStudio novo já abriu no mesmo projeto.
+        onReabrirPedido: Qt.quit()
     }
 
     Dispositivos {

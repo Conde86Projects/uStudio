@@ -4,6 +4,8 @@
 UI do Designer em QML (Lomiri/QtQuick): `main.qml` monta a janela com os painéis, cada `*.qml` é um painel burro que lê/escreve via o QObject ponte exposto pelo Rust (`ponte`, `ponte_amb`, `ponte_conf`, `ponte_cons`, `ponte_disp`, `ponte_inicio`). Lógica pesada mora em `../src/README.md`; aqui só exibição, interação e navegação.
 
 ## Interface
+
+- [Idioma (singleton da ponte)](../src/ponte_idioma.rs) — todo texto visível passa por `Idioma.tr("…")` (tradução no `traducoes/en.toml`; as suítes usam a imitação em `tests/qml/stubs`)
 - [main.qml:iniciarArrasto / moverArrasto / terminarArrasto](main.qml) — drag do canvas (`arrastoTipo`, `fonte`, `modo`, `aparelhoCanvas`)
 - [main.qml:perfisCanvas](main.qml) — perfis do aparelho do canvas
 - [main.qml:escolherVersaoUT](main.qml) — seletor da versão do UT (`versaoUT` via `ponte.versao_ut()`; troca grava o `framework` no `manifest.json`)

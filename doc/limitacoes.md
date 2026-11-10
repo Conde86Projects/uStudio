@@ -24,6 +24,20 @@ mantém o Lomiri: um caminho por software (por exemplo, desenhar a forma
 com `QSGSimpleRectNode`/`QSGImageNode` quando não houver contexto OpenGL)
 deixaria o toolkit rodar onde não há GPU e em testes sem tela.
 
+## Tradução para o inglês ainda parcial
+
+**O que acontece.** A interface segue o idioma do sistema (ou o escolhido
+em Configurações). Já estão em inglês o Início, a barra superior, Páginas,
+Árvore, Paleta, o painel Propriedades (seções, rótulos e opções) e
+Configurações. Ainda aparecem em português: Dispositivos, Emulador,
+Console, Tema, Código, Funções, Avisos, algumas mensagens da barra
+inferior e os textos que o núcleo monta (como "(sem id)" e os erros).
+
+**O que fazer.** As traduções ficam em `crates/ustudio-app/traducoes/en.toml`
+(texto em português = texto em inglês). Um teste confere que todo texto
+marcado na interface (`Idioma.tr("…")`) e todo rótulo do catálogo tem
+tradução.
+
 ## Módulos QML que o computador não tem
 
 **O que acontece.** O canvas carrega a página de verdade, então cada
