@@ -430,7 +430,7 @@ Seção da coluna direita (dobrada ao abrir) com duas verificações. O selo ao 
 | `loja-nome` | app-id no formato `nome.autor` (minúsculas) |
 | `loja-metadados` | `title`, `description`, `version` N.N.N, `maintainer` (`Nome <email>`), `framework`, `architecture` |
 | `loja-hooks` | ao menos um hook com `apparmor` e `desktop` |
-| `loja-apparmor` | apparmor em JSON válido, com `policy_groups` e `policy_version` numérico (ex.: `20.04`) |
+| `loja-apparmor` | apparmor em JSON válido, com `policy_groups` e `policy_version` numérico (`20.04` no UT 20.04, `2404.1` no UT 24.04; o uStudio acerta sozinho ao criar, gerar manifestos ou trocar a versão do UT) |
 | `loja-desktop` | `.desktop` com `[Desktop Entry]`, `Name`, `Exec`, `Icon` e `Type` |
 | `loja-icone` | o ícone apontado pelo `Icon` existe no disco |
 

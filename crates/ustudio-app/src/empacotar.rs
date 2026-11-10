@@ -314,7 +314,8 @@ fn conteudos_manifesto(
         .collect::<Vec<_>>()
         .join(",\n        ");
     let apparmor = format!(
-        "{{\n    \"policy_groups\": [\n        {grupos}\n    ],\n    \"policy_version\": 20.04\n}}\n"
+        "{{\n    \"policy_groups\": [\n        {grupos}\n    ],\n    \"policy_version\": {versao}\n}}\n",
+        versao = crate::projeto::versao_politica(&meta.framework),
     );
     let desktop = format!(
         "[Desktop Entry]\nName={nome}\nExec=qmlscene qml/Main.qml\nIcon=assets/logo.svg\nTerminal=false\nType=Application\nX-Lomiri-Touch=true\n",

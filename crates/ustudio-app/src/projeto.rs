@@ -136,6 +136,56 @@ pub fn gravar_framework(raiz: &std::path::Path, framework: &str) -> Result<(), S
     }
     std::fs::write(&caminho, saida.join("\n") + "\n")
         .map_err(|e| format!("gravar manifest.json: {e}"))?;
+    alinhar_apparmor(raiz, framework)
+}
+
+/// `policy_version` que o clickable espera para o framework (tabela
+/// `default_framework_base_policy_mapping` do clickable 8.10).
+#[must_use]
+pub fn versao_politica(framework: &str) -> &'static str {
+    if framework == "ubuntu-touch-24.04-1.x" {
+        "2404.1"
+    } else {
+        "20.04"
+    }
+}
+
+/// Põe a `policy_version` do framework nos `.apparmor` da raiz; só o número
+/// muda (variável de modelo como `$ENV{…}` vem entre aspas e fica).
+fn alinhar_apparmor(raiz: &std::path::Path, framework: &str) -> Result<(), String> {
+    let versao = versao_politica(framework);
+    let Ok(itens) = std::fs::read_dir(raiz) else {
+        return Ok(());
+    };
+    for caminho in itens.flatten().map(|e| e.path()) {
+        if caminho.extension().is_none_or(|x| x != "apparmor") {
+            continue;
+        }
+        let Ok(texto) = std::fs::read_to_string(&caminho) else {
+            continue;
+        };
+        let novo: Vec<String> = texto
+            .lines()
+            .map(|linha| {
+                let Some(d) = linha
+                    .find("\"policy_version\"")
+                    .and_then(|k| linha[k..].find(':').map(|d| k + d + 1))
+                else {
+                    return linha.to_string();
+                };
+                let resto = linha[d..].trim();
+                let numero = resto.trim_end_matches(',');
+                if numero.parse::<f64>().is_err() {
+                    return linha.to_string();
+                }
+                format!("{} {versao}{}", &linha[..d], &resto[numero.len()..])
+            })
+            .collect();
+        let novo = novo.join("\n") + "\n";
+        if novo != texto {
+            std::fs::write(&caminho, novo).map_err(|e| format!("gravar apparmor: {e}"))?;
+        }
+    }
     Ok(())
 }
 
@@ -492,7 +542,10 @@ pub fn criar(raiz: &std::path::Path, params: &NovoProjeto) -> Result<Projeto, St
         .map_err(|e| format!("gravar manifest.json: {e}"))?;
     std::fs::write(
         raiz.join(format!("{}.apparmor", params.app_id)),
-        "{\n    \"policy_groups\": [\n        \"networking\"\n    ],\n    \"policy_version\": 20.04\n}\n",
+        format!(
+            "{{\n    \"policy_groups\": [\n        \"networking\"\n    ],\n    \"policy_version\": {}\n}}\n",
+            versao_politica(&params.framework)
+        ),
     )
     .map_err(|e| format!("gravar apparmor: {e}"))?;
     std::fs::write(
@@ -653,6 +706,32 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// Trocar a versão do UT leva a `policy_version` junto (gitlab #9):
+    /// o clickable espera 2404.1 no 24.04-1.x e 20.04 no focal.
+    #[test]
+    fn framework_alinha_apparmor() {
+        let base = std::env::temp_dir().join(format!("ustudio-fw-aa-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("cria");
+        std::fs::write(
+            base.join("manifest.json"),
+            "{\n    \"framework\": \"ubuntu-sdk-20.04.1\"\n}\n",
+        )
+        .expect("manifest");
+        let aa = |v: &str| {
+            format!("{{\n    \"policy_version\": {v},\n    \"policy_groups\": []\n}}\n")
+        };
+        std::fs::write(base.join("a.apparmor"), aa("20.04")).expect("apparmor");
+        std::fs::write(base.join("m.apparmor"), aa("\"$ENV{APPARMOR_POLICY}\"")).expect("modelo");
+        super::gravar_framework(&base, "ubuntu-touch-24.04-1.x").expect("grava");
+        let ler = |n: &str| std::fs::read_to_string(base.join(n)).expect("lê");
+        assert_eq!(ler("a.apparmor"), aa("2404.1"));
+        assert_eq!(ler("m.apparmor"), aa("\"$ENV{APPARMOR_POLICY}\""));
+        super::gravar_framework(&base, "ubuntu-sdk-20.04.1").expect("volta");
+        assert_eq!(ler("a.apparmor"), aa("20.04"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn abrir_amostra() {
         let raiz =
@@ -756,6 +835,9 @@ mod tests {
             manifesto.contains("\"framework\" : \"ubuntu-touch-24.04-1.x\""),
             "{manifesto}"
         );
+        let apparmor = std::fs::read_to_string(base.join("meuapp.seunome.apparmor"))
+            .expect("apparmor existe");
+        assert!(apparmor.contains("\"policy_version\": 2404.1"), "{apparmor}");
         let principal =
             std::fs::read_to_string(base.join("qml/Main.qml")).expect("Main.qml existe");
         assert!(principal.contains("theme.name: \"Lomiri.Components.Themes.SuruDark\""));
