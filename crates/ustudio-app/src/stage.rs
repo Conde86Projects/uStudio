@@ -347,6 +347,9 @@ pub fn trocar_origem(origem: &std::path::Path, pagina: &str) -> Result<(), Strin
                 .tomar(origem)
                 .expect("instância retida");
             novo.pagina = pagina.to_string();
+            // A versão é da janela, não do projeto: continua da atual para
+            // a URL do canvas nunca repetir (a tela só recarrega se mudar).
+            novo.versao = novo.versao.max(estado.versao);
             if let Err(e) = reestagiar(&mut novo) {
                 arquivo()
                     .lock()
@@ -362,7 +365,7 @@ pub fn trocar_origem(origem: &std::path::Path, pagina: &str) -> Result<(), Strin
             return Ok(());
         }
         let mut novo = EstadoCanvas {
-            versao: 0,
+            versao: estado.versao,
             origem: origem.to_path_buf(),
             pagina: pagina.to_string(),
             mapa: HashMap::new(),

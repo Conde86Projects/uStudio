@@ -424,6 +424,28 @@ fn trocar_origem_preserva_historico_entre_projetos() {
     );
 }
 
+/// gitlab #6: trocar de projeto sempre muda a versão do staging (e com
+/// ela a URL do canvas). Com cada projeto recomeçando em v1, dois projetos
+/// caíam na mesma URL, a tela não recebia sinal e mostrava o anterior.
+#[test]
+fn trocar_origem_nunca_repete_a_versao() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let base_a = copia_amostra("g6-versao-a");
+    let base_b = copia_amostra("g6-versao-b");
+    if PRONTO.get().is_none() {
+        preparar(&base_a, "qml/pages/LoginPage.qml").expect("prepara A");
+    } else {
+        trocar_origem(&base_a, "qml/pages/LoginPage.qml").expect("foca A");
+    }
+    let mut vistas = vec![pagina_url()];
+    for base in [&base_b, &base_a, &base_b] {
+        trocar_origem(base, "qml/pages/LoginPage.qml").expect("troca");
+        let url = pagina_url();
+        assert!(!vistas.contains(&url), "URL repetida na troca: {url} em {vistas:?}");
+        vistas.push(url);
+    }
+}
+
 /// M23.1: origem inválida recusa sem mexer no foco nem nas retidas —
 /// a sessão ativa segue editável e a retida volta com histórico.
 #[test]
