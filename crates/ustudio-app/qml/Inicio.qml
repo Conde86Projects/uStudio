@@ -100,11 +100,7 @@ Rectangle {
     function confirmarPasta() {
         var r = ponte.abrir_projeto(pastaAtual);
         print("INICIO abrir pasta: " + r);
-        if (r.indexOf("ok|") === 0) {
-            fechar();
-        } else {
-            erro = r;
-        }
+        aoAbrir(r, pastaAtual);
     }
 
     function atualizar() {
@@ -132,11 +128,7 @@ Rectangle {
         }
         var r = ponte.abrir_projeto(caminho);
         print("INICIO abrir: " + r);
-        if (r.indexOf("ok|") === 0) {
-            fechar();
-        } else {
-            erro = r;
-        }
+        aoAbrir(r, caminho);
     }
 
     // "hoje 14:05", "ontem" ou a data.
@@ -149,6 +141,29 @@ Rectangle {
             return Idioma.tr("hoje %1").arg(Qt.formatTime(d, "hh:mm"));
         if (d.toDateString() === ontem.toDateString()) return "ontem";
         return Qt.formatDate(d, "dd/MM/yyyy");
+    }
+
+    // Resposta do abrir: `importar|N` é projeto com as páginas soltas em
+    // `qml/`; o Importar leva para `qml/pages`, com confirmação (mexe nos
+    // arquivos da pessoa).
+    property string paraImportar: ""
+    property int soltas: 0
+    function aoAbrir(r, caminho) {
+        if (r.indexOf("ok|") === 0) {
+            fechar();
+        } else if (r.indexOf("importar|") === 0) {
+            soltas = parseInt(r.split("|")[1], 10);
+            paraImportar = caminho;
+        } else {
+            erro = r;
+        }
+    }
+    function confirmarImportar() {
+        var caminho = paraImportar;
+        paraImportar = "";
+        var r = ponte.importar_projeto(caminho);
+        print("INICIO importar: " + r);
+        aoAbrir(r, caminho);
     }
 
     // Lixeira com confirmação: o projeto some da pasta (dá para restaurar
@@ -617,6 +632,33 @@ Rectangle {
                 wrapMode: Text.Wrap
             }
         }
+    }
+
+    Dialogo {
+        anchors.fill: parent
+        visible: tela.paraImportar !== ""
+        titulo: Idioma.tr("Importar as páginas?")
+        largura: 460
+        onPedeFechar: tela.paraImportar = ""
+        Text {
+            width: parent.width
+            text: Idioma.tr("O uStudio procura as páginas em qml/pages, e este projeto tem %1 arquivo(s) .qml soltos em qml/. Importar move esses arquivos para qml/pages e acerta os caminhos (import, Qt.resolvedUrl, source) no projeto. O Main.qml fica onde está.").arg(tela.soltas)
+                  + "\n\n" + Idioma.tr("Isso altera os arquivos do projeto: tenha uma cópia ou um commit antes.")
+            color: estilo.texto
+            wrapMode: Text.Wrap
+        }
+        acoes: [
+            BotaoPlano {
+                text: Idioma.tr("Cancelar")
+                onClicked: tela.paraImportar = ""
+            },
+            BotaoPlano {
+                objectName: "confirmaImportar"
+                text: Idioma.tr("Importar")
+                primario: true
+                onClicked: tela.confirmarImportar()
+            }
+        ]
     }
 
     Dialogo {

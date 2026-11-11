@@ -49,6 +49,11 @@ pub mod ponte {
         #[qinvokable]
         fn abrir_projeto(self: Pin<&mut Self>, caminho: QString) -> QString;
 
+        /// Importa as páginas soltas em `qml/` para `qml/pages` e abre o
+        /// projeto (`"ok|Pagina.qml"` ou `"erro: …"`).
+        #[qinvokable]
+        fn importar_projeto(self: Pin<&mut Self>, caminho: QString) -> QString;
+
         /// Pasta do projeto aberto no canvas (`""` sem projeto).
         #[qinvokable]
         fn raiz_aberta(self: Pin<&mut Self>) -> QString;
@@ -779,6 +784,11 @@ impl ponte::Ponte {
             .or_else(|| projeto.paginas.first().cloned())
             .unwrap_or_default();
         if pagina.is_empty() {
+            // Páginas soltas em `qml/`: a tela oferece o Importar.
+            let soltas = crate::projeto::importaveis(&raiz).len();
+            if soltas > 0 {
+                return QString::from(&format!("importar|{soltas}"));
+            }
             return QString::from("erro: sem páginas em qml/pages");
         }
         if let Err(e) = crate::stage::trocar_origem(&raiz.join("qml"), &format!("qml/pages/{pagina}")) {
@@ -789,6 +799,15 @@ impl ponte::Ponte {
         self.as_mut().set_pagina_atual(QString::from(&pagina));
         crate::recentes::tocar(&caminho);
         QString::from(&format!("ok|{pagina}"))
+    }
+
+    /// Importa as páginas soltas para `qml/pages` e abre o projeto.
+    pub fn importar_projeto(self: Pin<&mut Self>, caminho: QString) -> QString {
+        let raiz = std::path::PathBuf::from(String::from(&caminho));
+        if let Err(e) = crate::projeto::importar(&raiz) {
+            return QString::from(&format!("erro: {e}"));
+        }
+        self.abrir_projeto(caminho)
     }
 
     /// Subpastas para o seletor do Abrir… (`"ok|abs|sub…"` ou `"erro: …"`).
