@@ -466,7 +466,7 @@ mod testes {
     /// Frases do núcleo que não vão para a tela: protocolo com o QML,
     /// título da janela do zenity e código gerado para o app da pessoa.
     const NUCLEO_NAO_E_TELA: &[&str] = &[
-        "projeto-{}|{}|ok|{} nós · {} passos|", "--title=Abrir projeto",
+        "projeto-{}|{}|ok|{} nós · {} passos|",
         "Teto de histórico: {} passos (teto {})",
         "CREATE TABLE IF NOT EXISTS outbox_{} (id INTEGER PRIMARY KEY AUTOINCREMENT, criado_em INTEGER NOT NULL, carga TEXT NOT NULL);",
         "{} <{}@example.com>",

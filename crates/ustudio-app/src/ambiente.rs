@@ -173,7 +173,7 @@ pub fn verificar(fatos: &Fatos) -> Vec<Item> {
             "clickable",
             &fatos.clickable,
             "não encontrado (só para ▶ Rodar)",
-            "pip install clickable-ut",
+            "sudo snap install clickable",
             Estado::Aviso,
         ),
         match &fatos.lomiri {

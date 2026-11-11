@@ -119,7 +119,7 @@ impl crate::ponte_inicio::ponte_inicio::PonteInicio {
     /// Abre o seletor de pasta do sistema numa thread (a janela não trava).
     pub fn escolher_pasta(self: Pin<&mut Self>) -> QString {
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-        let Some(cmd) = seletor_nativo(&desktop, existe_programa) else {
+        let Some(cmd) = seletor_nativo(&desktop, &crate::localidade::tr("Abrir projeto"), existe_programa) else {
             return QString::from("sem-nativo");
         };
         use std::sync::atomic::Ordering;
@@ -130,7 +130,7 @@ impl crate::ponte_inicio::ponte_inicio::PonteInicio {
             *e = None;
         }
         std::thread::spawn(move || {
-            let saida = std::process::Command::new(cmd[0]).args(&cmd[1..]).output();
+            let saida = std::process::Command::new(&cmd[0]).args(&cmd[1..]).output();
             let pasta = saida
                 .ok()
                 .filter(|o| o.status.success())
@@ -159,12 +159,13 @@ fn existe_programa(nome: &str) -> bool {
 
 /// Comando do seletor de pasta do ambiente: o do KDE (Dolphin) no Plasma, o
 /// GTK (Nautilus) nos outros; `None` se não houver nenhum.
-fn seletor_nativo(desktop: &str, tem: impl Fn(&str) -> bool) -> Option<Vec<&'static str>> {
+fn seletor_nativo(desktop: &str, titulo: &str, tem: impl Fn(&str) -> bool) -> Option<Vec<String>> {
     let kde = desktop.split(':').any(|d| d.eq_ignore_ascii_case("KDE"));
-    let kdialog = vec!["kdialog", "--title", "Abrir projeto", "--getexistingdirectory"];
-    let zenity = vec!["zenity", "--file-selection", "--directory", "--title=Abrir projeto"];
+    let texto = |partes: &[&str]| partes.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+    let kdialog = texto(&["kdialog", "--title", titulo, "--getexistingdirectory"]);
+    let zenity = texto(&["zenity", "--file-selection", "--directory", &format!("--title={titulo}")]);
     let ordem = if kde { [kdialog, zenity] } else { [zenity, kdialog] };
-    ordem.into_iter().find(|c| tem(c[0]))
+    ordem.into_iter().find(|c| tem(&c[0]))
 }
 
 #[cfg(test)]
@@ -175,11 +176,11 @@ mod testes {
     #[test]
     fn seletor_por_ambiente() {
         let todos = |_: &str| true;
-        assert_eq!(seletor_nativo("ubuntu:GNOME", todos).unwrap()[0], "zenity");
-        assert_eq!(seletor_nativo("KDE", todos).unwrap()[0], "kdialog");
-        assert_eq!(seletor_nativo("MATE", todos).unwrap()[0], "zenity");
-        assert_eq!(seletor_nativo("KDE", |p: &str| p == "zenity").unwrap()[0], "zenity");
-        assert_eq!(seletor_nativo("GNOME", |p: &str| p == "kdialog").unwrap()[0], "kdialog");
-        assert_eq!(seletor_nativo("GNOME", |_: &str| false), None);
+        assert_eq!(seletor_nativo("ubuntu:GNOME", "T", todos).unwrap()[0], "zenity");
+        assert_eq!(seletor_nativo("KDE", "T", todos).unwrap()[0], "kdialog");
+        assert_eq!(seletor_nativo("MATE", "T", todos).unwrap()[0], "zenity");
+        assert_eq!(seletor_nativo("KDE", "T", |p: &str| p == "zenity").unwrap()[0], "zenity");
+        assert_eq!(seletor_nativo("GNOME", "T", |p: &str| p == "kdialog").unwrap()[0], "kdialog");
+        assert_eq!(seletor_nativo("GNOME", "T", |_: &str| false), None);
     }
 }

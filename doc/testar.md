@@ -30,7 +30,8 @@ outro idioma): ⚙ Configurações › Idioma e clique em **Reabrir agora**.
 rodar" no [README](../README.md).
 
 Para **▶ Rodar** o app que você criou, é preciso também o
-[clickable](https://clickable-ut.dev) (`pip install clickable-ut`). Sem
+[clickable](https://clickable-ut.dev) (`sudo snap install clickable` ou
+`pipx install clickable-ut`; o uStudio acha os dois). Sem
 ele, todo o resto funciona.
 
 ## 2. O que testar
@@ -88,7 +89,8 @@ sudo apt install ./ustudio_0.2.0_amd64.deb
 
 `apt` pulls in Qt 5 and Lomiri. Then open **uStudio** from the app menu,
 or run `ustudio-app` in a terminal (`ustudio-app --help` lists the options). To **▶ Run** the app you build, also
-install [clickable](https://clickable-ut.dev) (`pip install clickable-ut`).
+install [clickable](https://clickable-ut.dev) (`sudo snap install clickable` or
+`pipx install clickable-ut`; uStudio finds either).
 To build from source, see "Como clonar e rodar" in the
 [README](../README.md).
 
