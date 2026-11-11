@@ -534,6 +534,24 @@ mod testes {
             "precisa",
             "vazio",
             "vazia",
+            // Verbos e sobras que escaparam (gitlab #5: "nada rodando no
+            // momento" saía em português).
+            "nada",
+            "na",
+            "criar",
+            "gravar",
+            "ler",
+            "abrir",
+            "apagar",
+            "baixar",
+            "desconhecido",
+            "desconhecida",
+            "inexistente",
+            "rodando",
+            "falhou",
+            "esperar",
+            "instalado",
+            "parado",
         ];
         let mut faltam = Vec::new();
         for c in arquivos {

@@ -527,7 +527,7 @@ Window {
                         corTexto: semProjeto ? estilo.textoApagado
                                  : (janela.vista === modelData.qual ? estilo.acento : estilo.textoSecundario)
                         opacity: semProjeto ? 0.5 : 1
-                        dica: semProjeto ? modelData.nome + Idioma.tr(": abra ou crie um projeto primeiro") : modelData.nome
+                        dica: semProjeto ? Idioma.tr(modelData.nome) + Idioma.tr(": abra ou crie um projeto primeiro") : Idioma.tr(modelData.nome)
                         onClicked: janela.irPara(modelData.qual)
                     }
                 }
@@ -1332,12 +1332,12 @@ Window {
         ItemMenu {
             objectName: "menuEnvolverColumn"
             text: Idioma.tr("Envolver em Coluna")
-            onTriggered: janela.envolverSelecionado("Column", "Coluna")
+            onTriggered: janela.envolverSelecionado("Column", Idioma.tr("Coluna"))
         }
         ItemMenu {
             objectName: "menuEnvolverRow"
             text: Idioma.tr("Envolver em Linha")
-            onTriggered: janela.envolverSelecionado("Row", "Linha")
+            onTriggered: janela.envolverSelecionado("Row", Idioma.tr("Linha"))
         }
         ItemMenu {
             objectName: "menuEnvolverItem"

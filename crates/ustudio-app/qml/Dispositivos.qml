@@ -629,7 +629,7 @@ Rectangle {
             BotaoPlano {
                 objectName: "confirmarPedido"
                 text: ({ recursos: Idioma.tr("Salvar"), foto: Idioma.tr("Salvar foto"), voltar: Idioma.tr("Voltar à foto"),
-                         restaurar: "Restaurar", apagar: "Apagar" })[disp.pedido] || "OK"
+                         restaurar: Idioma.tr("Restaurar"), apagar: Idioma.tr("Apagar") })[disp.pedido] || "OK"
                 primario: true
                 enabled: disp.pedido !== "voltar" || disp.fotoEscolhida !== ""
                 onClicked: disp.confirmarPedido()

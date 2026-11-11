@@ -99,7 +99,7 @@ Column {
         width: parent.width
         height: 24
         aEsquerda: true
-        text: (codigo.comArquivos ? "▾ " : "▸ ") + "Arquivos"
+        text: (codigo.comArquivos ? "▾ " : "▸ ") + Idioma.tr("Arquivos")
         corTexto: estilo.textoSecundario
         onClicked: codigo.comArquivos = !codigo.comArquivos
     }
