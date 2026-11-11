@@ -789,7 +789,9 @@ impl ponte::Ponte {
             if soltas > 0 {
                 return QString::from(&format!("importar|{soltas}"));
             }
-            return QString::from("erro: sem páginas em qml/pages");
+            return QString::from(
+                "erro: sem páginas para abrir: o uStudio edita as páginas de qml/pages e este projeto não tem nenhuma (a interface está toda no Main.qml)",
+            );
         }
         if let Err(e) = crate::stage::trocar_origem(&raiz.join("qml"), &format!("qml/pages/{pagina}")) {
             return QString::from(&format!("erro: {e}"));

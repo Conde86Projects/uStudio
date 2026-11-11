@@ -642,7 +642,7 @@ Rectangle {
         onPedeFechar: tela.paraImportar = ""
         Text {
             width: parent.width
-            text: Idioma.tr("O uStudio procura as páginas em qml/pages, e este projeto tem %1 arquivo(s) .qml soltos em qml/. Importar move esses arquivos para qml/pages e acerta os caminhos (import, Qt.resolvedUrl, source) no projeto. O Main.qml fica onde está.").arg(tela.soltas)
+            text: Idioma.tr("O uStudio procura as páginas em qml/pages, e este projeto tem %1 página(s) em outro lugar dentro de qml/. Importar move esses arquivos para qml/pages e acerta os caminhos (import, Qt.resolvedUrl, source, .qrc) no projeto. O Main.qml fica onde está.").arg(tela.soltas)
                   + "\n\n" + Idioma.tr("Isso altera os arquivos do projeto: tenha uma cópia ou um commit antes.")
             color: estilo.texto
             wrapMode: Text.Wrap

@@ -646,54 +646,103 @@ pub fn aviso_aparelho(aparelho: &str, framework: &str) -> Option<String> {
     }
 }
 
-/// Páginas fora do lugar (gitlab #4): os `.qml` soltos em `qml/`, fora o
-/// `Main.qml`. É o que o Importar leva para `qml/pages`.
+/// Páginas fora do lugar (gitlab #4), como caminho a partir de `qml/`: os
+/// `.qml` soltos em `qml/` (fora o `Main.qml`) e, nas subpastas, os que têm
+/// uma `Page` na raiz. `qml/pages` e `qml/components` já estão no lugar.
+/// É o que o Importar leva para `qml/pages`.
 #[must_use]
 pub fn importaveis(raiz: &std::path::Path) -> Vec<String> {
-    listar_qml(&raiz.join("qml"))
+    let qml = raiz.join("qml");
+    let mut achados: Vec<String> = listar_qml(&qml)
         .into_iter()
         .filter(|n| !n.eq_ignore_ascii_case("main.qml"))
-        .collect()
+        .collect();
+    let mut pilha: Vec<std::path::PathBuf> = std::fs::read_dir(&qml)
+        .map(|itens| itens.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
+    pilha.retain(|p| p.is_dir() && p != &qml.join("pages") && p != &qml.join("components"));
+    while let Some(pasta) = pilha.pop() {
+        for nome in listar_qml(&pasta) {
+            let caminho = pasta.join(&nome);
+            if std::fs::read_to_string(&caminho).is_ok_and(|t| raiz_e_pagina(&t)) {
+                achados.push(relativo(&caminho, &qml));
+            }
+        }
+        if let Ok(itens) = std::fs::read_dir(&pasta) {
+            pilha.extend(itens.flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+        }
+    }
+    achados.sort();
+    achados
 }
 
-/// Importar: move os `.qml` soltos de `qml/` para `qml/pages` e acerta os
-/// caminhos (`import "…"`, `Qt.resolvedUrl("…")`, `source: "…"`) nos
-/// arquivos movidos e nos que apontavam para eles. Devolve quantos moveu.
+/// O objeto raiz do QML é uma página (`Page`, `MinhaPage`…)?
+fn raiz_e_pagina(texto: &str) -> bool {
+    let mut em_comentario = false;
+    for linha in texto.lines().map(str::trim) {
+        if em_comentario {
+            em_comentario = !linha.contains("*/");
+            continue;
+        }
+        if linha.starts_with("/*") {
+            em_comentario = !linha.contains("*/");
+            continue;
+        }
+        if linha.is_empty()
+            || linha.starts_with("//")
+            || linha.starts_with("import ")
+            || linha.starts_with("pragma ")
+            || linha.starts_with(".pragma")
+        {
+            continue;
+        }
+        let tipo = linha.split(|c: char| c == '{' || c.is_whitespace()).next().unwrap_or("");
+        return tipo.ends_with("Page");
+    }
+    false
+}
+
+/// Importar: move as páginas de [`importaveis`] para `qml/pages` e acerta
+/// os caminhos (`import "…"`, `Qt.resolvedUrl("…")`, `source: "…"`, e as
+/// entradas de `.qrc`) nos arquivos movidos e nos que apontavam para eles.
+/// Quem usava as páginas pelo nome ganha o `import` da pasta nova, e a
+/// página que usava vizinhos que ficaram ganha o da pasta antiga. Devolve
+/// quantas moveu.
 ///
 /// # Erros
 ///
-/// Nada a mover, nome já usado em `qml/pages` ou projeto com `.qrc`
+/// Nada a mover ou nome repetido (entre as páginas ou em `qml/pages`)
 /// recusam sem tocar o disco.
 pub fn importar(raiz: &std::path::Path) -> Result<usize, String> {
     use std::path::{Path, PathBuf};
     let qml = raiz.join("qml");
     let paginas = qml.join("pages");
-    let mover = importaveis(raiz);
+    let mover: Vec<PathBuf> = importaveis(raiz).iter().map(|r| qml.join(r)).collect();
     if mover.is_empty() {
-        return Err("nada a importar: sem páginas soltas em qml/".to_string());
+        return Err("nada a importar: sem páginas fora de qml/pages".to_string());
     }
-    // shortcut: projeto com .qrc lista cada arquivo e mover quebraria o
-    // build; ensinar o Importar a reescrever o .qrc quando alguém pedir.
-    let tem_qrc = |pasta: &Path| {
-        std::fs::read_dir(pasta).is_ok_and(|itens| {
-            itens
-                .flatten()
-                .any(|e| e.path().extension().is_some_and(|x| x == "qrc"))
-        })
+    let nome_de = |c: &Path| c.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let mut nomes = std::collections::HashSet::new();
+    for caminho in &mover {
+        let nome = nome_de(caminho);
+        if paginas.join(&nome).exists() {
+            return Err(format!("já existe qml/pages/{nome}"));
+        }
+        if !nomes.insert(nome.clone()) {
+            return Err(format!("duas páginas com o mesmo nome: {nome}"));
+        }
+    }
+    let movido = |alvo: &Path| mover.iter().any(|m| m == alvo);
+    // Onde o alvo vai estar depois do Importar.
+    let destino = |alvo: &Path| {
+        if movido(alvo) {
+            paginas.join(nome_de(alvo))
+        } else {
+            alvo.to_path_buf()
+        }
     };
-    if tem_qrc(raiz) || tem_qrc(&qml) {
-        return Err("projeto com .qrc: mova as páginas para qml/pages à mão".to_string());
-    }
-    if let Some(n) = mover.iter().find(|n| paginas.join(n).exists()) {
-        return Err(format!("já existe qml/pages/{n}"));
-    }
-    let movido = |alvo: &Path| {
-        alvo.parent() == Some(qml.as_path())
-            && alvo
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| mover.iter().any(|m| m == n))
-    };
+    let saiu_pagina = |pasta: &Path| mover.iter().any(|m| m.parent() == Some(pasta));
+
     let mut arquivos = Vec::new();
     let mut pilha = vec![qml.clone()];
     while let Some(pasta) = pilha.pop() {
@@ -711,35 +760,40 @@ pub fn importar(raiz: &std::path::Path) -> Result<usize, String> {
     }
     // Tudo calculado antes de gravar: erro de leitura não deixa pela metade.
     let mut gravar: Vec<(PathBuf, String, Option<PathBuf>)> = Vec::new();
-    for caminho in arquivos {
-        let pasta = caminho.parent().unwrap_or(&qml).to_path_buf();
-        let nome = caminho.file_name().unwrap_or_default().to_os_string();
-        let texto = std::fs::read_to_string(&caminho)
+    for caminho in &arquivos {
+        let antiga = caminho.parent().unwrap_or(&qml);
+        let vai = movido(caminho);
+        let nova = if vai { paginas.as_path() } else { antiga };
+        let texto = std::fs::read_to_string(caminho)
             .map_err(|e| format!("ler {}: {e}", caminho.display()))?;
-        if movido(&caminho) {
-            // Irmão que também vai fica como está; o resto sobe um nível.
-            let novo = trocar_caminhos(&texto, |p| {
-                let alvo = arrumar(&qml.join(p));
-                (alvo.exists() && !movido(&alvo)).then(|| format!("../{p}"))
-            });
-            gravar.push((paginas.join(nome), novo, Some(caminho)));
-            continue;
-        }
-        let para_paginas = relativo(&paginas, &pasta);
         let mut novo = trocar_caminhos(&texto, |p| {
-            let alvo = arrumar(&pasta.join(p));
-            movido(&alvo).then(|| {
-                format!("{para_paginas}/{}", alvo.file_name().unwrap_or_default().to_string_lossy())
-            })
+            let alvo = arrumar(&antiga.join(p));
+            if !alvo.exists() || !(vai || movido(&alvo)) {
+                return None;
+            }
+            let r = relativo(&destino(&alvo), nova);
+            let r = if r.is_empty() { ".".to_string() } else { r };
+            (r != p).then_some(r)
         });
-        // Quem usava as páginas pelo nome (mesma pasta ou `import ".."`)
-        // passa a importar `pages`.
-        let importa_raiz = pasta == qml
-            || texto.lines().any(|l| {
+        // Tipos usados só pelo nome (mesma pasta) deixam de ser vizinhos.
+        let extra = if vai {
+            arquivos
+                .iter()
+                .any(|a| {
+                    a.parent() == Some(antiga)
+                        && !movido(a)
+                        && !nome_de(a).eq_ignore_ascii_case("main.qml")
+                })
+                .then(|| relativo(antiga, &paginas))
+        } else {
+            let importa_pasta = texto.lines().any(|l| {
                 l.trim_start().starts_with("import ")
-                    && l.split('"').nth(1).is_some_and(|p| arrumar(&pasta.join(p)) == qml)
+                    && l.split('"').nth(1).is_some_and(|p| saiu_pagina(&arrumar(&antiga.join(p))))
             });
-        if importa_raiz {
+            (antiga != paginas && (saiu_pagina(antiga) || importa_pasta))
+                .then(|| relativo(&paginas, antiga))
+        };
+        if let Some(pasta) = extra {
             let fim = novo
                 .lines()
                 .take_while(|l| !l.contains('{'))
@@ -747,11 +801,42 @@ pub fn importar(raiz: &std::path::Path) -> Result<usize, String> {
                 .last()
                 .map(|l| l.as_ptr() as usize - novo.as_ptr() as usize + l.len());
             if let Some(fim) = fim {
-                novo.insert_str(fim, &format!("\nimport \"{para_paginas}\""));
+                novo.insert_str(fim, &format!("\nimport \"{pasta}\""));
             }
         }
-        if novo != texto {
-            gravar.push((caminho, novo, None));
+        if vai || novo != texto {
+            gravar.push((nova.join(nome_de(caminho)), novo, vai.then(|| caminho.clone())));
+        }
+    }
+    // `.qrc` lista cada arquivo: a entrada acompanha a página.
+    for pasta in [raiz, qml.as_path()] {
+        let Ok(itens) = std::fs::read_dir(pasta) else {
+            continue;
+        };
+        for qrc in itens.flatten().map(|e| e.path()) {
+            if qrc.extension().is_none_or(|x| x != "qrc") {
+                continue;
+            }
+            let texto = std::fs::read_to_string(&qrc)
+                .map_err(|e| format!("ler {}: {e}", qrc.display()))?;
+            let novo: String = texto
+                .split_inclusive('\n')
+                .map(|linha| {
+                    let entrada = linha.find("</file>").and_then(|fim| {
+                        linha[..fim].rfind('>').map(|ini| (ini + 1, fim))
+                    });
+                    match entrada {
+                        Some((ini, fim)) if movido(&arrumar(&pasta.join(linha[ini..fim].trim()))) => {
+                            let alvo = destino(&arrumar(&pasta.join(linha[ini..fim].trim())));
+                            format!("{}{}{}", &linha[..ini], relativo(&alvo, pasta), &linha[fim..])
+                        }
+                        _ => linha.to_string(),
+                    }
+                })
+                .collect();
+            if novo != texto {
+                gravar.push((qrc, novo, None));
+            }
         }
     }
     std::fs::create_dir_all(&paginas).map_err(|e| format!("criar qml/pages: {e}"))?;
@@ -951,55 +1036,76 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// gitlab #4: projeto com as páginas soltas em `qml/` importa para
-    /// `qml/pages` com os caminhos acertados, e passa a abrir.
+    /// gitlab #4: páginas soltas em `qml/` ou em outra subpasta vão para
+    /// `qml/pages` com os caminhos acertados, e o projeto passa a abrir.
     #[test]
     fn importar_move_paginas_e_acerta_caminhos() {
         let base = std::env::temp_dir().join(format!("ustudio-importar-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
-        std::fs::create_dir_all(base.join("qml/components")).expect("pastas");
-        std::fs::create_dir_all(base.join("assets")).expect("assets");
+        for pasta in ["qml/components", "qml/ui", "assets"] {
+            std::fs::create_dir_all(base.join(pasta)).expect("pastas");
+        }
         let grava = |rel: &str, texto: &str| std::fs::write(base.join(rel), texto).expect("grava");
         grava("clickable.yaml", "builder: pure-qml-cmake\n");
         grava("assets/a.png", "");
         grava(
             "qml/Main.qml",
-            "import QtQuick 2.7\nimport \"components\"\n\nMainView {\n    Component.onCompleted: stack.push(Qt.resolvedUrl(\"Home.qml\"))\n    Card { title: \"x: y\" }\n}\n",
+            "import QtQuick 2.7\nimport \"components\"\n\nMainView {\n    Component.onCompleted: stack.push(Qt.resolvedUrl(\"Home.qml\"))\n    property url s: Qt.resolvedUrl(\"ui/Settings.qml\")\n    Card { title: \"x: y\" }\n}\n",
         );
         grava(
             "qml/Home.qml",
             "import QtQuick 2.7\nimport \"components\"\n\nPage {\n    Image { source: \"../assets/a.png\" }\n    Button { text: \"About.qml\"; onClicked: stack.push(Qt.resolvedUrl('About.qml')) }\n}\n",
         );
-        grava("qml/About.qml", "import QtQuick 2.7\n\nPage {\n}\n");
+        grava("qml/About.qml", "import QtQuick 2.7\n\nItem {\n}\n");
         grava("qml/components/Card.qml", "import QtQuick 2.7\nimport \"..\"\n\nItem {\n}\n");
+        // Subpasta: só o que tem Page na raiz é página; a Linha fica.
+        grava(
+            "qml/ui/Settings.qml",
+            "// ajustes\nimport QtQuick 2.7\n\nPage {\n    Linha { }\n    Image { source: \"../../assets/a.png\" }\n}\n",
+        );
+        grava("qml/ui/Linha.qml", "import QtQuick 2.7\n\nItem {\n}\n");
+        grava("qml/qml.qrc", "<RCC><qresource>\n  <file>Main.qml</file>\n  <file>ui/Settings.qml</file>\n</qresource></RCC>\n");
         assert!(abrir(&base).expect("abre").paginas.is_empty());
-        assert_eq!(importaveis(&base), ["About.qml", "Home.qml"]);
+        assert_eq!(importaveis(&base), ["About.qml", "Home.qml", "ui/Settings.qml"]);
 
-        assert_eq!(importar(&base), Ok(2));
+        assert_eq!(importar(&base), Ok(3));
 
         let le = |rel: &str| std::fs::read_to_string(base.join(rel)).expect("lê");
         assert_eq!(
             le("qml/Main.qml"),
-            "import QtQuick 2.7\nimport \"components\"\nimport \"pages\"\n\nMainView {\n    Component.onCompleted: stack.push(Qt.resolvedUrl(\"pages/Home.qml\"))\n    Card { title: \"x: y\" }\n}\n",
+            "import QtQuick 2.7\nimport \"components\"\nimport \"pages\"\n\nMainView {\n    Component.onCompleted: stack.push(Qt.resolvedUrl(\"pages/Home.qml\"))\n    property url s: Qt.resolvedUrl(\"pages/Settings.qml\")\n    Card { title: \"x: y\" }\n}\n",
         );
         assert_eq!(
             le("qml/pages/Home.qml"),
             "import QtQuick 2.7\nimport \"../components\"\n\nPage {\n    Image { source: \"../../assets/a.png\" }\n    Button { text: \"About.qml\"; onClicked: stack.push(Qt.resolvedUrl('About.qml')) }\n}\n",
         );
         assert_eq!(
+            le("qml/pages/Settings.qml"),
+            "// ajustes\nimport QtQuick 2.7\nimport \"../ui\"\n\nPage {\n    Linha { }\n    Image { source: \"../../assets/a.png\" }\n}\n",
+        );
+        assert_eq!(
             le("qml/components/Card.qml"),
             "import QtQuick 2.7\nimport \"..\"\nimport \"../pages\"\n\nItem {\n}\n",
         );
-        assert!(!base.join("qml/Home.qml").exists(), "original saiu");
-        assert_eq!(abrir(&base).expect("abre").paginas, ["About.qml", "Home.qml"]);
-        // De novo não há o que mover; nome repetido e .qrc recusam sem mexer.
+        assert_eq!(le("qml/ui/Linha.qml"), "import QtQuick 2.7\nimport \"../pages\"\n\nItem {\n}\n");
+        assert_eq!(
+            le("qml/qml.qrc"),
+            "<RCC><qresource>\n  <file>Main.qml</file>\n  <file>pages/Settings.qml</file>\n</qresource></RCC>\n",
+        );
+        assert!(!base.join("qml/Home.qml").exists() && !base.join("qml/ui/Settings.qml").exists());
+        assert_eq!(
+            abrir(&base).expect("abre").paginas,
+            ["About.qml", "Home.qml", "Settings.qml"]
+        );
+        // De novo não há o que mover; nome repetido recusa sem mexer.
         assert!(importar(&base).is_err());
         grava("qml/Home.qml", "x");
         assert_eq!(importar(&base), Err("já existe qml/pages/Home.qml".to_string()));
-        std::fs::remove_file(base.join("qml/pages/Home.qml")).expect("tira");
-        grava("qml/qml.qrc", "");
-        assert!(importar(&base).expect_err("qrc").contains(".qrc"));
-        assert_eq!(le("qml/Home.qml"), "x");
+        std::fs::remove_file(base.join("qml/Home.qml")).expect("tira");
+        grava("qml/Nova.qml", "Page {\n}\n");
+        grava("qml/ui/Nova.qml", "Page {\n}\n");
+        assert_eq!(importar(&base), Err("duas páginas com o mesmo nome: Nova.qml".to_string()));
+        assert_eq!(le("qml/Nova.qml"), "Page {\n}\n");
         let _ = std::fs::remove_dir_all(&base);
     }
 
