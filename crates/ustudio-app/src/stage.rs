@@ -446,7 +446,7 @@ pub fn arvore_em(estado: &EstadoCanvas) -> Result<Vec<NoArvore>, String> {
     let caminho = caminho_pagina(estado);
     let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler página: {e}"))?;
     let doc = parse(&caminho, &texto).map_err(|e| format!("parse página: {e}"))?;
-    let nome = nome_arquivo(&caminho)?;
+    let nome = nome_chave(estado, &caminho)?;
     let mut saida = Vec::new();
     let mut pilha = vec![(doc.root, 0)];
     while let Some((n, prof)) = pilha.pop() {
@@ -588,7 +588,7 @@ pub fn busca_em(estado: &EstadoCanvas, consulta: &str) -> Vec<Achado> {
             };
             saidas.push(Achado {
                 pagina: pagina.clone(),
-                chave: format!("us:{pagina}#{n}"),
+                chave: format!("us:{}#{n}", nome_chave(estado, &caminho).unwrap_or_else(|_| pagina.clone())),
                 rotulo,
                 motivo: motivo.to_string(),
             });
@@ -1361,7 +1361,7 @@ pub fn padroes_em(estado: &EstadoCanvas) -> Result<Vec<AvisoPadrao>, String> {
     let caminho = caminho_pagina(estado);
     let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
     let doc = parse(&caminho, &texto).map_err(|e| format!("parse página: {e}"))?;
-    let nome = nome_arquivo(&caminho)?;
+    let nome = nome_chave(estado, &caminho)?;
     let ignorados = estado
         .origem
         .parent()
@@ -1460,7 +1460,7 @@ pub fn corrigir_padrao_em(
     let caminho = caminho_pagina(estado);
     let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
     let doc = parse(&caminho, &texto).map_err(|e| format!("parse página: {e}"))?;
-    let nome = nome_arquivo(&caminho)?;
+    let nome = nome_chave(estado, &caminho)?;
     let destaques = estado
         .origem
         .parent()
@@ -1568,21 +1568,35 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<u64, String> {
 
     let mut arquivos = coletar_qml(&versao_qml)?;
     arquivos.sort();
+    // Mesmo nome em pastas diferentes (gitlab #10): o de `qml/pages` (senão
+    // o primeiro em ordem) fica com a chave de sempre, `us:Nome.qml#n`, que
+    // é a gravada no designer.json; os outros levam o caminho na chave.
+    let paginas_dir = versao_qml.join("pages");
+    let mut dono: HashMap<String, &PathBuf> = HashMap::new();
+    for caminho in arquivos
+        .iter()
+        .filter(|c| c.starts_with(&paginas_dir))
+        .chain(arquivos.iter())
+    {
+        dono.entry(nome_arquivo(caminho)?).or_insert(caminho);
+    }
     let mut mapa: HashMap<String, String> = HashMap::new();
     let mut alvos: HashMap<String, Alvo> = HashMap::new();
     let mut todos: Vec<ItemInstrumentado> = Vec::new();
     for caminho in &arquivos {
         let texto = std::fs::read_to_string(caminho).map_err(|e| format!("ler: {e}"))?;
         let nome = nome_arquivo(caminho)?;
-        let doc = parse(caminho, &texto).map_err(|e| format!("parse {nome}: {e}"))?;
-        let inst = instrumentar(&doc, &nome).map_err(|e| format!("instrumentar {nome}: {e}"))?;
-        std::fs::write(caminho, &inst.texto).map_err(|e| format!("gravar {nome}: {e}"))?;
         // O alvo real sai da raiz qml (a origem JÁ é a pasta qml).
         let relativo = caminho
             .strip_prefix(&versao_qml)
             .map_err(|_| "fora da versão")?
             .to_string_lossy()
             .into_owned();
+        let na_chave = if dono.get(&nome) == Some(&caminho) { nome.as_str() } else { relativo.as_str() };
+        let doc = parse(caminho, &texto).map_err(|e| format!("parse {nome}: {e}"))?;
+        let inst =
+            instrumentar(&doc, na_chave).map_err(|e| format!("instrumentar {nome}: {e}"))?;
+        std::fs::write(caminho, &inst.texto).map_err(|e| format!("gravar {nome}: {e}"))?;
         for item in inst.itens {
             if mapa.contains_key(&item.chave) {
                 return Err(format!("chave duplicada: {}", item.chave));
@@ -1630,6 +1644,19 @@ fn item_n(chave: &str) -> usize {
 }
 
 /// Nome do arquivo para a chave (`LoginPage.qml`, como no critério da T8).
+/// Nome que as chaves `us:<nome>#n` do arquivo usam: o do arquivo, ou o
+/// caminho a partir de `qml/` quando outro arquivo já tem o mesmo nome.
+/// Quem monta chave a partir de um arquivo passa por aqui.
+pub(crate) fn nome_chave(estado: &EstadoCanvas, caminho: &Path) -> Result<String, String> {
+    match estado.alvos.iter().find(|(_, alvo)| alvo.caminho == caminho) {
+        Some((chave, _)) => {
+            let sem_prefixo = chave.strip_prefix("us:").unwrap_or(chave);
+            Ok(sem_prefixo.rsplit_once('#').map_or(sem_prefixo, |(nome, _)| nome).to_string())
+        }
+        None => nome_arquivo(caminho),
+    }
+}
+
 pub(crate) fn nome_arquivo(caminho: &Path) -> Result<String, String> {
     caminho
         .file_name()
@@ -2017,7 +2044,7 @@ pub fn usar_fonte_em(estado: &mut EstadoCanvas, chave: &str, arquivo: &str) -> R
     // pré-ordem, a peça anda tantas posições quantos entraram.
     let nova = format!(
         "us:{}#{}",
-        nome_arquivo(&alvo.caminho)?,
+        nome_chave(estado, &alvo.caminho)?,
         obj + carregadores(&depois_doc) - antes
     );
     definir_em(estado, &nova, "font.family", &format!("{id}.name"))?;
@@ -6857,7 +6884,7 @@ pub fn codigo_objeto_em(estado: &EstadoCanvas, linha: usize) -> Result<String, S
         }
     }
     let mut n = melhor.ok_or("nenhum objeto nessa linha")?;
-    let nome = nome_arquivo(&caminho)?;
+    let nome = nome_chave(estado, &caminho)?;
     loop {
         let chave = format!("us:{nome}#{n}");
         if estado.mapa.contains_key(&chave) {
@@ -6912,7 +6939,7 @@ pub fn codigo_arquivos_em(estado: &EstadoCanvas) -> Result<Vec<String>, String> 
         .filter(|e| e.path().is_file())
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| {
-            n == "clickable.yaml"
+            ["clickable.yaml", "clickable.yml", "clickable.json"].contains(&n.as_str())
                 || n.starts_with("manifest.json")
                 || [".apparmor", ".desktop"].iter().any(|x| n.ends_with(x))
         })

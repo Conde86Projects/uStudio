@@ -62,8 +62,17 @@ pub fn pastas_em(caminho: &str) -> Result<(String, Vec<String>), String> {
     Ok((pasta.to_string_lossy().into_owned(), filhas))
 }
 
+/// A pasta tem a configuração do clickable? Os três nomes que o clickable
+/// aceita (`constants.py` do 8.10); o `.json` é o dos apps mais antigos.
+#[must_use]
+pub fn tem_clickable(raiz: &std::path::Path) -> bool {
+    ["clickable.yaml", "clickable.yml", "clickable.json"]
+        .iter()
+        .any(|nome| raiz.join(nome).is_file())
+}
+
 pub fn abrir(raiz: &std::path::Path) -> Result<Projeto, String> {
-    if !raiz.join("clickable.yaml").is_file() {
+    if !tem_clickable(raiz) {
         return Err(
             "pasta sem clickable.yaml: abra a raiz do app (onde está o clickable.yaml)".to_string(),
         );
@@ -647,16 +656,27 @@ pub fn aviso_aparelho(aparelho: &str, framework: &str) -> Option<String> {
 }
 
 /// Páginas fora do lugar (gitlab #4), como caminho a partir de `qml/`: os
-/// `.qml` soltos em `qml/` (fora o `Main.qml`) e, nas subpastas, os que têm
-/// uma `Page` na raiz. `qml/pages` e `qml/components` já estão no lugar.
+/// `.qml` soltos em `qml/` e, nas subpastas, os que têm uma `Page` na raiz.
+/// O arquivo de entrada do app fica onde está: o `Main.qml` e o que o
+/// `.desktop` manda abrir (`Exec=qmlscene qml/MeuApp.qml`). `qml/pages` e `qml/components` já estão no lugar.
 /// É o que o Importar leva para `qml/pages`.
 #[must_use]
 pub fn importaveis(raiz: &std::path::Path) -> Vec<String> {
     let qml = raiz.join("qml");
-    let mut achados: Vec<String> = listar_qml(&qml)
-        .into_iter()
-        .filter(|n| !n.eq_ignore_ascii_case("main.qml"))
-        .collect();
+    let atalhos: Vec<String> = std::fs::read_dir(raiz)
+        .map(|itens| {
+            itens
+                .flatten()
+                .filter(|e| e.file_name().to_string_lossy().contains(".desktop"))
+                .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    let entrada = |n: &str| {
+        n.eq_ignore_ascii_case("main.qml")
+            || atalhos.iter().any(|t| t.contains(&format!("qml/{n}")))
+    };
+    let mut achados: Vec<String> = listar_qml(&qml).into_iter().filter(|n| !entrada(n)).collect();
     let mut pilha: Vec<std::path::PathBuf> = std::fs::read_dir(&qml)
         .map(|itens| itens.flatten().map(|e| e.path()).collect())
         .unwrap_or_default();
@@ -703,16 +723,17 @@ fn raiz_e_pagina(texto: &str) -> bool {
 }
 
 /// Importar: move as páginas de [`importaveis`] para `qml/pages` e acerta
-/// os caminhos (`import "…"`, `Qt.resolvedUrl("…")`, `source: "…"`, e as
-/// entradas de `.qrc`) nos arquivos movidos e nos que apontavam para eles.
+/// os caminhos (`import "…"`, `Qt.resolvedUrl("…")`,
+/// `Qt.createComponent("…")`, `source: "…"`, e as entradas de `.qrc`) nos
+/// arquivos movidos e nos `.qml` e `.js` que apontavam para eles.
 /// Quem usava as páginas pelo nome ganha o `import` da pasta nova, e a
 /// página que usava vizinhos que ficaram ganha o da pasta antiga. Devolve
 /// quantas moveu.
 ///
 /// # Erros
 ///
-/// Nada a mover ou nome repetido (entre as páginas ou em `qml/pages`)
-/// recusam sem tocar o disco.
+/// Nada a mover, nome repetido (entre as páginas ou em `qml/pages`) ou
+/// `.qml` que o Designer não consegue ler recusam sem tocar o disco.
 pub fn importar(raiz: &std::path::Path) -> Result<usize, String> {
     use std::path::{Path, PathBuf};
     let qml = raiz.join("qml");
@@ -753,7 +774,7 @@ pub fn importar(raiz: &std::path::Path) -> Result<usize, String> {
         {
             if caminho.is_dir() {
                 pilha.push(caminho);
-            } else if caminho.extension().is_some_and(|x| x == "qml") {
+            } else if caminho.extension().is_some_and(|x| x == "qml" || x == "js") {
                 arquivos.push(caminho);
             }
         }
@@ -766,6 +787,14 @@ pub fn importar(raiz: &std::path::Path) -> Result<usize, String> {
         let nova = if vai { paginas.as_path() } else { antiga };
         let texto = std::fs::read_to_string(caminho)
             .map_err(|e| format!("ler {}: {e}", caminho.display()))?;
+        // O Designer lê todo `.qml` ao abrir: se algum não passa, o projeto
+        // não abriria depois de movido. Recusa antes de mexer.
+        // O `.js` só tem caminhos a acertar (`Qt.createComponent("…")`).
+        let e_qml = caminho.extension().is_some_and(|x| x == "qml");
+        if e_qml {
+            ustudio_core::qml_source::parse(caminho, &texto)
+                .map_err(|e| format!("parse {}: {e}", relativo(caminho, &qml)))?;
+        }
         let mut novo = trocar_caminhos(&texto, |p| {
             let alvo = arrumar(&antiga.join(p));
             if !alvo.exists() || !(vai || movido(&alvo)) {
@@ -773,17 +802,18 @@ pub fn importar(raiz: &std::path::Path) -> Result<usize, String> {
             }
             let r = relativo(&destino(&alvo), nova);
             let r = if r.is_empty() { ".".to_string() } else { r };
+            // `"imagens/" + nome`: a barra do fim faz parte do texto.
+            let r = if p.ends_with('/') { format!("{r}/") } else { r };
             (r != p).then_some(r)
         });
         // Tipos usados só pelo nome (mesma pasta) deixam de ser vizinhos.
-        let extra = if vai {
+        let extra = if !e_qml {
+            None
+        } else if vai {
             arquivos
                 .iter()
-                .any(|a| {
-                    a.parent() == Some(antiga)
-                        && !movido(a)
-                        && !nome_de(a).eq_ignore_ascii_case("main.qml")
-                })
+                // Em `qml/` só fica a entrada do app, que ninguém usa como tipo.
+                .any(|a| antiga != qml && a.parent() == Some(antiga) && !movido(a))
                 .then(|| relativo(antiga, &paginas))
         } else {
             let importa_pasta = texto.lines().any(|l| {
@@ -883,7 +913,8 @@ fn relativo(alvo: &std::path::Path, de: &std::path::Path) -> String {
 }
 
 /// Passa `troca` em cada caminho relativo do QML: o do `import "…"`, o do
-/// `resolvedUrl("…")` e o de `source: "…"`. `None` deixa como está.
+/// `resolvedUrl("…")`, o do `createComponent("…")` e o de `source: "…"` ou
+/// `source = "…"`. `None` deixa como está.
 fn trocar_caminhos(texto: &str, troca: impl Fn(&str) -> Option<String>) -> String {
     let mut saida = String::with_capacity(texto.len());
     for linha in texto.split_inclusive('\n') {
@@ -899,7 +930,10 @@ fn trocar_caminhos(texto: &str, troca: impl Fn(&str) -> Option<String>) -> Strin
             let valor = &resto[abre + 1..fecha];
             let e_caminho = (importa && primeiro)
                 || antes.ends_with("resolvedUrl(")
-                || antes.ends_with("ource:");
+                || antes.ends_with("createComponent(")
+                || antes.ends_with("ource:")
+                || antes.ends_with("ource =")
+                || antes.ends_with("ource=");
             let relativo = !valor.is_empty() && !valor.starts_with('/') && !valor.contains(':');
             saida.push_str(&resto[..=abre]);
             match (e_caminho && relativo).then(|| troca(valor)).flatten() {
@@ -1036,6 +1070,22 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// gitlab #11: `clickable.json` (o formato antigo) e `.yml` também abrem.
+    #[test]
+    fn abre_com_clickable_json() {
+        let base = std::env::temp_dir().join(format!("ustudio-cjson-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("qml/pages")).expect("pastas");
+        std::fs::write(base.join("qml/pages/A.qml"), "Item {\n}\n").expect("página");
+        assert!(abrir(&base).is_err());
+        for nome in ["clickable.json", "clickable.yml"] {
+            std::fs::write(base.join(nome), "{}").expect("config");
+            assert_eq!(abrir(&base).expect("abre").paginas, ["A.qml"], "{nome}");
+            std::fs::remove_file(base.join(nome)).expect("tira");
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     /// gitlab #4: páginas soltas em `qml/` ou em outra subpasta vão para
     /// `qml/pages` com os caminhos acertados, e o projeto passa a abrir.
     #[test]
@@ -1065,8 +1115,20 @@ mod tests {
         );
         grava("qml/ui/Linha.qml", "import QtQuick 2.7\n\nItem {\n}\n");
         grava("qml/qml.qrc", "<RCC><qresource>\n  <file>Main.qml</file>\n  <file>ui/Settings.qml</file>\n</qresource></RCC>\n");
+        // gitlab #10: a entrada do app nem sempre é Main.qml; a que o
+        // .desktop abre fica onde está. Cópia velha em build/ não atrapalha.
+        grava("app.desktop", "[Desktop Entry]\nExec=qmlscene qml/Jogo.qml\n");
+        grava("qml/Jogo.qml", "import QtQuick 2.7\n\nItem {\n    Image { source: \"ui/\" + nome }\n}\n");
+        grava("qml/Logica.js", "function cria() {\n    return Qt.createComponent(\"Home.qml\");\n}\n");
+        std::fs::create_dir_all(base.join("qml/build")).expect("build");
+        grava("qml/build/Home.qml", "import QtQuick 2.7\n\nItem {\n}\n");
         assert!(abrir(&base).expect("abre").paginas.is_empty());
         assert_eq!(importaveis(&base), ["About.qml", "Home.qml", "ui/Settings.qml"]);
+        // .qml que o Designer não lê: recusa sem mover nada.
+        grava("qml/build/Ruim.qml", "Item {\n");
+        assert!(importar(&base).expect_err("ruim").contains("build/Ruim.qml"));
+        assert!(base.join("qml/Home.qml").is_file() && !base.join("qml/pages").exists());
+        std::fs::remove_file(base.join("qml/build/Ruim.qml")).expect("tira");
 
         assert_eq!(importar(&base), Ok(3));
 
@@ -1093,6 +1155,15 @@ mod tests {
             "<RCC><qresource>\n  <file>Main.qml</file>\n  <file>pages/Settings.qml</file>\n</qresource></RCC>\n",
         );
         assert!(!base.join("qml/Home.qml").exists() && !base.join("qml/ui/Settings.qml").exists());
+        assert_eq!(
+            le("qml/Jogo.qml"),
+            "import QtQuick 2.7\nimport \"pages\"\n\nItem {\n    Image { source: \"ui/\" + nome }\n}\n",
+        );
+        assert_eq!(
+            le("qml/Logica.js"),
+            "function cria() {\n    return Qt.createComponent(\"pages/Home.qml\");\n}\n",
+        );
+        assert!(tem_clickable(&base));
         assert_eq!(
             abrir(&base).expect("abre").paginas,
             ["About.qml", "Home.qml", "Settings.qml"]

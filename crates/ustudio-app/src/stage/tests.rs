@@ -424,6 +424,44 @@ fn trocar_origem_preserva_historico_entre_projetos() {
     );
 }
 
+/// gitlab #10: dois arquivos com o mesmo nome em pastas diferentes
+/// (`qml/pages/X.qml` e `qml/build/tmp/X.qml`) estagiam. O de `qml/pages`
+/// fica com a chave de sempre; o outro leva o caminho na chave.
+#[test]
+fn mesmo_nome_em_pastas_diferentes_estagia() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("g10-nome-repetido");
+    std::fs::create_dir_all(origem.join("build/tmp")).expect("pasta");
+    std::fs::copy(origem.join("pages/LoginPage.qml"), origem.join("build/tmp/LoginPage.qml"))
+        .expect("cópia");
+    let sessao = SessaoEdicao::abrir(&origem).expect("sessão");
+    let mut estado = EstadoCanvas {
+        versao: 0,
+        origem,
+        pagina: "qml/pages/LoginPage.qml".to_string(),
+        mapa: HashMap::new(),
+        todos: Vec::new(),
+        alvos: HashMap::new(),
+        sessao,
+    };
+    reestagiar(&mut estado).expect("estagia com nome repetido");
+    let mut da_pagina = 0;
+    let mut da_copia = 0;
+    for (chave, alvo) in &estado.alvos {
+        if chave.starts_with("us:LoginPage.qml#") {
+            assert!(alvo.caminho.ends_with("pages/LoginPage.qml"), "{chave} -> {:?}", alvo.caminho);
+            da_pagina += 1;
+        } else if chave.starts_with("us:build/tmp/LoginPage.qml#") {
+            assert!(alvo.caminho.ends_with("build/tmp/LoginPage.qml"), "{chave} -> {:?}", alvo.caminho);
+            da_copia += 1;
+        }
+    }
+    assert!(da_pagina > 0 && da_pagina == da_copia, "{da_pagina} e {da_copia}");
+    assert_eq!(arvore_em(&estado).expect("árvore").len(), da_pagina, "árvore da página inteira");
+    let copia = estado.origem.join("build/tmp/LoginPage.qml");
+    assert_eq!(nome_chave(&estado, &copia).expect("nome"), "build/tmp/LoginPage.qml");
+}
+
 /// gitlab #6: trocar de projeto sempre muda a versão do staging (e com
 /// ela a URL do canvas). Com cada projeto recomeçando em v1, dois projetos
 /// caíam na mesma URL, a tela não recebia sinal e mostrava o anterior.

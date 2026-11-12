@@ -115,7 +115,7 @@ pub fn remover_em(arquivo: &std::path::Path, item: &str) {
 /// canvas (`aberto`) e quando não há lixeira; nunca apaga de vez.
 pub fn para_lixeira(caminho: &str, aberto: Option<&std::path::Path>) -> Result<(), String> {
     let raiz = std::fs::canonicalize(caminho).map_err(|_| format!("pasta não encontrada: {caminho}"))?;
-    if !raiz.join("clickable.yaml").is_file() {
+    if !crate::projeto::tem_clickable(&raiz) {
         return Err("não é um projeto (sem clickable.yaml)".to_string());
     }
     if aberto.and_then(|a| std::fs::canonicalize(a).ok()).as_deref() == Some(raiz.as_path()) {
