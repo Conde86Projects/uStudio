@@ -1,39 +1,51 @@
 # uStudio
 
-Estúdio de apps para Ubuntu Touch: Designer visual que edita o QML de
-verdade, emulador com o Lomiri numa VM e console de comandos e logs.
-Spec em [doc/README.md](doc/README.md), plano do M0 em [tasks/plan.md](tasks/plan.md).
+**English** · [Português](README.pt-BR.md)
 
-Repositórios: `github.com/Conde86Projects/uStudio` (origem, **privado**) e
-`gitlab.com/Conde86Projects/ustudio` (espelho, **público**).
+App studio for Ubuntu Touch: a visual Designer that edits the real QML,
+an emulator running Lomiri in a VM, and a console for commands and logs.
+Spec in [doc/README.md](doc/README.md) (in Portuguese), M0 plan in
+[tasks/plan.md](tasks/plan.md).
 
-## Telas
+Repositories: `gitlab.com/Conde86Projects/ustudio` (**public** mirror) and
+`github.com/Conde86Projects/uStudio` (origin, **private**).
 
-O Designer com a `LoginPage` de exemplo (Fairphone 5, Canvas + Árvore +
-Paleta + Propriedades), nos temas escuro e claro:
+## Install
 
-![Canvas escuro](doc/imagens/login-canvas-escuro.png)
-![Canvas claro](doc/imagens/login-canvas-claro.png)
+Download the latest `.deb` from the
+[releases](https://gitlab.com/Conde86Projects/ustudio/-/releases) and
+install it with `sudo apt install ./ustudio_<version>_amd64.deb` (Ubuntu
+24.04 or newer). What to try and how to report problems:
+[doc/testar.md](doc/testar.md#testing-ustudio-test-build).
 
-## Como clonar e rodar (T0)
+## Screens
+
+The Designer with the sample `LoginPage` (Fairphone 5, Canvas + Tree +
+Palette + Properties), in the dark and light themes:
+
+![Dark canvas](doc/imagens/login-canvas-escuro.png)
+![Light canvas](doc/imagens/login-canvas-claro.png)
+
+## Clone and run (T0)
 
 ```bash
-git clone git@github.com:Conde86Projects/uStudio.git
-cd uStudio
+git clone https://gitlab.com/Conde86Projects/ustudio.git
+cd ustudio
 bash poc/env-check.sh
 ```
 
-O script só lê o sistema e imprime ✔/✖ por item (Rust, git, `/dev/kvm`,
-QEMU, Docker, clickable, Qt 5.15 + Lomiri, GPU, disco). Nada é instalado.
+The script only reads the system and prints ✔/✖ per item (Rust, git,
+`/dev/kvm`, QEMU, Docker, clickable, Qt 5.15 + Lomiri, GPU, disk). Nothing
+is installed.
 
-Teste visual do Qt (manual — confirma que a janela aparece na tela):
+Visual Qt test (manual: confirms a window shows up on screen):
 
 ```bash
 qmlscene poc/canvas-t0-test.qml
 ```
 
-Compilar e abrir o uStudio (abre no Início; com a pasta de um projeto no fim,
-abre direto no Designer):
+Build and open uStudio (it opens on the Start screen; with a project folder
+as the last argument, it opens straight in the Designer):
 
 ```bash
 cargo build --release -p ustudio-app
@@ -41,49 +53,49 @@ cargo build --release -p ustudio-app
 ./target/release/ustudio-app poc/canvas/sample
 ```
 
-Provas do M0 e comandos usados: [poc/RESULTADOS.md](poc/RESULTADOS.md).
+M0 proofs and the commands used: [poc/RESULTADOS.md](poc/RESULTADOS.md).
 
-### Moldura da janela
+### Window frame
 
-O uStudio usa a moldura do seu ambiente:
+uStudio uses your desktop's window frame:
 
-| Ambiente | Moldura |
+| Desktop | Frame |
 |---|---|
-| GNOME no Wayland (Ubuntu) | a do GNOME, igual à dos apps GTK (via XWayland; no GNOME 47+ com a escala da tela lida do `Xft.dpi`, antes disso o GNOME amplia a janela); com o plugin `qadwaitadecorations` instalado, a Adwaita no Wayland |
-| KDE Plasma no Wayland | Breeze, desenhada pelo KWin |
-| Qualquer sessão X11 | a do gerenciador de janelas |
-| Outros compositores Wayland | o padrão do Qt |
+| GNOME on Wayland (Ubuntu) | GNOME's, same as GTK apps (through XWayland; on GNOME 47+ with the screen scale read from `Xft.dpi`, before that GNOME scales the window up); with the `qadwaitadecorations` plugin installed, Adwaita on Wayland |
+| KDE Plasma on Wayland | Breeze, drawn by KWin |
+| Any X11 session | the window manager's |
+| Other Wayland compositors | Qt's default |
 
-Quem define `QT_QPA_PLATFORM` ou `QT_WAYLAND_DECORATION` manda: o uStudio
-não mexe nessas variáveis. Roteiro para conferir em cada ambiente:
+If you set `QT_QPA_PLATFORM` or `QT_WAYLAND_DECORATION`, that wins: uStudio
+doesn't touch those variables. Checklist for each desktop:
 [docs/teste-ambientes.md](docs/teste-ambientes.md).
 
 ---
 
-## Mapa do projeto
+## Project map
 
 ### System Overview
-uStudio: Designer visual de apps Ubuntu Touch (edita o QML de verdade), CLI de inspeção/edição/verificação, app de consulta de exemplo, emulador Lomiri em VM, empacotamento `.deb`/OpenStore e PoCs do canvas. Motor em `crates/ustudio-core`, superfícies em `crates/ustudio-app` (Designer) e `crates/ustudio-cli` (CLI), contratos de dados em `catalog` (paleta), `consulta` (hexagramas) e `rules` (validação de estilo).
+uStudio: visual Designer for Ubuntu Touch apps (edits the real QML), a CLI for inspecting/editing/checking, a sample lookup app, a Lomiri emulator in a VM, `.deb`/OpenStore packaging and canvas PoCs. Engine in `crates/ustudio-core`, surfaces in `crates/ustudio-app` (Designer) and `crates/ustudio-cli` (CLI), data contracts in `catalog` (palette), `consulta` (hexagrams) and `rules` (style validation).
 
 ### Subdirectories & System Boundaries
-- Workspace Rust: [crates](./crates/README.md) — `ustudio-core` (motor), `ustudio-cli` (CLI), `ustudio-app` (Designer), `ustudio-consulta` (app de consulta).
-- Paleta de componentes: [catalog](./catalog/README.md) — 48 contratos `*.toml`, um por componente QML.
-- Dataset de consulta: [consulta](./consulta/README.md) — `hexagramas.toml`, 64 hexagramas.
-- Regras de estilo: [rules](./rules/README.md) — 5 `*.toml` consumidos por `style_rules.rs`.
-- Distribuição: [packaging](./packaging/README.md) — `.deb` (`deb`) e OpenStore (`openstore`).
-- Provas de conceito: [poc](./poc/README.md) — `app` (canvas Rust↔QML), `canvas` (fixtures), `emulator` (harness QEMU).
-- Spec do produto: [doc](./doc/README.md) — documentação humana (fora do contrato de código).
+- Rust workspace: [crates](./crates/README.md) — `ustudio-core` (engine), `ustudio-cli` (CLI), `ustudio-app` (Designer), `ustudio-consulta` (lookup app).
+- Component palette: [catalog](./catalog/README.md) — 48 `*.toml` contracts, one per QML component.
+- Lookup dataset: [consulta](./consulta/README.md) — `hexagramas.toml`, 64 hexagrams.
+- Style rules: [rules](./rules/README.md) — 5 `*.toml` files read by `style_rules.rs`.
+- Distribution: [packaging](./packaging/README.md) — `.deb` (`deb`) and OpenStore (`openstore`).
+- Proofs of concept: [poc](./poc/README.md) — `app` (Rust↔QML canvas), `canvas` (fixtures), `emulator` (QEMU harness).
+- Product spec: [doc](./doc/README.md) — documentation for people (outside the code contract).
 
 ### Global Invariants
-- O motor nunca recusa propriedade desconhecida; quem filtra é o painel.
-- Staging do canvas é por processo e versionado; originais fora da amostra nunca são alterados sem hash antes/depois.
-- Arquivo QML quebrado trava a sessão de edição até correção externa.
-- `VER_APP == VER_CLI` ou o empacotamento aborta.
-- `ustudio check` verde (zero avisos) é o que "pronto para a OpenStore" significa.
+- The engine never refuses an unknown property; the panel is what filters.
+- Canvas staging is per process and versioned; originals outside the sample are never changed without a before/after hash.
+- A broken QML file locks the editing session until it is fixed externally.
+- `VER_APP == VER_CLI` or packaging aborts.
+- A green `ustudio check` (zero warnings) is what "ready for the OpenStore" means.
 
 ### Global Side Effects
-- Escrita de `.qml`, staging em `/tmp`/`$XDG_RUNTIME_DIR`, overlays QEMU, pacotes em `dist/`.
-- Processos gerados: QEMU/KVM, SSH no convidado, `clickable`, janelas Qt.
+- Writes `.qml` files, staging in `/tmp`/`$XDG_RUNTIME_DIR`, QEMU overlays, packages in `dist/`.
+- Spawned processes: QEMU/KVM, SSH into the guest, `clickable`, Qt windows.
 
 ### System Verification
 - Run: `cargo test`

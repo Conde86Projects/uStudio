@@ -27,7 +27,7 @@ português, inglês nos outros. Para trocar (vale mesmo com o sistema em
 outro idioma): ⚙ Configurações › Idioma e clique em **Reabrir agora**.
 
 **Pelo código** (para quem quer a versão mais nova): veja "Como clonar e
-rodar" no [README](../README.md).
+rodar" no [README](../README.pt-BR.md).
 
 Para **▶ Rodar** o app que você criou, é preciso também o
 [clickable](https://clickable-ut.dev) (`sudo snap install clickable` ou
@@ -91,7 +91,7 @@ sudo apt install ./ustudio_0.2.1_amd64.deb
 or run `ustudio-app` in a terminal (`ustudio-app --help` lists the options). To **▶ Run** the app you build, also
 install [clickable](https://clickable-ut.dev) (`sudo snap install clickable` or
 `pipx install clickable-ut`; uStudio finds either).
-To build from source, see "Como clonar e rodar" in the
+To build from source, see "Clone and run" in the
 [README](../README.md).
 
 ## 2. What to test
