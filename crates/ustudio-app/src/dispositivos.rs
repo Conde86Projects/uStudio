@@ -652,7 +652,7 @@ pub fn listar_em(base: &Path) -> Vec<Dispositivo> {
     nomes.into_iter().filter_map(|n| ler_em(base, &n)).collect()
 }
 
-/// URL do CI da UBports por canal (as mesmas do `poc/emulator/fetch-image.sh`).
+/// URL do CI da UBports por canal.
 pub fn url_imagem(canal: &str) -> Result<String, String> {
     const BASE: &str = "https://ci.ubports.com/job/ubuntu-touch-rootfs/job";
     const ARQ: &str = "lastSuccessfulBuild/artifact/ubuntu-touch-pdk-img-amd64.raw.xz";
@@ -1117,8 +1117,8 @@ pub fn garantir_overlay(base: &Path, disp: &Dispositivo, imgs: &Path) -> Result<
     }
     let origem = base_imagem(&disp.canal, imgs).ok_or_else(|| {
         format!(
-            "sem imagem {}: baixe com poc/emulator/fetch-image.sh --canal {}",
-            disp.canal, disp.canal
+            "sem imagem {}: use \"Baixar imagem\" em Dispositivos",
+            disp.canal
         )
     })?;
     let formato = if origem.extension().and_then(|e| e.to_str()) == Some("qcow2") {
@@ -2344,13 +2344,13 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// T4: sem imagem no canal, o overlay explica o `fetch`.
+    /// T4: sem imagem no canal, o overlay manda usar o "Baixar imagem".
     #[test]
     fn overlay_sem_imagem_explica() {
         let base = base_temp("ustudio-t4-sem-imagem");
         let disp = disp_novo(&base, "fp5");
         let erro = garantir_overlay(&base, &disp, &dir_imagens(&base, "")).expect_err("sem base");
-        assert!(erro.contains("fetch-image.sh"), "{erro}");
+        assert!(erro.contains("Baixar imagem"), "{erro}");
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -2607,7 +2607,7 @@ mod testes {
         let _ = disp_novo(&base, "novo");
         let erro =
             ligar_em(&base, "novo", "virgl", &dir_imagens(&base, "")).expect_err("sem imagem");
-        assert!(erro.contains("fetch-image.sh"), "{erro}");
+        assert!(erro.contains("Baixar imagem"), "{erro}");
         // `false --version` sai 1: sem QEMU, sem esperar 30 s.
         std::env::set_var("USTUDIO_QEMU", "/bin/false");
         std::fs::write(pasta_disp(&base, "novo").join("disk.qcow2"), b"falso").expect("overlay");

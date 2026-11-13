@@ -64,6 +64,76 @@ fn limpar_mortas_so_apaga_processo_morto() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// Mídia e dados de `qml/` entram no staging como link para o arquivo do
+/// projeto (sem copiar); código (`.qml`, `.js`, `qmldir`) é copiado, e o
+/// `.qml` instrumentado nunca é o original. Apagar versões velhas não leva o
+/// arquivo do projeto junto.
+#[test]
+fn staging_liga_midia_em_vez_de_copiar() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("liga-midia");
+    std::fs::write(origem.join("pesado.bin"), vec![7u8; 1_000_000]).expect("mídia");
+    std::fs::write(origem.join("qmldir"), "module Liga\n").expect("qmldir");
+    std::fs::write(origem.join("util.js"), "var a = 1;\n").expect("js");
+    let original = std::fs::read_to_string(origem.join("pages/LoginPage.qml")).expect("página");
+    let mut estado = estado_local(origem.clone());
+    let versao = |e: &EstadoCanvas| Path::new(destino()).join(format!("v{}/qml", e.versao));
+    let pasta = versao(&estado);
+    let tipo = |rel: &str| std::fs::symlink_metadata(pasta.join(rel)).expect("existe").file_type();
+    assert!(tipo("pesado.bin").is_symlink(), "mídia vira link");
+    assert_eq!(
+        std::fs::read_link(pasta.join("pesado.bin")).expect("link"),
+        std::fs::canonicalize(origem.join("pesado.bin")).expect("real"),
+        "link absoluto para o arquivo do projeto"
+    );
+    assert_eq!(std::fs::metadata(pasta.join("pesado.bin")).expect("segue").len(), 1_000_000);
+    for rel in ["qmldir", "util.js", "pages/LoginPage.qml"] {
+        assert!(tipo(rel).is_file() && !tipo(rel).is_symlink(), "{rel} é cópia");
+    }
+    let staged = std::fs::read_to_string(pasta.join("pages/LoginPage.qml")).expect("staged");
+    assert!(staged.contains("us:LoginPage.qml#"), "instrumentado");
+    assert_eq!(std::fs::read_to_string(origem.join("pages/LoginPage.qml")).expect("orig"), original);
+    // Versões velhas saem (v-2) sem levar o arquivo do projeto.
+    reestagiar(&mut estado).expect("v2");
+    reestagiar(&mut estado).expect("v3");
+    assert!(!pasta.exists(), "a versão velha saiu");
+    assert_eq!(std::fs::metadata(origem.join("pesado.bin")).expect("original").len(), 1_000_000);
+}
+
+/// A pasta privada nasce só para o dono (0700); sobra do mesmo pid, também
+/// nossa, vale e é apertada; link ou pasta alheia no nome cai para outro nome.
+#[test]
+fn pasta_privada_e_so_do_dono() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = std::env::temp_dir().join(format!("ustudio-teste-privada-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).expect("base");
+    let modo = |p: &Path| std::fs::metadata(p).expect("meta").permissions().mode() & 0o777;
+    // Nova: 0700, mesmo com umask 022.
+    let nova = super::criar_privada(&base, 4_999_001);
+    assert_eq!(nova, base.join("ustudio-4999001"));
+    assert_eq!(modo(&nova), 0o700);
+    // Sobra nossa, aberta para todos: reaproveita e aperta.
+    let sobra = base.join("ustudio-4999002");
+    std::fs::create_dir(&sobra).expect("sobra");
+    std::fs::set_permissions(&sobra, std::fs::Permissions::from_mode(0o777)).expect("chmod");
+    assert_eq!(super::criar_privada(&base, 4_999_002), sobra);
+    assert_eq!(modo(&sobra), 0o700);
+    // Link no nome (de outro usuário, ou para qualquer lugar): não usa nem segue.
+    let alvo = base.join("alheia");
+    std::fs::create_dir(&alvo).expect("alvo");
+    std::os::unix::fs::symlink(&alvo, base.join("ustudio-4999003")).expect("link");
+    let outra = super::criar_privada(&base, 4_999_003);
+    assert_eq!(outra, base.join("ustudio-4999003-1"));
+    assert_eq!(modo(&outra), 0o700);
+    assert_eq!(std::fs::read_dir(&alvo).expect("alvo").count(), 0, "nada escrito pelo link");
+    // As de nome alternativo também são limpas quando o pid morre.
+    super::limpar_mortas(&base);
+    assert!(!outra.exists() && !nova.exists(), "pids mortos saem");
+    assert!(alvo.is_dir(), "o alvo do link fica");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// O app aberto puro cai no Início sem sessão de edição: abrir um recente
 /// (ou criar um projeto) tem que criar a sessão, não falhar com "sessão de
 /// edição ausente". Roda num processo novo, onde ainda não há sessão.
@@ -288,7 +358,7 @@ fn copia_amostra(nome: &str) -> PathBuf {
     let base = std::env::temp_dir().join(format!("ustudio-t29-{nome}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let fonte = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/amostra");
-    copiar_dir(&fonte, &base).expect("copia a amostra");
+    crate::console::copiar_dir(&fonte, &base).expect("copia a amostra");
     base.join("qml")
 }
 

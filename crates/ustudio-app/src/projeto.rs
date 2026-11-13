@@ -352,7 +352,6 @@ fn gravar_designer(
         .map(|i| format!("\"{i}\""))
         .collect::<Vec<_>>()
         .join(", ");
-    // Uma chave por linha (`ler_chave_texto` lê assim).
     let home = home
         .map(|h| format!("\"home\": \"{h}\",\n"))
         .unwrap_or_default();
@@ -779,6 +778,7 @@ pub fn importar(raiz: &std::path::Path) -> Result<usize, String> {
             }
         }
     }
+    arquivos.sort();
     // Tudo calculado antes de gravar: erro de leitura não deixa pela metade.
     let mut gravar: Vec<(PathBuf, String, Option<PathBuf>)> = Vec::new();
     for caminho in &arquivos {
@@ -843,7 +843,9 @@ pub fn importar(raiz: &std::path::Path) -> Result<usize, String> {
         let Ok(itens) = std::fs::read_dir(pasta) else {
             continue;
         };
-        for qrc in itens.flatten().map(|e| e.path()) {
+        let mut qrcs: Vec<PathBuf> = itens.flatten().map(|e| e.path()).collect();
+        qrcs.sort();
+        for qrc in qrcs {
             if qrc.extension().is_none_or(|x| x != "qrc") {
                 continue;
             }
@@ -869,15 +871,76 @@ pub fn importar(raiz: &std::path::Path) -> Result<usize, String> {
             }
         }
     }
-    std::fs::create_dir_all(&paginas).map_err(|e| format!("criar qml/pages: {e}"))?;
-    for (destino, texto, _) in &gravar {
-        std::fs::write(destino, texto).map_err(|e| format!("gravar {}: {e}", destino.display()))?;
-    }
-    // O original só sai depois que a cópia nova está no disco.
-    for antigo in gravar.iter().filter_map(|(_, _, antigo)| antigo.as_ref()) {
-        std::fs::remove_file(antigo).map_err(|e| format!("apagar {}: {e}", antigo.display()))?;
+    // Cópia de segurança dos arquivos que já existem e vão mudar ou sair,
+    // numa pasta AO LADO do projeto (dentro dele o clickable a empacotaria).
+    // Se algo falhar no meio, o projeto volta ao que era.
+    let tocados: Vec<PathBuf> = gravar
+        .iter()
+        .flat_map(|(d, _, a)| [Some(d), a.as_ref()])
+        .flatten()
+        .filter(|c| c.exists())
+        .cloned()
+        .collect();
+    let copia = copia_de_seguranca(raiz, &tocados)?;
+    let pages_existia = paginas.exists();
+    let escrever = || -> Result<(), String> {
+        std::fs::create_dir_all(&paginas).map_err(|e| format!("criar qml/pages: {e}"))?;
+        for (destino, texto, _) in &gravar {
+            std::fs::write(destino, texto)
+                .map_err(|e| format!("gravar {}: {e}", destino.display()))?;
+        }
+        // O original só sai depois que a cópia nova está no disco.
+        for antigo in gravar.iter().filter_map(|(_, _, antigo)| antigo.as_ref()) {
+            std::fs::remove_file(antigo)
+                .map_err(|e| format!("apagar {}: {e}", antigo.display()))?;
+        }
+        Ok(())
+    };
+    if let Err(e) = escrever() {
+        // Desfaz: o que existia volta da cópia, o que era novo sai.
+        let mut voltou = true;
+        for c in &tocados {
+            let de = copia.join(c.strip_prefix(raiz).unwrap_or(c));
+            // Só o que mudou (o arquivo que nem aceitou a gravação segue igual).
+            if std::fs::read(c).ok() != std::fs::read(&de).ok() {
+                voltou &= std::fs::copy(&de, c).is_ok();
+            }
+        }
+        for (destino, _, _) in &gravar {
+            if !tocados.contains(destino) {
+                let _ = std::fs::remove_file(destino);
+            }
+        }
+        if !pages_existia {
+            let _ = std::fs::remove_dir(&paginas);
+        }
+        if voltou {
+            let _ = std::fs::remove_dir_all(&copia);
+        }
+        return Err(e);
     }
     Ok(mover.len())
+}
+
+/// Copia `arquivos` (dentro de `raiz`, mesma árvore) para
+/// `<raiz>.antes-do-importar-<segundos>`, ao lado do projeto.
+fn copia_de_seguranca(
+    raiz: &std::path::Path,
+    arquivos: &[std::path::PathBuf],
+) -> Result<std::path::PathBuf, String> {
+    let segundos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let nome = raiz.file_name().unwrap_or_default().to_string_lossy();
+    let copia = raiz.with_file_name(format!("{nome}.antes-do-importar-{segundos}"));
+    for c in arquivos {
+        let destino = copia.join(c.strip_prefix(raiz).unwrap_or(c));
+        let pasta = destino.parent().unwrap_or(&copia);
+        std::fs::create_dir_all(pasta)
+            .and_then(|()| std::fs::copy(c, &destino).map(|_| ()))
+            .map_err(|e| format!("cópia de segurança: {e}"))?;
+    }
+    Ok(copia)
 }
 
 /// Tira `.` e resolve `..` no texto do caminho (sem ir ao disco).
@@ -963,28 +1026,17 @@ pub(crate) fn listar_qml(dir: &std::path::Path) -> Vec<String> {
     nomes
 }
 
-/// Valor de `"chave": "valor"` num JSON raso (uma chave por linha basta).
+/// Valor texto da chave de cima do JSON: `home` no `designer.json`, `framework`
+/// no manifesto. JSON quebrado ou valor que não é texto: `None`.
 pub(crate) fn ler_chave_texto(caminho: &std::path::Path) -> Option<String> {
-    let texto = std::fs::read_to_string(caminho).ok()?;
     let chave = if caminho.ends_with("designer.json") {
         "home"
     } else {
         "framework"
     };
-    for linha in texto.lines() {
-        let (_, depois) = linha.split_once(chave).unwrap_or(("", ""));
-        let (_, valor) = depois.split_once(':').unwrap_or(("", ""));
-        if valor.trim().is_empty() {
-            continue;
-        }
-        let valor = valor.trim().trim_end_matches([',', '}']).trim();
-        let valor = valor
-            .strip_prefix('"')
-            .and_then(|v| v.strip_suffix('"'))
-            .unwrap_or(valor);
-        return Some(valor.to_string());
-    }
-    None
+    let texto = std::fs::read_to_string(caminho).ok()?;
+    let json: serde_json::Value = serde_json::from_str(&texto).ok()?;
+    json.get(chave)?.as_str().map(str::to_string)
 }
 
 #[cfg(test)]
@@ -1067,6 +1119,99 @@ mod tests {
         let e =
             super::pastas_em(base.join("sumida").to_str().expect("texto")).expect_err("ausente");
         assert!(e.contains("não encontrada"), "{e}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Apaga as pastas `<base>.antes-do-importar-*` que o Importar deixa ao lado.
+    fn apagar_copias(base: &std::path::Path) {
+        let prefixo = format!("{}.antes-do-importar-", base.file_name().unwrap().to_string_lossy());
+        for e in std::fs::read_dir(base.parent().unwrap()).unwrap().flatten() {
+            if e.file_name().to_string_lossy().starts_with(&prefixo) {
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
+    }
+
+    /// Todos os arquivos sob `raiz` (caminho relativo → bytes).
+    fn fotografia(raiz: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+        let mut saida = std::collections::BTreeMap::new();
+        let mut pilha = vec![raiz.to_path_buf()];
+        while let Some(pasta) = pilha.pop() {
+            for e in std::fs::read_dir(&pasta).unwrap().flatten() {
+                let c = e.path();
+                if c.is_dir() {
+                    saida.insert(format!("{}/", c.strip_prefix(raiz).unwrap().display()), Vec::new());
+                    pilha.push(c);
+                } else {
+                    saida.insert(c.strip_prefix(raiz).unwrap().display().to_string(), std::fs::read(&c).unwrap());
+                }
+            }
+        }
+        saida
+    }
+
+    /// Falha no meio do Importar (um arquivo que precisa mudar não aceita
+    /// gravação): o projeto volta byte a byte ao que era e não sobra cópia.
+    #[test]
+    fn importar_que_falha_no_meio_desfaz() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!("ustudio-imp-falha-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("qml")).expect("pastas");
+        let grava = |rel: &str, texto: &str| std::fs::write(base.join(rel), texto).expect("grava");
+        grava("clickable.yaml", "builder: pure\n");
+        // Em ordem de caminho, `Home.qml` (movido, gravado antes) vem antes
+        // do `Main.qml` (reescrito no lugar, sem permissão de gravar).
+        grava("qml/Home.qml", "import QtQuick 2.7\n\nPage {\n}\n");
+        grava(
+            "qml/Main.qml",
+            "import QtQuick 2.7\n\nItem {\n    property url s: Qt.resolvedUrl(\"Home.qml\")\n}\n",
+        );
+        std::fs::set_permissions(base.join("qml/Main.qml"), std::fs::Permissions::from_mode(0o444))
+            .expect("somente leitura");
+        if std::fs::write(base.join("qml/Main.qml"), "x").is_ok() {
+            // root escreve em qualquer arquivo: o cenário não existe.
+            let _ = std::fs::remove_dir_all(&base);
+            return;
+        }
+        let antes = fotografia(&base);
+        let erro = importar(&base).expect_err("não grava o Main.qml");
+        assert!(erro.contains("Main.qml"), "{erro}");
+        assert_eq!(fotografia(&base), antes, "projeto igual ao de antes");
+        assert!(!base.join("qml/pages").exists());
+        let nome = base.file_name().unwrap().to_string_lossy().into_owned();
+        let sobra = std::fs::read_dir(base.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().starts_with(&format!("{nome}.antes-do-importar-")));
+        assert!(!sobra, "a cópia de segurança sai quando tudo voltou");
+        std::fs::set_permissions(base.join("qml/Main.qml"), std::fs::Permissions::from_mode(0o644))
+            .expect("libera");
+        let _ = std::fs::remove_dir_all(&base);
+        apagar_copias(&base);
+    }
+
+    /// A chave é a do JSON, não a palavra solta numa linha: "framework:"
+    /// na descrição não vira o framework; JSON quebrado não lê nada.
+    #[test]
+    fn ler_chave_texto_acha_a_chave_certa() {
+        let base = std::env::temp_dir().join(format!("ustudio-chave-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join(".ustudio")).expect("pasta");
+        let manifesto = base.join("manifest.json");
+        std::fs::write(
+            &manifesto,
+            "{\n  \"description\": \"Qt framework: demo\",\n  \"framework\" : \"ubuntu-touch-24.04-1.x\"\n}\n",
+        )
+        .expect("manifesto");
+        assert_eq!(ler_chave_texto(&manifesto).as_deref(), Some("ubuntu-touch-24.04-1.x"));
+        std::fs::write(&manifesto, "{ \"framework\": \"$ENV{CLICK_FRAMEWORK}\" }").expect("modelo");
+        assert_eq!(ler_chave_texto(&manifesto).as_deref(), Some("$ENV{CLICK_FRAMEWORK}"));
+        std::fs::write(&manifesto, "{ \"framework\": \"x\",").expect("quebrado");
+        assert_eq!(ler_chave_texto(&manifesto), None);
+        let designer = base.join(".ustudio/designer.json");
+        std::fs::write(&designer, "{\n\"home\": \"Inicial.qml\",\n\"ignorar\": [\"us:home.qml#1:x\"]\n}\n").expect("designer");
+        assert_eq!(ler_chave_texto(&designer).as_deref(), Some("Inicial.qml"));
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -1155,6 +1300,17 @@ mod tests {
             "<RCC><qresource>\n  <file>Main.qml</file>\n  <file>pages/Settings.qml</file>\n</qresource></RCC>\n",
         );
         assert!(!base.join("qml/Home.qml").exists() && !base.join("qml/ui/Settings.qml").exists());
+        // A cópia de segurança fica ao lado do projeto, com os originais.
+        let nome = base.file_name().unwrap().to_string_lossy().into_owned();
+        let copia = std::fs::read_dir(base.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|c| c.file_name().unwrap().to_string_lossy().starts_with(&format!("{nome}.antes-do-importar-")))
+            .expect("cópia ao lado do projeto");
+        assert!(std::fs::read_to_string(copia.join("qml/Home.qml")).expect("Home original").contains("Page {"));
+        assert!(std::fs::read_to_string(copia.join("qml/Main.qml")).expect("Main original").contains("Home.qml"));
+        assert!(!base.join(".ustudio").exists(), "nada dentro do projeto");
         assert_eq!(
             le("qml/Jogo.qml"),
             "import QtQuick 2.7\nimport \"pages\"\n\nItem {\n    Image { source: \"ui/\" + nome }\n}\n",
@@ -1178,6 +1334,7 @@ mod tests {
         assert_eq!(importar(&base), Err("duas páginas com o mesmo nome: Nova.qml".to_string()));
         assert_eq!(le("qml/Nova.qml"), "Page {\n}\n");
         let _ = std::fs::remove_dir_all(&base);
+        apagar_copias(&base);
     }
 
     /// T28: pasta sem `clickable.yaml` recusa explicando.

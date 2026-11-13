@@ -52,8 +52,8 @@ pub fn parar() -> String {
 /// arquitetura das Configurações (`all` ou `amd64`).
 #[must_use]
 pub fn comando_empacotar(bin: &str, arch: &str) -> String {
-    let aspas = |t: &str| format!("'{}'", t.replace('\'', "'\\''"));
-    format!("exec {} build --arch {}", aspas(bin), aspas(arch))
+    use crate::rodar::aspas_sh;
+    format!("exec {} build --arch {}", aspas_sh(bin), aspas_sh(arch))
 }
 
 /// Espera curta para falha imediata (2 s em fatias de 100 ms).

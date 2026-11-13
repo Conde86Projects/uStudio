@@ -37,14 +37,40 @@ pub fn pasta_privada() -> PathBuf {
                 .map(PathBuf::from)
                 .unwrap_or_else(std::env::temp_dir);
             limpar_mortas(&base);
-            let pasta = base.join(format!("ustudio-{}", std::process::id()));
-            let _ = std::fs::create_dir_all(&pasta);
-            pasta
+            criar_privada(&base, std::process::id())
         })
         .clone()
 }
 
-/// Apaga as pastas `ustudio-<pid>` de processos que já não existem (app
+/// Cria `<base>/ustudio-<pid>` só para o dono (0700): em `/tmp` (sem
+/// `XDG_RUNTIME_DIR`) outro usuário não pode ter criado a pasta antes nem
+/// trocar o `Host.qml` que o motor QML vai carregar. Sobra nossa do mesmo
+/// pid (pid reaproveitado) vale e é apertada; link ou pasta de outro dono
+/// leva para `ustudio-<pid>-1`, `-2`…
+pub(crate) fn criar_privada(base: &Path, pid: u32) -> PathBuf {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+    let meu_uid = std::fs::metadata("/proc/self").map(|m| m.uid()).ok();
+    for n in 0..20 {
+        let nome = if n == 0 { format!("ustudio-{pid}") } else { format!("ustudio-{pid}-{n}") };
+        let pasta = base.join(nome);
+        match std::fs::DirBuilder::new().mode(0o700).create(&pasta) {
+            Ok(()) => return pasta,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                let minha = std::fs::symlink_metadata(&pasta)
+                    .is_ok_and(|m| m.is_dir() && Some(m.uid()) == meu_uid);
+                if minha {
+                    let _ = std::fs::set_permissions(&pasta, std::fs::Permissions::from_mode(0o700));
+                    return pasta;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    // Último recurso: como era antes (o staging acusa se não der para gravar).
+    base.join(format!("ustudio-{pid}"))
+}
+
+/// Apaga as pastas `ustudio-<pid>[-n]` de processos que já não existem (app
 /// fechado à força, travado, ou uma rodada de testes): a pasta mora na RAM.
 pub(crate) fn limpar_mortas(base: &Path) {
     // Sem /proc não dá para saber quem está vivo: não apaga nada.
@@ -53,7 +79,9 @@ pub(crate) fn limpar_mortas(base: &Path) {
     }
     for entrada in std::fs::read_dir(base).into_iter().flatten().flatten() {
         let nome = entrada.file_name().to_string_lossy().into_owned();
-        let Some(pid) = nome.strip_prefix("ustudio-") else { continue };
+        let Some(resto) = nome.strip_prefix("ustudio-") else { continue };
+        // `ustudio-<pid>` ou `ustudio-<pid>-<n>` (nome alternativo).
+        let pid = resto.split('-').next().unwrap_or("");
         if !pid.is_empty()
             && pid.bytes().all(|b| b.is_ascii_digit())
             && !Path::new("/proc").join(pid).exists()
@@ -1556,7 +1584,7 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<u64, String> {
         std::fs::remove_dir_all(&versao_dir).map_err(|e| format!("limpar: {e}"))?;
     }
     let versao_qml = versao_dir.join("qml");
-    copiar_dir(&estado.origem, &versao_qml)?;
+    espelhar_dir(&estado.origem, &versao_qml)?;
     // `assets/` ao lado de `qml/`, como no projeto: `../../assets/x.png`
     // abre no canvas. Link, não cópia (mídia grande a cada edição).
     let assets = estado.origem.parent().and_then(|r| r.join("assets").canonicalize().ok());
@@ -1683,17 +1711,34 @@ pub(crate) fn coletar_qml(raiz: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(saida)
 }
 
-/// Copia a árvore (`qmldir` e o resto vão juntos, sem instrumentar).
-fn copiar_dir(origem: &Path, destino: &Path) -> Result<(), String> {
+/// Monta a árvore do staging: `.qml`, `.js` e `qmldir` são copiados (os
+/// `.qml` são instrumentados depois, e o original nunca pode ser tocado);
+/// todo o resto (imagem, fonte, áudio, vídeo, dados, plugin) vira link para o
+/// arquivo do projeto, como já é o `assets/`. A pasta mora na RAM: mídia
+/// grande em `qml/` era copiada inteira, duas vezes, a cada edição.
+/// Nada grava num arquivo ligado: só o instrumentador grava, e só em `.qml`.
+fn espelhar_dir(origem: &Path, destino: &Path) -> Result<(), String> {
     std::fs::create_dir_all(destino).map_err(|e| format!("criar: {e}"))?;
     let entradas = std::fs::read_dir(origem).map_err(|e| format!("listar {origem:?}: {e}"))?;
     for entrada in entradas {
         let caminho = entrada.map_err(|e| format!("listar: {e}"))?.path();
-        let alvo = destino.join(caminho.file_name().ok_or("nome inválido")?);
+        let nome = caminho.file_name().ok_or("nome inválido")?;
+        let alvo = destino.join(nome);
         if caminho.is_dir() {
-            copiar_dir(&caminho, &alvo)?;
-        } else {
+            espelhar_dir(&caminho, &alvo)?;
+            continue;
+        }
+        let codigo = nome == "qmldir"
+            || matches!(
+                caminho.extension().and_then(|e| e.to_str()),
+                Some("qml" | "js" | "mjs")
+            );
+        if codigo {
             std::fs::copy(&caminho, &alvo).map_err(|e| format!("copiar: {e}"))?;
+        } else {
+            // Alvo absoluto: o link vive em outra pasta.
+            let real = std::fs::canonicalize(&caminho).map_err(|e| format!("ligar: {e}"))?;
+            std::os::unix::fs::symlink(real, &alvo).map_err(|e| format!("ligar: {e}"))?;
         }
     }
     Ok(())

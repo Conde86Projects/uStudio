@@ -122,7 +122,7 @@ pub fn janela_do_aparelho(tela: (u32, u32), polegadas: f32, area: (u32, u32)) ->
 /// da cópia instalada (o projeto fica intacto) e abre sem recompilar.
 #[must_use]
 pub fn comando_rodar(bin: &str, janela: Option<&Janela>) -> String {
-    let bin = format!("'{}'", bin.replace('\'', "'\\''"));
+    let bin = aspas_sh(bin);
     match janela {
         None => format!("exec {bin} desktop"),
         Some(j) => format!(
@@ -132,6 +132,12 @@ pub fn comando_rodar(bin: &str, janela: Option<&Janela>) -> String {
             a = j.altura,
         ),
     }
+}
+
+/// Texto entre aspas simples para o `sh -c` (a aspa simples vira `'\''`).
+/// Único lugar com essa regra: Rodar e Empacotar usam a mesma.
+pub(crate) fn aspas_sh(texto: &str) -> String {
+    format!("'{}'", texto.replace('\'', "'\\''"))
 }
 
 /// O programa existe (caminho direto ou no `PATH`)?
@@ -622,6 +628,10 @@ mod tests {
         let fonte = std::fs::read_to_string(base.join("app.desktop")).expect("lê");
         assert_eq!(fonte, "Exec=qmlscene qml/Main.qml\n", "projeto intacto");
         assert_eq!(comando_rodar("clickable", None), "exec 'clickable' desktop");
+        // Aspa simples no nome não escapa das aspas (o mesmo vale no Empacotar).
+        assert_eq!(aspas_sh("a'b c"), "'a'\\''b c'");
+        let saida = Command::new("sh").arg("-c").arg(format!("printf %s {}", aspas_sh("a'b; echo x"))).output().expect("sh");
+        assert_eq!(String::from_utf8_lossy(&saida.stdout), "a'b; echo x");
         let _ = std::fs::remove_dir_all(&base);
     }
 

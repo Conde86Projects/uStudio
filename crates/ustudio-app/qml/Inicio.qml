@@ -643,7 +643,7 @@ Rectangle {
         Text {
             width: parent.width
             text: Idioma.tr("O uStudio procura as páginas em qml/pages, e este projeto tem %1 página(s) em outro lugar dentro de qml/. Importar move esses arquivos para qml/pages e acerta os caminhos (import, Qt.resolvedUrl, source, .qrc) no projeto. O Main.qml fica onde está.").arg(tela.soltas)
-                  + "\n\n" + Idioma.tr("Isso altera os arquivos do projeto: tenha uma cópia ou um commit antes.")
+                  + "\n\n" + Idioma.tr("Isso altera os arquivos do projeto. Antes de mexer, o uStudio guarda uma cópia do que vai mudar numa pasta ao lado do projeto (nome.antes-do-importar-NÚMERO); se algo falhar no meio, tudo volta ao que era.")
             color: estilo.texto
             wrapMode: Text.Wrap
         }

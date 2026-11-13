@@ -143,11 +143,15 @@ Item {
         tela.requestPaint();
     }
 
-    Component.onCompleted: recarregar()
+    // O Mapa só lê o projeto enquanto está à vista: escondido, uma caixa por
+    // página (100 páginas = ~1 GB, 300 = ~7 GB de memória) ficava de graça.
+    // `onVisibleChanged` não dispara para o valor inicial: o `onCompleted` cobre.
+    Component.onCompleted: if (visible) recarregar()
+    onVisibleChanged: if (visible) recarregar()
 
     Connections {
         target: ponte
-        function onPaginaChanged() { mapa.recarregar(); }
+        function onPaginaChanged() { if (mapa.visible) mapa.recarregar(); }
     }
 
     onNosChanged: tela.requestPaint()
