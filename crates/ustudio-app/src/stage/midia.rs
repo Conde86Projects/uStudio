@@ -193,7 +193,14 @@ pub fn importar_asset_em(estado: &EstadoCanvas, fonte: &Path) -> Result<PathBuf,
             "extensão recusada: {extensao} (png, svg, jpg, ttf, otf, json, xml, mp3, ogg, wav, flac, m4a, mp4, ogv, webm)"
         ));
     }
-    let bytes = std::fs::read(fonte).map_err(|e| format!("ler mídia: {e}"))?;
+    // Só fonte e dados precisam do conteúdo na memória (cabeçalho e esquema);
+    // vídeo e áudio grandes são copiados em fluxo, sem ler o arquivo inteiro.
+    let na_memoria = eh_fonte(extensao) || eh_dados(extensao);
+    let bytes = if na_memoria {
+        std::fs::read(fonte).map_err(|e| format!("ler mídia: {e}"))?
+    } else {
+        Vec::new()
+    };
     if eh_fonte(extensao) && !cabecalho_fonte_ok(extensao, &bytes) {
         return Err(format!("cabeçalho de fonte inválido: {nome}"));
     }
@@ -211,10 +218,15 @@ pub fn importar_asset_em(estado: &EstadoCanvas, fonte: &Path) -> Result<PathBuf,
     let selo = CONTADOR_TMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let temporario = dir.join(format!(".{nome}.tmp-{}-{selo}", std::process::id()));
     let copiar = || -> Result<(), String> {
-        std::fs::write(&temporario, &bytes).map_err(|e| format!("copiar mídia: {e}"))?;
+        let mut origem = std::fs::File::open(fonte).map_err(|e| format!("ler mídia: {e}"))?;
+        let mut saida = std::fs::File::create(&temporario).map_err(|e| format!("copiar mídia: {e}"))?;
+        let copiados = std::io::copy(&mut origem, &mut saida).map_err(|e| format!("copiar mídia: {e}"))?;
+        saida.sync_all().map_err(|e| format!("copiar mídia: {e}"))?;
         std::fs::rename(&temporario, &destino).map_err(|e| format!("copiar mídia: {e}"))?;
-        let volta = std::fs::read(&destino).map_err(|e| format!("conferir mídia: {e}"))?;
-        if volta != bytes {
+        let tamanho = std::fs::metadata(&destino).map_err(|e| format!("conferir mídia: {e}"))?.len();
+        let igual = tamanho == copiados
+            && (!na_memoria || std::fs::read(&destino).map_err(|e| format!("conferir mídia: {e}"))? == bytes);
+        if !igual {
             let _ = std::fs::remove_file(&destino);
             return Err(format!("cópia divergiu: {}", destino.display()));
         }

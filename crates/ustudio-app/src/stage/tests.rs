@@ -4852,6 +4852,29 @@ fn importar_png_copia_bytes_para_assets() {
     let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
 }
 
+/// Aspas no caminho de mídia/foto recusam na validação (abririam o literal QML).
+#[test]
+fn origem_e_destino_com_aspas_sao_recusados() {
+    assert!(super::geradores::validar_origem_midia("Audio", "assets/a\".mp3").is_err());
+    assert!(super::geradores::validar_origem_midia("Audio", "assets/a.mp3").is_ok());
+    assert!(super::geradores::validar_destino_camera("assets/a\".jpg").is_err());
+    assert!(super::geradores::validar_destino_camera("assets/a.jpg").is_ok());
+}
+
+/// Vídeo grande é copiado em fluxo e sai idêntico (sem ler o arquivo
+/// inteiro na memória): 5 MB com padrão que não repete por bloco.
+#[test]
+fn importar_video_copia_em_fluxo_e_confere() {
+    let (estado, externa) = projeto_asset_temp("video-fluxo");
+    let fonte = externa.join("tela.mp4");
+    let conteudo: Vec<u8> = (0..5_000_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
+    std::fs::write(&fonte, &conteudo).expect("fonte");
+    let destino = super::importar_asset_em(&estado, &fonte).expect("importa");
+    assert_eq!(std::fs::read(&destino).expect("lê a cópia"), conteudo);
+    assert_eq!(std::fs::read_dir(destino.parent().expect("pasta")).expect("lista").count(), 1, "sem temporário");
+    let _ = std::fs::remove_dir_all(estado.origem.parent().expect("raiz"));
+}
+
 /// M34.1: importar TTF copia os bytes para `<raiz>/assets/`, com o
 /// original intacto e cabeçalho mínimo válido.
 #[test]

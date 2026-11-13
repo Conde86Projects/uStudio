@@ -368,7 +368,8 @@ pub fn salvar_em(caminho: &Path, cfg: &Configuracao) -> Result<(), String> {
             | "largura_esquerda" | "largura_direita" => {
                 texto.push_str(&format!("{chave} = {valor}\n"));
             }
-            _ => texto.push_str(&format!("{chave} = \"{valor}\"\n")),
+            // `toml` escapa aspas, barras e controles (caminho com `"` ou `\`).
+            _ => texto.push_str(&format!("{chave} = {}\n", toml::Value::String(valor))),
         }
     }
     crate::sessao::gravar_atomico(caminho, &texto).map_err(|e| format!("gravar config.toml: {e}"))
@@ -649,6 +650,20 @@ mod testes {
     }
 
     /// T7: cada regra recusa o inválido e aceita o válido sem tocar o resto.
+    #[test]
+    fn salvar_e_ler_caminho_com_aspas_e_barra() {
+        let base = std::env::temp_dir().join(format!("ustudio-cfg-escape-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let arq = base.join("config.toml");
+        for caminho in ["/home/x/meu \"app\"", "C:\\proj\\x", "a\tb"] {
+            let mut cfg = Configuracao::default();
+            definir(&mut cfg, "pasta_projetos", caminho).expect("define");
+            salvar_em(&arq, &cfg).expect("salva");
+            assert_eq!(carregar_em(&arq).expect("lê").pasta_projetos, caminho);
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn definir_valida_tudo() {
         let mut cfg = Configuracao::default();

@@ -38,14 +38,14 @@ pub fn salvar_em(arquivo: &std::path::Path, itens: &[String]) -> Result<(), Stri
     }
     let corpo = itens
         .iter()
-        .map(|i| format!("  {i:?},"))
+        .map(|i| format!("  {},", toml::Value::String(i.clone())))
         .collect::<Vec<_>>()
         .join("\n");
     let texto = format!(
         "# Projetos recentes do uStudio (gerado; ordem: mais novo primeiro).\nrecentes = [\n{corpo}\n]\n"
     );
-    std::fs::write(arquivo, &texto).map_err(|e| format!("gravar recentes: {e}"))?;
-    Ok(())
+    crate::sessao::gravar_atomico(arquivo, &texto).map_err(|e| format!("gravar recentes: {e}"))
+
 }
 
 /// Lê um arquivo de lista (`[]` quando ausente ou ilegível).
@@ -187,6 +187,18 @@ mod tests {
     }
 
     /// Texto ilegível devolve lista vazia, sem pânico.
+    #[test]
+    fn caminho_com_caractere_estranho_volta_inteiro() {
+        let base = std::env::temp_dir().join(format!("ustudio-rec-escape-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let arq = base.join("recentes.toml");
+        let itens = vec!["/h/a\u{200b}b".to_string(), "/h/\"x\"".to_string(), "C:\\p".to_string()];
+        salvar_em(&arq, &itens).expect("salva");
+        assert_eq!(ler_de(&arq), itens);
+        assert_eq!(std::fs::read_dir(&base).expect("lista").count(), 1, "sem temporário");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn texto_invalido_devolve_vazio() {
         assert!(carregar_de("não é toml {{{").is_empty());

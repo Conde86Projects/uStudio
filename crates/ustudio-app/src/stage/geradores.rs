@@ -1683,7 +1683,7 @@ pub(crate) fn validar_origem_midia(tipo_objeto: &str, texto: &str) -> Result<Str
     let so_nome = resto.rsplit('/').next().unwrap_or("");
     let valida = !resto.is_empty()
         && !limpa.contains("..")
-        && !limpa.contains('\\')
+        && !limpa.contains(['\\', '"'])
         && resto.chars().all(|c| !c.is_whitespace() && !c.is_control())
         && so_nome.contains('.')
         && aceita_ext(so_nome.rsplit('.').next().unwrap_or(""));
@@ -1711,7 +1711,7 @@ pub(crate) fn validar_destino_camera(texto: &str) -> Result<String, String> {
     if resto.is_empty() || limpo.contains("..") {
         return Err(format!("destino fora de assets/: use assets/… (não {texto})"));
     }
-    if limpo.contains('\\') || resto.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if limpo.contains(['\\', '"']) || resto.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err(format!("destino inválido: {texto}"));
     }
     let so_nome = resto.rsplit('/').next().unwrap_or("");
