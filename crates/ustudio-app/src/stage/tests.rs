@@ -2470,6 +2470,18 @@ fn texto_ja_entre_aspas_nao_dobra() {
     assert_eq!(formatar_valor("texto", "Oi").unwrap(), "\"Oi\"");
 }
 
+/// Quebra de linha vira `\n` e a barra final não "fecha" a aspa: o literal
+/// sempre sai fechado e numa linha só.
+#[test]
+fn texto_com_quebra_e_barra_final_sai_fechado() {
+    assert_eq!(formatar_valor("texto", "a\nb").unwrap(), "\"a\\nb\"");
+    assert_eq!(formatar_valor("texto", "a\r\nb").unwrap(), "\"a\\r\\nb\"");
+    // `"abc\"` (barra final sozinha) é texto comum, não literal pronto.
+    assert_eq!(formatar_valor("texto", "\"abc\\\"").unwrap(), "\"\\\"abc\\\\\\\"\"");
+    // Barra dupla no fim fecha de verdade: passa como está.
+    assert_eq!(formatar_valor("texto", "\"abc\\\\\"").unwrap(), "\"abc\\\\\"");
+}
+
 /// A linha "posicao" diz quais eixos valem: dentro de Column só o
 /// horizontal, de Row só o vertical, de Grid/Flow nenhum.
 #[test]

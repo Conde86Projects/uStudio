@@ -1526,6 +1526,7 @@
 "criar: {}" = "create: {}"
 "apagar: {}" = "delete: {}"
 "editar: {}" = "edit: {}"
+"resultado inválido: {}" = "invalid result: {}"
 "gravar: {}" = "write: {}"
 "limpar {}: {}" = "clean {}: {}"
 "observar: {}" = "watch: {}"

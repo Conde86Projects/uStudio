@@ -223,6 +223,16 @@ impl SessaoEdicao {
             self.ultima_mescla.as_ref() == Some(&(arquivo.to_path_buf(), m.to_string()))
                 && self.ordem.last().map(PathBuf::as_path) == Some(arquivo)
         });
+        // Não grava QML que não parseia: a sessão travaria e o desfazer
+        // ficaria bloqueado até consertar o arquivo à mão.
+        ustudio_core::qml_source::apply(&doc, &op)
+            .and_then(|p| p.aplicar(&atual))
+            .map_err(|e| ErroSessao::Edicao(format!("editar: {e}")))
+            .and_then(|novo| {
+                ustudio_core::qml_source::parse(arquivo, &novo)
+                    .map(|_| ())
+                    .map_err(|e| ErroSessao::Edicao(format!("resultado inválido: {e}")))
+            })?;
         let hist = self.historico(arquivo, atual);
         hist.aplicar(&doc, &op)
             .map_err(|e| ErroSessao::Edicao(format!("editar: {e}")))?;
@@ -494,6 +504,19 @@ mod tests {
                 value: valor,
             })
         }
+    }
+
+    /// Valor que quebra o QML é recusado antes de gravar: arquivo intacto,
+    /// sessão destravada e sem passo no desfazer.
+    #[test]
+    fn edicao_que_quebra_o_qml_nao_grava() {
+        let dir = pasta("quebra", &[("A.qml", A)]);
+        let mut sessao = SessaoEdicao::abrir(&dir).expect("abre");
+        let r = sessao.editar(&dir.join("A.qml"), largura("a", "\"abc\\\""));
+        assert!(matches!(r, Err(ErroSessao::Edicao(_))), "{r:?}");
+        assert_eq!(ler(&dir, "A.qml"), A);
+        assert_eq!(sessao.passos(), (0, 0));
+        sessao.editar(&dir.join("A.qml"), largura("a", "20")).expect("segue editando");
     }
 
     /// Editar grava no disco e devolve o arquivo; desfazer volta ao original.

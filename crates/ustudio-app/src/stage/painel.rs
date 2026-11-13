@@ -875,12 +875,18 @@ pub(super) fn formatar_valor(categoria: &str, texto: &str) -> Result<String, Str
         "texto" if texto.len() >= 2
             && texto.starts_with('"')
             && texto.ends_with('"')
-            && !texto[1..texto.len() - 1].replace("\\\"", "").contains('"') =>
+            && !texto[1..texto.len() - 1].replace("\\\"", "").contains('"')
+            // `"abc\"` não fecha: a barra final escapa a aspa de fechamento.
+            && texto[1..texto.len() - 1].chars().rev().take_while(|&c| c == '\\').count() % 2 == 0 =>
         {
             Ok(texto.to_string())
         }
         "texto" => {
-            let escapado = texto.replace('\\', "\\\\").replace('"', "\\\"");
+            let escapado = texto
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('\n', "\\n")
+                .replace('\r', "\\r");
             Ok(format!("\"{escapado}\""))
         }
         "bool" => match texto {
