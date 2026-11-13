@@ -189,7 +189,7 @@ pub fn verificar(fatos: &Fatos) -> Vec<Item> {
                 rotulo: "Qt 5.15 + Lomiri no host",
                 estado: Estado::Critico,
                 detalhe: "pacotes ausentes".to_string(),
-                comando: "sudo apt install qtbase5-dev qml-module-lomiri-components".to_string(),
+                comando: "sudo apt install libqt5qml5 qml-module-lomiri-components".to_string(),
             },
         },
         if fatos.disco_gb >= DISCO_MINIMO_GB {
@@ -443,10 +443,21 @@ fn docker_ok() -> bool {
         .unwrap_or(false)
 }
 
+/// Pacotes que o app precisa para rodar: o runtime do QML (o `.deb` depende
+/// dele) e o módulo Lomiri. Não o `qtbase5-dev`: é só de desenvolvimento e o
+/// `.deb` não o instala (issue #12).
+const PACOTE_QT: &str = "libqt5qml5";
+const PACOTE_LOMIRI: &str = "qml-module-lomiri-components";
+
 /// Versões dos pacotes do host (`None` quando algum falta).
 fn lomiri_host() -> Option<String> {
-    let qt = pacote_versao("qtbase5-dev")?;
-    let lomiri = pacote_versao("qml-module-lomiri-components")?;
+    lomiri_com(pacote_versao)
+}
+
+/// [`lomiri_host`] com a consulta de pacote injetável (testes).
+fn lomiri_com(versao: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let qt = versao(PACOTE_QT)?;
+    let lomiri = versao(PACOTE_LOMIRI)?;
     Some(format!("{qt} / {lomiri}"))
 }
 
@@ -582,6 +593,20 @@ mod tests {
                 "ssh"
             ]
         );
+    }
+
+    /// Quem instalou só o `.deb` (runtime do Qt + módulo Lomiri, sem o
+    /// `qtbase5-dev`) não vê "pacotes ausentes" (issue #12).
+    #[test]
+    fn lomiri_nao_exige_pacote_de_desenvolvimento() {
+        let instalados = |p: &str| match p {
+            "libqt5qml5" => Some("5.15.13".to_string()),
+            "qml-module-lomiri-components" => Some("1.3.5908".to_string()),
+            _ => None,
+        };
+        assert_eq!(lomiri_com(instalados).as_deref(), Some("5.15.13 / 1.3.5908"));
+        let sem_lomiri = |p: &str| (p == "libqt5qml5").then(|| "5.15.13".to_string());
+        assert_eq!(lomiri_com(sem_lomiri), None);
     }
 
     /// Binário ausente classifica: qemu é crítico, clickable é aviso.
