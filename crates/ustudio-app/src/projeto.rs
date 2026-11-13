@@ -499,7 +499,7 @@ pub fn criar(raiz: &std::path::Path, params: &NovoProjeto) -> Result<Projeto, St
         return Err("pasta precisa ser caminho absoluto".to_string());
     }
     let nome = params.nome.trim();
-    if nome.is_empty() || nome.contains(['/', '\\', '"']) {
+    if nome.is_empty() || nome.contains(['/', '\\', '"']) || nome.chars().any(char::is_control) {
         return Err("nome do app inválido".to_string());
     }
     validar_app_id(&params.app_id)?;
@@ -522,6 +522,29 @@ pub fn criar(raiz: &std::path::Path, params: &NovoProjeto) -> Result<Projeto, St
             return Err("pasta já existe e não está vazia".to_string());
         }
     }
+    // Falha no meio não deixa projeto pela metade (o retry recusaria a pasta
+    // "não vazia"): desfaz só o que esta chamada criou.
+    let existia = raiz.exists();
+    if let Err(e) = gravar_arquivos_novos(raiz, params, nome) {
+        if existia {
+            for entrada in std::fs::read_dir(raiz).into_iter().flatten().flatten() {
+                let caminho = entrada.path();
+                let _ = if caminho.is_dir() { std::fs::remove_dir_all(&caminho) } else { std::fs::remove_file(&caminho) };
+            }
+        } else {
+            let _ = std::fs::remove_dir_all(raiz);
+        }
+        return Err(e);
+    }
+    abrir(raiz)
+}
+
+/// Grava os arquivos do projeto novo (`criar` valida antes e limpa se falhar).
+fn gravar_arquivos_novos(
+    raiz: &std::path::Path,
+    params: &NovoProjeto,
+    nome: &str,
+) -> Result<(), String> {
     let paginas = raiz.join("qml/pages");
     std::fs::create_dir_all(&paginas).map_err(|e| format!("criar qml/pages: {e}"))?;
     std::fs::create_dir_all(raiz.join("qml/components"))
@@ -581,7 +604,7 @@ pub fn criar(raiz: &std::path::Path, params: &NovoProjeto) -> Result<Projeto, St
     std::fs::write(paginas.join(PAGINA_INICIAL), inicial)
         .map_err(|e| format!("gravar {PAGINA_INICIAL}: {e}"))?;
     gravar_designer(raiz, Some(PAGINA_INICIAL), &[], &std::collections::BTreeMap::new())?;
-    abrir(raiz)
+    Ok(())
 }
 
 /// Texto da página inicial conforme o modelo (só componentes do Lomiri 1.3).
@@ -1519,6 +1542,35 @@ mod tests {
         params.nome = "  ".to_string();
         assert!(criar(&base, &params).is_err_and(|e| e.contains("nome do app")));
         assert!(!base.exists(), "nada escrito quando recusa");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Nome com quebra de linha é recusado; falha no meio da criação não deixa
+    /// projeto pela metade (pasta nova some, pasta vazia volta vazia).
+    #[test]
+    fn criar_nome_com_controle_e_falha_no_meio_limpam() {
+        let boa = NovoProjeto {
+            nome: "App".to_string(),
+            app_id: "app.eu".to_string(),
+            framework: "ubuntu-sdk-20.04.1".to_string(),
+            tema: "Ambiance".to_string(),
+            aparelho: "mimameid".to_string(),
+            modelo: "vazio".to_string(),
+        };
+        let base = std::env::temp_dir().join(format!("ustudio-t2-limpa-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mut params = boa.clone();
+        params.nome = "Meu\nApp".to_string();
+        assert!(criar(&base, &params).is_err_and(|e| e.contains("nome do app")));
+        assert!(!base.exists(), "nada escrito quando recusa");
+        // app-id longo demais para o nome do arquivo: falha depois do manifest.
+        let mut params = boa;
+        params.app_id = format!("a.{}", "b".repeat(260));
+        assert!(criar(&base, &params).is_err());
+        assert!(!base.exists(), "pasta nova some");
+        std::fs::create_dir_all(&base).expect("pasta vazia");
+        assert!(criar(&base, &params).is_err());
+        assert_eq!(std::fs::read_dir(&base).expect("lê").count(), 0, "pasta volta vazia");
         let _ = std::fs::remove_dir_all(&base);
     }
 
