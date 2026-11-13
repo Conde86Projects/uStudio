@@ -1,29 +1,29 @@
 # ustudio-app/src
 
 ## Overview
-Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão de edição com desfazer global, ~150 invokables da ponte `PonteRust` para o QML, pontes satélite por painel, geradores de vínculo (`stage/geradores.rs`), emulador/dispositivos QEMU, empacotar/rodar, console e processos. `main.rs` abre a janela; `stage.rs` é o núcleo do canvas; `sessao.rs` é dona dos textos.
+Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão de edição com desfazer global, ~150 invokables da ponte `PonteRust` para o QML, pontes satélite por painel, geradores de vínculo (`stage/geradores.rs`), emulador/dispositivos QEMU, empacotar/rodar, console e processos. `main.rs` abre a janela; `stage.rs` é o núcleo do canvas (staging, árvore, busca, edições estruturais) e delega por assunto a `stage/tema.rs` (cores, paletas, versão do UT), `stage/midia.rs` (mídia e fontes), `stage/dados.rs` (esquema de JSON/XML), `stage/painel.rs` (painel de Propriedades), `stage/paginas.rs` (páginas e componentes) e `stage/codigo.rs` (painel Código), todos reexportados como `crate::stage::nome`; `sessao.rs` é dona dos textos.
 
 ## Interface
 - [stage.rs:EstadoCanvas](stage.rs) — estado do canvas (origem + textos + mapa chave→rótulo)
 - [stage.rs:Projetos](stage.rs) — `novo`, `reter`, `tomar`, `medir_todas`, `tem`
 - [stage.rs:destino](stage.rs) — base do staging versionado (`$USTUDIO_STAGING` ou `pasta_privada/canvas`)
-- [stage.rs:pasta_privada](stage.rs) — `$XDG_RUNTIME_DIR/ustudio-<pid>` (só usuário+janela)
-- [stage.rs:preparar](stage.rs) — copia o app, instrumenta e gera `Host.qml`
+- [stage.rs:pasta_privada](stage.rs) — `$XDG_RUNTIME_DIR/ustudio-<pid>` (só usuário+janela; criada 0700, e sem `XDG_RUNTIME_DIR` em `/tmp` recusa link ou pasta alheia e usa `ustudio-<pid>-<n>`)
+- [stage.rs:preparar](stage.rs) — monta o staging (copia `.qml`/`.js`/`qmldir`, liga o resto), instrumenta e gera `Host.qml`
 - [stage.rs:arvore_em / arvore](stage.rs) — `Vec<NoArvore>` do canvas; `arvore_fechados_em`/`arvore_gravar_em` (recolhidos por página no `designer.json`)
 - [stage.rs:busca_em / busca](stage.rs) — `Vec<Achado>` / JSON de busca
-- [stage.rs:tema_*](stage.rs) — `tema_cores_app`, `tema_renomear`, `tema_definir`, `tema_prontas`, `tema_aplicar_pronta`, `tema_paleta_aplicar`, `tema_base`, `definir_base`
+- [stage/tema.rs:tema_*](stage/tema.rs) — `tema_cores_app`, `tema_renomear`, `tema_definir`, `tema_prontas`, `tema_aplicar_pronta`, `tema_paleta_aplicar`, `tema_base`, `definir_base`
 - [stage.rs:inserir / mover_em](stage.rs) — edições estruturais via `EditOp`
-- [stage.rs:componentes_em / criar_componente_em / abrir_componente_em / apagar_componente_em / quem_usa_em / renomear_componente_em / duplicar_componente_em](stage.rs) — aba Componentes (`qml/components/*.qml`); `inserir_em` aceita o componente do projeto (fora do catálogo) e põe o `import "../components"`; `nome_sem_uso` impede página e componente com o mesmo nome
+- [stage/paginas.rs:componentes_em / criar_componente_em / abrir_componente_em / apagar_componente_em / quem_usa_em / renomear_componente_em / duplicar_componente_em](stage/paginas.rs) — aba Componentes (`qml/components/*.qml`); `inserir_em` aceita o componente do projeto (fora do catálogo) e põe o `import "../components"`; `nome_sem_uso` impede página e componente com o mesmo nome
 - [stage/geradores.rs:nome_da_lista](stage/geradores.rs) — `chaves`, `requisicoes` e `outboxes` nascem `property var` (as peças do Lomiri não têm essas propriedades; sem declaração o QML recusa a página)
 - [stage.rs:enviar_quando_online_em](stage.rs) — requisição POST + caixa de saída + sincronia + ação no clique (`<id>.enfileirar_…(<campo>.text)`), validado antes de gravar
 - [localidade.rs:idioma_do_sistema / idioma_efetivo / tr](localidade.rs) — idioma da interface (`auto` = `LANG`; pt → pt-BR, outro → en) e tradução pelo `traducoes/en.toml` (sem entrada, o português)
 - [ponte_idioma.rs:Idioma](ponte_idioma.rs) — singleton QML: `Idioma.tr("Páginas")` (texto da interface) e `Idioma.msg(texto)` (mensagem do núcleo, por molde `{}` em `localidade::msg_em`)
 - [stage.rs:catalogo / catalogo_de](stage.rs) — pasta do catálogo: `USTUDIO_CATALOGO`, a instalada (`<prefixo>/share/ustudio/catalog`) ou a do código; o `main` avisa se faltar
-- [stage.rs:usar_fonte_em](stage.rs) — injeta as fontes de `assets/` na página e grava `font.family: <id>.name`; devolve a chave nova da peça
-- [stage.rs:marcar_inicial_em / apontar_main](stage.rs) — ⌂ marca a inicial no Designer e no `pageStack.push` do `Main.qml`; renomear e apagar página mantêm o `Main.qml` apontando para uma página que existe
-- [stage.rs:duplicar_pagina_em / quem_abre_em / usos_do_id_em](stage.rs) — duplicar página (`NomeCopia.qml`), quem abre a página (aviso ao apagar) e onde o `id` do componente é usado (aviso ao excluir)
+- [stage/midia.rs:usar_fonte_em](stage/midia.rs) — injeta as fontes de `assets/` na página e grava `font.family: <id>.name`; devolve a chave nova da peça
+- [stage/paginas.rs:marcar_inicial_em / apontar_main](stage/paginas.rs) — ⌂ marca a inicial no Designer e no `pageStack.push` do `Main.qml`; renomear e apagar página mantêm o `Main.qml` apontando para uma página que existe
+- [stage/paginas.rs:duplicar_pagina_em / quem_abre_em / usos_do_id_em](stage/paginas.rs) — duplicar página (`NomeCopia.qml`), quem abre a página (aviso ao apagar) e onde o `id` do componente é usado (aviso ao excluir)
 - [stage.rs:duplicar_em / envolver_em / trecho_em](stage.rs) — menu do componente: duplicar com ids novos, envolver em Column/Row/Item (o contêiner toma o lugar), bloco QML para copiar
-- [stage.rs:codigo_*](stage.rs) — `codigo_ler`, `codigo_ler_pagina`, `codigo_linha`, `codigo_objeto`, `codigo_salvar`, `codigo_arquivo`
+- [stage/codigo.rs:codigo_*](stage/codigo.rs) — `codigo_ler`, `codigo_ler_pagina`, `codigo_linha`, `codigo_objeto`, `codigo_salvar`, `codigo_arquivo`
 - [stage.rs:conferir / desfazer / refazer](stage.rs) — verificação e histórico do canvas
 - [stage/geradores.rs:vincular_estado_em](stage/geradores.rs) — gerador de vínculo de estado
 - [stage/geradores.rs:vincular_transicao_em](stage/geradores.rs) — gerador de transição
