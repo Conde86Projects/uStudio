@@ -1,33 +1,33 @@
 # Manifesto de lançamento — uStudio
 
-Artefato: `dist/ustudio_0.2.4_amd64.deb` (gerado por
-`bash packaging/deb/montar.sh`, modo Release otimizado). Sétima versão
-para testadores (tag `v0.2.4`): segunda rodada da auditoria. Um
-dispositivo chamado `app` casava com o próprio uStudio e o Parar o
-matava (agora a marca casa o argumento inteiro); a edição só grava QML que
-parseia, o texto escapa quebra de linha e barra final, a gravação mantém
-permissões e links simbólicos; o Novo projeto recusa caractere de controle
-no nome e desfaz a criação se falhar no meio; o download da imagem só
-segue redirecionamento `https`. Rodar e Empacotar dividem o mesmo código
-de despacho.
+Artefato: `dist/ustudio_0.2.5_amd64.deb` (gerado por
+`bash packaging/deb/montar.sh`, modo Release otimizado). Oitava versão
+para testadores (tag `v0.2.5`): conserta o aviso de "Qt 5.15 + Lomiri:
+pacotes ausentes" no Ambiente de quem instala só o `.deb` (issue #12: a
+tela conferia o `qtbase5-dev`, que é de desenvolvimento; agora confere o
+`libqt5qml5` e o módulo Lomiri, que o `.deb` já instala). Terceira rodada
+da auditoria: um caminho com `"` ou `\` não quebra mais o `config.toml`
+nem a lista de recentes; importar vídeo grande copia em fluxo em vez de
+ler o arquivo inteiro na memória; origem de mídia e destino da foto
+recusam aspas.
 
-- Versão: 0.2.4 (app == cli, travado pelo `montar.sh`)
-- SHA256: 885c45da92656e7628830817bc7b18d11338ee3ef1ef6f0d803a39fa010bf764
+- Versão: 0.2.5 (app == cli, travado pelo `montar.sh`)
+- SHA256: 16ee66929e3aff515b5283952844ab2dec13086a44b5faf5488ccbf119197d90
 - Arquitetura: amd64
 - Instala em: Ubuntu 24.04 ou mais novo (`libc6 >= 2.39`); o `apt` traz
   o Qt 5.15 e o Lomiri.
 - Catálogo das peças: `/usr/share/ustudio/catalog` (49 `.toml`).
 
-## Testes (620 verdes, 0 falhas)
+## Testes (625 verdes, 0 falhas)
 
-- ustudio-app (bin): 512
+- ustudio-app (bin): 517
 - ustudio-core (lib): 95
 - ustudio-consulta (lib): 5
 - consulta, destacar e pacote (integração): 2 + 3 + 3
 
 ## Portões
 
-- `cargo test --workspace`: 620 passed, 0 failed.
+- `cargo test --workspace`: 625 passed, 0 failed.
 - `cargo clippy --workspace --all-targets`: limpo.
 - 21 suítes de interface (`crates/ustudio-app/tests/qml/testar*.sh`): verdes.
 - `bash packaging/deb/testar.sh`: PASS controle, conteudo (com o
