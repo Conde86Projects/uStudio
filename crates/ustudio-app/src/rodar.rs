@@ -544,7 +544,9 @@ mod tests {
         rodar_em(&estado_em(origem.clone()), bin, None).expect("despacha");
         assert_eq!(estado(), "rodando");
         let mut visto = String::new();
-        for _ in 0..50 {
+        // O script dorme 3 s; com a suíte inteira rodando em paralelo a
+        // máquina engasga, então o teto é folgado (sai assim que avisa).
+        for _ in 0..300 {
             visto = estado();
             if visto != "rodando" {
                 break;
