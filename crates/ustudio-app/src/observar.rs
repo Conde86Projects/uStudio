@@ -10,7 +10,7 @@
 //! - voltou a parsear → reestagia e limpa o aviso.
 //!
 //! Escritas do próprio canvas atualizam o `visto`, então nunca disparam o
-//! observador. Portado de `poc/app/src/watch.rs`.
+//! observador. Portado do protótipo `poc/app/src/watch.rs` (removido; está na tag `v0.2.2`).
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;

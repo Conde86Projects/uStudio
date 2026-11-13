@@ -26,4 +26,4 @@ Amostra QML editável do canvas (T6): `MainView` + `PageStack` que empilha a pá
 
 ## Verification
 
-- Run: `cargo test` (amostra exercitada por `run-sample.sh` e pelo binário `poc/app` em modo `sample`).
+- Run: `cargo test` (amostra exercitada por `run-sample.sh` e, até a 0.2.2, pelo binário `poc/app` em modo `sample` (removido; tag `v0.2.2`)).

@@ -83,7 +83,7 @@ uStudio: visual Designer for Ubuntu Touch apps (edits the real QML), a CLI for i
 - Lookup dataset: [consulta](./consulta/README.md) — `hexagramas.toml`, 64 hexagrams.
 - Style rules: [rules](./rules/README.md) — 5 `*.toml` files read by `style_rules.rs`.
 - Distribution: [packaging](./packaging/README.md) — `.deb` (`deb`) and OpenStore (`openstore`).
-- Proofs of concept: [poc](./poc/README.md) — `app` (Rust↔QML canvas), `canvas` (fixtures), `emulator` (QEMU harness).
+- M0 proofs of concept: [poc](./poc/README.md) — `canvas` (fixtures), `env-check.sh` and the `RESULTADOS.md` report. The canvas prototype (`poc/app`) and the emulator scripts (`poc/emulator`) were removed in 0.2.3; they are in tag `v0.2.2`.
 - Product spec: [doc](./doc/README.md) — documentation for people (outside the code contract).
 
 ### Global Invariants

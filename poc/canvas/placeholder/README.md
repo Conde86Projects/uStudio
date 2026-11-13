@@ -20,4 +20,4 @@ Caixa cinza genérica do canvas (T8): representa tipos de plugin que o loader n�
 
 ## Verification
 
-- Run: `cargo test` (exercitado via `run-instrumented.sh --loader off` + binário `poc/app`).
+- Run: `cargo test` (exercitado via `run-instrumented.sh --loader off` + binário `poc/app`, removido na 0.2.3; tag `v0.2.2`).

@@ -3,6 +3,10 @@
 Todo comando usado nas provas é anotado aqui (vira a base do `ustudio doctor`,
 do `vm-runtime` e do `guest-bridge`). Vereditos finais na T15.
 
+> Os comandos abaixo que usam `poc/app` e `poc/emulator` são o registro do que
+> foi feito no M0: essas pastas foram removidas na 0.2.3 (o código virou o
+> `ustudio-app`). Para rodá-los, use a tag `v0.2.2`.
+
 ## T0 — Ambiente Ubuntu 26.10 (2026-10-21)
 
 Comando: `bash poc/env-check.sh` (só lê o sistema, nada instala). Saída:

@@ -2,10 +2,8 @@
 
 ## Overview
 
-Provas de conceito do uStudio: canvas QML/Rust (`app`), fixtures e harnesses do canvas (`canvas`) e harness do emulador (`emulator`). Excluídos do escopo (gitignore/binário/testdata): `app/target`, `canvas/sample/build`, `corpus/apps`, `emulator/images`, `emulator/keys`, `emulator/capturas`, `emulator/qemu.log`, `m74-capturas` (só PNGs).
+Provas de conceito do M0 que seguem no repositório: fixtures e harnesses do canvas (`canvas`), `env-check.sh`, `canvas-t0-test.qml` e o relatório `RESULTADOS.md`. O protótipo do canvas (`app`) e os scripts do emulador (`emulator`) viraram o `ustudio-app` (`crates/`) e foram removidos na 0.2.3: estão na tag `v0.2.2`. Excluídos do escopo (gitignore/binário/testdata): `canvas/sample/build`, `corpus/apps`, `m74-capturas` (só PNGs).
 
 ## Subdirectories & Boundaries
 
-- Binário do canvas: [app](./app/README.md) - Ponte Rust↔QML, staging versionado e casca (fora do workspace Cargo).
 - Fixtures do canvas: [canvas](./canvas/README.md) - Stub AudioBridge, placeholder, amostra e scripts run-*.sh.
-- Harness do emulador: [emulator](./emulator/README.md) - Boot QEMU/KVM + QMP/serial/VNC (só *.py/*.sh da raiz).

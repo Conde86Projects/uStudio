@@ -43,4 +43,4 @@ Stub QML do plugin nativo `AudioBridge` (T8): expõe a mesma superfície usada p
 
 ## Verification
 
-- Run: `cargo test` (contrato QML verificado pelos harnesses `run-instrumented.sh --loader on` e pelo binário `poc/app` em modo `udecibel`).
+- Run: `cargo test` (contrato QML verificado pelos harnesses `run-instrumented.sh --loader on` e pelo binário `poc/app` (removido na 0.2.3; tag `v0.2.2`) em modo `udecibel`).
