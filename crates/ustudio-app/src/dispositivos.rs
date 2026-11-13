@@ -707,6 +707,10 @@ pub fn baixar_em(
     let mut filho = std::process::Command::new("curl")
         .args([
             "-L",
+            "--proto",
+            "=https,http,file",
+            "--proto-redir",
+            "=https",
             "--fail",
             "-sS",
             "-C",
@@ -1143,7 +1147,10 @@ pub fn garantir_overlay(base: &Path, disp: &Dispositivo, imgs: &Path) -> Result<
 
 /// `cmdline` do processo contém a marca (`false` = morreu ou é outro).
 fn cmdline_tem(pid: u32, marca: &str) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/cmdline")).is_ok_and(|linha| linha.contains(marca))
+    // Argumento inteiro, não trecho: `ustudio-app` não pode casar com o
+    // próprio uStudio, nem `ustudio-a` com `ustudio-a-2`.
+    std::fs::read_to_string(format!("/proc/{pid}/cmdline"))
+        .is_ok_and(|linha| linha.split('\0').any(|arg| arg == marca))
 }
 
 /// Procura o QEMU pela `-name ustudio-<nome>` (acha mesmo o do `boot.sh`).
@@ -2029,6 +2036,22 @@ mod testes {
             "CPUs inválidas (1–16): 17"
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// A marca casa o argumento inteiro: `ustudio-a` não acha `ustudio-a-2`
+    /// nem o `ustudio-app` do próprio uStudio.
+    #[test]
+    fn cmdline_tem_casa_argumento_inteiro() {
+        let mut filho = std::process::Command::new("bash")
+            .args(["-c", "exec -a ustudio-a-2 sleep 30"])
+            .spawn()
+            .expect("filho");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let pid = filho.id();
+        let casa = (cmdline_tem(pid, "ustudio-a-2"), cmdline_tem(pid, "ustudio-a"));
+        let _ = filho.kill();
+        let _ = filho.wait();
+        assert_eq!(casa, (true, false));
     }
 
     /// M6.5: instalar + estado concordam na mesma pasta (fio único, Opção A;
