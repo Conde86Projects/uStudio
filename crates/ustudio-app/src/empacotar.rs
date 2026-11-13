@@ -5,7 +5,6 @@
 //! `/tmp/ustudio-empacotar.pid` e a saída em `/tmp/ustudio-empacotar.log`.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use crate::stage::EstadoCanvas;
 
@@ -56,14 +55,6 @@ pub fn comando_empacotar(bin: &str, arch: &str) -> String {
     format!("exec {} build --arch {}", aspas_sh(bin), aspas_sh(arch))
 }
 
-/// Espera curta para falha imediata (2 s em fatias de 100 ms).
-const ESPERA_FALHA: u32 = 20;
-
-/// PID em execução (`None` quando ausente, ilegível ou morto).
-fn pid_vivo() -> Option<u32> {
-    crate::rodar::pid_vivo_em(pid_arquivo())
-}
-
 /// Aviso do build que terminou sozinho (código e cauda), lido uma vez.
 static PRONTO: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
@@ -73,72 +64,19 @@ pub fn estado() -> String {
     crate::rodar::estado_em(pid_arquivo(), &PRONTO, "empacotando")
 }
 
-/// Espera o build terminar (colhe o processo, sem zumbi).
-fn vigiar(filho: std::process::Child) {
-    crate::rodar::vigiar_em(filho, pid_arquivo(), log_arquivo(), &PRONTO, "pronto");
-}
-
 /// Empacota com `bin build` na raiz destacado (M15.1). Devolve o log.
 ///
 /// Falha cedo (morto em 2 s) vira erro com a última linha da saída.
 pub fn empacotar_em(estado: &EstadoCanvas, bin: &str, arch: &str) -> Result<String, String> {
-    crate::rodar::checar_tudo(estado).map_err(|e| {
-        if e.starts_with("erro: ") {
-            e
-        } else {
-            format!("erro-sintaxe|{e}")
-        }
-    })?;
-    if let Some(pid) = pid_vivo() {
-        return Err(format!("erro: já empacotando (pid {pid})"));
-    }
-    let raiz: PathBuf = estado
-        .origem
-        .parent()
-        .map(Path::to_path_buf)
-        .ok_or("erro: sem raiz do projeto".to_string())?;
-    let log = std::fs::File::create(log_arquivo()).map_err(|e| format!("erro: log: {e}"))?;
-    if !crate::rodar::tem_bin(bin) {
-        return Err(format!("erro: sem {bin}: instale o clickable"));
-    }
-    let mut filho = Command::new("sh")
-        .arg("-c")
-        .arg(comando_empacotar(bin, arch))
-        .current_dir(&raiz)
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(
-            log.try_clone().map_err(|e| format!("erro: log: {e}"))?,
-        ))
-        .stderr(Stdio::from(log))
-        .spawn()
-        .map_err(|_| format!("erro: sem {bin}: instale o clickable"))?;
-    for _ in 0..ESPERA_FALHA {
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        match filho
-            .try_wait()
-            .map_err(|e| format!("erro: esperar: {e}"))?
-        {
-            None => {} // vivo por enquanto: continua observando
-            Some(saida) => {
-                let cauda = crate::rodar::ultimas_linhas(log_arquivo(), 3);
-                let codigo = saida.code().map_or("sinal".to_string(), |c| c.to_string());
-                let pasta = raiz.to_string_lossy().to_string();
-                if let Ok(id) = crate::processos::iniciar(&format!("{bin} build"), &pasta) {
-                    let fim = saida.code().unwrap_or(128);
-                    let arq = crate::processos::caminho_registro().expect("caminho");
-                    let _ = crate::processos::concluir_em(&arq, &id, fim, &cauda);
-                }
-                return Err(format!("erro: saiu cedo (código {codigo}): {cauda}"));
-            }
-        }
-    }
-    std::fs::write(pid_arquivo(), filho.id().to_string()).map_err(|e| format!("erro: pid: {e}"))?;
-    if let Ok(mut f) = PRONTO.lock() {
-        *f = None;
-    }
-    let _ = crate::processos::iniciar(&format!("{bin} build"), &raiz.to_string_lossy());
-    vigiar(filho);
-    Ok(log_arquivo().to_string())
+    let d = crate::rodar::Despacho {
+        pid_arquivo: pid_arquivo(),
+        log_arquivo: log_arquivo(),
+        aviso: &PRONTO,
+        rotulo: "pronto",
+        ja: |pid| format!("erro: já empacotando (pid {pid})"),
+        subcomando: "build",
+    };
+    crate::rodar::despachar(estado, bin, &comando_empacotar(bin, arch), &d)
 }
 
 /// Frameworks clickable aceitos pela fábrica de manifestos (M33.1):

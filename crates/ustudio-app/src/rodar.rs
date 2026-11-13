@@ -153,11 +153,6 @@ pub(crate) fn tem_bin(bin: &str) -> bool {
 /// Espera curta para falha imediata (2 s em fatias de 100 ms).
 const ESPERA_FALHA: u32 = 20;
 
-/// PID em execução (`None` quando ausente, ilegível ou morto).
-fn pid_vivo() -> Option<u32> {
-    pid_vivo_em(pid_arquivo())
-}
-
 /// PID do arquivo, se o processo ainda vive (zumbi conta como morto).
 pub(crate) fn pid_vivo_em(pid_arquivo: &str) -> Option<u32> {
     let texto = std::fs::read_to_string(pid_arquivo).ok()?;
@@ -185,11 +180,6 @@ pub(crate) fn estado_em(
         return vivo.to_string();
     }
     aviso.lock().ok().and_then(|mut f| f.take()).unwrap_or_default()
-}
-
-/// Espera o app terminar (colhe o processo, sem zumbi).
-fn vigiar(filho: std::process::Child) {
-    vigiar_em(filho, pid_arquivo(), log_arquivo(), &FECHOU, "fechou");
 }
 
 /// Espera o processo terminar (colhe, sem zumbi): limpa o PID, registra o
@@ -256,6 +246,38 @@ pub fn rodar_em(
     bin: &str,
     janela: Option<&Janela>,
 ) -> Result<String, String> {
+    let d = Despacho {
+        pid_arquivo: pid_arquivo(),
+        log_arquivo: log_arquivo(),
+        aviso: &FECHOU,
+        rotulo: "fechou",
+        ja: |pid| format!("erro: já rodando (pid {pid})"),
+        subcomando: "desktop",
+    };
+    despachar(estado, bin, &comando_rodar(bin, janela), &d)
+}
+
+/// Onde o despacho (Rodar, Empacotar) guarda PID, log e aviso do fim.
+pub(crate) struct Despacho {
+    pub pid_arquivo: &'static str,
+    pub log_arquivo: &'static str,
+    pub aviso: &'static std::sync::Mutex<Option<String>>,
+    /// Início do aviso do fim (`fechou`, `pronto`).
+    pub rotulo: &'static str,
+    /// Erro quando já há um vivo (texto fixo no chamador, que é traduzido).
+    pub ja: fn(u32) -> String,
+    /// Subcomando do `bin`, para o registro do Console (`desktop`, `build`).
+    pub subcomando: &'static str,
+}
+
+/// Checa a sintaxe, roda `comando` no `sh -c` na raiz, destacado, e vigia.
+/// Falha cedo (morto em 2 s) vira erro com a última linha da saída.
+pub(crate) fn despachar(
+    estado: &EstadoCanvas,
+    bin: &str,
+    comando: &str,
+    d: &Despacho,
+) -> Result<String, String> {
     checar_tudo(estado).map_err(|e| {
         if e.starts_with("erro: ") {
             e
@@ -263,21 +285,21 @@ pub fn rodar_em(
             format!("erro-sintaxe|{e}")
         }
     })?;
-    if let Some(pid) = pid_vivo() {
-        return Err(format!("erro: já rodando (pid {pid})"));
+    if let Some(pid) = pid_vivo_em(d.pid_arquivo) {
+        return Err((d.ja)(pid));
     }
     let raiz: PathBuf = estado
         .origem
         .parent()
         .map(Path::to_path_buf)
         .ok_or("erro: sem raiz do projeto".to_string())?;
-    let log = std::fs::File::create(log_arquivo()).map_err(|e| format!("erro: log: {e}"))?;
+    let log = std::fs::File::create(d.log_arquivo).map_err(|e| format!("erro: log: {e}"))?;
     if !tem_bin(bin) {
         return Err(format!("erro: sem {bin}: instale o clickable"));
     }
     let mut filho = Command::new("sh")
         .arg("-c")
-        .arg(comando_rodar(bin, janela))
+        .arg(comando)
         .current_dir(&raiz)
         .stdin(Stdio::null())
         .stdout(Stdio::from(
@@ -286,6 +308,7 @@ pub fn rodar_em(
         .stderr(Stdio::from(log))
         .spawn()
         .map_err(|_| format!("erro: sem {bin}: instale o clickable"))?;
+    let registro = format!("{bin} {}", d.subcomando);
     for _ in 0..ESPERA_FALHA {
         std::thread::sleep(std::time::Duration::from_millis(100));
         match filho
@@ -294,10 +317,10 @@ pub fn rodar_em(
         {
             None => {} // vivo por enquanto: continua observando
             Some(saida) => {
-                let cauda = ultimas_linhas(log_arquivo(), 3);
+                let cauda = ultimas_linhas(d.log_arquivo, 3);
                 let codigo = saida.code().map_or("sinal".to_string(), |c| c.to_string());
                 let pasta = raiz.to_string_lossy().to_string();
-                if let Ok(id) = crate::processos::iniciar(&format!("{bin} desktop"), &pasta) {
+                if let Ok(id) = crate::processos::iniciar(&registro, &pasta) {
                     let fim = saida.code().unwrap_or(128);
                     let arq = crate::processos::caminho_registro().expect("caminho");
                     let _ = crate::processos::concluir_em(&arq, &id, fim, &cauda);
@@ -306,13 +329,13 @@ pub fn rodar_em(
             }
         }
     }
-    std::fs::write(pid_arquivo(), filho.id().to_string()).map_err(|e| format!("erro: pid: {e}"))?;
-    if let Ok(mut f) = FECHOU.lock() {
+    std::fs::write(d.pid_arquivo, filho.id().to_string()).map_err(|e| format!("erro: pid: {e}"))?;
+    if let Ok(mut f) = d.aviso.lock() {
         *f = None;
     }
-    let _ = crate::processos::iniciar(&format!("{bin} desktop"), &raiz.to_string_lossy());
-    vigiar(filho);
-    Ok(log_arquivo().to_string())
+    let _ = crate::processos::iniciar(&registro, &raiz.to_string_lossy());
+    vigiar_em(filho, d.pid_arquivo, d.log_arquivo, d.aviso, d.rotulo);
+    Ok(d.log_arquivo.to_string())
 }
 
 /// Últimas linhas do arquivo (uma linha quando vazio/ilegível).

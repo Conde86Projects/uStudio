@@ -45,24 +45,8 @@ pub fn extrair_referencia(texto: &str) -> Option<(String, usize)> {
 pub fn log_convidado_em(ssh_bin: &str, porta: u16, n: usize) -> Result<Vec<String>, String> {
     let n = normalizar_n(n);
     let saida = std::process::Command::new(ssh_bin)
-        .args([
-            "-p",
-            &porta.to_string(),
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=5",
-            "-o",
-            "StrictHostKeyChecking=no",
-            "-o",
-            "UserKnownHostsFile=/dev/null",
-            "phablet@127.0.0.1",
-            "journalctl",
-            "--user",
-            "--no-pager",
-            "-n",
-            &n.to_string(),
-        ])
+        .args(args_ssh(porta))
+        .args(["journalctl", "--user", "--no-pager", "-n", &n.to_string()])
         .output()
         .map_err(|e| format!("ssh: sem {ssh_bin} ({e})"))?;
     if !saida.status.success() {
@@ -79,20 +63,8 @@ pub fn executar_no_convidado(ssh_bin: &str, porta: u16, comando: &str) -> Result
         return Err("comando vazio: digite algo".to_string());
     }
     let saida = std::process::Command::new(ssh_bin)
-        .args([
-            "-p",
-            &porta.to_string(),
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=5",
-            "-o",
-            "StrictHostKeyChecking=no",
-            "-o",
-            "UserKnownHostsFile=/dev/null",
-            "phablet@127.0.0.1",
-            comando,
-        ])
+        .args(args_ssh(porta))
+        .arg(comando)
         .output()
         .map_err(|e| format!("ssh: sem {ssh_bin} ({e})"))?;
     if !saida.status.success() {

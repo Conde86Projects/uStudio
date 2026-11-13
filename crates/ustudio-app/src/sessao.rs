@@ -396,11 +396,18 @@ impl SessaoEdicao {
 /// pasta e renomeia por cima. Queda de energia ou disco cheio no meio
 /// deixam o original intacto, nunca cortado.
 pub fn gravar_atomico(arquivo: &Path, texto: &str) -> std::io::Result<()> {
+    // Link simbólico: grava no alvo, senão o rename troca o link por arquivo.
+    let arquivo = std::fs::canonicalize(arquivo).unwrap_or_else(|_| arquivo.to_path_buf());
     let nome = arquivo.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let temporario = arquivo.with_file_name(format!(".{nome}.ustudio-tmp"));
     let resultado = std::fs::write(&temporario, texto)
+        .and_then(|()| match std::fs::metadata(&arquivo) {
+            // Mantém as permissões do original (ex.: arquivo executável).
+            Ok(m) => std::fs::set_permissions(&temporario, m.permissions()),
+            Err(_) => Ok(()),
+        })
         .and_then(|()| std::fs::File::open(&temporario)?.sync_all())
-        .and_then(|()| std::fs::rename(&temporario, arquivo));
+        .and_then(|()| std::fs::rename(&temporario, &arquivo));
     if resultado.is_err() {
         let _ = std::fs::remove_file(&temporario);
     }
@@ -435,6 +442,26 @@ mod tests {
         assert!(gravar_atomico(&arq, "perdido\n").is_err(), "recusa");
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("solta");
         assert_eq!(std::fs::read_to_string(&arq).expect("relê"), "novo\n", "intacto");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Gravar mantém as permissões e escreve no alvo de um link simbólico.
+    #[test]
+    fn gravar_atomico_mantem_modo_e_link() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ustudio-atomico-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("pasta");
+        let real = dir.join("real.qml");
+        std::fs::write(&real, "a\n").expect("real");
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o750)).expect("modo");
+        let link = dir.join("link.qml");
+        std::os::unix::fs::symlink(&real, &link).expect("link");
+        gravar_atomico(&link, "b\n").expect("grava");
+        assert!(std::fs::symlink_metadata(&link).expect("meta").file_type().is_symlink(), "link intacto");
+        assert_eq!(std::fs::read_to_string(&real).expect("lê"), "b\n");
+        let modo = std::fs::metadata(&real).expect("meta").permissions().mode() & 0o777;
+        assert_eq!(modo, 0o750);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
