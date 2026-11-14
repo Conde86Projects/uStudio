@@ -221,11 +221,14 @@ o snap leva as bibliotecas), atualiza sozinho e aparece na Snap Store. O
 - **Rust estável:** o projeto usa um `rustc` recente; a Rust do `apt` pode ser
   velha. O rascunho usa `rust-channel: stable`.
 
-### Estado do rascunho
+### Estado
 
-`packaging/snap/snapcraft.yaml` existe como **rascunho não construído**: o
-`snapcraft` não está instalado nesta máquina. Pode ser preciso ajustar
-variáveis de ambiente e a lista de pacotes no primeiro build.
+**Construído e testado em 2026-11-14** (`snapcraft` 9.2.1 + LXD): o app abre em
+Wayland, X11 e tela virtual com uma Intel Arc B580; o Ambiente enxerga as
+ferramentas do computador. Detalhes e armadilhas em
+[packaging/snap/README.md](../packaging/snap/README.md). Falta o pedido do
+`classic` na Snap Store (o texto está no roteiro), testar outras GPUs e achar
+os 3 ícones do tema do Lomiri que não aparecem.
 
 ### O que só você pode fazer (precisa de `sudo` ou de conta)
 
