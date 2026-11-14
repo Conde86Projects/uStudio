@@ -23,9 +23,10 @@ apps:
     command: usr/bin/ustudio-app
     desktop: meta/gui/ustudio-app.desktop
     environment:
+      # Só o loader usa isto (na partida): o app o tira do ambiente ao abrir
+      # (main.rs), para não vazar para os programas do computador do usuário.
+      # Os módulos QML e os plugins do Qt vêm do usr/bin/qt.conf.
       LD_LIBRARY_PATH: $SNAP/usr/lib/x86_64-linux-gnu:$SNAP/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH
-      QML2_IMPORT_PATH: $SNAP/usr/lib/x86_64-linux-gnu/qt5/qml
-      QT_PLUGIN_PATH: $SNAP/usr/lib/x86_64-linux-gnu/qt5/plugins
   ustudio:
     command: usr/bin/ustudio
 

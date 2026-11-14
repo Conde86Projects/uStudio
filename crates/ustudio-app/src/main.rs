@@ -177,7 +177,19 @@ fn escala_do_xft(recursos: &str) -> Option<String> {
     (fator > 1.0).then(|| format!("{}", (fator * 100.0).round() / 100.0))
 }
 
+/// Num snap, o `LD_LIBRARY_PATH` aponta para as bibliotecas do snap, que só
+/// valem para o próprio app (o loader o lê uma vez, na partida). Se ficar no
+/// ambiente, os programas do computador do usuário que o app chama
+/// (`gnome-shell`, `xrdb`, `qemu`, `docker`, `clickable`…) carregam as
+/// bibliotecas do snap no lugar das deles e falham.
+fn soltar_bibliotecas_do_snap() {
+    if std::env::var_os("SNAP").is_some() {
+        std::env::remove_var("LD_LIBRARY_PATH");
+    }
+}
+
 fn main() {
+    soltar_bibliotecas_do_snap();
     ajustar_moldura();
     // Idioma da interface: o das Configurações, ou o do sistema (`auto`).
     let cfg = crate::configuracao::carregar().unwrap_or_default();

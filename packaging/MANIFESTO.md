@@ -17,7 +17,7 @@ testadores (tag `v0.3.0`): layout fácil, mapa que se edita e o começo do snap.
 - **Correções:** Salvar foto e Voltar a uma foto em segundo plano; renomear
   página ou componente é tudo ou nada; o registro de processos do Console
   tem trava entre janelas.
-- **Snap (beta):** `ustudio_0.3.0_amd64.snap` (SHA256 `94cbd304daa4fa5e78f96fae4987a4a6d94313e99e125b4d6fc8d6010f2a94bf`), `classic`,
+- **Snap (beta):** `ustudio_0.3.0_amd64.snap` (SHA256 `6a294533f0d94ed2eb54bba27fc5608fce1490b1f2cc53a4000eb832a68e5296`), `classic`,
   base `core24`; abre em Wayland e X11 (testado com uma Intel Arc B580). Instala
   do arquivo (`sudo snap install --dangerous --classic …`), porque o pedido do
   classic na Snap Store ainda não foi feito. Ver `packaging/snap/README.md`.

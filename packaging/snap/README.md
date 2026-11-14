@@ -1,6 +1,6 @@
 # Snap do uStudio (beta)
 
-**Estado: construído e testado em 2026-11-14**, ainda **sem a aprovação do
+**Estado: construído e testado em 2026-11-14** (`packaging/snap/testar.sh`), ainda **sem a aprovação do
 `classic` na Snap Store** (por isso se instala do arquivo). O plano e as
 decisões (confinamento `classic`, base `core24`) estão em
 [tasks/plano-0.3.0.md](../../tasks/plano-0.3.0.md#5-snap).
@@ -36,3 +36,24 @@ Store, o registro do nome e o pedido do `classic`.
 - **Não usar `enable-patchelf`**: ele corrompe o que o Mesa lê ao percorrer as
   bibliotecas carregadas (`dl_iterate_phdr`) e o app trava ao criar o OpenGL.
 - `qtwayland5` nos pacotes, para abrir em Wayland.
+- **`LD_LIBRARY_PATH` não pode vazar para os filhos**: o loader só o lê na
+  partida, então o app o tira do ambiente ao abrir (`soltar_bibliotecas_do_snap`
+  em `main.rs`, só quando há `$SNAP`). Sem isso, os programas do computador que
+  o app chama (`gnome-shell`, `xrdb`, `qemu`, `docker`, `clickable`) carregam as
+  bibliotecas do snap no lugar das deles e falham; o `gnome-shell --version`
+  falhava, o app não achava a escala da tela e a janela abria pequena no GNOME
+  com escala de 200%. As variáveis `QML2_IMPORT_PATH` e `QT_PLUGIN_PATH` saíram
+  do yaml pelo mesmo motivo (o `qt.conf` já cobre).
+
+## Testar antes de publicar
+
+Tela virtual sozinha **não basta**: o travamento do `libxkbcommon`, o do Mesa e a
+janela pequena só apareciam na sessão gráfica de verdade. Com o snap instalado,
+numa sessão gráfica:
+
+```bash
+bash packaging/snap/testar.sh [pasta-de-um-projeto]
+```
+
+Ele abre o app em tela virtual, em Wayland e em X11, sem forçar a plataforma, e
+confere que os programas do computador não herdam o ambiente do snap.
