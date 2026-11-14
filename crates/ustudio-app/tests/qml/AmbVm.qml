@@ -16,8 +16,11 @@ Item {
         property bool vazio: false
         // Projetos abertos (M24.2): sem sessão na cena, vazio.
         function telemetria_projetos() { return ""; }
-        function verificar() {
+        function verificar_pedir() {
             chamadas = chamadas + 1;
+            return "ok";
+        }
+        function verificar_resultado() {
             if (vazio) return "";
             if (falhar) return "erro: falha";
             return "rust|Rust estável|ok|rustc 1.82.0|\n"

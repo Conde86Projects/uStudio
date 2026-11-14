@@ -363,10 +363,13 @@ pub fn coletar(clickable_bin: &str, pasta_projetos: &str) -> Fatos {
     }
 }
 
+/// Teto (s) de cada sonda externa: `docker info` com o daemon travado não prende o doctor.
+const TETO_SONDA_S: &str = "10";
+
 /// Primeira linha de `<bin> --version` (`None` quando não roda).
 fn versao_de_bin(bin: &str) -> Option<String> {
-    let saida = std::process::Command::new(bin)
-        .arg("--version")
+    let saida = std::process::Command::new("timeout")
+        .args(["--kill-after=2", TETO_SONDA_S, bin, "--version"])
         .output()
         .ok()?;
     if !saida.status.success() {
@@ -434,8 +437,8 @@ fn kvm_acessivel() -> bool {
 
 /// Daemon do Docker respondendo.
 fn docker_ok() -> bool {
-    std::process::Command::new("docker")
-        .arg("info")
+    std::process::Command::new("timeout")
+        .args(["--kill-after=2", TETO_SONDA_S, "docker", "info"])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()

@@ -60,8 +60,35 @@ Dialogo {
         return itens;
     }
 
+    // O doctor roda no fundo (docker, clickable): pede e recebe a cada 100 ms.
     function atualizar() {
-        var r = ponte.verificar();
+        var r = ponte.verificar_pedir();
+        if (r === "ocupado") {
+            return;
+        }
+        if (r !== "ok") {
+            aplicar(r);
+            return;
+        }
+        receber();
+    }
+
+    function receber() {
+        var r = ponte.verificar_resultado();
+        sondaAmb.running = r === "";
+        if (r !== "") {
+            aplicar(r);
+        }
+    }
+
+    Timer {
+        id: sondaAmb
+        interval: 100
+        repeat: true
+        onTriggered: receber()
+    }
+
+    function aplicar(r) {
         print("AMBIENTE: " + r.split("\n").length + " itens");
         if (r.indexOf("erro: ") === 0) {
             erro = r;

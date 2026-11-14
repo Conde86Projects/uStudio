@@ -43,9 +43,9 @@ A barra lateral fixa (ícones à esquerda) leva para **T1 Início · T3 Designer
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
-| Linha ✔/✖/⚠ | Resultado de cada item do `ustudio doctor` | — |
+| Linha ✔/✖/⚠ | Resultado de cada item do doctor (a verificação do ambiente) | — |
 | `[Copiar]` | Copia o comando que resolve o item | — |
-| Verificar de novo | Roda o doctor outra vez | T0 (atualizada) |
+| Verificar de novo | Roda o doctor outra vez, em segundo plano (a janela não trava, mesmo com o Docker lento; cada sonda externa tem teto de 10 s) | T0 (atualizada) |
 | Continuar mesmo assim | Aceita itens ⚠; itens ✖ só bloqueiam o que depende deles (sem KVM, o emulador fica desabilitado, mas o Designer funciona) | T1 |
 
 **Chega-se aqui por:** primeira execução · T7 → "Verificar ambiente" · erro de dependência em qualquer tela (link "Ver o que falta").
@@ -183,10 +183,10 @@ O tema do app fica no menu ☀/☾ da barra do canvas (T3.7).
 | ⌂ | A página inicial tem o ⌂ em laranja (dica "Página inicial"); nas outras, o ⌂ a marca como inicial. A inicial é a primeira página do app e a que o Designer abre primeiro: marcar grava no `.ustudio/designer.json` e troca o `pageStack.push(Qt.resolvedUrl("pages/…"))` do `Main.qml` (só o nome do arquivo). Sem marca, vale a primeira da lista. `Main.qml` sem essa linha fica como está | — |
 | [nova página] + | Cria página com nome válido de arquivo QML (`NovaPage`) | T3.6 com a página nova |
 | ⧉ | Duplica a página como `NomeCopia.qml` (depois `NomeCopia2.qml`…), com o mesmo texto, e abre a cópia | T3.6 com a cópia |
-| × | Apaga a página (não apaga a última). Se outra página abre esta (`pageStack.push(… "Nome.qml")`), o primeiro × só avisa quem abre e o × fica laranja; o segundo apaga. Apagar a página que o app abre primeiro faz o `Main.qml` abrir a inicial | — |
+| × | Manda a página para a lixeira do sistema (`gio trash`; dá para restaurar; num disco sem lixeira apaga de vez). Não apaga a última. Se outra página abre esta (`pageStack.push(… "Nome.qml")`), o primeiro × só avisa quem abre e o × fica laranja; o segundo apaga. Apagar a página que o app abre primeiro faz o `Main.qml` abrir a inicial | — |
 | ✎ | Renomeia a página: o nome vira campo, Enter confirma, ✎ de novo cancela; cada `pageStack.push` para ela é atualizado, inclusive o do `Main.qml` | — |
 
-**Aba Componentes.** Um componente é uma peça sua, montada uma vez e usada em várias páginas (um cartão com foto e nome, um rodapé igual em todas as telas); mudar o componente muda todas as páginas que o usam. No alto da aba, uma linha de ajuda lembra isso. A aba lista os `qml/components/*.qml`. O nome abre o componente no canvas, para editar como uma página (o aberto aparece em laranja). [novo componente] + cria `qml/components/Nome.qml` com um `Item` (`id` a partir do nome, 30 × 8 gu) e o abre. ✎ renomeia: o nome vira campo, Enter confirma, e cada uso (`Cartao {` nas páginas e nos outros componentes) passa ao nome novo; ✎ de novo cancela. ⧉ duplica como `NomeCopia.qml` (depois `NomeCopia2.qml`…) e abre a cópia. × apaga o componente; se alguma página ou outro componente o usa (`Nome { … }`), o primeiro × só avisa onde e o segundo apaga. Apagar o componente aberto leva o canvas à página inicial. Página e componente não podem ter o mesmo nome (o canvas identifica as peças pelo nome do arquivo).
+**Aba Componentes.** Um componente é uma peça sua, montada uma vez e usada em várias páginas (um cartão com foto e nome, um rodapé igual em todas as telas); mudar o componente muda todas as páginas que o usam. No alto da aba, uma linha de ajuda lembra isso. A aba lista os `qml/components/*.qml`. O nome abre o componente no canvas, para editar como uma página (o aberto aparece em laranja). [novo componente] + cria `qml/components/Nome.qml` com um `Item` (`id` a partir do nome, 30 × 8 gu) e o abre. ✎ renomeia: o nome vira campo, Enter confirma, e cada uso (`Cartao {` nas páginas e nos outros componentes) passa ao nome novo; ✎ de novo cancela. ⧉ duplica como `NomeCopia.qml` (depois `NomeCopia2.qml`…) e abre a cópia. × manda o componente para a lixeira do sistema (como a página); se alguma página ou outro componente o usa (`Nome { … }`), o primeiro × só avisa onde e o segundo apaga. Apagar o componente aberto leva o canvas à página inicial. Página e componente não podem ter o mesmo nome (o canvas identifica as peças pelo nome do arquivo).
 
 Para usar o componente numa página, arraste-o da Paleta › **Meus componentes** (T3.3).
 
@@ -475,8 +475,8 @@ O botão `⚠ Avisos` da barra superior abre a gaveta à direita; o número ao l
 | Elemento | O que faz | Leva para |
 |---|---|---|
 | + Criar dispositivo | Assistente | T4.1 |
-| ▶ Ligar | `ustudio device start` | T5 (abre quando ficar Pronto) + T6 |
-| ■ Parar | Desligamento limpo via QMP (`system_powerdown`), com força após um timeout | — |
+| ▶ Ligar | `ustudio device start`, em segundo plano | T5 (abre quando ficar Pronto) + T6 |
+| ■ Parar | Desligamento limpo via QMP (`system_powerdown`), com força após um timeout; roda em segundo plano (a janela segue viva enquanto o convidado desliga) | — |
 | ⤢ Ver | Mostra a tela do dispositivo | T5 |
 | ⋮ | **Editar recursos…** (RAM e CPUs, já preenchidos; com ele parado, valem no próximo ligar). **Salvar foto…** (só ligado; nome com letras, números, `-` e `_`). **Voltar a uma foto…** (só parado; escolhe na lista e confirma; o disco volta a como estava, pelo `qemu-img snapshot -a`). **Restaurar de fábrica…** e **Apagar dispositivo…** (só parado; os dois pedem confirmação) | — |
 | Imagens baixadas · Gerir | A linha mostra as imagens e o tamanho. Gerir lista cada uma com **Atualizar** (baixa de novo a versão atual) e **Apagar** (pede um segundo clique). Uma imagem que algum dispositivo usa não sai nem atualiza: o disco dele depende dela | — |
@@ -488,7 +488,7 @@ O botão `⚠ Avisos` da barra superior abre a gaveta à direita; o número ao l
 | Passo | Conteúdo | Próximo |
 |---|---|---|
 | 1. Aparelho | Lista dos perfis promovidos (★ Fairphone 5, Fairphone 4, OnePlus Nord N100, Volla 22, Volla Quintus, Volla Tablet) + "Perfil personalizado…" | 2 |
-| 2. Sistema | Versão (24.04 noble ou 20.04 focal); baixa a imagem se faltar, com barra de progresso e verificação. O 24.04 vem do CI da UBports (`ubuntu-touch-rootfs`, ramo `ubports/24.04-1.x`); a UBports não publica mais a imagem do 20.04, então ela só funciona com uma imagem local | 3 |
+| 2. Sistema | Versão (24.04 noble ou 20.04 focal); baixa a imagem se faltar, com barra de progresso e verificação. O download não tem tempo máximo: só aborta se ficar parado (menos de 100 KB/s por 60 s) e retoma de onde parou; um arquivo que não passa na verificação é apagado e a mensagem diz que não está íntegro. O 24.04 vem do CI da UBports (`ubuntu-touch-rootfs`, ramo `ubports/24.04-1.x`); a UBports não publica mais a imagem do 20.04, então o download dela recusa e explica (use o 24.04) | 3 |
 | 3. Recursos | Nome, RAM, CPUs, "ligar ao terminar" | T4 (ou T5 se "ligar ao terminar") |
 
 ---
@@ -532,7 +532,7 @@ Painel inferior (`Ctrl+J`), com três abas.
 |---|---|---|
 | **Comandos** | Cada processo que o uStudio rodou: `$ comando`, pasta, duração, ✓/✗ e a saída recolhível | Copiar comando · Rodar de novo · Abrir pasta |
 | **Logs do app** | Saída do app em execução no dispositivo (`console.log`, erros de QML com arquivo:linha) | Filtro por texto e nível; clicar em `LoginPage.qml:14` abre T3.8 na linha e seleciona o elemento |
-| **Shell** | Terminal SSH no dispositivo como `phablet` | Digitar comandos |
+| **Shell** | Terminal SSH no dispositivo como `phablet`; roda em segundo plano e cada comando tem teto de 30 s (um `tail -f` vira erro, não trava a janela) | Digitar comandos |
 
 Exemplo da aba Comandos depois de um ▶ Rodar:
 

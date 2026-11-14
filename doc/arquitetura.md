@@ -124,7 +124,7 @@ Pacotes do host (nomes confirmados no M0 no Ubuntu 26.10):
 sudo apt install qemu-system-x86 qtdeclarative5-dev qml-module-lomiri-components docker.io
 ```
 
-Mais o clickable (`pipx install clickable-ut`, confirmado: venv `clickable-ut` 8.10.0 em `~/.local/bin`) e o usuário no grupo `kvm`. O comando `ustudio doctor` confere tudo isso e diz o que falta. **Ele não instala nada sozinho.**
+Mais o clickable (`pipx install clickable-ut`, confirmado: venv `clickable-ut` 8.10.0 em `~/.local/bin`) e o usuário no grupo `kvm`. A tela Ambiente (o "doctor") confere tudo isso e diz o que falta. **Ele não instala nada sozinho.**
 
 ## 5. Comandos de desenvolvimento
 
@@ -140,6 +140,8 @@ cargo test --workspace --features vm -- --ignored   # integração com VM real
 
 ## 6. CLI `ustudio` (contrato)
 
+> Hoje a CLI tem `inspect`, `check` e `edit`. `doctor` roda na tela Ambiente do app; `new` ainda não existe.
+
 ```bash
 ustudio doctor
 ustudio new <pasta> --ut 24.04                # cria projeto clickable a partir do modelo
@@ -147,7 +149,7 @@ ustudio inspect <arquivo.qml>                 # imprime a árvore: id · Tipo ·
 ustudio edit <arquivo.qml> set-prop <id|caminho> color 'theme.palette.normal.positive'
 ustudio edit <arquivo.qml> insert <id-do-pai> --index 2 --component Button
 ustudio edit <arquivo.qml> move|delete|rename …
-ustudio check <pasta>                         # Verificador de padrões
+ustudio check <pasta>                         # Verificador de padrões (sai com código 1 se houver aviso)
 ustudio build <pasta>                         # clickable build --arch all
 ustudio image list | pull <canal>
 ustudio device create <nome> --profile fp5

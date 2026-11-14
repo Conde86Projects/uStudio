@@ -147,7 +147,7 @@ impl SessaoEdicao {
     /// [`ErroSessao::Travado`] ou [`ErroSessao::Disco`].
     pub fn apagar(&mut self, arquivo: &Path) -> Result<(), ErroSessao> {
         self.travada()?;
-        std::fs::remove_file(arquivo).map_err(|e| ErroSessao::Disco(format!("apagar: {e}")))?;
+        descartar(arquivo).map_err(|e| ErroSessao::Disco(format!("apagar: {e}")))?;
         self.visto.remove(arquivo);
         self.historicos.remove(arquivo);
         self.ordem.retain(|c| c != arquivo);
@@ -402,26 +402,31 @@ impl SessaoEdicao {
     }
 }
 
-/// Grava trocando o arquivo de uma vez: escreve um temporário na mesma
-/// pasta e renomeia por cima. Queda de energia ou disco cheio no meio
-/// deixam o original intacto, nunca cortado.
-pub fn gravar_atomico(arquivo: &Path, texto: &str) -> std::io::Result<()> {
-    // Link simbólico: grava no alvo, senão o rename troca o link por arquivo.
-    let arquivo = std::fs::canonicalize(arquivo).unwrap_or_else(|_| arquivo.to_path_buf());
-    let nome = arquivo.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let temporario = arquivo.with_file_name(format!(".{nome}.ustudio-tmp"));
-    let resultado = std::fs::write(&temporario, texto)
-        .and_then(|()| match std::fs::metadata(&arquivo) {
-            // Mantém as permissões do original (ex.: arquivo executável).
-            Ok(m) => std::fs::set_permissions(&temporario, m.permissions()),
-            Err(_) => Ok(()),
-        })
-        .and_then(|()| std::fs::File::open(&temporario)?.sync_all())
-        .and_then(|()| std::fs::rename(&temporario, &arquivo));
-    if resultado.is_err() {
-        let _ = std::fs::remove_file(&temporario);
+pub use ustudio_core::arquivo::gravar_atomico;
+
+/// `gio` da lixeira; nos testes não existe, para não sujar a lixeira de quem testa.
+#[cfg(not(test))]
+const GIO: &str = "gio";
+#[cfg(test)]
+const GIO: &str = "/nao-existe/gio";
+
+/// Manda o arquivo para a lixeira do sistema (dá para restaurar). Sem `gio`
+/// ou sem lixeira naquele disco, apaga de vez como antes.
+fn descartar(arquivo: &Path) -> std::io::Result<()> {
+    descartar_com(GIO, arquivo)
+}
+
+fn descartar_com(gio: &str, arquivo: &Path) -> std::io::Result<()> {
+    let foi = std::process::Command::new(gio)
+        .arg("trash")
+        .arg(arquivo)
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if foi {
+        Ok(())
+    } else {
+        std::fs::remove_file(arquivo)
     }
-    resultado
 }
 
 /// Lê o texto real do arquivo.
@@ -436,43 +441,26 @@ mod tests {
 
     /// Gravar troca o arquivo de uma vez: sem temporário sobrando e, se a
     /// gravação falhar no meio, o original fica intacto (nunca cortado).
+    /// Apagar manda para a lixeira quando há `gio`; sem ele, apaga de vez.
     #[test]
-    fn gravar_atomico_nao_corta_o_original() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("ustudio-atomico-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("pasta");
-        let arq = dir.join("A.qml");
-        std::fs::write(&arq, "original\n").expect("original");
-        gravar_atomico(&arq, "novo\n").expect("grava");
-        assert_eq!(std::fs::read_to_string(&arq).expect("lê"), "novo\n");
-        assert_eq!(std::fs::read_dir(&dir).expect("lista").count(), 1, "sem temporário");
-        // Pasta sem escrita: o temporário não nasce, o original não muda.
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).expect("trava");
-        assert!(gravar_atomico(&arq, "perdido\n").is_err(), "recusa");
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("solta");
-        assert_eq!(std::fs::read_to_string(&arq).expect("relê"), "novo\n", "intacto");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// Gravar mantém as permissões e escreve no alvo de um link simbólico.
-    #[test]
-    fn gravar_atomico_mantem_modo_e_link() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("ustudio-atomico-link-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("pasta");
-        let real = dir.join("real.qml");
-        std::fs::write(&real, "a\n").expect("real");
-        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o750)).expect("modo");
-        let link = dir.join("link.qml");
-        std::os::unix::fs::symlink(&real, &link).expect("link");
-        gravar_atomico(&link, "b\n").expect("grava");
-        assert!(std::fs::symlink_metadata(&link).expect("meta").file_type().is_symlink(), "link intacto");
-        assert_eq!(std::fs::read_to_string(&real).expect("lê"), "b\n");
-        let modo = std::fs::metadata(&real).expect("meta").permissions().mode() & 0o777;
-        assert_eq!(modo, 0o750);
-        let _ = std::fs::remove_dir_all(&dir);
+    fn descartar_usa_a_lixeira_e_cai_para_apagar() {
+        let base = std::env::temp_dir().join(format!("ustudio-lixo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("lixo")).expect("pasta");
+        let gio = base.join("gio");
+        crate::teste_util::executavel(
+            &gio,
+            &format!("#!/bin/sh\n[ \"$1\" = trash ] && mv \"$2\" {}/lixo/\n", base.display()),
+        );
+        let a = base.join("A.qml");
+        std::fs::write(&a, "x").expect("a");
+        super::descartar_com(gio.to_str().expect("texto"), &a).expect("lixeira");
+        assert!(!a.exists() && base.join("lixo/A.qml").exists(), "foi para a lixeira");
+        let b = base.join("B.qml");
+        std::fs::write(&b, "x").expect("b");
+        super::descartar_com("/nao-existe/gio", &b).expect("apaga");
+        assert!(!b.exists(), "sem gio apaga de vez");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     const A: &str = "import QtQuick 2.15\n\nItem {\n    id: a\n    width: 10\n}\n";

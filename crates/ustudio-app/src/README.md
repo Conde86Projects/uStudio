@@ -41,7 +41,8 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - [bridge.rs:PonteRust](bridge.rs) — QObject com os invokables do Designer (`abrir_pagina`, `inserir`, `definir`, `duplicar`, `envolver`, `trecho`, `rodar`, `empacotar`, `tema_*`, `arvore`, `arvore_fechados`, `arvore_gravar`, `versao_ut`, `definir_versao_ut`, `destacar_*`, …)
 - [ponte_amb.rs:PonteAmbienteRust](ponte_amb.rs) — `verificar`, `telemetria_projetos`
 - [ponte_conf.rs:PonteConfigRust](ponte_conf.rs) — `ler`, `valor`, `definir`
-- [ponte_cons.rs:PonteConsoleRust](ponte_cons.rs) — `ler`, `ler_empacotar`, `ler_convidado`, `ir_para`, `processos_*`, `shell_*`
+- [fundo.rs:pedir / resultado](fundo.rs) — trabalho lento numa thread (SSH, ligar/parar a VM, doctor); o QML pede e consulta a cada 100 ms
+- [ponte_cons.rs:PonteConsoleRust](ponte_cons.rs) — `ler`, `ler_empacotar`, `pedir` / `resultado` (SSH, reexecutar e shell em segundo plano), `ir_para`, `processos_*`, `shell_historico`
 - [ponte_disp.rs:PonteDispositivosRust](ponte_disp.rs) — ponte do painel Dispositivos
 - [ponte_inicio.rs:PonteInicioRust](ponte_inicio.rs) — `recentes`, `esquecer`, `lixeira`, `miniatura`, `escolher_pasta`
 - [ambiente.rs:verificar](ambiente.rs) — checagens do host (`Fatos -> Vec<Item>`)
@@ -50,6 +51,7 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - [configuracao.rs:FAIXA_RAM_MB / FAIXA_CPUS / FAIXA_COLUNA / GPUS](configuracao.rs) — `1024..=16384` / `1..=16` / `200..=900` / `virgl, software`
 - [dispositivos.rs:Dispositivo](dispositivos.rs) — `listar_em`, `ligar_em`, `parar_em`, `args_qemu`, `apagar_em`
 - [dispositivos.rs:transicao / estado_nome](dispositivos.rs) — máquina `Estado` × `Evento`
+- [dispositivos/imagem.rs:baixar_em](dispositivos/imagem.rs) — download, `.xz` e instalação da imagem do dispositivo
 - [empacotar.rs:empacotar_em / gerar_manifestos_em](empacotar.rs) — empacota via clickable
 - [rodar.rs:rodar_em / checar_tudo](rodar.rs) — roda o app no emulador
 - [console.rs:ler_cauda / executar_no_convidado](console.rs) — cauda de log e shell no convidado

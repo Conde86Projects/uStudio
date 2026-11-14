@@ -3,7 +3,7 @@
 //! Cada processo que o uStudio roda (`▶ Rodar`, downloads, reexecuções)
 //! entra aqui com comando, pasta, duração e saída resumida. Arquivo próprio
 //! (`~/.config/ustudio/console-processos.jsonl`, um JSON por linha) para
-//! durar entre sessões; o formato é só o que o codificador abaixo produz.
+//! durar entre sessões.
 
 /// Um processo registrado.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,114 +64,37 @@ fn agora_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Aspas JSON mínimas (só o que o decodificador abaixo lê).
-fn aspas(texto: &str) -> String {
-    let mut fora = String::with_capacity(texto.len() + 2);
-    fora.push('"');
-    for c in texto.chars() {
-        match c {
-            '"' => fora.push_str("\\\""),
-            '\\' => fora.push_str("\\\\"),
-            '\n' => fora.push_str("\\n"),
-            '\r' => fora.push_str("\\r"),
-            '\t' => fora.push_str("\\t"),
-            _ => fora.push(c),
-        }
-    }
-    fora.push('"');
-    fora
+/// Uma linha JSON do registro.
+fn para_json(r: &Registro) -> String {
+    serde_json::json!({
+        "id": r.id,
+        "comando": r.comando,
+        "pasta": r.pasta,
+        "inicio_ms": r.inicio_ms,
+        "fim_ms": r.fim_ms,
+        "codigo": r.codigo,
+        "resumo": r.resumo,
+    })
+    .to_string()
 }
 
-/// Lê `"valor"` com as fugas acima (`None` fora do formato).
-fn desaspas(linha: &str, de: usize) -> Option<(String, usize)> {
-    let bytes = linha.as_bytes();
-    if bytes.get(de) != Some(&b'"') {
-        return None;
-    }
-    let mut fora = String::new();
-    let mut i = de + 1;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'"' => return Some((fora, i + 1)),
-            b'\\' => {
-                i += 1;
-                match *bytes.get(i)? {
-                    b'n' => fora.push('\n'),
-                    b'r' => fora.push('\r'),
-                    b't' => fora.push('\t'),
-                    b'"' => fora.push('"'),
-                    b'\\' => fora.push('\\'),
-                    _ => return None,
-                }
-                i += 1;
-            }
-            _ => {
-                let resto = &linha[i..];
-                let c = resto.chars().next()?;
-                fora.push(c);
-                i += c.len_utf8();
-            }
-        }
-    }
-    None
-}
-
-/// Lê um campo `"chave":valor` (texto ou número/`null`).
-fn campo<'a>(linha: &'a str, chave: &str) -> Option<(&'a str, usize)> {
-    let alvo = format!("\"{chave}\":");
-    let i = linha.find(&alvo)? + alvo.len();
-    Some((&linha[i..], i))
-}
-
-/// Interpreta uma linha (`None` fora do formato que gravamos).
+/// Interpreta uma linha (`None` fora do formato que gravamos). Controle cru
+/// vira espaço: versões antigas gravavam a saída do build sem escapá-lo.
 fn ler_linha(linha: &str) -> Option<Registro> {
-    let (_resto, mut i) = campo(linha, "id")?;
-    let (id, j) = desaspas(linha, i)?;
-    i = j;
-    let (_, k) = campo(&linha[i..], "comando").map(|(r, d)| (r, i + d))?;
-    i = k;
-    let (comando, j) = desaspas(linha, i)?;
-    i = j;
-    let (_, k) = campo(&linha[i..], "pasta").map(|(r, d)| (r, i + d))?;
-    i = k;
-    let (pasta, j) = desaspas(linha, i)?;
-    i = j;
-    let (resto, k) = campo(&linha[i..], "inicio_ms").map(|(r, d)| (r, i + d))?;
-    let fim_num = resto
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(resto.len());
-    let inicio_ms = resto[..fim_num].parse().ok()?;
-    i = k + fim_num;
-    let (resto, k) = campo(&linha[i..], "fim_ms").map(|(r, d)| (r, i + d))?;
-    let fim_num = resto
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(resto.len());
-    let fim_ms = resto[..fim_num].parse().ok()?;
-    i = k + fim_num;
-    let (resto, k) = campo(&linha[i..], "codigo").map(|(r, d)| (r, i + d))?;
-    let codigo = if resto.starts_with("null") {
-        i = k + 4;
-        None
-    } else {
-        let fim_num = resto
-            .find(|c: char| !c.is_ascii_digit())
-            .unwrap_or(resto.len());
-        let c: i32 = resto[..fim_num].parse().ok()?;
-        i = k + fim_num;
-        Some(c)
-    };
-    let (_, k) = campo(&linha[i..], "resumo").map(|(r, d)| (r, i + d))?;
-    i = k;
-    let (resumo, _) = desaspas(linha, i)?;
-    let _ = resto;
+    let limpa = linha.replace(char::is_control, " ");
+    let v: serde_json::Value = serde_json::from_str(&limpa).ok()?;
+    let texto = |c: &str| v.get(c)?.as_str().map(str::to_string);
     Some(Registro {
-        id,
-        comando,
-        pasta,
-        inicio_ms,
-        fim_ms,
-        codigo,
-        resumo,
+        id: texto("id")?,
+        comando: texto("comando")?,
+        pasta: texto("pasta")?,
+        inicio_ms: v.get("inicio_ms")?.as_u64()?,
+        fim_ms: v.get("fim_ms")?.as_u64()?,
+        codigo: match v.get("codigo")? {
+            serde_json::Value::Null => None,
+            n => Some(i32::try_from(n.as_i64()?).ok()?),
+        },
+        resumo: texto("resumo")?,
     })
 }
 
@@ -179,19 +102,7 @@ fn gravar_linha(arquivo: &std::path::Path, r: &Registro) -> Result<(), String> {
     if let Some(pai) = arquivo.parent() {
         std::fs::create_dir_all(pai).map_err(|e| format!("criar pasta: {e}"))?;
     }
-    let linha = format!(
-        "{{\"id\":{},\"comando\":{},\"pasta\":{},\"inicio_ms\":{},\"fim_ms\":{},\"codigo\":{},\"resumo\":{}}}\n",
-        aspas(&r.id),
-        aspas(&r.comando),
-        aspas(&r.pasta),
-        r.inicio_ms,
-        r.fim_ms,
-        match r.codigo {
-            Some(c) => c.to_string(),
-            None => "null".to_string(),
-        },
-        aspas(&r.resumo),
-    );
+    let linha = format!("{}\n", para_json(r));
     use std::io::Write as _;
     std::fs::OpenOptions::new()
         .create(true)
@@ -274,22 +185,7 @@ fn reescrever(arquivo: &std::path::Path, itens: &[Registro]) -> Result<bool, Str
     if let Some(pai) = arquivo.parent() {
         std::fs::create_dir_all(pai).map_err(|e| format!("criar pasta: {e}"))?;
     }
-    let mut texto = String::new();
-    for r in itens {
-        texto.push_str(&format!(
-            "{{\"id\":{},\"comando\":{},\"pasta\":{},\"inicio_ms\":{},\"fim_ms\":{},\"codigo\":{},\"resumo\":{}}}\n",
-            aspas(&r.id),
-            aspas(&r.comando),
-            aspas(&r.pasta),
-            r.inicio_ms,
-            r.fim_ms,
-            match r.codigo {
-                Some(c) => c.to_string(),
-                None => "null".to_string(),
-            },
-            aspas(&r.resumo),
-        ));
-    }
+    let texto: String = itens.iter().map(|r| format!("{}\n", para_json(r))).collect();
     let tmp = arquivo.with_extension("jsonl.tmp");
     std::fs::write(&tmp, &texto)
         .and_then(|_| std::fs::rename(&tmp, arquivo))
@@ -404,12 +300,17 @@ pub fn iniciar(comando: &str, pasta: &str) -> Result<String, String> {
     Ok(id)
 }
 
-/// Conclui o `rodando` mais novo (gancho do Parar; `false` sem rodando).
-pub fn concluir_rodando(codigo: i32, resumo: &str) -> bool {
+/// Conclui o `rodando` mais novo do subcomando (`desktop`, `build`): o fim
+/// do Rodar não pode fechar o registro do Empacotar. `false` sem rodando.
+pub fn concluir_rodando(subcomando: &str, codigo: i32, resumo: &str) -> bool {
     let Ok(arq) = caminho_registro() else {
         return false;
     };
-    let Some(alvo) = listar_em(&arq, 200).into_iter().find(|r| r.fim_ms == 0) else {
+    let sufixo = format!(" {subcomando}");
+    let Some(alvo) = listar_em(&arq, 200)
+        .into_iter()
+        .find(|r| r.fim_ms == 0 && r.comando.ends_with(&sufixo))
+    else {
         return false;
     };
     concluir_em(&arq, &alvo.id, codigo, resumo).unwrap_or(false)
@@ -528,12 +429,45 @@ mod tests {
         let arq = super::caminho_registro().expect("caminho");
         assert_eq!(arq, base.join("console-processos.jsonl"));
         let id = super::iniciar("clickable desktop", "/proj").expect("inicia");
-        assert!(super::concluir_rodando(143, "parado pelo usuário"));
+        assert!(super::concluir_rodando("desktop", 143, "parado pelo usuário"));
         let itens = super::listar_em(&arq, 10);
         assert_eq!(itens.len(), 1);
         assert_eq!(itens[0].id, id);
         assert_eq!(super::estado(&itens[0]), "falhou (143)");
-        assert!(!super::concluir_rodando(0, "nada"), "sem rodando");
+        assert!(!super::concluir_rodando("desktop", 0, "nada"), "sem rodando");
+        match antes {
+            Some(v) => std::env::set_var("USTUDIO_CONFIG_DIR", v),
+            None => std::env::remove_var("USTUDIO_CONFIG_DIR"),
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Linha de versão antiga, com controle cru no resumo, ainda é lida.
+    #[test]
+    fn le_linha_antiga_com_controle_cru() {
+        let linha = "{\"id\":\"1-2-3\",\"comando\":\"c\",\"pasta\":\"/p\",\"inicio_ms\":1,\"fim_ms\":2,\"codigo\":0,\"resumo\":\"\u{1b}[31mx\"}";
+        let r = super::ler_linha(linha).expect("lê");
+        assert_eq!((r.id.as_str(), r.codigo), ("1-2-3", Some(0)));
+    }
+
+    /// Rodar e Empacotar ao mesmo tempo: o fim de um fecha só o seu registro.
+    #[test]
+    fn concluir_rodando_fecha_so_o_subcomando() {
+        let _guarda = super::BLOQUEIO_CONFIG
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let base = std::env::temp_dir().join(format!("ustudio-cfg-sub-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let antes = std::env::var_os("USTUDIO_CONFIG_DIR");
+        std::env::set_var("USTUDIO_CONFIG_DIR", &base);
+        let arq = super::caminho_registro().expect("caminho");
+        let rodar = super::iniciar("clickable desktop", "/p").expect("rodar");
+        let empacotar = super::iniciar("clickable build", "/p").expect("empacotar");
+        assert!(super::concluir_rodando("desktop", 0, "fechou"));
+        let itens = super::listar_em(&arq, 10);
+        let estado = |id: &str| super::estado(itens.iter().find(|r| r.id == id).expect("item"));
+        assert_eq!(estado(&rodar), "ok");
+        assert_eq!(estado(&empacotar), "rodando");
         match antes {
             Some(v) => std::env::set_var("USTUDIO_CONFIG_DIR", v),
             None => std::env::remove_var("USTUDIO_CONFIG_DIR"),

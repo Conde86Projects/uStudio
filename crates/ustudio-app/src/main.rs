@@ -13,6 +13,7 @@ pub mod notificacoes;
 pub mod configuracao;
 pub mod console;
 pub mod dispositivos;
+mod fundo;
 mod observar;
 pub mod estilo;
 pub mod localidade;

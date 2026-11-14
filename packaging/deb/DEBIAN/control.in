@@ -10,7 +10,7 @@ Homepage: https://github.com/Conde86Projects/uStudio
 Description: Estúdio de apps para Ubuntu Touch
  Designer visual que edita o QML de verdade, emulador com o Lomiri
  numa VM e console de comandos e logs. O binário `ustudio-app` abre
- o Designer; o `ustudio` é a CLI (`edit`, `doctor`).
+ o Designer; o `ustudio` é a CLI (`inspect`, `check`, `edit`).
  .
  Para ▶ Rodar é preciso o clickable (via pip: `pip install clickable-ut`);
  AppImage é o fallback documentado se o .deb não servir.

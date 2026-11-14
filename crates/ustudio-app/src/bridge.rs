@@ -2039,6 +2039,32 @@ fn recarregar_lista(mut ponte: Pin<&mut ponte::Ponte>) {
 /// Resultado da instalação do `.click` (T5), lido uma vez pela tela.
 static INSTALANDO: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
+/// Liga o dispositivo (GPU vem da config, `virgl` se ausente): `"ok|Ligando"`.
+fn ligar_dispositivo(nome: &str) -> String {
+    let base = match crate::dispositivos::pasta_base() {
+        Ok(base) => base,
+        Err(e) => return format!("erro: {e}"),
+    };
+    let cfg = crate::configuracao::carregar().unwrap_or_default();
+    let op = crate::dispositivos::opcoes_ligar(&base, &cfg);
+    match crate::dispositivos::ligar_em(&base, nome, &op.gpu, &op.dir) {
+        Ok(estado) => format!("ok|{}", crate::dispositivos::estado_nome(estado)),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Desliga limpo (`"ok|Desligado"`).
+fn parar_dispositivo(nome: &str) -> String {
+    let base = match crate::dispositivos::pasta_base() {
+        Ok(base) => base,
+        Err(e) => return format!("erro: {e}"),
+    };
+    match crate::dispositivos::parar_em(&base, nome) {
+        Ok(estado) => format!("ok|{}", crate::dispositivos::estado_nome(estado)),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
 impl crate::ponte_disp::ponte_disp::PonteDispositivos {
     /// Base do registro (`Err` vira `"erro: …"` no QML).
     fn base() -> Result<std::path::PathBuf, String> {
@@ -2302,35 +2328,21 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
         ))
     }
 
-    /// Liga (`"ok|Ligando"` ou `"erro: …"`; GPU vem da config, `virgl` se ausente).
-    pub fn ligar(self: Pin<&mut Self>, nome: QString) -> QString {
-        let base = match Self::base() {
-            Ok(base) => base,
-            Err(e) => return QString::from(&format!("erro: {e}")),
+    /// Liga ou desliga numa thread: esperar o QEMU (ou o desligamento do
+    /// convidado, até 20 s) não trava a janela.
+    pub fn operar(self: Pin<&mut Self>, tipo: QString, nome: QString) -> QString {
+        let (tipo, nome) = (String::from(&tipo), String::from(&nome));
+        let trabalho: fn(&str) -> String = match tipo.as_str() {
+            "ligar" => ligar_dispositivo,
+            "parar" => parar_dispositivo,
+            _ => return QString::from(&format!("erro: operação desconhecida: {tipo}")),
         };
-        let cfg = crate::configuracao::carregar().unwrap_or_default();
-        let op = crate::dispositivos::opcoes_ligar(&base, &cfg);
-        let resposta = crate::dispositivos::ligar_em(&base, &String::from(&nome), &op.gpu, &op.dir);
-        match resposta {
-            Ok(estado) => {
-                QString::from(&format!("ok|{}", crate::dispositivos::estado_nome(estado)))
-            }
-            Err(e) => QString::from(&format!("erro: {e}")),
-        }
+        QString::from(crate::fundo::pedir(&format!("disp-{tipo}"), move || trabalho(&nome)))
     }
 
-    /// Desliga limpo (`"ok|Desligado"` ou `"erro: …"`).
-    pub fn parar(self: Pin<&mut Self>, nome: QString) -> QString {
-        let base = match Self::base() {
-            Ok(base) => base,
-            Err(e) => return QString::from(&format!("erro: {e}")),
-        };
-        match crate::dispositivos::parar_em(&base, &String::from(&nome)) {
-            Ok(estado) => {
-                QString::from(&format!("ok|{}", crate::dispositivos::estado_nome(estado)))
-            }
-            Err(e) => QString::from(&format!("erro: {e}")),
-        }
+    /// Resposta do `operar` (uma vez); `""` enquanto roda.
+    pub fn operar_resultado(self: Pin<&mut Self>, tipo: QString) -> QString {
+        QString::from(&crate::fundo::resultado(&format!("disp-{}", String::from(&tipo))))
     }
 
     /// Estado atual (`"Estado|detalhe"` ou `"erro: …"`).

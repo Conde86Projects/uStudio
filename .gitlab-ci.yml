@@ -1,0 +1,20 @@
+# Clippy e testes a cada push. Uma suíte por vez: os testes dividem env global.
+verificar:
+  image: ubuntu:24.04
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq build-essential curl git qtbase5-dev qtdeclarative5-dev qml-module-qtquick2 qml-module-qtquick-controls2 xz-utils qemu-utils qemu-system-x86
+    - curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal -c clippy
+    - . "$HOME/.cargo/env"
+  script:
+    - cargo clippy --workspace --all-targets -- -D warnings
+    - cargo test --workspace -- --test-threads=1
+
+# Interface: cada testar*.sh compila um driver Qt e roda a cena QML offscreen.
+qml:
+  image: ubuntu:24.04
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq g++ pkg-config qtbase5-dev qtdeclarative5-dev qml-module-qtquick2 qml-module-qtquick-controls2 qml-module-qtquick-window2
+  script:
+    - for s in crates/ustudio-app/tests/qml/testar*.sh; do echo "== $s"; bash "$s" || exit 1; done

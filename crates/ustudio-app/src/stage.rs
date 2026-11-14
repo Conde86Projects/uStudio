@@ -1279,35 +1279,13 @@ fn gerar_host(destino: &Path, pagina: &str, base: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Catálogo de componentes do repo.
-pub const CATALOGO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../catalog");
+#[cfg(test)]
+pub(crate) use ustudio_core::catalog::{catalogo_de, CATALOGO};
 
-/// Pasta do catálogo em uso (uma vez por processo): ver [`catalogo_de`].
+/// Pasta do catálogo em uso (uma vez por processo): ver [`ustudio_core::catalog::catalogo_de`].
 pub fn catalogo() -> PathBuf {
     static PASTA: OnceLock<PathBuf> = OnceLock::new();
-    PASTA
-        .get_or_init(|| {
-            catalogo_de(
-                std::env::var_os("USTUDIO_CATALOGO").map(PathBuf::from),
-                std::env::current_exe().ok(),
-            )
-        })
-        .clone()
-}
-
-/// Escolhe o catálogo: a variável `USTUDIO_CATALOGO`; instalado, a pasta
-/// `share/ustudio/catalog` ao lado do `bin/` do programa; senão, a do
-/// código-fonte ([`CATALOGO`], só existe em quem compilou).
-pub(crate) fn catalogo_de(variavel: Option<PathBuf>, programa: Option<PathBuf>) -> PathBuf {
-    if let Some(pasta) = variavel {
-        return pasta;
-    }
-    programa
-        .as_deref()
-        .and_then(|exe| exe.parent()?.parent())
-        .map(|prefixo| prefixo.join("share/ustudio/catalog"))
-        .filter(|pasta| pasta.is_dir())
-        .unwrap_or_else(|| PathBuf::from(CATALOGO))
+    PASTA.get_or_init(ustudio_core::catalog::pasta_do_catalogo).clone()
 }
 
 /// Ficha da paleta (T3.3): `"descricao|doc|rótulos"` com as quatro primeiras

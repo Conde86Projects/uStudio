@@ -1,8 +1,9 @@
 //! Empacotar In-App (M15.1): roda `clickable build` destacado.
 //!
 //! Espelho do Rodar para empacotamento: checa a sintaxe, despacha o build
-//! sem travar o Designer e o Console faz a cauda do log. O PID fica em
-//! `/tmp/ustudio-empacotar.pid` e a saída em `/tmp/ustudio-empacotar.log`.
+//! sem travar o Designer e o Console faz a cauda do log. O PID
+//! (`empacotar.pid`) e a saída (`empacotar.log`) ficam na pasta privada da
+//! janela.
 
 use std::path::{Path, PathBuf};
 
@@ -36,7 +37,7 @@ pub fn caminho_log() -> &'static str {
 /// Processo já morto ou arquivo ausente viram erro em português; o
 /// arquivo do PID sai de cena nos dois casos em que não há o que parar.
 pub fn parar_em(pid_arquivo: &str) -> Result<String, String> {
-    crate::rodar::parar_pid_em(pid_arquivo, "nada empacotando no momento")
+    crate::rodar::parar_pid_em(pid_arquivo, "nada empacotando no momento", "build")
 }
 
 /// Para pelo `PRONTO` (`"ok|…"` ou `"erro: …"`).
@@ -102,15 +103,6 @@ pub struct MetadadosPacote {
     pub framework: String,
 }
 
-/// Versão `N.N.N` com números (a mesma regra do verificador da loja).
-fn versao_manifesto_valida(versao: &str) -> bool {
-    let partes: Vec<&str> = versao.split('.').collect();
-    partes.len() == 3
-        && partes
-            .iter()
-            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
-}
-
 /// Mantenedor no formato `Nome <email>` (o que o Novo projeto gera).
 fn mantenedor_valido(mantenedor: &str) -> bool {
     let (nome, resto) = match mantenedor.split_once('<') {
@@ -147,7 +139,7 @@ fn validar_manifestos(meta: &MetadadosPacote) -> Result<(), String> {
             meta.descricao
         ));
     }
-    if !versao_manifesto_valida(&meta.versao) {
+    if !ustudio_core::loja::versao_valida(&meta.versao) {
         return Err(format!(
             "erro: versão \"{}\" fora do padrão N.N.N (ex.: \"1.0.0\")",
             meta.versao

@@ -73,13 +73,16 @@ pub mod ponte_disp {
         #[qinvokable]
         fn instalar_estado(self: Pin<&mut Self>) -> QString;
 
-        /// Liga (`"ok|Ligando"` ou `"erro: …"`; pode demorar com o QEMU).
+        /// Liga ou desliga em segundo plano (`tipo`: `ligar` ou `parar`).
+        /// Devolve `"ok"`, `"ocupado"` ou `"erro: …"`; a resposta sai em
+        /// `operar_resultado`.
         #[qinvokable]
-        fn ligar(self: Pin<&mut Self>, nome: QString) -> QString;
+        fn operar(self: Pin<&mut Self>, tipo: QString, nome: QString) -> QString;
 
-        /// Desliga limpo (`"ok|Desligado"` ou `"erro: …"`).
+        /// Resposta do `operar` (`"ok|Ligando"`, `"ok|Desligado"` ou
+        /// `"erro: …"`, uma vez só); `""` enquanto roda.
         #[qinvokable]
-        fn parar(self: Pin<&mut Self>, nome: QString) -> QString;
+        fn operar_resultado(self: Pin<&mut Self>, tipo: QString) -> QString;
 
         /// Estado atual (`"Estado|detalhe"` ou `"erro: …"`).
         #[qinvokable]

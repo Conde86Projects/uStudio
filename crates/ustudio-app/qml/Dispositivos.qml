@@ -148,16 +148,43 @@ Rectangle {
         lerImagens();
     }
 
+    // Ligar e parar demoram (QEMU, desligar o convidado): rodam no fundo e a
+    // janela segue viva. `operacoes` guarda o que espera resposta.
+    property var operacoes: ({})
+
     function operar(qual, nome) {
-        var r = ponte[qual](nome);
-        print("DISPOSITIVO: " + r);
-        if (r.indexOf("erro: ") === 0 && r.indexOf("ok|") !== 0 && r !== "ok") {
+        var r = ponte.operar(qual, nome);
+        if (r === "ocupado") {
+            erro = Idioma.tr("já há uma operação em andamento: espere terminar");
+            return;
+        }
+        if (r !== "ok") {
             erro = r;
             return;
         }
         erro = "";
-        camada.mensagem = r;
-        atualizar();
+        camada.mensagem = qual === "ligar" ? Idioma.tr("ligando…") : Idioma.tr("desligando…");
+        operacoes[qual] = true;
+        receberOperacoes();
+    }
+
+    function receberOperacoes() {
+        for (var qual in operacoes) {
+            var r = ponte.operar_resultado(qual);
+            if (r === "") {
+                continue;
+            }
+            delete operacoes[qual];
+            print("DISPOSITIVO: " + r);
+            if (r.indexOf("erro: ") === 0) {
+                erro = r;
+            } else {
+                erro = "";
+                camada.mensagem = r;
+            }
+            atualizar();
+        }
+        sondaOperacao.running = Object.keys(operacoes).length > 0;
     }
 
     // Baixa a imagem do canal com progresso (M7.5); chamar de novo é
@@ -495,6 +522,12 @@ Rectangle {
             repeat: true
             running: disp.visible
             onTriggered: disp.progresso()
+        }
+        Timer {
+            id: sondaOperacao
+            interval: 100
+            repeat: true
+            onTriggered: disp.receberOperacoes()
         }
 
         Text { text: Idioma.tr("3. Recursos"); color: estilo.texto; font.bold: true }

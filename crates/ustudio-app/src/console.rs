@@ -44,11 +44,10 @@ pub fn extrair_referencia(texto: &str) -> Option<(String, usize)> {
 /// Sem sessão/VM, o `ssh` falha e vira erro em português.
 pub fn log_convidado_em(ssh_bin: &str, porta: u16, n: usize) -> Result<Vec<String>, String> {
     let n = normalizar_n(n);
-    let saida = std::process::Command::new(ssh_bin)
-        .args(args_ssh(porta))
-        .args(["journalctl", "--user", "--no-pager", "-n", &n.to_string()])
-        .output()
-        .map_err(|e| format!("ssh: sem {ssh_bin} ({e})"))?;
+    let saida = ssh_com_teto(
+        ssh_bin,
+        &[args_ssh(porta), ["journalctl", "--user", "--no-pager", "-n", &n.to_string()].map(String::from).to_vec()].concat(),
+    )?;
     if !saida.status.success() {
         return Err("ssh: convidado fora do ar (ligue o dispositivo)".to_string());
     }
@@ -62,11 +61,7 @@ pub fn executar_no_convidado(ssh_bin: &str, porta: u16, comando: &str) -> Result
     if comando.trim().is_empty() {
         return Err("comando vazio: digite algo".to_string());
     }
-    let saida = std::process::Command::new(ssh_bin)
-        .args(args_ssh(porta))
-        .arg(comando)
-        .output()
-        .map_err(|e| format!("ssh: sem {ssh_bin} ({e})"))?;
+    let saida = ssh_com_teto(ssh_bin, &[args_ssh(porta), vec![comando.to_string()]].concat())?;
     if !saida.status.success() {
         return Err("ssh: convidado fora do ar (ligue o dispositivo)".to_string());
     }
@@ -77,6 +72,28 @@ pub fn executar_no_convidado(ssh_bin: &str, porta: u16, comando: &str) -> Result
         texto = cauda.chars().rev().collect();
     }
     Ok(texto)
+}
+
+/// Teto de um comando pontual no convidado: `tail -f` ou `sleep` não prendem o Console.
+const TETO_SSH_S: u32 = 30;
+
+/// Roda o `ssh` sob `timeout` (mata o ssh e o que ele deixou preso).
+fn ssh_com_teto(ssh_bin: &str, args: &[String]) -> Result<std::process::Output, String> {
+    ssh_com_teto_s(ssh_bin, args, TETO_SSH_S)
+}
+
+/// [`ssh_com_teto`] com o teto em segundos (os testes usam 1).
+fn ssh_com_teto_s(ssh_bin: &str, args: &[String], teto_s: u32) -> Result<std::process::Output, String> {
+    let saida = std::process::Command::new("timeout")
+        .args(["--kill-after=2", &teto_s.to_string(), ssh_bin])
+        .args(args)
+        .output()
+        .map_err(|e| format!("ssh: sem {ssh_bin} ({e})"))?;
+    match saida.status.code() {
+        Some(124) => Err(format!("ssh: demorou demais (teto {teto_s} s)")),
+        Some(126 | 127) => Err(format!("ssh: sem {ssh_bin} ({})", saida.status)),
+        _ => Ok(saida),
+    }
 }
 
 /// Opções do `ssh` para o convidado (porta do dispositivo, sem senha).
@@ -150,7 +167,9 @@ pub fn caminho_historico() -> Result<std::path::PathBuf, String> {
 
 /// Guarda no histórico (sem repetir o último; máx 50; ignora vazio).
 pub fn tocar_historico_em(arquivo: &std::path::Path, comando: &str) -> Vec<String> {
-    let comando = comando.trim();
+    // Uma linha por comando: quebra no meio viraria duas entradas.
+    let comando = comando.trim().replace(['\n', '\r'], " ");
+    let comando = comando.as_str();
     let mut hist = ler_historico_em(arquivo);
     if !comando.is_empty() && hist.first().map(String::as_str) != Some(comando) {
         hist.insert(0, comando.to_string());
@@ -158,7 +177,7 @@ pub fn tocar_historico_em(arquivo: &std::path::Path, comando: &str) -> Vec<Strin
         if let Some(pai) = arquivo.parent() {
             let _ = std::fs::create_dir_all(pai);
         }
-        let _ = std::fs::write(arquivo, hist.join("\n"));
+        let _ = crate::sessao::gravar_atomico(arquivo, &hist.join("\n"));
     }
     hist
 }
@@ -327,6 +346,21 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// Comando que não acaba no convidado vira erro em vez de prender o Console.
+    #[test]
+    fn ssh_com_teto_corta_comando_longo() {
+        let base = std::env::temp_dir().join(format!("ustudio-ssh-teto-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("pasta");
+        let ssh = base.join("ssh");
+        crate::teste_util::executavel(&ssh, "#!/bin/sh\nsleep 60\n");
+        let inicio = std::time::Instant::now();
+        let e = super::ssh_com_teto_s(ssh.to_str().expect("texto"), &[], 1).expect_err("teto");
+        assert!(e.contains("demorou"), "{e}");
+        assert!(inicio.elapsed().as_secs() < 10, "cortou cedo");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     /// T5: soltar `.click` instala pelo ssh (arquivo no stdin, `pkcon`) e
     /// abre o app pelo app-id que o `click info` devolve.
     #[test]
@@ -392,6 +426,8 @@ mod testes {
             super::tocar_historico_em(&arq, &format!("cmd {i}"));
         }
         assert_eq!(super::ler_historico_em(&arq).len(), 50);
+        let hist = super::tocar_historico_em(&arq, "echo a\necho b");
+        assert_eq!(hist[0], "echo a echo b", "quebra de linha vira espaço");
         let _ = std::fs::remove_dir_all(&base);
     }
 

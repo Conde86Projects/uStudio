@@ -131,8 +131,10 @@ fn verificar_loja(pasta: &Path) -> anyhow::Result<()> {
     }
     if avisos.is_empty() {
         println!("ok: projeto pronto para a OpenStore");
+        return Ok(());
     }
-    Ok(())
+    // Código 1 com aviso: scripts e CI (`ustudio check . && enviar`) param.
+    std::process::exit(1)
 }
 
 /// `ustudio inspect <arquivo>`: lê e imprime a árvore de objetos.
@@ -215,7 +217,8 @@ fn editar(arquivo: &Path, operacao: Operacao) -> anyhow::Result<()> {
     };
     let patch = qml_source::apply(&doc, &op)?;
     let novo = patch.aplicar(&texto)?;
-    std::fs::write(arquivo, novo).with_context(|| format!("não gravei {}", arquivo.display()))?;
+    ustudio_core::arquivo::gravar_atomico(arquivo, &novo)
+        .with_context(|| format!("não gravei {}", arquivo.display()))?;
     println!("{}:{}", arquivo.display(), doc.linha(patch.trecho.start));
     Ok(())
 }
@@ -223,7 +226,7 @@ fn editar(arquivo: &Path, operacao: Operacao) -> anyhow::Result<()> {
 /// Avisa quando o par (tipo, prop) não está no catálogo; aplica mesmo assim
 /// (a regra "+ propriedade aceita qualquer nome" continua valendo).
 fn avisar_prop_fora_do_catalogo(doc: &QmlDocument, obj: &ObjectRef, nome: &str) {
-    let Ok(cat) = Catalogo::carregar(Path::new("catalog")) else {
+    let Ok(cat) = Catalogo::carregar(&ustudio_core::catalog::pasta_do_catalogo()) else {
         return;
     };
     let Some(tipo) = tipo_do_alvo(doc, obj) else {
@@ -248,9 +251,9 @@ fn tipo_do_alvo(doc: &QmlDocument, obj: &ObjectRef) -> Option<String> {
     }
 }
 
-/// Lê `catalog/<componente>.toml` (tipo + bloco `insert`) do diretório atual.
+/// Lê `<catálogo>/<componente>.toml` (tipo + bloco `insert`); o catálogo é o do app.
 fn ler_catalogo(componente: &str) -> anyhow::Result<(String, String)> {
-    let caminho = PathBuf::from("catalog").join(format!("{componente}.toml"));
+    let caminho = ustudio_core::catalog::pasta_do_catalogo().join(format!("{componente}.toml"));
     let texto = std::fs::read_to_string(&caminho)
         .with_context(|| format!("não abri {}", caminho.display()))?;
     let valor: toml::Value = toml::from_str(&texto)

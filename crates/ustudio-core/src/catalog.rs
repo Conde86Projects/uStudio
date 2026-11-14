@@ -10,6 +10,34 @@ use std::path::{Path, PathBuf};
 
 use crate::qml_source::{proximo_id, Error, QmlDocument, QmlObject};
 
+/// Catálogo de componentes do repo (só existe em quem compilou).
+pub const CATALOGO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../catalog");
+
+/// Escolhe o catálogo: a variável `USTUDIO_CATALOGO`; instalado, a pasta
+/// `share/ustudio/catalog` ao lado do `bin/` do programa; senão, a do
+/// código-fonte ([`CATALOGO`]). O app e a CLI usam a mesma regra.
+#[must_use]
+pub fn catalogo_de(variavel: Option<PathBuf>, programa: Option<PathBuf>) -> PathBuf {
+    if let Some(pasta) = variavel {
+        return pasta;
+    }
+    programa
+        .as_deref()
+        .and_then(|exe| exe.parent()?.parent())
+        .map(|prefixo| prefixo.join("share/ustudio/catalog"))
+        .filter(|pasta| pasta.is_dir())
+        .unwrap_or_else(|| PathBuf::from(CATALOGO))
+}
+
+/// Pasta do catálogo deste processo (ver [`catalogo_de`]).
+#[must_use]
+pub fn pasta_do_catalogo() -> PathBuf {
+    catalogo_de(
+        std::env::var_os("USTUDIO_CATALOGO").map(PathBuf::from),
+        std::env::current_exe().ok(),
+    )
+}
+
 /// Entrada `[[propriedades]]` de um `.toml`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Propriedade {

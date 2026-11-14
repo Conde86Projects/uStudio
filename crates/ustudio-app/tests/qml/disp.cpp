@@ -122,6 +122,13 @@ int main(int argc, char **argv) {
     relatar("apagar-pede-confirmar", chamadas(), "menu voltar fp5 antes");
     clicar(view, "apagarImagem:noble");
     relatar("apagar-imagem", chamadas(), "imagens apagar noble");
+    // Parar demora: a janela segue viva ("desligando…") e a resposta chega depois.
+    QVariant m;
+    QMetaObject::invokeMethod(raiz, "pararDevagar", Q_RETURN_ARG(QVariant, m));
+    relatar("parar-pendente", m.toString(), "desligando…");
+    QTest::qWait(400);
+    QMetaObject::invokeMethod(raiz, "mensagem", Q_RETURN_ARG(QVariant, m));
+    relatar("parar-pronto", m.toString(), "ok|Desligado");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

@@ -1,8 +1,8 @@
 //! ▶ Rodar no alvo (T42): checa sintaxe e roda `clickable desktop`.
 //!
 //! Sem etapa de geração: roda exatamente os arquivos do disco. O processo
-//! é destacado (não trava o Designer); o PID fica em `/tmp/ustudio-rodar.pid`
-//! e a saída em `/tmp/ustudio-rodar.log`.
+//! é destacado (não trava o Designer); o PID (`rodar.pid`) e a saída
+//! (`rodar.log`) ficam na pasta privada da janela.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -38,12 +38,12 @@ pub fn caminho_log() -> &'static str {
 /// arquivo do PID sai de cena nos dois casos em que não há o que parar.
 /// Zumbi conta como parado (está morto; só falta colher).
 pub fn parar_em(pid_arquivo: &str) -> Result<String, String> {
-    parar_pid_em(pid_arquivo, "nada rodando no momento")
+    parar_pid_em(pid_arquivo, "nada rodando no momento", "desktop")
 }
 
 /// Para o processo do arquivo de PID (Rodar e Empacotar); `nada` é o erro
-/// quando não há arquivo.
-pub(crate) fn parar_pid_em(pid_arquivo: &str, nada: &str) -> Result<String, String> {
+/// quando não há arquivo e `subcomando` diz de quem é o registro do Console.
+pub(crate) fn parar_pid_em(pid_arquivo: &str, nada: &str, subcomando: &str) -> Result<String, String> {
     let texto = std::fs::read_to_string(pid_arquivo).map_err(|_| nada.to_string())?;
     let pid: u32 = texto
         .trim()
@@ -73,7 +73,7 @@ pub(crate) fn parar_pid_em(pid_arquivo: &str, nada: &str) -> Result<String, Stri
         devolver();
         return Err(format!("processo {pid} não saiu"));
     }
-    crate::processos::concluir_rodando(143, "parado pelo usuário");
+    crate::processos::concluir_rodando(subcomando, 143, "parado pelo usuário");
     Ok(format!("parado (pid {pid})"))
 }
 
@@ -119,14 +119,15 @@ pub fn janela_do_aparelho(tela: (u32, u32), polegadas: f32, area: (u32, u32)) ->
 }
 
 /// Comando do Rodar para o `sh -c`: com janela, compila, ajusta o `Exec`
-/// da cópia instalada (o projeto fica intacto) e abre sem recompilar.
+/// da cópia instalada (o projeto fica intacto) e abre sem recompilar. O
+/// flag da janela entra depois do programa, mesmo atrás de `env VAR=valor`.
 #[must_use]
 pub fn comando_rodar(bin: &str, janela: Option<&Janela>) -> String {
     let bin = aspas_sh(bin);
     match janela {
         None => format!("exec {bin} desktop"),
         Some(j) => format!(
-            "{bin} build --skip-review && {{ sed -i 's|^Exec=\\([^ ]*\\)|Exec=env QT_SCALE_FACTOR={e} \\1 -qwindowgeometry {l}x{a}|' build/*/app/install/*.desktop 2>/dev/null; exec {bin} desktop --skip-build; }}",
+            "{bin} build --skip-review && {{ sed -i -E 's|^Exec=((env +)?([A-Za-z_][A-Za-z0-9_]*=[^ ]* +)*[^ =][^ ]*)|Exec=env QT_SCALE_FACTOR={e} \\1 -qwindowgeometry {l}x{a}|' build/*/app/install/*.desktop 2>/dev/null; exec {bin} desktop --skip-build; }}",
             e = j.escala,
             l = j.largura,
             a = j.altura,
@@ -191,6 +192,7 @@ pub(crate) fn vigiar_em(
     log: &'static str,
     aviso: &'static std::sync::Mutex<Option<String>>,
     rotulo: &'static str,
+    subcomando: &'static str,
 ) {
     let pid = filho.id();
     std::thread::spawn(move || {
@@ -203,7 +205,7 @@ pub(crate) fn vigiar_em(
         }
         let _ = std::fs::remove_file(pid_arquivo);
         let cauda = ultimas_linhas(log, 1);
-        crate::processos::concluir_rodando(codigo, &cauda);
+        crate::processos::concluir_rodando(subcomando, codigo, &cauda);
         if let Ok(mut f) = aviso.lock() {
             *f = Some(format!("{rotulo}|{codigo}|{cauda}"));
         }
@@ -334,7 +336,7 @@ pub(crate) fn despachar(
         *f = None;
     }
     let _ = crate::processos::iniciar(&registro, &raiz.to_string_lossy());
-    vigiar_em(filho, d.pid_arquivo, d.log_arquivo, d.aviso, d.rotulo);
+    vigiar_em(filho, d.pid_arquivo, d.log_arquivo, d.aviso, d.rotulo, d.subcomando);
     Ok(d.log_arquivo.to_string())
 }
 
@@ -562,10 +564,14 @@ mod tests {
         let fecha = base.join("fecha");
         crate::teste_util::executavel(&fecha, "#!/bin/sh\nsleep 3\necho tchau\n");
         let _ = std::fs::remove_file(pid_arquivo());
+        // Aviso de um teste anterior (vigia que acabou tarde) não pode vazar para cá.
+        if let Ok(mut f) = FECHOU.lock() {
+            *f = None;
+        }
         let origem = copia_amostra("fecha");
         let bin = fecha.to_str().expect("texto");
         rodar_em(&estado_em(origem.clone()), bin, None).expect("despacha");
-        assert_eq!(estado(), "rodando");
+        assert_eq!(estado(), "rodando", "log: {}", ultimas_linhas(log_arquivo(), 3));
         let mut visto = String::new();
         // O script dorme 3 s; com a suíte inteira rodando em paralelo a
         // máquina engasga, então o teto é folgado (sai assim que avisa).
@@ -576,7 +582,7 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        assert_eq!(visto, "fechou|0|tchau");
+        assert_eq!(visto, "fechou|0|tchau", "log: {}", ultimas_linhas(log_arquivo(), 5));
         assert_eq!(estado(), "", "o aviso sai uma vez só");
         assert!(!Path::new(pid_arquivo()).exists(), "pid limpo");
         rodar_em(&estado_em(origem), bin, None).expect("roda de novo");
@@ -635,6 +641,11 @@ mod tests {
             "[Desktop Entry]\nExec=qmlscene qml/Main.qml\n",
         )
         .expect("instalado");
+        std::fs::write(
+            instalado.join("com-env.desktop"),
+            "[Desktop Entry]\nExec=env FOO=1 qmlscene $@ qml/Main.qml\n",
+        )
+        .expect("com env");
         let janela = Janela { largura: 384, altura: 848, escala: 2.25 };
         let saida = Command::new("sh")
             .arg("-c")
@@ -649,6 +660,13 @@ mod tests {
                 "Exec=env QT_SCALE_FACTOR=2.25 qmlscene -qwindowgeometry 384x848 qml/Main.qml"
             ),
             "{ajustado}"
+        );
+        let com_env = std::fs::read_to_string(instalado.join("com-env.desktop")).expect("lê");
+        assert!(
+            com_env.contains(
+                "Exec=env QT_SCALE_FACTOR=2.25 env FOO=1 qmlscene -qwindowgeometry 384x848 $@ qml/Main.qml"
+            ),
+            "o flag fica depois do programa, não depois do `env`: {com_env}"
         );
         let fonte = std::fs::read_to_string(base.join("app.desktop")).expect("lê");
         assert_eq!(fonte, "Exec=qmlscene qml/Main.qml\n", "projeto intacto");

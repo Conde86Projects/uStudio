@@ -23,9 +23,14 @@ pub mod ponte_amb {
         #[qml_element]
         type PonteAmbiente = super::PonteAmbienteRust;
 
-        /// Roda o doctor (`"id|rotulo|estado|detalhe|comando"`, um por linha).
+        /// Pede o doctor em segundo plano (`"ok"`, `"ocupado"` ou `"erro: …"`).
         #[qinvokable]
-        fn verificar(self: Pin<&mut Self>) -> QString;
+        fn verificar_pedir(self: Pin<&mut Self>) -> QString;
+
+        /// Resposta do doctor (`"id|rotulo|estado|detalhe|comando"`, um por
+        /// linha; uma vez só); `""` enquanto roda. Pode vir `"erro: …"`.
+        #[qinvokable]
+        fn verificar_resultado(self: Pin<&mut Self>) -> QString;
 
         /// Telemetria por projeto (`"id|rotulo|estado|detalhe|comando"`, uma
         /// linha por raiz; a T0 consome por polling).
@@ -39,15 +44,21 @@ pub mod ponte_amb {
 pub struct PonteAmbienteRust;
 
 impl crate::ponte_amb::ponte_amb::PonteAmbiente {
-    /// Roda o doctor (`"id|rotulo|estado|detalhe|comando"`, um por linha).
-    pub fn verificar(self: Pin<&mut Self>) -> QString {
-        // Sem config legível, os padrões valem (a T0 mostra o que falta
-        // mesmo com o `config.toml` quebrado).
-        let cfg = crate::configuracao::carregar().unwrap_or_default();
-        let fatos = crate::ambiente::coletar(&cfg.clickable, &cfg.pasta_projetos);
-        QString::from(&crate::ambiente::para_linhas(&crate::ambiente::verificar(
-            &fatos,
-        )))
+    /// Pede o doctor numa thread: `docker info` e `clickable --version` podem
+    /// demorar e a janela não espera.
+    pub fn verificar_pedir(self: Pin<&mut Self>) -> QString {
+        QString::from(crate::fundo::pedir("ambiente", || {
+            // Sem config legível, os padrões valem (a T0 mostra o que falta
+            // mesmo com o `config.toml` quebrado).
+            let cfg = crate::configuracao::carregar().unwrap_or_default();
+            let fatos = crate::ambiente::coletar(&cfg.clickable, &cfg.pasta_projetos);
+            crate::ambiente::para_linhas(&crate::ambiente::verificar(&fatos))
+        }))
+    }
+
+    /// Resposta do doctor (uma vez); `""` enquanto roda.
+    pub fn verificar_resultado(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::fundo::resultado("ambiente"))
     }
 
     /// Telemetria por projeto (`"id|rotulo|estado|detalhe|comando"`, uma

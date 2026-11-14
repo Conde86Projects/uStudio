@@ -28,6 +28,13 @@ Item {
         function baixar_imagem(c) { return "ok|" + c; }
         function baixar_estado(c) { return proximoEstado; }
         function criar(n, p, c, r, u) { return "ok"; }
+        // Operação lenta: a resposta só chega na segunda consulta.
+        property int consultas: 0
+        function operar(tipo, nome) { consultas = 0; return "ok"; }
+        function operar_resultado(tipo) {
+            consultas++;
+            return consultas < 2 ? "" : "ok|Desligado";
+        }
     }
     QtObject {
         id: camadaFalsa
@@ -50,6 +57,12 @@ Item {
         disp.visible = true;
         disp.atualizar();
     }
+    function pararDevagar() {
+        camadaFalsa.mensagem = "";
+        disp.operar("parar", "fp5");
+        return camadaFalsa.mensagem;
+    }
+    function mensagem() { return camadaFalsa.mensagem; }
     function chamadas() { return ponteFalsa.chamadas.join(","); }
     function verErro() {
         return disp.erro;

@@ -11,20 +11,27 @@ Item {
     QtObject {
         id: consFalsa
         function ler(n) { return "Main.qml:3: algo\ntudo ok"; }
-        function ler_convidado(n, d) {
-            if (d === "morto") return "erro: ssh: convidado fora do ar (ligue o dispositivo)";
-            return "LoginPage.qml:15: ReferenceError: x\nok convidado";
+        property var prontos: ({})
+        function pedir(tipo, a, b) {
+            if (tipo === "convidado")
+                prontos[tipo] = b === "morto" ? "erro: ssh: convidado fora do ar (ligue o dispositivo)"
+                    : "ok|LoginPage.qml:15: ReferenceError: x\nok convidado";
+            else if (tipo === "reexecutar") prontos[tipo] = "ok|0|oi";
+            else if (tipo === "shell")
+                prontos[tipo] = b === "morto" ? "erro: ssh: convidado fora do ar (ligue o dispositivo)"
+                    : "ok|saida de " + a;
+            return "ok";
+        }
+        function resultado(tipo) {
+            var r = prontos[tipo] || "";
+            delete prontos[tipo];
+            return r;
         }
         function ir_para(p, l) { return "ok|us:" + p + "#1"; }
         function processos_listar(n) {
             return "abc|clickable desktop|/proj|3 s|rodando|\nxyz|false|/tmp|1 s|falhou (1)|quebrou";
         }
-        function processos_reexecutar(c, p) { return "ok|0|oi"; }
         function processos_abrir_pasta(p) { return "ok|aberta: " + p; }
-        function shell_executar(c, d) {
-            if (d === "morto") return "erro: ssh: convidado fora do ar (ligue o dispositivo)";
-            return "ok|saida de " + c;
-        }
         function shell_historico() { return "ls /\nuname -a"; }
     }
     QtObject {

@@ -172,8 +172,9 @@ fn avisa_metadados(valor: &serde_json::Value, texto: &str, avisos: &mut Vec<Avis
     }
 }
 
-/// Versão `N.N.N` com números.
-fn versao_valida(versao: &str) -> bool {
+/// Versão `N.N.N` com números (a regra do `check` e do gerador de manifestos).
+#[must_use]
+pub fn versao_valida(versao: &str) -> bool {
     let partes: Vec<&str> = versao.split('.').collect();
     partes.len() == 3
         && partes

@@ -48,12 +48,20 @@ Column {
                 linhas = [Idioma.tr("abra um dispositivo no Emulador para ver o log do convidado")];
                 return;
             }
-            r = cons.ler_convidado("200", convidado);
+            // SSH lento não pode prender a janela: pede e mostra quando chegar.
+            pedir("convidado", "200", convidado, function(resposta) {
+                mostrarLog(resposta.indexOf("ok|") === 0 ? resposta.slice(3) : resposta);
+            });
+            return;
         } else if (fonte === "empacotar") {
             r = cons.ler_empacotar("200");
         } else {
             r = cons.ler("200");
         }
+        mostrarLog(r);
+    }
+
+    function mostrarLog(r) {
         if (r.indexOf("erro: ") === 0) {
             linhas = [r];
             return;
@@ -90,13 +98,13 @@ Column {
     }
 
     function rodarDeNovo(comando, pasta) {
-        var r = cons.processos_reexecutar(comando, pasta);
-        if (r.indexOf("ok|") !== 0) {
+        camada.mensagem = Idioma.tr("rodando de novo…");
+        pedir("reexecutar", comando, pasta, function(r) {
             camada.mensagem = r;
-            return;
-        }
-        camada.mensagem = r;
-        atualizarProcessos();
+            if (r.indexOf("ok|") === 0) {
+                atualizarProcessos();
+            }
+        });
     }
 
     function abrirPasta(pasta) {
@@ -118,15 +126,47 @@ Column {
         if (entradaShell.text.trim() === "") {
             return;
         }
-        var r = cons.shell_executar(entradaShell.text, convidado);
-        if (r.indexOf("ok|") === 0) {
-            saidaShell = saidaShell.concat(["$ " + entradaShell.text, r.slice(3)]);
-            entradaShell.text = "";
-        } else {
-            saidaShell = saidaShell.concat([r]);
+        var comando = entradaShell.text;
+        pedir("shell", comando, convidado, function(r) {
+            if (r.indexOf("ok|") === 0) {
+                saidaShell = saidaShell.concat(["$ " + comando, r.slice(3)]);
+                if (entradaShell.text === comando) {
+                    entradaShell.text = "";
+                }
+            } else {
+                saidaShell = saidaShell.concat([r]);
+            }
+            atualizarHistorico();
+            Qt.callLater(rolarShellFim);
+        });
+    }
+
+    // Trabalhos lentos (SSH, reexecutar): `tipo` → função que recebe a resposta.
+    property var esperando: ({})
+
+    function pedir(tipo, a, b, aoReceber) {
+        var r = cons.pedir(tipo, a, b);
+        if (r === "ocupado") {
+            return;
         }
-        atualizarHistorico();
-        Qt.callLater(rolarShellFim);
+        if (r !== "ok") {
+            aoReceber(r);
+            return;
+        }
+        esperando[tipo] = aoReceber;
+        receber();
+    }
+
+    function receber() {
+        for (var tipo in esperando) {
+            var r = cons.resultado(tipo);
+            if (r !== "") {
+                var f = esperando[tipo];
+                delete esperando[tipo];
+                f(r);
+            }
+        }
+        sonda.running = Object.keys(esperando).length > 0;
     }
 
     function rolarFim() {
@@ -430,6 +470,13 @@ Column {
                 onClicked: consola.enviarShell()
             }
         }
+    }
+
+    Timer {
+        id: sonda
+        interval: 100
+        repeat: true
+        onTriggered: consola.receber()
     }
 
     Timer {
