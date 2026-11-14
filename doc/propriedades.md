@@ -48,9 +48,22 @@ Valem para qualquer componente com tela e não se repetem nas tabelas abaixo. Pe
 | Margens | Margem de cada lado | `anchors.topMargin`, `anchors.bottomMargin`, `anchors.leftMargin`, `anchors.rightMargin` | medida | margens | | 0 |
 | Posição no pai | Grade 3×3 | `anchors.left` / `horizontalCenter` / `right` + `top` / `verticalCenter` / `bottom`, ou `anchors.centerIn` | nome | posição | | sem âncora |
 | Posição no pai | Preencher largura | `anchors.left` + `anchors.right` (ou `width: parent.width` em Column) | nome | interruptor | | não |
+| Posição no pai | Preencher altura | `anchors.top` + `anchors.bottom`; com a largura também, vira `anchors.fill: parent` | nome | interruptor | | não |
 | Avançado | Largura / altura | `width`, `height` | medida | medida | | tamanho natural |
 | Avançado | Camada | `z` | numero | campo | | 0 |
 | Avançado | Cortar o que sai | `clip` | bool | interruptor | | false |
+
+### Filho de Coluna ou Linha flexível
+
+Dentro de uma `ColumnLayout`, `RowLayout` ou `GridLayout` (QtQuick.Layouts) quem posiciona e dimensiona os filhos é o layout, não a âncora: a Posição no pai diz "O contêiner posiciona este objeto." e entram estas linhas (seção Layout):
+
+| Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
+|---|---|---|---|---|---|---|
+| Layout | Expandir na largura | `Layout.fillWidth` | bool | interruptor | | false |
+| Layout | Expandir na altura | `Layout.fillHeight` | bool | interruptor | | false |
+| Layout | Alinhar (só em Coluna e Linha flexíveis) | `Layout.alignment` | nome | lista | Coluna: `Qt.AlignLeft`, `Qt.AlignHCenter`, `Qt.AlignRight`; Linha: `Qt.AlignTop`, `Qt.AlignVCenter`, `Qt.AlignBottom` | — |
+
+Expandir é o `Expanded` do Flutter: o filho toma o espaço que sobra. O Qt 5.15 não tem fator de proporção (`flex: 2`); só vale expandir ou fixo ([limitações](limitacoes.md)).
 
 Margens e Posição no pai valem igual para as duas escritas das âncoras: linha por linha (`anchors.left: parent.left`) ou em bloco (`anchors { left: parent.left; margins: units.gu(2) }`). Com o bloco, o painel lê os valores de dentro dele e grava dentro dele, sem repetir a âncora fora. A fonte segue a mesma regra: com `font { italic: true }`, Negrito, Peso e Estilo leem e gravam dentro do bloco.
 
@@ -364,6 +377,20 @@ Herda de: Row (QQuickRow) → Positioner (QQuickBasePositioner) → QQuickImplic
 | Layout | Margem interna esquerda | `leftPadding` | medida | medida |  | 0 (usa padding) |
 | Layout | Margem interna direita | `rightPadding` | medida | medida |  | 0 (usa padding) |
 | Layout | Direção | `layoutDirection` | nome | lista | Qt.LeftToRight, Qt.RightToLeft | Qt.LeftToRight |
+
+### ColumnLayout · Coluna flexível
+Herda de: ColumnLayout (QtQuick.Layouts 1.15) → Item. Aceita filhos: sim. Ao inserir, o uStudio acrescenta `import QtQuick.Layouts 1.15` na página. Diferente da Coluna, os filhos podem **Expandir** (veja acima).
+
+| Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
+|---|---|---|---|---|---|---|
+| Layout | Espaçamento | `spacing` | medida | medida |  | 5 |
+
+### RowLayout · Linha flexível
+Herda de: RowLayout (QtQuick.Layouts 1.15) → Item. Aceita filhos: sim. Mesma ideia da Coluna flexível, na horizontal.
+
+| Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
+|---|---|---|---|---|---|---|
+| Layout | Espaçamento | `spacing` | medida | medida |  | 5 |
 
 ### Grid · Grade
 Herda de: Grid (QQuickGrid) → Positioner (QQuickBasePositioner) → QQuickImplicitSizeItem → Item. Aceita filhos: sim. Sinais úteis: positioningComplete. Fonte: QtQuick.2/plugins.qmltypes.

@@ -1,5 +1,7 @@
 # Tarefas: uStudio · M0 (provas de conceito)
 
+> **Arquivo histórico (M0).** O plano em vigor é [plano-0.3.0.md](plano-0.3.0.md).
+
 > Plano e motivos em [plan.md](plan.md). Cada tarefa é pequena ou média (≤ 5 arquivos) e termina com o sistema funcionando.
 > Legenda de tamanho: **XS** 1 arquivo · **S** 1–2 · **M** 3–5.
 > Status: **nada iniciado. Aguardando aprovação.**

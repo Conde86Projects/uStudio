@@ -70,6 +70,16 @@ pub enum EditOp {
         /// Novo nome.
         new: String,
     },
+    /// Troca o código do handler pelo texto dado (o valor inteiro: expressão
+    /// ou bloco `{ … }`); `code: None` tira o handler do objeto.
+    ReplaceHandler {
+        /// Objeto alvo.
+        obj: ObjectRef,
+        /// Sinal (`onClicked`).
+        signal: String,
+        /// Novo valor do handler; `None` remove a linha.
+        code: Option<String>,
+    },
     /// Cria `sinal: { … }` ou completa o bloco existente.
     SetHandler {
         /// Objeto alvo.
@@ -167,6 +177,9 @@ pub fn apply(doc: &QmlDocument, op: &EditOp) -> Result<TextPatch, Error> {
         EditOp::RenameId { obj, new_id } => rename_id::aplicar(doc, obj, new_id),
         EditOp::RenameProperty { obj, old, new } => rename_property::aplicar(doc, obj, old, new),
         EditOp::SetHandler { obj, signal, code } => set_handler::aplicar(doc, obj, signal, code),
+        EditOp::ReplaceHandler { obj, signal, code } => {
+            replace_handler::aplicar(doc, obj, signal, code.as_deref())
+        }
     }?;
     let resultado = patch.aplicar(&doc.text)?;
     match crate::qml_source::parse(&doc.path, &resultado) {
@@ -441,38 +454,45 @@ pub mod remove_property {
             .iter()
             .find(|p| p.name == nome)
             .ok_or_else(|| Error::PropriedadeAusente(nome.to_string()))?;
-        let linha_nome = inicio_linha(texto, prop.name_span.start);
-        let linha_valor = fim_linha(texto, prop.span.end);
-        let antes = &texto[linha_nome..prop.name_span.start];
-        let depois = &texto[prop.span.end..linha_valor];
+        Ok(remover_membro(texto, prop.name_span.start, prop.span.end))
+    }
+
+    /// Remove o membro `nome: valor` (propriedade ou handler) que vai de
+    /// `nome_ini` até `valor_fim`: a linha inteira quando só ele mora nela,
+    /// senão só o segmento (com o `;` vizinho).
+    pub(super) fn remover_membro(texto: &str, nome_ini: usize, valor_fim: usize) -> TextPatch {
+        let linha_nome = inicio_linha(texto, nome_ini);
+        let linha_valor = fim_linha(texto, valor_fim);
+        let antes = &texto[linha_nome..nome_ini];
+        let depois = &texto[valor_fim..linha_valor];
         // Linha só da propriedade: some com ela (e o comentário junto).
         if so_espaco(antes) && comentario_ou_vazio(depois) {
             let fim = pula_quebra(texto, linha_valor);
-            return Ok(TextPatch::substituir(
+            return TextPatch::substituir(
                 linha_nome..fim,
                 texto[linha_nome..fim].to_string(),
                 String::new(),
-            ));
+            );
         }
         // Linha dividida com outro código (`a: 1; b: 2`): remove o segmento
         // `nome: valor` levando o `;` vizinho, para não largar resto.
-        let mut seg_inicio = prop.name_span.start;
-        let antes_linha = &texto[linha_nome..prop.name_span.start];
+        let mut seg_inicio = nome_ini;
+        let antes_linha = &texto[linha_nome..nome_ini];
         if let Some(pos_pv) = antes_linha.rfind(';') {
             if so_espaco(&antes_linha[pos_pv + 1..]) {
                 seg_inicio = linha_nome + pos_pv;
             }
         }
-        let mut seg_fim = prop.span.end;
-        if seg_inicio == prop.name_span.start {
+        let mut seg_fim = valor_fim;
+        if seg_inicio == nome_ini {
             // Sem `;` antes: come o `;` de depois (e um espaço).
-            seg_fim = fim_segmento(texto, prop.span.end, linha_valor);
+            seg_fim = fim_segmento(texto, valor_fim, linha_valor);
         }
-        Ok(TextPatch::substituir(
+        TextPatch::substituir(
             seg_inicio..seg_fim,
             texto[seg_inicio..seg_fim].to_string(),
             String::new(),
-        ))
+        )
     }
 
     /// Fim do segmento: valor, espaços, `;` eventual e um espaço depois.
@@ -1410,6 +1430,105 @@ pub mod rename_property {
                 new: "color".to_string(),
             };
             assert!(matches!(apply(&doc, &op), Err(Error::NomeInvalido(_))));
+        }
+    }
+}
+
+/// Troca o código de um handler, ou o tira.
+pub mod replace_handler {
+    use super::remove_property::remover_membro;
+    use crate::qml_source::document::Error;
+    use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
+
+    /// Gera o patch de [`EditOp::ReplaceHandler`][super::EditOp::ReplaceHandler].
+    ///
+    /// Com `codigo`, troca só o valor do handler. Sem ele, tira a linha
+    /// `sinal: valor` inteira (como o RemoveProperty).
+    pub fn aplicar(
+        doc: &QmlDocument,
+        obj: &ObjectRef,
+        sinal: &str,
+        codigo: Option<&str>,
+    ) -> Result<TextPatch, Error> {
+        let alvo = obj.resolver(doc)?;
+        let handler = doc
+            .objeto(alvo)
+            .handlers
+            .iter()
+            .find(|h| h.signal == sinal)
+            .ok_or_else(|| Error::PropriedadeAusente(sinal.to_string()))?;
+        if let Some(novo) = codigo {
+            return Ok(TextPatch::substituir(
+                handler.span.clone(),
+                handler.code.clone(),
+                novo.to_string(),
+            ));
+        }
+        // O nome vem antes do valor: `onClicked` + espaços + `:` + espaços.
+        let texto = &doc.text;
+        let antes = texto
+            .get(..handler.span.start)
+            .ok_or(Error::TrechoInvalido)?
+            .trim_end();
+        let antes = antes.strip_suffix(':').ok_or(Error::TrechoInvalido)?.trim_end();
+        let nome_ini = antes
+            .len()
+            .checked_sub(sinal.len())
+            .filter(|i| antes.get(*i..) == Some(sinal))
+            .ok_or(Error::TrechoInvalido)?;
+        Ok(remover_membro(texto, nome_ini, handler.span.end))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use crate::qml_source::{apply, parse, EditOp, ObjectRef};
+        use std::path::Path;
+
+        fn rodar(texto: &str, codigo: Option<&str>) -> Result<String, String> {
+            let doc = parse(Path::new("a.qml"), texto).map_err(|e| e.to_string())?;
+            let op = EditOp::ReplaceHandler {
+                obj: ObjectRef::Id("b".to_string()),
+                signal: "onClicked".to_string(),
+                code: codigo.map(str::to_string),
+            };
+            let patch = apply(&doc, &op).map_err(|e| e.to_string())?;
+            let novo = patch.aplicar(&doc.text).map_err(|e| e.to_string())?;
+            parse(Path::new("a.qml"), &novo).map_err(|e| format!("relê: {e}"))?;
+            Ok(novo)
+        }
+
+        const BLOCO: &str = "Item {\n    Button {\n        id: b\n        onClicked: {\n            a()\n            pageStack.push(Qt.resolvedUrl(\"X.qml\"))\n        }\n        text: \"ok\"\n    }\n}\n";
+
+        /// Troca só o valor do handler; o resto do arquivo não muda um byte.
+        #[test]
+        fn troca_o_valor() {
+            let novo = rodar(BLOCO, Some("{\n            a()\n        }")).expect("troca");
+            assert_eq!(
+                novo,
+                "Item {\n    Button {\n        id: b\n        onClicked: {\n            a()\n        }\n        text: \"ok\"\n    }\n}\n"
+            );
+        }
+
+        /// Sem código, a linha do handler some inteira (bloco de várias linhas).
+        #[test]
+        fn tira_o_handler_em_bloco() {
+            let novo = rodar(BLOCO, None).expect("tira");
+            assert_eq!(novo, "Item {\n    Button {\n        id: b\n        text: \"ok\"\n    }\n}\n");
+        }
+
+        /// Handler de uma linha, em objeto de uma linha só: sai o segmento.
+        #[test]
+        fn tira_o_handler_em_linha_so() {
+            let novo = rodar("Item {\n    Button { id: b; onClicked: a(); text: \"ok\" }\n}\n", None).expect("tira");
+            assert_eq!(novo, "Item {\n    Button { id: b; text: \"ok\" }\n}\n");
+        }
+
+        /// Handler que não existe é erro, nunca apaga outra coisa.
+        #[test]
+        fn handler_ausente_erra() {
+            let texto = "Item {\n    Button {\n        id: b\n    }\n}\n";
+            assert!(rodar(texto, None).is_err());
+            assert!(rodar(texto, Some("{}")).is_err());
         }
     }
 }

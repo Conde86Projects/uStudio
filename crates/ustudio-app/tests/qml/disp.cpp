@@ -110,7 +110,12 @@ int main(int argc, char **argv) {
     clicar(view, "Voltar a uma foto…");
     clicar(view, "foto:antes");
     clicar(view, "confirmarPedido");
-    relatar("voltar-foto", chamadas(), "menu voltar fp5 antes");
+    relatar("voltar-foto", chamadas(), "operar voltar fp5 antes");
+    // Voltar roda no fundo: a janela segue viva e o aviso final chega depois.
+    QTest::qWait(400);
+    QVariant msgv;
+    QMetaObject::invokeMethod(raiz, "mensagem", Q_RETURN_ARG(QVariant, msgv));
+    relatar("voltar-foto-pronto", msgv.toString(), "fp5 volta à foto antes no próximo ligar.");
     // Salvar foto só com o dispositivo ligado: o item fica apagado.
     clicar(view, "menu:fp5");
     QQuickItem *salvar = achar(view.contentItem(), "Salvar foto…");
@@ -119,7 +124,7 @@ int main(int argc, char **argv) {
     QTest::qWait(50);
     clicar(view, "gerirImagens");
     clicar(view, "apagarImagem:noble");
-    relatar("apagar-pede-confirmar", chamadas(), "menu voltar fp5 antes");
+    relatar("apagar-pede-confirmar", chamadas(), "operar voltar fp5 antes");
     clicar(view, "apagarImagem:noble");
     relatar("apagar-imagem", chamadas(), "imagens apagar noble");
     // Parar demora: a janela segue viva ("desligando…") e a resposta chega depois.

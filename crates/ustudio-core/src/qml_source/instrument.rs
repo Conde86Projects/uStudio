@@ -69,6 +69,25 @@ pub fn rotulo(item: &ItemInstrumentado) -> String {
 /// Devolve [`Error::TrechoInvalido`] se a abertura do corpo não for achada
 /// (não acontece com documento lido pelo `parse`: o `{` sempre segue o tipo).
 pub fn instrumentar(doc: &QmlDocument, arquivo: &str) -> Result<Instrumentado, Error> {
+    instrumentar_com_dica(doc, arquivo, None)
+}
+
+/// Contêineres que, vazios, têm tamanho 0 × 0 e não dão onde soltar.
+const CONTEINERES: &[&str] = &["Column", "Row", "Grid", "Flow", "ColumnLayout", "RowLayout", "GridLayout"];
+
+/// Como [`instrumentar`]; com `dica`, o contêiner vazio sem tamanho próprio
+/// ganha na cópia uma caixa com o texto (`solte aqui`), para o canvas mostrar
+/// onde soltar. A caixa não tem a marca `us:` (a seleção a ignora e cai no
+/// contêiner) e nunca chega ao arquivo do projeto.
+///
+/// # Erros
+///
+/// Os mesmos de [`instrumentar`].
+pub fn instrumentar_com_dica(
+    doc: &QmlDocument,
+    arquivo: &str,
+    dica: Option<&str>,
+) -> Result<Instrumentado, Error> {
     let mut insercoes: Vec<(usize, String)> = Vec::new();
     let mut itens = Vec::new();
     for (n, objeto) in doc.objects.iter().enumerate() {
@@ -87,13 +106,27 @@ pub fn instrumentar(doc: &QmlDocument, arquivo: &str) -> Result<Instrumentado, E
         } else {
             "    "
         };
-        insercoes.push((
-            abre,
-            format!(
-                "\n{}{unidade}objectName: \"us:{arquivo}#{n}\";",
+        let mut pedaco = format!(
+            "\n{}{unidade}objectName: \"us:{arquivo}#{n}\";",
+            objeto.indent
+        );
+        let tem_tamanho = objeto.props.iter().any(|p| matches!(p.name.as_str(), "width" | "height" | "anchors.fill"));
+        if let Some(dica) = dica.filter(|_| {
+            objeto.children.is_empty() && !tem_tamanho && CONTEINERES.contains(&objeto.type_name.as_str())
+        }) {
+            // Em Layout o tamanho vem do `Layout.preferred*`; nos outros, de width/height.
+            let tamanho = if objeto.type_name.ends_with("Layout") {
+                "Layout.preferredWidth: 96; Layout.preferredHeight: 48;"
+            } else {
+                "width: 96; height: 48;"
+            };
+            pedaco.push_str(&format!(
+                "\n{}{unidade}Rectangle {{ objectName: \"us-vazio\"; {tamanho} color: \"#142f9e8f\"; border.width: 1; border.color: \"#2f9e8f\"; \
+                 Text {{ anchors.centerIn: parent; text: {dica:?}; color: \"#2f9e8f\"; font.pixelSize: 12 }} }}",
                 objeto.indent
-            ),
-        ));
+            ));
+        }
+        insercoes.push((abre, pedaco));
         itens.push(ItemInstrumentado {
             chave: format!("us:{arquivo}#{n}"),
             id: objeto.id.clone(),
@@ -274,5 +307,23 @@ mod tests {
             !inst.texto.contains("us:componente.qml#1"),
             "Component não é instrumentado"
         );
+    }
+
+    /// Contêiner vazio e sem tamanho ganha a caixa "solte aqui" na cópia (sem a
+    /// marca `us:`); com filho ou com tamanho próprio, nada muda; o texto
+    /// relê sem erro; sem dica, a cópia é a de sempre.
+    #[test]
+    fn conteiner_vazio_ganha_caixa_de_soltar() {
+        let fonte = "import QtQuick 2.12\nimport QtQuick.Layouts 1.15\nItem {\n    Column {\n        id: vazia\n    }\n    Row {\n        width: 50\n    }\n    ColumnLayout {\n        id: flex\n    }\n    Column {\n        Item {}\n    }\n}\n";
+        let doc = parse(std::path::Path::new("a.qml"), fonte).expect("parseia");
+        let com = instrumentar_com_dica(&doc, "a.qml", Some("solte aqui")).expect("instrumenta");
+        assert_eq!(com.texto.matches("us-vazio").count(), 2, "só a Column vazia e o ColumnLayout:\n{}", com.texto);
+        assert!(com.texto.contains("width: 96; height: 48;"), "{}", com.texto);
+        assert!(com.texto.contains("Layout.preferredWidth: 96"), "{}", com.texto);
+        assert!(com.texto.contains("text: \"solte aqui\""), "{}", com.texto);
+        assert_eq!(com.itens.len(), 6, "a caixa não entra no mapa");
+        parse(std::path::Path::new("a.qml"), &com.texto).expect("a cópia relê sem erro");
+        let sem = instrumentar(&doc, "a.qml").expect("instrumenta");
+        assert!(!sem.texto.contains("us-vazio"), "sem dica, nada de caixa");
     }
 }

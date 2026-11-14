@@ -30,10 +30,14 @@ Item {
         function criar(n, p, c, r, u) { return "ok"; }
         // Operação lenta: a resposta só chega na segunda consulta.
         property int consultas: 0
-        function operar(tipo, nome) { consultas = 0; return "ok"; }
+        function operar(tipo, nome, valor) {
+            consultas = 0;
+            chamadas = chamadas.concat(["operar " + tipo + " " + nome + " " + valor]);
+            return "ok";
+        }
         function operar_resultado(tipo) {
             consultas++;
-            return consultas < 2 ? "" : "ok|Desligado";
+            return consultas < 2 ? "" : (tipo === "parar" ? "ok|Desligado" : "ok|" + tipo);
         }
     }
     QtObject {

@@ -1,0 +1,219 @@
+//! Mapa editável (0.3.0): ligar um botão a uma página, desligar e criar a
+//! página nova pelo Storyboard.
+//!
+//! Cada gesto é um patch de QML (`ReplaceHandler`), num passo só do
+//! Desfazer. O uStudio só reescreve a navegação no formato que ele mesmo
+//! escreve: uma linha `pageStack.push(Qt.resolvedUrl("X.qml"))` direto no
+//! handler. Navegação dentro de `if`, de função ou de outra forma escrita à
+//! mão continua no mapa (as setas leem o código), mas só se edita no código.
+
+use super::*;
+
+/// O destino de uma linha que é só `pageStack.push(Qt.resolvedUrl("X.qml"))`
+/// (ou `pageStack.push("X.qml")`), com `;` opcional.
+fn destino_do_push(linha: &str) -> Option<String> {
+    let limpa = linha.trim().trim_end_matches(';').trim();
+    let args = limpa.strip_prefix("pageStack.push(")?.strip_suffix(')')?.trim();
+    let args = match args.strip_prefix("Qt.resolvedUrl(") {
+        Some(resto) => resto.strip_suffix(')')?.trim(),
+        None => args,
+    };
+    let nome = args.strip_prefix('"')?.strip_suffix('"')?;
+    (!nome.contains('"') && nome.ends_with(".qml")).then(|| nome.to_string())
+}
+
+/// O que fazer com os `push` do handler.
+enum Quer<'a> {
+    /// O botão passa a ir só para esta página.
+    Ligar(&'a str),
+    /// Tira o `push` para esta página.
+    Desligar(&'a str),
+}
+
+/// Código novo do handler (`None` = o handler some), sem gravar nada.
+///
+/// # Erros
+///
+/// Recusa navegação escrita à mão (dentro de `if`, de função…) e, ao
+/// desligar, botão que não vai para aquela página.
+fn reescrever(texto_doc: &str, codigo: &str, membro: &str, quer: &Quer) -> Result<Option<String>, String> {
+    const A_MAO: &str = "a navegação deste botão foi escrita à mão (dentro de if ou função): edite no código";
+    let fim = if texto_doc.contains("\r\n") { "\r\n" } else { "\n" };
+    let aparado = codigo.trim();
+    let era_bloco = aparado.starts_with('{') && aparado.ends_with('}');
+    let interno = if era_bloco { &aparado[1..aparado.len() - 1] } else { aparado };
+    let linhas: Vec<&str> = interno.split('\n').map(|l| l.trim_end_matches('\r')).collect();
+    let mut mantidas: Vec<String> = Vec::new();
+    let mut profundidade: i32 = 0;
+    let mut tirou = false;
+    for linha in linhas.iter().filter(|l| !l.trim().is_empty()) {
+        let destino = destino_do_push(linha);
+        if linha.contains("pageStack.push") && (profundidade > 0 || destino.is_none()) {
+            return Err(A_MAO.to_string());
+        }
+        if profundidade == 0 {
+            if let Some(d) = destino {
+                let tira = match quer {
+                    Quer::Ligar(_) => true,
+                    Quer::Desligar(alvo) => d == *alvo,
+                };
+                if tira {
+                    tirou = true;
+                    continue;
+                }
+            }
+        }
+        profundidade += linha.matches('{').count() as i32 - linha.matches('}').count() as i32;
+        mantidas.push((*linha).to_string());
+    }
+    if let Quer::Desligar(alvo) = quer {
+        if !tirou {
+            return Err(format!("este botão não navega para {alvo}"));
+        }
+    }
+    let unidade = if membro.contains('\t') { "\t" } else { "    " };
+    let corpo = mantidas
+        .first()
+        .map(|l| l[..l.len() - l.trim_start().len()].to_string())
+        .filter(|r| !r.is_empty())
+        .unwrap_or_else(|| format!("{membro}{unidade}"));
+    let push = match quer {
+        Quer::Ligar(destino) => Some(format!("pageStack.push(Qt.resolvedUrl(\"{destino}\"))")),
+        Quer::Desligar(_) => None,
+    };
+    if mantidas.is_empty() {
+        return Ok(push.map(|p| {
+            if era_bloco {
+                format!("{{{fim}{corpo}{p}{fim}{membro}}}")
+            } else {
+                p
+            }
+        }));
+    }
+    let mut linhas_novas = mantidas.iter().map(|l| l.to_string()).collect::<Vec<_>>();
+    if let Some(p) = push {
+        linhas_novas.push(format!("{corpo}{p}"));
+    }
+    Ok(Some(format!("{{{fim}{}{fim}{membro}}}", linhas_novas.join(fim))))
+}
+
+/// Indentação da linha onde o handler começa (o "membro").
+fn recuo_do_membro(texto: &str, pos: usize) -> String {
+    let inicio = texto[..pos].rfind('\n').map_or(0, |i| i + 1);
+    texto[inicio..pos].chars().take_while(|c| c.is_whitespace()).collect()
+}
+
+/// Reescreve a navegação do botão. `Ligar` num botão sem handler cria o
+/// handler (o mesmo caminho do "Navegar" do painel).
+fn editar_navegacao(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    sinal: &str,
+    quer: &Quer,
+) -> Result<(String, String), String> {
+    use ustudio_core::catalog::Catalogo;
+    use ustudio_core::qml_source::EditOp;
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    let nome_handler = Catalogo::nome_handler(sinal);
+    let Some(handler) = doc.objeto(obj).handlers.iter().find(|h| h.signal == nome_handler) else {
+        return match quer {
+            Quer::Ligar(destino) => navegar_em(estado, chave, sinal, destino),
+            Quer::Desligar(destino) => Err(format!("este botão não navega para {destino}")),
+        };
+    };
+    let membro = recuo_do_membro(&doc.text, handler.span.start);
+    let novo = reescrever(&doc.text, &handler.code, &membro, quer)?;
+    if novo.as_deref() != Some(handler.code.as_str()) {
+        let op = EditOp::ReplaceHandler { obj: doc.referencia(obj), signal: nome_handler, code: novo };
+        aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    }
+    let rotulo = estado.mapa.get(chave).cloned().ok_or("botão sumiu do mapa")?;
+    Ok((chave.to_string(), rotulo))
+}
+
+/// A página existe em `qml/pages`? Devolve o arquivo normalizado (`X.qml`).
+fn pagina_existente(estado: &EstadoCanvas, pagina: &str) -> Result<String, String> {
+    let arquivo = normalizar_pagina(pagina)?;
+    if !estado.origem.join("pages").join(&arquivo).is_file() {
+        return Err(format!("página fora de qml/pages: {arquivo}"));
+    }
+    Ok(arquivo)
+}
+
+/// Liga o botão à página: o `push` antigo sai e o novo entra (o resto do
+/// handler fica). Devolve a chave e o rótulo.
+pub fn ligar_pagina_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    sinal: &str,
+    pagina: &str,
+) -> Result<(String, String), String> {
+    travado(estado)?;
+    let arquivo = pagina_existente(estado, pagina)?;
+    editar_navegacao(estado, chave, sinal, &Quer::Ligar(&arquivo))
+}
+
+/// Tira do botão a navegação para a página.
+pub fn desligar_pagina_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    sinal: &str,
+    pagina: &str,
+) -> Result<(String, String), String> {
+    travado(estado)?;
+    let arquivo = normalizar_pagina(pagina)?;
+    editar_navegacao(estado, chave, sinal, &Quer::Desligar(&arquivo))
+}
+
+/// Cria `NovaPagina.qml` (nome livre: `NovaPagina2.qml`…) e liga o botão a
+/// ela. A página aberta continua a mesma. Devolve o arquivo criado.
+pub fn nova_pagina_ligada_em(estado: &mut EstadoCanvas, chave: &str, sinal: &str) -> Result<String, String> {
+    use ustudio_core::catalog::Catalogo;
+    travado(estado)?;
+    // Antes de criar qualquer coisa: o botão tem que aceitar a navegação.
+    {
+        let (_, doc, obj) = alvo_por_chave(estado, chave)?;
+        let nome_handler = Catalogo::nome_handler(sinal);
+        if let Some(h) = doc.objeto(obj).handlers.iter().find(|h| h.signal == nome_handler) {
+            let membro = recuo_do_membro(&doc.text, h.span.start);
+            reescrever(&doc.text, &h.code, &membro, &Quer::Ligar("Teste.qml"))?;
+        }
+    }
+    let base = (1..)
+        .map(|n| if n == 1 { "NovaPagina".to_string() } else { format!("NovaPagina{n}") })
+        .find(|b| nome_sem_uso(estado, &format!("{b}.qml")).is_ok())
+        .unwrap_or_default();
+    let aberta = estado.pagina.clone();
+    let arquivo = criar_em(estado, &base)?;
+    estado.pagina = aberta;
+    let ligado = ligar_pagina_em(estado, chave, sinal, &arquivo);
+    reestagiar(estado)?;
+    ligado.map(|_| arquivo)
+}
+
+/// Liga pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
+pub fn ligar_pagina(chave: &str, sinal: &str, pagina: &str) -> String {
+    com_estado(|e| ligar_pagina_em(e, chave, sinal, pagina).map(|(c, r)| format!("{c}|{r}")))
+}
+
+/// Desliga pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
+pub fn desligar_pagina(chave: &str, sinal: &str, pagina: &str) -> String {
+    com_estado(|e| desligar_pagina_em(e, chave, sinal, pagina).map(|(c, r)| format!("{c}|{r}")))
+}
+
+/// Cria a página e liga pelo `PRONTO` (`"ok|Arq.qml"` ou `"erro: …"`).
+pub fn nova_pagina_ligada(chave: &str, sinal: &str) -> String {
+    com_estado(|e| nova_pagina_ligada_em(e, chave, sinal))
+}
+
+/// Roda `f` com a sessão de edição (`"ok|…"` ou `"erro: …"`).
+pub(super) fn com_estado(f: impl FnOnce(&mut EstadoCanvas) -> Result<String, String>) -> String {
+    let mut guarda = match PRONTO.get().and_then(|m| m.lock().ok()) {
+        Some(guarda) => guarda,
+        None => return "erro: sessão de edição ausente".to_string(),
+    };
+    match f(&mut guarda) {
+        Ok(texto) => format!("ok|{texto}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}

@@ -49,6 +49,29 @@ int main(int argc, char **argv) {
     relatar("contar", chamar(raiz, "contar").toString(), "2|1|1");
     // 2: golden antes — fila padrão, A na origem.
     relatar("antes", chamar(raiz, "posAntes").toString(), "10,10");
+    // 2b: a peça clicável da miniatura ganha a alça (a posição assenta depois do layout).
+    QTest::qWait(900);
+    relatar("alca", chamar(raiz, "temAlca").toString(), "true");
+    // 2c: soltar a alça sobre uma página liga os dois.
+    relatar("ligar", chamar(raiz, "ligarPorSoltar").toString(), "ligar|us:A.qml#2|clicked|B.qml");
+    // 2d: soltar no vazio abre o menu e ainda não cria nada; o menu cria e liga.
+    relatar("vazio", chamar(raiz, "soltarNoVazio").toString(), "us:A.qml#2|0");
+    relatar("nova", chamar(raiz, "criarNova").toString().left(26), "nova|us:A.qml#2|clicked||P");
+    // 2e: um clique na alça, sem arrastar, não faz nada.
+    relatar("sem-arrasto", chamar(raiz, "soltarSemMover").toString(), "0|");
+    // 2f: o × da seta tira o push do código.
+    relatar("tirar", chamar(raiz, "tirarSeta").toString(), "desligar|us:A.qml#1|onClicked|B.qml");
+    // 2g: cada página mostra suas variáveis como chips.
+    relatar("chips", chamar(raiz, "temChip").toString(), "true|true");
+    // 2h: botão sobre variável bool oferece 3 ações; a escolhida vai para o código.
+    relatar("botao-em-bool", chamar(raiz, "botaoNoChipBool").toString(), "true|3");
+    relatar("acao", chamar(raiz, "escolherAcao").toString(), "variavel|us:A.qml#2|clicked|logado|alternar");
+    // 2i: Interruptor sobre bool só oferece "ligar o valor"; sobre int, recusa; de outra página, recusa.
+    relatar("chave-em-bool", chamar(raiz, "chaveNoChipBool").toString(), "true|1");
+    relatar("chave-em-int", chamar(raiz, "chaveNoChipInt").toString(), "false|0|Interruptor");
+    relatar("outra-pagina", chamar(raiz, "botaoNoChipDeOutraPagina").toString(), "false|0|A variável ");
+    // 2j: o + cria a variável com nome e tipo.
+    relatar("criar-variavel", chamar(raiz, "criarVariavelPeloForm").toString(), "criar|A.qml|ativo|real|0");
     // 3: golden depois — arrasto move e a seta sobrevive.
     relatar("depois", chamar(raiz, "moverDepois").toString(), "120,80|1");
     // 4: miniatura fiel monta; sem URL cai na caixa.

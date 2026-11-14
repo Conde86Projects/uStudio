@@ -18,7 +18,7 @@ pub use document::{
 };
 pub use edit::{apply, proximo_id, EditOp, ObjectRef};
 pub use historico::Historico;
-pub use instrument::{instrumentar, rotulo, Instrumentado, ItemInstrumentado};
+pub use instrument::{instrumentar, instrumentar_com_dica, rotulo, Instrumentado, ItemInstrumentado};
 pub use parse::parse;
 pub use patch::TextPatch;
 pub use soltar::{indice, Alvo};

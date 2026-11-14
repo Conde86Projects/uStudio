@@ -401,6 +401,8 @@ Column {
         "Qt.ImhNoPredictiveText": "Sem sugestão", "Qt.ImhNoAutoUppercase": "Sem maiúscula automática",
         "Qt.ImhSensitiveData": "Dado sensível",
         "Qt.LeftToRight": "Esquerda → direita", "Qt.RightToLeft": "Direita → esquerda",
+        "Qt.AlignLeft": "Esquerda", "Qt.AlignHCenter": "Centro", "Qt.AlignRight": "Direita",
+        "Qt.AlignTop": "Em cima", "Qt.AlignVCenter": "Meio", "Qt.AlignBottom": "Embaixo",
         "Image.Stretch": "Esticar", "Image.PreserveAspectFit": "Caber inteira",
         "Image.PreserveAspectCrop": "Preencher (corta)", "Image.Tile": "Repetir",
         "Image.TileVertically": "Repetir na vertical", "Image.TileHorizontally": "Repetir na horizontal",
@@ -1661,10 +1663,11 @@ Column {
                     }
                 }
                 Column {
-                    visible: parent.eixoH
+                    visible: parent.eixoH || parent.eixoV
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 6
                     Row {
+                        visible: parent.parent.eixoH
                         spacing: 8
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -1673,8 +1676,24 @@ Column {
                             font.pixelSize: estilo.tamanhoMiudo
                         }
                         Chave {
+                            objectName: "preencherLargura"
                             ligado: parent.parent.parent.hv[0] === "preencher"
                             onAlternado: painel.posicionar(linha.chave, ligado ? "nenhum" : "preencher", "")
+                        }
+                    }
+                    Row {
+                        visible: parent.parent.eixoV
+                        spacing: 8
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Idioma.tr("Preencher altura")
+                            color: estilo.textoSecundario
+                            font.pixelSize: estilo.tamanhoMiudo
+                        }
+                        Chave {
+                            objectName: "preencherAltura"
+                            ligado: parent.parent.parent.hv[1] === "preencher"
+                            onAlternado: painel.posicionar(linha.chave, "", ligado ? "nenhum" : "preencher")
                         }
                     }
                 }

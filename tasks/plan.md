@@ -1,5 +1,7 @@
 # Plano de implementação: uStudio · M0 (provas de conceito)
 
+> **Arquivo histórico (M0).** O plano em vigor é [plano-0.3.0.md](plano-0.3.0.md).
+
 > Base: [doc/README.md](../doc/README.md) e os specs em `doc/`. Tarefas detalhadas em [todo.md](todo.md).
 > Status: **plano para revisão.** Nenhum código foi escrito. A implementação só começa quando você aprovar.
 

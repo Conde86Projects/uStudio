@@ -287,7 +287,7 @@ pub mod ponte {
         ) -> QString;
 
         /// Posição no pai (`h`: esquerda/centro/direita/preencher/nenhum,
-        /// `v`: topo/meio/base/nenhum, `""` mantém): `"ok|chave|rotulo"`.
+        /// `v`: topo/meio/base/preencher/nenhum, `""` mantém): `"ok|chave|rotulo"`.
         #[qinvokable]
         fn posicionar(self: Pin<&mut Self>, chave: QString, h: QString, v: QString) -> QString;
 
@@ -319,6 +319,44 @@ pub mod ponte {
         /// `"ok|chave|rotulo"` ou `"erro: …"`).
         #[qinvokable]
         fn adicionar_gesto(self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString;
+
+        /// Mapa editável: liga o botão à página (troca o `push`): `"ok|chave|rotulo"`.
+        #[qinvokable]
+        fn ligar_pagina(
+            self: Pin<&mut Self>,
+            chave: QString,
+            sinal: QString,
+            pagina: QString,
+        ) -> QString;
+
+        /// Mapa editável: tira do botão a navegação para a página: `"ok|chave|rotulo"`.
+        #[qinvokable]
+        fn desligar_pagina(
+            self: Pin<&mut Self>,
+            chave: QString,
+            sinal: QString,
+            pagina: QString,
+        ) -> QString;
+
+        /// Mapa editável: declara `property <tipo> <nome>` na raiz da página: `"ok|nome"`.
+        #[qinvokable]
+        fn criar_variavel(self: Pin<&mut Self>, pagina: QString, nome: QString, tipo: QString) -> QString;
+
+        /// Mapa editável: liga a peça à variável da página dela (`acao`:
+        /// alternar, verdadeiro, falso, somar, subtrair, zerar, limpar, valor):
+        /// `"ok|chave|rotulo"`.
+        #[qinvokable]
+        fn ligar_variavel(
+            self: Pin<&mut Self>,
+            chave: QString,
+            sinal: QString,
+            variavel: QString,
+            acao: QString,
+        ) -> QString;
+
+        /// Mapa editável: cria `NovaPagina.qml` e liga o botão a ela: `"ok|Arq.qml"`.
+        #[qinvokable]
+        fn nova_pagina_ligada(self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString;
 
         /// Navegar/Voltar no handler: `"ok|chave|rotulo"` (`destino` é
         /// `Nome.qml` ou `voltar`).
@@ -1496,6 +1534,63 @@ impl ponte::Ponte {
         QString::from(&r)
     }
 
+    /// Mapa editável: liga o botão à página (`"ok|chave|rotulo"`).
+    pub fn ligar_pagina(mut self: Pin<&mut Self>, chave: QString, sinal: QString, pagina: QString) -> QString {
+        let r = crate::stage::ligar_pagina(&String::from(&chave), &String::from(&sinal), &String::from(&pagina));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Mapa editável: tira a navegação para a página (`"ok|chave|rotulo"`).
+    pub fn desligar_pagina(mut self: Pin<&mut Self>, chave: QString, sinal: QString, pagina: QString) -> QString {
+        let r = crate::stage::desligar_pagina(&String::from(&chave), &String::from(&sinal), &String::from(&pagina));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Mapa editável: cria a variável na raiz da página (`"ok|nome"`).
+    pub fn criar_variavel(mut self: Pin<&mut Self>, pagina: QString, nome: QString, tipo: QString) -> QString {
+        let r = crate::stage::criar_variavel(&String::from(&pagina), &String::from(&nome), &String::from(&tipo));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Mapa editável: liga a peça à variável (`"ok|chave|rotulo"`).
+    pub fn ligar_variavel(
+        mut self: Pin<&mut Self>,
+        chave: QString,
+        sinal: QString,
+        variavel: QString,
+        acao: QString,
+    ) -> QString {
+        let r = crate::stage::ligar_variavel(
+            &String::from(&chave),
+            &String::from(&sinal),
+            &String::from(&variavel),
+            &String::from(&acao),
+        );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Mapa editável: cria a página nova e liga o botão (`"ok|Arq.qml"`).
+    pub fn nova_pagina_ligada(mut self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString {
+        let r = crate::stage::nova_pagina_ligada(&String::from(&chave), &String::from(&sinal));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+            recarregar_lista(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
     /// Navegar/Voltar no handler: `"ok|chave|rotulo"`.
     pub fn adicionar_navegar(
         mut self: Pin<&mut Self>,
@@ -2040,7 +2135,7 @@ fn recarregar_lista(mut ponte: Pin<&mut ponte::Ponte>) {
 static INSTALANDO: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 /// Liga o dispositivo (GPU vem da config, `virgl` se ausente): `"ok|Ligando"`.
-fn ligar_dispositivo(nome: &str) -> String {
+fn ligar_dispositivo(nome: &str, _valor: &str) -> String {
     let base = match crate::dispositivos::pasta_base() {
         Ok(base) => base,
         Err(e) => return format!("erro: {e}"),
@@ -2054,13 +2149,37 @@ fn ligar_dispositivo(nome: &str) -> String {
 }
 
 /// Desliga limpo (`"ok|Desligado"`).
-fn parar_dispositivo(nome: &str) -> String {
+fn parar_dispositivo(nome: &str, _valor: &str) -> String {
     let base = match crate::dispositivos::pasta_base() {
         Ok(base) => base,
         Err(e) => return format!("erro: {e}"),
     };
     match crate::dispositivos::parar_em(&base, nome) {
         Ok(estado) => format!("ok|{}", crate::dispositivos::estado_nome(estado)),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Salva a foto da VM ligada (`"ok|rótulo"`).
+fn foto_dispositivo(nome: &str, rotulo: &str) -> String {
+    let base = match crate::dispositivos::pasta_base() {
+        Ok(base) => base,
+        Err(e) => return format!("erro: {e}"),
+    };
+    match crate::dispositivos::foto_em(&base, nome, rotulo) {
+        Ok(()) => format!("ok|{rotulo}"),
+        Err(e) => format!("erro: {e}"),
+    }
+}
+
+/// Volta o disco a uma foto, com a VM parada (`"ok|rótulo"`).
+fn voltar_dispositivo(nome: &str, rotulo: &str) -> String {
+    let base = match crate::dispositivos::pasta_base() {
+        Ok(base) => base,
+        Err(e) => return format!("erro: {e}"),
+    };
+    match crate::dispositivos::voltar_em(&base, nome, rotulo) {
+        Ok(()) => format!("ok|{rotulo}"),
         Err(e) => format!("erro: {e}"),
     }
 }
@@ -2269,8 +2388,6 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
                 .map(|d| format!("{}|{}", d.ram_mb, d.cpus))
                 .ok_or_else(|| format!("fora do registro: {nome}")),
             "fotos" => crate::dispositivos::fotos_em(&base, &nome).map(|f| f.join("\n")),
-            "foto" => crate::dispositivos::foto_em(&base, &nome, &valor).map(|()| valor),
-            "voltar" => crate::dispositivos::voltar_em(&base, &nome, &valor).map(|()| valor),
             "recursos" => {
                 let mut p = valor.split('|').map(|n| n.trim().parse::<u32>());
                 match (p.next(), p.next()) {
@@ -2328,16 +2445,19 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
         ))
     }
 
-    /// Liga ou desliga numa thread: esperar o QEMU (ou o desligamento do
-    /// convidado, até 20 s) não trava a janela.
-    pub fn operar(self: Pin<&mut Self>, tipo: QString, nome: QString) -> QString {
-        let (tipo, nome) = (String::from(&tipo), String::from(&nome));
-        let trabalho: fn(&str) -> String = match tipo.as_str() {
+    /// Liga, desliga, salva foto ou volta a uma foto numa thread: esperar o
+    /// QEMU, o desligamento do convidado (até 20 s) ou o `savevm` (a RAM
+    /// inteira, até 120 s) não trava a janela.
+    pub fn operar(self: Pin<&mut Self>, tipo: QString, nome: QString, valor: QString) -> QString {
+        let (tipo, nome, valor) = (String::from(&tipo), String::from(&nome), String::from(&valor));
+        let trabalho: fn(&str, &str) -> String = match tipo.as_str() {
             "ligar" => ligar_dispositivo,
             "parar" => parar_dispositivo,
+            "foto" => foto_dispositivo,
+            "voltar" => voltar_dispositivo,
             _ => return QString::from(&format!("erro: operação desconhecida: {tipo}")),
         };
-        QString::from(crate::fundo::pedir(&format!("disp-{tipo}"), move || trabalho(&nome)))
+        QString::from(crate::fundo::pedir(&format!("disp-{tipo}"), move || trabalho(&nome, &valor)))
     }
 
     /// Resposta do `operar` (uma vez); `""` enquanto roda.

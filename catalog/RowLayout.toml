@@ -1,0 +1,22 @@
+type = "RowLayout"
+label = "Linha flexível"
+group = "Layout"
+descricao = "Coloca os filhos lado a lado e deixa cada um ocupar o espaço que sobra (Expandir), como a Linha do FlutterFlow."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-layouts-rowlayout.html"
+aceita_filhos = true
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+import = "import QtQuick.Layouts 1.15"
+insert = '''
+RowLayout {
+    id: ${id}
+    spacing: units.gu(2)
+}
+'''
+
+[[propriedades]]
+nome = "spacing"
+rotulo = "Espaçamento"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "5"

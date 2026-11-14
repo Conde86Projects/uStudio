@@ -2542,6 +2542,112 @@ fn posicionar_troca_as_ancoras() {
     );
 }
 
+/// Layout fácil (0.3.0, D1): "Preencher altura" grava `top` + `bottom`; com a
+/// largura também, vira `anchors.fill: parent`; e a leitura volta ao par
+/// (`preencher`, `preencher`), então os dois interruptores se completam.
+#[test]
+fn posicionar_preenche_a_altura_e_o_espaco_todo() {
+    use ustudio_core::qml_source::EditOp;
+    let doc = doc_de(
+            "import QtQuick 2.12\nItem {\n    id: raiz\n    Column {\n        id: c\n    }\n    Column {\n        id: cheia\n        anchors.fill: parent\n        Label {\n            id: filho\n        }\n    }\n}\n",
+        );
+    let nomes = |ops: &[EditOp]| -> Vec<String> {
+        ops.iter()
+            .map(|op| match op {
+                EditOp::SetProperty { name, value, .. } => format!("+{name}={value}"),
+                EditOp::RemoveProperty { name, .. } => format!("-{name}"),
+                _ => "?".to_string(),
+            })
+            .collect()
+    };
+    let c = doc.por_id("c").expect("c");
+    assert_eq!(
+        nomes(&super::ops_posicionar(&doc, c, "", "preencher")),
+        vec!["+anchors.top=parent.top", "+anchors.bottom=parent.bottom"]
+    );
+    assert_eq!(
+        nomes(&super::ops_posicionar(&doc, c, "preencher", "preencher")),
+        vec!["+anchors.fill=parent"]
+    );
+    let cheia = doc.por_id("cheia").expect("cheia");
+    let props = super::props_com_ancoras(&doc, cheia);
+    assert_eq!(super::posicao_atual(&props), ("preencher".to_string(), "preencher".to_string()));
+    assert_eq!(
+        nomes(&super::ops_posicionar(&doc, cheia, "nenhum", "")),
+        vec!["-anchors.fill", "+anchors.top=parent.top", "+anchors.bottom=parent.bottom"],
+        "tirar só a largura deixa a altura"
+    );
+    assert_eq!(
+        nomes(&super::ops_posicionar(&doc, cheia, "nenhum", "nenhum")),
+        vec!["-anchors.fill"]
+    );
+    let filho = doc.por_id("filho").expect("filho");
+    assert!(
+        super::ops_posicionar(&doc, filho, "", "preencher").is_empty(),
+        "dentro de Column o vertical é do contêiner"
+    );
+}
+
+/// Layout fácil (0.3.0, D2): filho de Coluna/Linha flexível ganha **Expandir**
+/// e **Alinhar** (`Layout.*`); em Column comum essas linhas não existem, e o
+/// layout, não a âncora, posiciona o filho.
+#[test]
+fn filho_de_layout_flexivel_ganha_expandir_e_alinhar() {
+    use ustudio_core::catalog::Catalogo;
+    let cat = Catalogo::carregar(&PathBuf::from(super::CATALOGO)).expect("catálogo do repo");
+    let doc = doc_de(
+            "import QtQuick 2.12\nimport QtQuick.Layouts 1.15\nItem {\n    id: raiz\n    ColumnLayout {\n        id: coluna\n        Label {\n            id: emColuna\n        }\n    }\n    RowLayout {\n        id: linha\n        Label {\n            id: emLinha\n        }\n    }\n    GridLayout {\n        id: grade\n        Label {\n            id: emGrade\n        }\n    }\n    Column {\n        Label {\n            id: emComum\n        }\n    }\n}\n",
+        );
+    let linhas = |id: &str| {
+        let obj = doc.por_id(id).expect("id");
+        super::painel_do_objeto(&cat, &doc, obj)
+    };
+    let nomes = |id: &str| -> Vec<String> {
+        linhas(id).into_iter().map(|p| p.nome).filter(|n| n.starts_with("Layout.")).collect()
+    };
+    let alinhar = |id: &str| {
+        linhas(id).into_iter().find(|p| p.nome == "Layout.alignment").map(|p| p.opcoes)
+    };
+    assert_eq!(nomes("emColuna"), vec!["Layout.fillWidth", "Layout.fillHeight", "Layout.alignment"]);
+    assert_eq!(
+        alinhar("emColuna"),
+        Some(vec!["Qt.AlignLeft".to_string(), "Qt.AlignHCenter".to_string(), "Qt.AlignRight".to_string()]),
+        "na coluna o alinhamento é horizontal"
+    );
+    assert_eq!(
+        alinhar("emLinha"),
+        Some(vec!["Qt.AlignTop".to_string(), "Qt.AlignVCenter".to_string(), "Qt.AlignBottom".to_string()]),
+        "na linha o alinhamento é vertical"
+    );
+    assert_eq!(nomes("emGrade"), vec!["Layout.fillWidth", "Layout.fillHeight"]);
+    assert!(nomes("emComum").is_empty(), "Column comum não tem Layout.*");
+    let posicao = linhas("emColuna").into_iter().find(|p| p.nome == "posicao").expect("posicao");
+    assert!(posicao.opcoes.is_empty(), "o layout posiciona o filho: {:?}", posicao.opcoes);
+}
+
+/// Expandir e Alinhar gravam `Layout.*` com o tipo certo (`true`, `Qt.Align…`
+/// sem aspas) e recusam valor fora do tipo.
+#[test]
+fn definir_layout_grava_expandir_e_alinhar() {
+    let origem = copia_amostra("layout-flexivel");
+    std::fs::write(
+        origem.join("pages/LoginPage.qml"),
+        "import QtQuick 2.12\nimport QtQuick.Layouts 1.15\nimport Lomiri.Components 1.3\n\nPage {\n    id: loginPage\n    ColumnLayout {\n        id: coluna\n        anchors.fill: parent\n        Label {\n            id: etiqueta\n        }\n    }\n}\n",
+    )
+    .expect("página");
+    let mut estado = estado_local(origem.clone());
+    let chave = estado.todos.iter().find(|i| i.id.as_deref() == Some("etiqueta")).expect("etiqueta").chave.clone();
+    definir_em(&mut estado, &chave, "Layout.fillWidth", "true").expect("expandir largura");
+    definir_em(&mut estado, &chave, "Layout.alignment", "Qt.AlignHCenter").expect("alinhar");
+    let texto = std::fs::read_to_string(origem.join("pages/LoginPage.qml")).expect("lê");
+    assert!(texto.contains("Layout.fillWidth: true"), "{texto}");
+    assert!(texto.contains("Layout.alignment: Qt.AlignHCenter"), "{texto}");
+    assert!(
+        definir_em(&mut estado, &chave, "Layout.fillHeight", "talvez").is_err(),
+        "bool aceita só true/false"
+    );
+}
+
 /// M27.1: amarrações aceitam `parent` e ids irmãos com a linha do
 /// eixo; o resto recusa em português, sem normalizar nada.
 #[test]
@@ -3657,6 +3763,234 @@ fn navegar_desfazer_tira_seta() {
     );
     let depois = super::mapa_em(&estado).expect("mapa depois");
     assert!(!depois.contains("seta|"), "sem seta: {depois}");
+}
+
+/// Página de teste do mapa editável: um botão com `push` no meio de outro
+/// código, um em expressão, um escrito à mão (com `if`) e um sem handler.
+fn pagina_do_mapa(nome: &str) -> (PathBuf, EstadoCanvas) {
+    let origem = copia_amostra(nome);
+    let pagina = |id: &str| format!("import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {{\n    id: {id}\n}}\n");
+    std::fs::write(origem.join("pages/Sobre.qml"), pagina("sobre")).expect("Sobre");
+    std::fs::write(origem.join("pages/Outra.qml"), pagina("outra")).expect("Outra");
+    std::fs::write(
+        origem.join("pages/LoginPage.qml"),
+        "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {\n    id: loginPage\n    Button {\n        id: entrar\n        onClicked: {\n            console.log(\"antes\")\n            pageStack.push(Qt.resolvedUrl(\"Sobre.qml\"))\n        }\n    }\n    Button {\n        id: simples\n        onClicked: pageStack.push(Qt.resolvedUrl(\"Sobre.qml\"))\n    }\n    Button {\n        id: manual\n        onClicked: {\n            if (ok) {\n                pageStack.push(Qt.resolvedUrl(\"Sobre.qml\"))\n            }\n        }\n    }\n    Button {\n        id: vazio\n    }\n}\n",
+    )
+    .expect("página");
+    let estado = estado_local(origem.clone());
+    (origem, estado)
+}
+
+fn chave_de(estado: &EstadoCanvas, id: &str) -> String {
+    estado.todos.iter().find(|i| i.id.as_deref() == Some(id)).expect("id").chave.clone()
+}
+
+/// Mapa editável: ligar troca o destino do `push` e mantém o resto do
+/// handler; em expressão continua expressão; sem handler cria um; e o
+/// Desfazer devolve o arquivo byte a byte.
+#[test]
+fn ligar_pagina_troca_o_destino_e_desfaz() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_do_mapa("rotas-ligar");
+    let arq = origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).expect("lê");
+    let entrar = chave_de(&estado, "entrar");
+    super::ligar_pagina_em(&mut estado, &entrar, "clicked", "Outra").expect("liga");
+    let texto = std::fs::read_to_string(&arq).expect("lê2");
+    assert!(texto.contains("pageStack.push(Qt.resolvedUrl(\"Outra.qml\"))"), "{texto}");
+    assert!(texto.contains("console.log(\"antes\")"), "o resto do handler fica: {texto}");
+    assert_eq!(texto.matches("Sobre.qml").count(), 2, "só o `simples` e o `manual` seguem para Sobre: {texto}");
+    let simples = chave_de(&estado, "simples");
+    super::ligar_pagina_em(&mut estado, &simples, "clicked", "Outra").expect("liga expressão");
+    let texto = std::fs::read_to_string(&arq).expect("lê3");
+    assert!(
+        texto.contains("id: simples\n        onClicked: pageStack.push(Qt.resolvedUrl(\"Outra.qml\"))\n"),
+        "continua expressão: {texto}"
+    );
+    let vazio = chave_de(&estado, "vazio");
+    super::ligar_pagina_em(&mut estado, &vazio, "clicked", "Sobre").expect("cria o handler");
+    let mapa = super::mapa_em(&estado).expect("mapa");
+    assert!(mapa.contains("seta|LoginPage.qml|Outra.qml|entrar · onClicked|"), "{mapa}");
+    assert!(mapa.contains("seta|LoginPage.qml|Sobre.qml|vazio · onClicked|"), "{mapa}");
+    for _ in 0..3 {
+        super::desfazer_em(&mut estado).expect("desfaz");
+    }
+    assert_eq!(std::fs::read_to_string(&arq).expect("lê4"), antes, "byte a byte");
+}
+
+/// Desligar tira só o `push` para aquele destino; o handler vazio some.
+#[test]
+fn desligar_pagina_tira_o_push_e_o_handler_vazio() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_do_mapa("rotas-desligar");
+    let arq = origem.join("pages/LoginPage.qml");
+    let entrar = chave_de(&estado, "entrar");
+    super::desligar_pagina_em(&mut estado, &entrar, "clicked", "Sobre").expect("desliga");
+    let texto = std::fs::read_to_string(&arq).expect("lê");
+    assert!(texto.contains("console.log(\"antes\")"), "{texto}");
+    assert_eq!(texto.matches("Sobre.qml").count(), 2, "{texto}");
+    let simples = chave_de(&estado, "simples");
+    super::desligar_pagina_em(&mut estado, &simples, "clicked", "Sobre").expect("desliga expressão");
+    let texto = std::fs::read_to_string(&arq).expect("lê2");
+    assert!(!texto.contains("id: simples\n        onClicked"), "o handler vazio some: {texto}");
+    assert_eq!(texto.matches("Sobre.qml").count(), 1, "{texto}");
+    // Destino que o botão não tem: recusa, sem mexer.
+    assert!(super::desligar_pagina_em(&mut estado, &entrar, "clicked", "Outra").is_err());
+}
+
+/// Navegação escrita à mão (com `if`): o mapa a mostra, mas o uStudio não a
+/// reescreve; recusa explicando, sem tocar no arquivo.
+#[test]
+fn navegacao_a_mao_nao_e_reescrita() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_do_mapa("rotas-mao");
+    let arq = origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).expect("lê");
+    let manual = chave_de(&estado, "manual");
+    let e = super::ligar_pagina_em(&mut estado, &manual, "clicked", "Outra").expect_err("recusa");
+    assert!(e.contains("à mão"), "{e}");
+    assert!(super::desligar_pagina_em(&mut estado, &manual, "clicked", "Sobre").is_err());
+    assert_eq!(std::fs::read_to_string(&arq).expect("lê2"), antes, "intacto");
+}
+
+/// Renomear é tudo ou nada: se o passo final (o `rename` do arquivo) falha, as
+/// referências já reescritas voltam byte a byte, e texto que não parseia
+/// recusa antes de gravar qualquer arquivo.
+#[test]
+fn renomear_desfaz_as_referencias_se_o_final_falha() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_do_mapa("rotas-tudo-ou-nada");
+    let a = origem.join("pages/LoginPage.qml");
+    let b = origem.join("pages/Sobre.qml");
+    let antes_a = std::fs::read_to_string(&a).expect("lê A");
+    let antes_b = std::fs::read_to_string(&b).expect("lê B");
+    let trocas = vec![
+        (a.clone(), antes_a.replace("Sobre.qml", "Nova.qml")),
+        (b.clone(), antes_b.replace("id: sobre", "id: nova")),
+    ];
+    let e = super::trocar_e_depois(&mut estado, &trocas, |_| Err("renomear: falhou".to_string())).expect_err("falha");
+    assert_eq!(e, "renomear: falhou");
+    assert_eq!(std::fs::read_to_string(&a).expect("A"), antes_a, "A voltou");
+    assert_eq!(std::fs::read_to_string(&b).expect("B"), antes_b, "B voltou");
+    // Texto que não parseia: nada é gravado.
+    let ruins = vec![(a.clone(), antes_a.replace("Sobre.qml", "Nova.qml")), (b.clone(), "Page {{{".to_string())];
+    assert!(super::trocar_e_depois(&mut estado, &ruins, |_| Ok(())).is_err());
+    assert_eq!(std::fs::read_to_string(&a).expect("A2"), antes_a, "nada foi gravado");
+    // Caminho feliz: grava tudo e roda o final.
+    let mut rodou = false;
+    super::trocar_e_depois(&mut estado, &trocas, |_| {
+        rodou = true;
+        Ok(())
+    })
+    .expect("ok");
+    assert!(rodou && std::fs::read_to_string(&a).expect("A3").contains("Nova.qml"));
+}
+
+/// Página com raiz, botão, Interruptor e Caixa de opção para as variáveis.
+fn pagina_de_variaveis(nome: &str) -> (PathBuf, EstadoCanvas) {
+    let origem = copia_amostra(nome);
+    std::fs::write(
+        origem.join("pages/LoginPage.qml"),
+        "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {\n    id: loginPage\n    Button {\n        id: botao\n        onClicked: console.log(\"oi\")\n    }\n    Switch {\n        id: chave\n    }\n    CheckBox {\n        id: caixa\n    }\n}\n",
+    )
+    .expect("página");
+    let estado = estado_local(origem.clone());
+    (origem, estado)
+}
+
+/// Variável da página: declara `property <tipo> nome: inicial` na raiz, o
+/// mapa a lista, e nome ruim (maiúscula, palavra do QML, propriedade que a
+/// raiz já tem, repetido) recusa sem tocar no arquivo.
+#[test]
+fn criar_variavel_declara_na_raiz_e_recusa_nome_ruim() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_de_variaveis("vars-criar");
+    let arq = origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).expect("lê");
+    super::criar_variavel_em(&mut estado, "LoginPage.qml", "logado", "bool").expect("bool");
+    super::criar_variavel_em(&mut estado, "LoginPage.qml", "contador", "int").expect("int");
+    super::criar_variavel_em(&mut estado, "LoginPage.qml", "nome_do_usuario", "string").expect("string");
+    let texto = std::fs::read_to_string(&arq).expect("lê2");
+    assert!(texto.contains("property bool logado: false"), "{texto}");
+    assert!(texto.contains("property int contador: 0"), "{texto}");
+    assert!(texto.contains("property string nome_do_usuario: \"\""), "{texto}");
+    let mapa = super::mapa_em(&estado).expect("mapa");
+    assert!(mapa.contains("var|LoginPage.qml|logado|bool|false"), "{mapa}");
+    assert!(mapa.contains("var|LoginPage.qml|contador|int|0"), "{mapa}");
+    let depois = std::fs::read_to_string(&arq).expect("lê3");
+    for (nome, tipo) in [("Logado", "bool"), ("logado", "bool"), ("width", "int"), ("property", "int"), ("a b", "int"), ("novo", "lista")] {
+        assert!(
+            super::criar_variavel_em(&mut estado, "LoginPage.qml", nome, tipo).is_err(),
+            "{nome}:{tipo} devia recusar"
+        );
+    }
+    assert_eq!(std::fs::read_to_string(&arq).expect("lê4"), depois, "recusa não grava");
+    for _ in 0..3 {
+        super::desfazer_em(&mut estado).expect("desfaz");
+    }
+    assert_eq!(std::fs::read_to_string(&arq).expect("lê5"), antes, "byte a byte");
+}
+
+/// Ligar o botão à variável escreve a linha certa no handler (sem tirar o
+/// resto) e recusa ação que não combina com o tipo.
+#[test]
+fn ligar_variavel_escreve_a_acao_no_handler() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_de_variaveis("vars-botao");
+    super::criar_variavel_em(&mut estado, "LoginPage.qml", "logado", "bool").expect("bool");
+    super::criar_variavel_em(&mut estado, "LoginPage.qml", "contador", "int").expect("int");
+    let botao = chave_de(&estado, "botao");
+    super::ligar_variavel_em(&mut estado, &botao, "clicked", "logado", "alternar").expect("alterna");
+    super::ligar_variavel_em(&mut estado, &botao, "clicked", "contador", "somar").expect("soma");
+    let texto = std::fs::read_to_string(origem.join("pages/LoginPage.qml")).expect("lê");
+    assert!(texto.contains("console.log(\"oi\")"), "o resto do handler fica: {texto}");
+    assert!(texto.contains("logado = !logado"), "{texto}");
+    assert!(texto.contains("contador += 1"), "{texto}");
+    assert!(super::ligar_variavel_em(&mut estado, &botao, "clicked", "contador", "alternar").is_err(), "alternar é de bool");
+    assert!(super::ligar_variavel_em(&mut estado, &botao, "clicked", "logado", "somar").is_err(), "somar é de número");
+    assert!(super::ligar_variavel_em(&mut estado, &botao, "clicked", "fantasma", "zerar").is_err(), "variável inexistente");
+    // Repetir não duplica a linha.
+    super::ligar_variavel_em(&mut estado, &botao, "clicked", "contador", "somar").expect("repete");
+    let de_novo = std::fs::read_to_string(origem.join("pages/LoginPage.qml")).expect("lê2");
+    assert_eq!(de_novo.matches("contador += 1").count(), 1, "{de_novo}");
+}
+
+/// Interruptor e Caixa de opção ligam o `checked` à variável nos dois
+/// sentidos (`checked: v` e `onCheckedChanged: v = checked`); peça de outro
+/// tipo, ou variável que não é booleana, recusa.
+#[test]
+fn ligar_variavel_amarra_o_checked() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_de_variaveis("vars-checked");
+    super::criar_variavel_em(&mut estado, "LoginPage.qml", "logado", "bool").expect("bool");
+    super::criar_variavel_em(&mut estado, "LoginPage.qml", "contador", "int").expect("int");
+    let chave = chave_de(&estado, "chave");
+    super::ligar_variavel_em(&mut estado, &chave, "checkedChanged", "logado", "valor").expect("liga");
+    let texto = std::fs::read_to_string(origem.join("pages/LoginPage.qml")).expect("lê");
+    assert!(texto.contains("checked: logado"), "{texto}");
+    assert!(texto.contains("onCheckedChanged") && texto.contains("logado = checked"), "{texto}");
+    assert!(super::ligar_variavel_em(&mut estado, &chave, "checkedChanged", "contador", "valor").is_err(), "int não é bool");
+    let botao = chave_de(&estado, "botao");
+    assert!(super::ligar_variavel_em(&mut estado, &botao, "clicked", "logado", "valor").is_err(), "botão não tem checked");
+}
+
+/// Arrastar para o vazio: cria a página nova (nome livre), liga o botão a
+/// ela e a página aberta continua a mesma.
+#[test]
+fn nova_pagina_ligada_cria_e_navega() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_do_mapa("rotas-nova");
+    let vazio = chave_de(&estado, "vazio");
+    let antes = estado.pagina.clone();
+    let nome = super::nova_pagina_ligada_em(&mut estado, &vazio, "clicked").expect("nova");
+    assert_eq!(nome, "NovaPagina.qml");
+    assert!(origem.join("pages/NovaPagina.qml").is_file());
+    let texto = std::fs::read_to_string(origem.join("pages/LoginPage.qml")).expect("lê");
+    assert!(texto.contains("pageStack.push(Qt.resolvedUrl(\"NovaPagina.qml\"))"), "{texto}");
+    assert_eq!(estado.pagina, antes, "a página aberta não muda");
+    let simples = chave_de(&estado, "simples");
+    let segundo = super::nova_pagina_ligada_em(&mut estado, &simples, "clicked").expect("nova 2");
+    assert_eq!(segundo, "NovaPagina2.qml", "nome livre");
 }
 
 /// M21.1: guardar_posicao persiste, poda a página apagada e alimenta

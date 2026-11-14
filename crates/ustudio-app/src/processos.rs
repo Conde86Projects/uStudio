@@ -98,10 +98,33 @@ fn ler_linha(linha: &str) -> Option<Registro> {
     })
 }
 
-fn gravar_linha(arquivo: &std::path::Path, r: &Registro) -> Result<(), String> {
+/// Trava entre processos e janelas (`<registro>.lock`): quem lê, muda e
+/// reescreve o arquivo (concluir, podar) ou acrescenta uma linha não pisa em
+/// quem faz o mesmo ao mesmo tempo. Solta ao sair do escopo.
+struct Trava(std::fs::File);
+
+fn travar(arquivo: &std::path::Path) -> Result<Trava, String> {
     if let Some(pai) = arquivo.parent() {
         std::fs::create_dir_all(pai).map_err(|e| format!("criar pasta: {e}"))?;
     }
+    let trava = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(arquivo.with_extension("jsonl.lock"))
+        .map_err(|e| format!("trava do registro: {e}"))?;
+    trava.lock().map_err(|e| format!("trava do registro: {e}"))?;
+    Ok(Trava(trava))
+}
+
+impl Drop for Trava {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+fn gravar_linha(arquivo: &std::path::Path, r: &Registro) -> Result<(), String> {
+    let _trava = travar(arquivo)?;
     let linha = format!("{}\n", para_json(r));
     use std::io::Write as _;
     std::fs::OpenOptions::new()
@@ -148,6 +171,7 @@ pub fn concluir_em(
     codigo: i32,
     resumo: &str,
 ) -> Result<bool, String> {
+    let _trava = travar(arquivo)?;
     let mut itens = ler_todos(arquivo);
     let algum = itens.iter_mut().find(|r| r.id == id);
     let Some(r) = algum else {
@@ -169,6 +193,9 @@ pub fn listar_em(arquivo: &std::path::Path, n: usize) -> Vec<Registro> {
 
 /// Mantém só os últimos 200 (devolve quantos saíram).
 pub fn podar_em(arquivo: &std::path::Path) -> usize {
+    let Ok(_trava) = travar(arquivo) else {
+        return 0;
+    };
     let itens = ler_todos(arquivo);
     if itens.len() <= 200 {
         return 0;
@@ -440,6 +467,31 @@ mod tests {
             None => std::env::remove_var("USTUDIO_CONFIG_DIR"),
         }
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Duas janelas (aqui, threads com a própria trava) registrando e
+    /// concluindo ao mesmo tempo: nenhum registro se perde nem fica aberto.
+    #[test]
+    fn registro_aguenta_escritores_ao_mesmo_tempo() {
+        let arq = arquivo("trava");
+        let _ = std::fs::remove_file(&arq);
+        let juntas: Vec<_> = (0..8)
+            .map(|i| {
+                let arq = arq.clone();
+                std::thread::spawn(move || {
+                    for j in 0..15 {
+                        let id = super::iniciar_em(&arq, &format!("cmd {i}-{j}"), "/p").expect("inicia");
+                        assert!(super::concluir_em(&arq, &id, 0, "ok").expect("conclui"), "{id} sumiu");
+                    }
+                })
+            })
+            .collect();
+        for j in juntas {
+            j.join().expect("thread");
+        }
+        let itens = super::listar_em(&arq, 1000);
+        assert_eq!(itens.len(), 120, "nenhum registro se perdeu");
+        assert!(itens.iter().all(|r| r.codigo == Some(0)), "nenhum ficou aberto");
     }
 
     /// Linha de versão antiga, com controle cru no resumo, ainda é lida.

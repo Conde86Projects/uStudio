@@ -13,12 +13,21 @@ Item {
         id: ponteFalsa
         signal paginaChanged
         function storyboard() {
-            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nalerta|destino-quebrado|B.qml → Fantasma.qml";
+            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nalerta|destino-quebrado|B.qml → Fantasma.qml\nvar|A.qml|logado|bool|false\nvar|A.qml|n|int|0\nvar|B.qml|outra|string|";
         }
         function miniatura(n) {
             return n === "A.qml" ? Qt.resolvedUrl("MiniFiel.qml") : "";
         }
         function abrir_pagina(p) { return "ok"; }
+        property var chamadas: []
+        function descrever(chave) {
+            return chave === "us:A.qml#2" ? "ir · Button · A.qml:3" : "x · Rectangle · A.qml:1";
+        }
+        function ligar_pagina(c, s, p) { chamadas = chamadas.concat(["ligar|" + c + "|" + s + "|" + p]); return "ok|" + c + "|r"; }
+        function desligar_pagina(c, s, p) { chamadas = chamadas.concat(["desligar|" + c + "|" + s + "|" + p]); return "ok|" + c + "|r"; }
+        function criar_variavel(p, n, t) { chamadas = chamadas.concat(["criar|" + p + "|" + n + "|" + t]); return "ok|" + n; }
+        function ligar_variavel(c, s, v, a) { chamadas = chamadas.concat(["variavel|" + c + "|" + s + "|" + v + "|" + a]); return "ok|" + c + "|r"; }
+        function nova_pagina_ligada(c, s) { chamadas = chamadas.concat(["nova|" + c + "|" + s]); return "ok|NovaPagina.qml"; }
     }
     QtObject {
         id: camadaFalsa
@@ -58,5 +67,73 @@ Item {
     }
     function miniaturas() {
         return (roteiro.nos[0].mini !== "") + "|" + (roteiro.nos[1].mini === "");
+    }
+    // Mapa editável: alça, soltar sobre página, no vazio, sem arrastar, e tirar a seta.
+    function achar(item, nome) {
+        if (item.objectName === nome) return item;
+        for (var i = 0; i < item.children.length; i++) {
+            var r = achar(item.children[i], nome);
+            if (r) return r;
+        }
+        return null;
+    }
+    function temAlca() { return achar(roteiro, "alca:us:A.qml#2") !== null; }
+    function ligarPorSoltar() {
+        ponteFalsa.chamadas = [];
+        roteiro.iniciarArrasto("us:A.qml#2", { x: 20, y: 60 });
+        roteiro.soltarArrasto({ x: 350, y: 30 });
+        return ponteFalsa.chamadas.join(",");
+    }
+    function soltarNoVazio() {
+        ponteFalsa.chamadas = [];
+        roteiro.iniciarArrasto("us:A.qml#2", { x: 20, y: 60 });
+        roteiro.soltarArrasto({ x: 500, y: 400 });
+        return roteiro.chaveNova + "|" + ponteFalsa.chamadas.length;
+    }
+    function criarNova() {
+        roteiro.novaPagina();
+        return ponteFalsa.chamadas.join(",") + "|" + roteiro.chaveNova + "|" + camadaFalsa.mensagem;
+    }
+    function soltarSemMover() {
+        ponteFalsa.chamadas = [];
+        roteiro.iniciarArrasto("us:A.qml#2", { x: 20, y: 60 });
+        roteiro.soltarArrasto({ x: 21, y: 61 });
+        return ponteFalsa.chamadas.length + "|" + roteiro.chaveNova;
+    }
+    function tirarSeta() {
+        ponteFalsa.chamadas = [];
+        roteiro.desligar(roteiro.setas[0]);
+        return ponteFalsa.chamadas.join(",");
+    }
+    // Variáveis: chips, soltar a alça num chip, tipos que não combinam, criar.
+    function temChip() {
+        return (achar(roteiro, "chip:A.qml:logado") !== null) + "|" + (achar(roteiro, "chip:B.qml:outra") !== null);
+    }
+    function soltarNoChip(peca, tipo, chip) {
+        ponteFalsa.chamadas = [];
+        camadaFalsa.mensagem = "";
+        var c = achar(roteiro, chip);
+        var p = c.mapToItem(achar(roteiro, "conteudo"), 5, 5);
+        roteiro.iniciarArrasto(peca, { x: 0, y: 0 }, tipo);
+        roteiro.soltarArrasto(p);
+        var menu = achar(roteiro, "menuAcoesVariavel");
+        return menu.visible + "|" + (menu.visible ? menu.acoes.length : 0);
+    }
+    function botaoNoChipBool() { return soltarNoChip("us:A.qml#2", "Button", "chip:A.qml:logado"); }
+    function chaveNoChipBool() { return soltarNoChip("us:A.qml#2", "Switch", "chip:A.qml:logado"); }
+    function chaveNoChipInt() { return soltarNoChip("us:A.qml#2", "Switch", "chip:A.qml:n") + "|" + camadaFalsa.mensagem.slice(0, 11); }
+    function botaoNoChipDeOutraPagina() { return soltarNoChip("us:A.qml#2", "Button", "chip:B.qml:outra") + "|" + camadaFalsa.mensagem.slice(0, 11); }
+    function escolherAcao() {
+        ponteFalsa.chamadas = [];
+        roteiro.aplicarAcao("alternar");
+        return ponteFalsa.chamadas.join(",");
+    }
+    function criarVariavelPeloForm() {
+        ponteFalsa.chamadas = [];
+        roteiro.abrirForm("A.qml", { x: 10, y: 10 });
+        achar(roteiro, "campoNomeVariavel").text = "ativo";
+        roteiro.tipoForm = "real";
+        roteiro.criarVariavel();
+        return ponteFalsa.chamadas.join(",") + "|" + roteiro.paginaForm.length;
     }
 }

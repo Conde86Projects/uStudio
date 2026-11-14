@@ -6,6 +6,13 @@ import Lomiri.Components 1.3
 // estagiado, caixa quando não monta), nós que se arrastam pelo título
 // (posição só na sessão) e setas calculadas dos `push` reais.
 // Clicar na miniatura abre a página; o botão da seta seleciona no canvas.
+// Editável (0.3.0): puxar a alça ● de um botão até uma página liga os dois
+// (escreve o `push` no código); soltar no vazio oferece "Nova página aqui";
+// o × da seta tira a navegação. Cada página mostra suas variáveis (as
+// `property bool/int/real/string` da raiz) como chips: soltar a alça de um
+// botão num chip escreve a ação no código (alternar, somar…); um Interruptor
+// ou Caixa de opção amarra o `checked` à variável; o + cria uma variável.
+// Tudo é patch de QML e passo do Desfazer.
 Item {
     id: mapa
 
@@ -35,8 +42,10 @@ Item {
     property int altTitulo: 28
     property int altMini: 200
     property int altPe: 22
+    // Faixa dos chips de variável, embaixo de cada nó.
+    property int altVars: 46
 
-    function altNo() { return altTitulo + altMini + altPe; }
+    function altNo() { return altTitulo + altMini + altPe + altVars; }
 
     // Fila padrão: 176 de largura, passo 200, y 10.
     function caixaX(i) { return 10 + i * 200; }
@@ -81,6 +90,208 @@ Item {
         return Math.max(m, 120 + setas.length * 4 + alertas.length * 24);
     }
 
+    // Peças em que se puxa a alça: as que o usuário clica.
+    readonly property var clicaveis: ["Button", "ListItem", "ComboButton", "Switch", "CheckBox"]
+
+    // Arrasto da alça: `{ chave, x0, y0, x, y }` em coordenadas do conteúdo.
+    property var arrasto: null
+    // Menu ao soltar no vazio.
+    property string chaveNova: ""
+
+    function temSeta(chave) {
+        for (var i = 0; i < setas.length; i++) if (setas[i].chave === chave) return true;
+        return false;
+    }
+
+    function iniciarArrasto(chave, p, tipo) {
+        chaveNova = "";
+        menuVar.visible = false;
+        arrasto = { chave: chave, x0: p.x, y0: p.y, x: p.x, y: p.y, tipo: tipo || "Button" };
+        previa.requestPaint();
+    }
+
+    function moverArrasto(p) {
+        if (!arrasto) return;
+        arrasto = { chave: arrasto.chave, x0: arrasto.x0, y0: arrasto.y0, x: p.x, y: p.y, tipo: arrasto.tipo };
+        previa.requestPaint();
+    }
+
+    // A página sob o ponto (`""` = vazio).
+    function paginaEm(x, y) {
+        for (var i = 0; i < nos.length; i++) {
+            var nx = noX(nos[i].nome, i);
+            var ny = noY(nos[i].nome, i);
+            if (x >= nx && x <= nx + largNo && y >= ny && y <= ny + altNo()) return nos[i].nome;
+        }
+        return "";
+    }
+
+    function avisar(texto) {
+        if (camada) camada.mensagem = texto;
+    }
+
+    // Solta a alça: sobre uma página liga; no vazio abre o menu da página nova.
+    function soltarArrasto(p) {
+        if (!arrasto) return;
+        var chave = arrasto.chave;
+        var tipo = arrasto.tipo;
+        var x0 = arrasto.x0, y0 = arrasto.y0;
+        arrasto = null;
+        previa.requestPaint();
+        if (Math.abs(p.x - x0) + Math.abs(p.y - y0) < 6) return;   // foi só um clique
+        var chip = chipSob(conteudo, p);
+        if (chip) {
+            oferecerAcoes(chave, tipo, chip, p);
+            return;
+        }
+        var alvo = paginaEm(p.x, p.y);
+        if (alvo !== "") {
+            ligar(chave, alvo);
+            return;
+        }
+        menuNovo.px = Math.min(p.x, Math.max(0, conteudo.width - menuNovo.width));
+        menuNovo.py = p.y;
+        chaveNova = chave;
+    }
+
+    // O chip de variável sob o ponto (percorre a árvore; `null` = nenhum).
+    function chipSob(item, p) {
+        if (item.objectName && item.objectName.indexOf("chip:") === 0 && item.visible) {
+            var o = item.mapToItem(conteudo, 0, 0);
+            if (p.x >= o.x && p.x <= o.x + item.width && p.y >= o.y && p.y <= o.y + item.height) return item;
+        }
+        for (var i = 0; i < item.children.length; i++) {
+            var r = chipSob(item.children[i], p);
+            if (r) return r;
+        }
+        return null;
+    }
+
+    // Página do objeto (`us:LoginPage.qml#4` → `LoginPage.qml`).
+    function paginaDaChave(chave) {
+        var arq = chave.slice(3).split("#")[0].split("/");
+        return arq[arq.length - 1];
+    }
+
+    // As ações que cabem naquela peça e naquele tipo de variável.
+    function acoesDa(tipoPeca, tipoVar) {
+        var checavel = tipoPeca === "Switch" || tipoPeca === "CheckBox";
+        if (checavel) return tipoVar === "bool" ? [{ texto: Idioma.tr("Ligar o valor à variável"), acao: "valor" }] : [];
+        if (tipoVar === "bool") return [{ texto: Idioma.tr("Alternar"), acao: "alternar" },
+                                        { texto: Idioma.tr("Definir como verdadeiro"), acao: "verdadeiro" },
+                                        { texto: Idioma.tr("Definir como falso"), acao: "falso" }];
+        if (tipoVar === "int" || tipoVar === "real") return [{ texto: Idioma.tr("Somar 1"), acao: "somar" },
+                                                             { texto: Idioma.tr("Subtrair 1"), acao: "subtrair" },
+                                                             { texto: Idioma.tr("Zerar"), acao: "zerar" }];
+        return [{ texto: Idioma.tr("Limpar"), acao: "limpar" }];
+    }
+
+    function oferecerAcoes(chave, tipoPeca, chip, p) {
+        if (paginaDaChave(chave) !== chip.pagina) {
+            avisar(Idioma.tr("A variável %1 é da página %2: a peça tem que ser da mesma página.").arg(chip.nomeVar).arg(chip.pagina));
+            return;
+        }
+        var acoes = acoesDa(tipoPeca, chip.tipoVar);
+        if (acoes.length === 0) {
+            avisar(Idioma.tr("Interruptor e Caixa de opção só ligam a variáveis bool (%1 é %2).").arg(chip.nomeVar).arg(chip.tipoVar));
+            return;
+        }
+        menuVar.chave = chave;
+        menuVar.variavel = chip.nomeVar;
+        menuVar.acoes = acoes;
+        menuVar.px = Math.min(p.x, Math.max(0, conteudo.width - menuVar.width));
+        menuVar.py = p.y;
+        menuVar.visible = true;
+    }
+
+    function aplicarAcao(acao) {
+        var chave = menuVar.chave, variavel = menuVar.variavel;
+        menuVar.visible = false;
+        var r = ponte.ligar_variavel(chave, "clicked", variavel, acao);
+        if (r.indexOf("ok|") !== 0) {
+            avisar(Idioma.msg(r));
+            return;
+        }
+        avisar(Idioma.tr("Escrevi no código a ação sobre %1.").arg(variavel));
+        if (visible) recarregar();
+    }
+
+    // Formulário do + : nome e tipo da variável nova.
+    property string paginaForm: ""
+    property string tipoForm: "bool"
+
+    function abrirForm(pagina, p) {
+        menuVar.visible = false;
+        chaveNova = "";
+        tipoForm = "bool";
+        campoNomeVar.text = "";
+        formVar.px = Math.min(p.x, Math.max(0, conteudo.width - formVar.width));
+        formVar.py = p.y;
+        paginaForm = pagina;
+        campoNomeVar.forceActiveFocus();
+    }
+
+    function criarVariavel() {
+        var r = ponte.criar_variavel(paginaForm, campoNomeVar.text.trim(), tipoForm);
+        if (r.indexOf("ok|") !== 0) {
+            avisar(Idioma.msg(r));
+            return;
+        }
+        avisar(Idioma.tr("Variável %1 criada na página %2.").arg(r.slice(3)).arg(paginaForm));
+        paginaForm = "";
+        if (visible) recarregar();
+    }
+
+    function ligar(chave, pagina) {
+        var r = ponte.ligar_pagina(chave, "clicked", pagina);
+        if (r.indexOf("ok|") !== 0) {
+            avisar(Idioma.msg(r));
+            return;
+        }
+        avisar(Idioma.tr("Escrevi no código: navegar para %1 (pageStack.push).").arg(pagina));
+        if (visible) recarregar();
+    }
+
+    function novaPagina() {
+        var chave = chaveNova;
+        chaveNova = "";
+        var r = ponte.nova_pagina_ligada(chave, "clicked");
+        if (r.indexOf("ok|") !== 0) {
+            avisar(Idioma.msg(r));
+            return;
+        }
+        avisar(Idioma.tr("Página %1 criada e ligada ao botão.").arg(r.slice(3)));
+        if (visible) recarregar();
+    }
+
+    // Tira a navegação da seta (o rótulo é `id · onSinal`).
+    function desligar(seta) {
+        var partes = seta.texto.split(" · ");
+        var sinal = partes.length > 1 ? partes[partes.length - 1] : "onClicked";
+        var r = ponte.desligar_pagina(seta.chave, sinal, seta.para);
+        if (r.indexOf("ok|") !== 0) {
+            avisar(Idioma.msg(r));
+            return;
+        }
+        avisar(Idioma.tr("Tirei a navegação para %1 do código.").arg(seta.para));
+        if (visible) recarregar();
+    }
+
+    // Peças clicáveis da miniatura carregada, com a alça no meio da borda direita.
+    function coletarAlcas(item, relativoA, saida) {
+        if (!item) return;
+        var nome = item.objectName;
+        if (nome && nome.indexOf("us:") === 0 && item.width > 0 && item.height > 0) {
+            var d = ponte.descrever(nome).split(" · ");
+            if (clicaveis.indexOf(d[1]) >= 0) {
+                var p = item.mapToItem(relativoA, item.width, item.height / 2);
+                saida.push({ chave: nome, x: p.x, y: p.y, tipo: d[1] });
+            }
+        }
+        var filhos = item.children;
+        for (var i = 0; i < filhos.length; i++) coletarAlcas(filhos[i], relativoA, saida);
+    }
+
     function recarregar() {
         if (!ponte) return;
         // Semeia as posições salvas (M21.1); sem salvo, vale a fila.
@@ -112,6 +323,7 @@ Item {
         var ns = [];
         var ss = [];
         var als = [];
+        var vs = {};
         var linhas = bruto.split("\n");
         for (var i = 0; i < linhas.length; i++) {
             if (linhas[i] === "") continue;
@@ -123,13 +335,17 @@ Item {
                 } catch (e) {
                     mini = "";
                 }
-                ns.push({ nome: p[1], inicial: p[2] === "1", itens: p[3], voltar: p[4] === "1", mini: mini });
+                ns.push({ nome: p[1], inicial: p[2] === "1", itens: p[3], voltar: p[4] === "1", mini: mini, vars: [] });
             } else if (p[0] === "seta") {
                 ss.push({ de: p[1], para: p[2], texto: p[3], chave: p[4] });
             } else if (p[0] === "alerta") {
                 als.push({ tipo: p[1], texto: p[2] });
+            } else if (p[0] === "var") {
+                if (!(p[1] in vs)) vs[p[1]] = [];
+                vs[p[1]].push({ nome: p[2], tipo: p[3], inicial: p[4] });
             }
         }
+        for (var v = 0; v < ns.length; v++) ns[v].vars = ns[v].nome in vs ? vs[ns[v].nome] : [];
         // Só desenha seta entre caixas existentes (quebrada fica no alerta).
         var idx = {};
         for (var a = 0; a < ns.length; a++) idx[ns[a].nome] = a;
@@ -173,6 +389,7 @@ Item {
 
         Item {
             id: conteudo
+            objectName: "conteudo"
             width: larguraConteudo()
             height: alturaConteudo()
 
@@ -219,6 +436,7 @@ Item {
                     property string nomeNo: modelData.nome
                     property int indiceNo: index
                     property bool quebrou: false
+                    property var alcas: []
                     x: noX(nomeNo, indiceNo)
                     y: noY(nomeNo, indiceNo)
                     width: largNo
@@ -271,12 +489,24 @@ Item {
                             color: miniatura.theme.palette.normal.background
                         }
                         Loader {
+                            id: carrega
                             anchors.fill: parent
                             active: modelData.mini !== "" && modelData.mini.indexOf("erro: ") !== 0
                             asynchronous: true
                             source: active ? modelData.mini : ""
                             onStatusChanged: {
                                 if (status === Loader.Error) no.quebrou = true;
+                                if (status === Loader.Ready) achaAlcas.restart();
+                            }
+                        }
+                        // As posições só assentam depois do primeiro layout.
+                        Timer {
+                            id: achaAlcas
+                            interval: 350
+                            onTriggered: {
+                                var saida = [];
+                                mapa.coletarAlcas(carrega.item, miniatura, saida);
+                                no.alcas = saida;
                             }
                         }
                         Rectangle {
@@ -294,6 +524,31 @@ Item {
                             anchors.fill: parent
                             onClicked: mapa.abrirPagina(nomeNo)
                         }
+                        // Alça de cada peça clicável: puxar até uma página liga os dois.
+                        Repeater {
+                            model: no.alcas
+                            delegate: Rectangle {
+                                objectName: "alca:" + modelData.chave
+                                readonly property bool ligada: mapa.temSeta(modelData.chave)
+                                x: modelData.x - width / 2
+                                y: modelData.y - height / 2
+                                width: 14
+                                height: 14
+                                radius: 7
+                                color: ligada ? estilo.acento : estilo.cartao
+                                border.color: estilo.acento
+                                border.width: 2
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.margins: -5
+                                    preventStealing: true
+                                    cursorShape: Qt.CrossCursor
+                                    onPressed: mapa.iniciarArrasto(modelData.chave, mapToItem(conteudo, mouse.x, mouse.y), modelData.tipo)
+                                    onPositionChanged: if (pressed) mapa.moverArrasto(mapToItem(conteudo, mouse.x, mouse.y))
+                                    onReleased: mapa.soltarArrasto(mapToItem(conteudo, mouse.x, mouse.y))
+                                }
+                            }
+                        }
                     }
                     Text {
                         y: altTitulo + altMini
@@ -304,6 +559,56 @@ Item {
                         text: Idioma.tr("%1 itens").arg(modelData.itens) + (modelData.voltar ? " · ↩" : "")
                         color: estilo.textoSecundario
                         font.pointSize: estilo.tamanhoMiudo
+                    }
+                    // Variáveis da página: soltar a alça de uma peça aqui liga os dois.
+                    Flow {
+                        y: altTitulo + altMini + altPe
+                        x: 6
+                        width: parent.width - 12
+                        height: altVars
+                        spacing: 4
+                        clip: true
+                        Rectangle {
+                            objectName: "novaVariavel:" + nomeNo
+                            width: 22
+                            height: 20
+                            radius: 10
+                            color: estilo.cartao
+                            border.color: estilo.acento
+                            Text {
+                                anchors.centerIn: parent
+                                text: "+"
+                                color: estilo.acento
+                                font.bold: true
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: mapa.abrirForm(nomeNo, mapToItem(conteudo, mouse.x, mouse.y))
+                            }
+                        }
+                        Repeater {
+                            model: modelData.vars
+                            delegate: Rectangle {
+                                objectName: "chip:" + nomeNo + ":" + modelData.nome
+                                property string pagina: nomeNo
+                                property string nomeVar: modelData.nome
+                                property string tipoVar: modelData.tipo
+                                width: Math.min(rotuloChip.implicitWidth + 12, 160)
+                                height: 20
+                                radius: 4
+                                color: estilo.cartao
+                                border.color: estilo.linha
+                                Text {
+                                    id: rotuloChip
+                                    anchors.centerIn: parent
+                                    width: parent.width - 8
+                                    elide: Text.ElideRight
+                                    text: modelData.nome + " · " + modelData.tipo
+                                    color: estilo.texto
+                                    font.pointSize: estilo.tamanhoMiudo
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -325,6 +630,230 @@ Item {
                         print("MAPA: seleciona " + modelData.chave);
                         if (janela) janela.modo = "canvas";
                         camada.selecionar(modelData.chave);
+                    }
+                    // Tira a navegação do código.
+                    Rectangle {
+                        objectName: "tirarSeta:" + modelData.chave + ":" + modelData.para
+                        x: parent.width + 2
+                        width: 24
+                        height: 24
+                        radius: 12
+                        color: estilo.cartao
+                        border.color: estilo.estadoCritico
+                        Text {
+                            anchors.centerIn: parent
+                            text: "×"
+                            color: estilo.estadoCritico
+                            font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: mapa.desligar(modelData)
+                        }
+                    }
+                }
+            }
+
+            // Linha que acompanha o mouse enquanto se puxa a alça.
+            Canvas {
+                id: previa
+                anchors.fill: parent
+                enabled: false
+                onPaint: {
+                    var ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+                    if (!mapa.arrasto) return;
+                    ctx.strokeStyle = estilo.acento;
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([6, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(mapa.arrasto.x0, mapa.arrasto.y0);
+                    ctx.lineTo(mapa.arrasto.x, mapa.arrasto.y);
+                    ctx.stroke();
+                }
+            }
+
+            // Soltou no vazio: oferece criar a página.
+            Rectangle {
+                id: menuNovo
+                objectName: "menuNovaPagina"
+                property real px: 0
+                property real py: 0
+                visible: mapa.chaveNova !== ""
+                x: px
+                y: py
+                width: 190
+                height: 62
+                radius: 6
+                color: estilo.cartao
+                border.color: estilo.acento
+                Column {
+                    anchors.fill: parent
+                    Item {
+                        width: parent.width
+                        height: 31
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: 10
+                            text: Idioma.tr("Nova página aqui")
+                            color: estilo.texto
+                        }
+                        MouseArea {
+                            objectName: "novaPaginaAqui"
+                            anchors.fill: parent
+                            onClicked: mapa.novaPagina()
+                        }
+                    }
+                    Item {
+                        width: parent.width
+                        height: 31
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: 10
+                            text: Idioma.tr("Cancelar")
+                            color: estilo.textoSecundario
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: mapa.chaveNova = ""
+                        }
+                    }
+                }
+            }
+
+            // Soltou a alça num chip: as ações possíveis.
+            Rectangle {
+                id: menuVar
+                objectName: "menuAcoesVariavel"
+                property string chave: ""
+                property string variavel: ""
+                property var acoes: []
+                property real px: 0
+                property real py: 0
+                visible: false
+                x: px
+                y: py
+                width: 210
+                height: acoes.length * 31
+                radius: 6
+                color: estilo.cartao
+                border.color: estilo.acento
+                Column {
+                    anchors.fill: parent
+                    Repeater {
+                        model: menuVar.acoes
+                        delegate: Item {
+                            width: parent.width
+                            height: 31
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: 10
+                                text: modelData.texto
+                                color: estilo.texto
+                            }
+                            MouseArea {
+                                objectName: "acaoVariavel:" + modelData.acao
+                                anchors.fill: parent
+                                onClicked: mapa.aplicarAcao(modelData.acao)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Criar variável (o + do nó).
+            Rectangle {
+                id: formVar
+                objectName: "formVariavel"
+                property real px: 0
+                property real py: 0
+                visible: mapa.paginaForm !== ""
+                x: px
+                y: py
+                width: 230
+                height: 96
+                radius: 6
+                color: estilo.cartao
+                border.color: estilo.acento
+                Column {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 6
+                    Text {
+                        text: Idioma.tr("Nova variável em %1").arg(mapa.paginaForm)
+                        color: estilo.texto
+                        font.bold: true
+                    }
+                    Rectangle {
+                        width: parent.width
+                        height: 24
+                        color: estilo.campo
+                        border.color: estilo.linha
+                        TextInput {
+                            id: campoNomeVar
+                            objectName: "campoNomeVariavel"
+                            anchors.fill: parent
+                            anchors.margins: 4
+                            color: estilo.texto
+                            onAccepted: mapa.criarVariavel()
+                        }
+                    }
+                    Row {
+                        spacing: 4
+                        Repeater {
+                            model: ["bool", "int", "real", "string"]
+                            delegate: Rectangle {
+                                objectName: "tipoVariavel:" + modelData
+                                width: 44
+                                height: 20
+                                radius: 4
+                                color: mapa.tipoForm === modelData ? estilo.selecao : estilo.cartao
+                                border.color: mapa.tipoForm === modelData ? estilo.acento : estilo.linha
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData
+                                    color: estilo.texto
+                                    font.pointSize: estilo.tamanhoMiudo
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: mapa.tipoForm = modelData
+                                }
+                            }
+                        }
+                        Rectangle {
+                            objectName: "criarVariavel"
+                            width: 24
+                            height: 20
+                            radius: 4
+                            color: estilo.acento
+                            Text {
+                                anchors.centerIn: parent
+                                text: "✓"
+                                color: estilo.textoForte
+                                font.bold: true
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: mapa.criarVariavel()
+                            }
+                        }
+                        Rectangle {
+                            width: 24
+                            height: 20
+                            radius: 4
+                            color: estilo.cartao
+                            border.color: estilo.linha
+                            Text {
+                                anchors.centerIn: parent
+                                text: "×"
+                                color: estilo.textoSecundario
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: mapa.paginaForm = ""
+                            }
+                        }
                     }
                 }
             }

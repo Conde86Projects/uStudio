@@ -13,7 +13,7 @@ use std::sync::{Mutex, OnceLock};
 use crate::sessao::SessaoEdicao;
 
 use ustudio_core::qml_source::{
-    instrumentar, marcavel, parse, rotulo, ItemInstrumentado, QmlDocument,
+    instrumentar_com_dica, marcavel, parse, rotulo, ItemInstrumentado, QmlDocument,
 };
 
 /// Base do staging versionado (`v1`, `v2`, …).
@@ -941,8 +941,8 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<u64, String> {
             .into_owned();
         let na_chave = if dono.get(&nome) == Some(&caminho) { nome.as_str() } else { relativo.as_str() };
         let doc = parse(caminho, &texto).map_err(|e| format!("parse {nome}: {e}"))?;
-        let inst =
-            instrumentar(&doc, na_chave).map_err(|e| format!("instrumentar {nome}: {e}"))?;
+        let inst = instrumentar_com_dica(&doc, na_chave, Some(&crate::localidade::tr("solte aqui")))
+            .map_err(|e| format!("instrumentar {nome}: {e}"))?;
         std::fs::write(caminho, &inst.texto).map_err(|e| format!("gravar {nome}: {e}"))?;
         for item in inst.itens {
             if mapa.contains_key(&item.chave) {
@@ -1708,7 +1708,7 @@ fn regra_de_pai(componente: &str, tipo_pai: &str) -> Result<(), String> {
         return Err("BottomEdge só entra em Page: solte na página".to_string());
     }
     if matches!(componente, "Dialog" | "Popover")
-        && matches!(tipo_pai, "Column" | "Row" | "Grid" | "Flow")
+        && (matches!(tipo_pai, "Column" | "Row" | "Grid" | "Flow") || painel::LAYOUTS.contains(&tipo_pai))
     {
         return Err(format!("{componente} não entra em {tipo_pai}: solte na página"));
     }
@@ -1785,14 +1785,18 @@ mod dados;
 mod midia;
 mod paginas;
 mod painel;
+mod rotas;
 mod tema;
+mod variaveis;
 
 pub use codigo::*;
 pub use dados::*;
 pub use midia::*;
 pub use paginas::*;
 pub use painel::*;
+pub use rotas::*;
 pub use tema::*;
+pub use variaveis::*;
 pub(crate) use geradores::*;
 
 /// Valida o vínculo tipográfico (M34.2, D1/D4: só id e caminho
@@ -1982,6 +1986,10 @@ pub fn definir_em(
             | "anchors.bottomMargin"
     ) {
         "medida".to_string()
+    } else if matches!(nome, "Layout.fillWidth" | "Layout.fillHeight") {
+        "bool".to_string()
+    } else if nome == "Layout.alignment" {
+        "nome".to_string()
     } else {
         // Propriedade própria de componente do projeto: o tipo declarado
         // manda na formatação (o catálogo não conhece o nome).
@@ -3044,6 +3052,12 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
     }
     for alerta in &mapa.alertas {
         linhas.push(format!("alerta|{}|{}", alerta.tipo, alerta.detalhe));
+    }
+    // Variáveis da página (`property bool x: false` na raiz), como chips no mapa.
+    for (pagina, doc) in &paginas {
+        for d in doc.declaracoes.iter().filter(|d| matches!(d.tipo.as_str(), "bool" | "int" | "real" | "string")) {
+            linhas.push(format!("var|{pagina}|{}|{}|{}", d.nome, d.tipo, d.padrao.replace('|', "/")));
+        }
     }
     Ok(linhas.join("\n"))
 }

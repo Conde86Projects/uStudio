@@ -595,12 +595,13 @@ mod testes {
     /// Magnetometer e Compass; M55.1 soma Gyroscope; M56.1 soma
     /// SmsModel e VoiceCallManager; M57.1 soma Battery e
     /// ThermalMonitor; M58.1 soma StorageInfo e StoragePeer;
-    /// M59.1 soma MultiWindow e ConvergenceHook).
+    /// M59.1 soma MultiWindow e ConvergenceHook; 0.3.0 soma ColumnLayout e
+    /// RowLayout).
     #[test]
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 48, "componentes: {todos:?}");
+        assert_eq!(todos.len(), 50, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()

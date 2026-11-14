@@ -129,10 +129,26 @@ Rectangle {
     }
     function confirmarPedido() {
         var r;
+        if (pedido === "foto" || pedido === "voltar") {
+            // Foto e voltar demoram (o `savevm` grava a RAM inteira): vão para o fundo.
+            var rotulo = pedido === "foto" ? campoFoto.text.trim() : fotoEscolhida;
+            r = ponte.operar(pedido, pedidoNome, rotulo);
+            if (r === "ocupado") {
+                erroPedido = Idioma.tr("já há uma operação em andamento: espere terminar");
+                return;
+            }
+            if (r !== "ok") {
+                erroPedido = r;
+                return;
+            }
+            pedindo.visible = false;
+            camada.mensagem = pedido === "foto" ? Idioma.tr("salvando a foto…") : Idioma.tr("voltando à foto…");
+            operacoes[pedido] = { nome: pedidoNome, rotulo: rotulo };
+            receberOperacoes();
+            return;
+        }
         if (pedido === "restaurar" || pedido === "apagar") r = ponte[pedido](pedidoNome);
-        else if (pedido === "recursos") r = ponte.menu("recursos", pedidoNome, campoRam.text + "|" + campoCpus.text);
-        else if (pedido === "foto") r = ponte.menu("foto", pedidoNome, campoFoto.text.trim());
-        else r = ponte.menu("voltar", pedidoNome, fotoEscolhida);
+        else r = ponte.menu("recursos", pedidoNome, campoRam.text + "|" + campoCpus.text);
         print("DISPOSITIVO: " + pedido + " " + r);
         if (r.indexOf("erro: ") === 0 || r.indexOf("erro ") === 0) {
             erroPedido = r;
@@ -140,8 +156,6 @@ Rectangle {
         }
         pedindo.visible = false;
         camada.mensagem = ({ recursos: Idioma.tr("Recursos de %1 trocados (valem no próximo ligar).").arg(pedidoNome),
-                             foto: Idioma.tr("Foto salva em %1.").arg(pedidoNome),
-                             voltar: Idioma.tr("%1 volta à foto %2 no próximo ligar.").arg(pedidoNome).arg(fotoEscolhida),
                              restaurar: Idioma.tr("%1 restaurado de fábrica.").arg(pedidoNome),
                              apagar: Idioma.tr("%1 apagado.").arg(pedidoNome) })[pedido];
         atualizar();
@@ -153,7 +167,7 @@ Rectangle {
     property var operacoes: ({})
 
     function operar(qual, nome) {
-        var r = ponte.operar(qual, nome);
+        var r = ponte.operar(qual, nome, "");
         if (r === "ocupado") {
             erro = Idioma.tr("já há uma operação em andamento: espere terminar");
             return;
@@ -164,7 +178,7 @@ Rectangle {
         }
         erro = "";
         camada.mensagem = qual === "ligar" ? Idioma.tr("ligando…") : Idioma.tr("desligando…");
-        operacoes[qual] = true;
+        operacoes[qual] = { nome: nome, rotulo: "" };
         receberOperacoes();
     }
 
@@ -174,13 +188,16 @@ Rectangle {
             if (r === "") {
                 continue;
             }
+            var contexto = operacoes[qual];
             delete operacoes[qual];
             print("DISPOSITIVO: " + r);
             if (r.indexOf("erro: ") === 0) {
                 erro = r;
             } else {
                 erro = "";
-                camada.mensagem = r;
+                camada.mensagem = qual === "foto" ? Idioma.tr("Foto salva em %1.").arg(contexto.nome)
+                    : qual === "voltar" ? Idioma.tr("%1 volta à foto %2 no próximo ligar.").arg(contexto.nome).arg(contexto.rotulo)
+                    : r;
             }
             atualizar();
         }

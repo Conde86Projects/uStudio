@@ -169,6 +169,44 @@ pub(super) fn duplicar_arquivo_em(estado: &mut EstadoCanvas, pasta: &str, nome: 
     Ok(copia)
 }
 
+/// Reescreve vários arquivos e depois roda `depois` (o `rename` do arquivo),
+/// tudo ou nada: o texto novo de cada um é conferido antes de gravar qualquer
+/// um, e se algo falhar no meio (ou o `depois` falhar) o que já foi gravado é
+/// desfeito, sem deixar referência apontando para o nome que não existe.
+pub(super) fn trocar_e_depois(
+    estado: &mut EstadoCanvas,
+    trocas: &[(PathBuf, String)],
+    depois: impl FnOnce(&mut EstadoCanvas) -> Result<(), String>,
+) -> Result<(), String> {
+    for (caminho, novo) in trocas {
+        ustudio_core::qml_source::parse(caminho, novo)
+            .map_err(|e| format!("{}: {e}", caminho.display()))?;
+    }
+    let mut feitas = 0;
+    let mut falha = None;
+    for (caminho, novo) in trocas {
+        match estado.sessao.substituir(caminho, novo) {
+            Ok(_) => feitas += 1,
+            Err(e) => {
+                falha = Some(e.to_string());
+                break;
+            }
+        }
+    }
+    if falha.is_none() {
+        falha = depois(estado).err();
+    }
+    match falha {
+        None => Ok(()),
+        Some(e) => {
+            for _ in 0..feitas {
+                let _ = estado.sessao.desfazer();
+            }
+            Err(e)
+        }
+    }
+}
+
 /// Renomeia o componente e cada uso dele (`Antigo {` vira `Novo {` nas
 /// páginas e nos outros componentes). Fora do desfazer, como renomear página.
 pub fn renomear_componente_em(
@@ -190,6 +228,7 @@ pub fn renomear_componente_em(
     nome_sem_uso(estado, &para)?;
     let tipo_de = de.trim_end_matches(".qml");
     let tipo_para = para.trim_end_matches(".qml");
+    let mut trocas: Vec<(PathBuf, String)> = Vec::new();
     for pasta in ["pages", "components"] {
         let mut nomes: Vec<String> = std::fs::read_dir(estado.origem.join(pasta))
             .map(|d| d.filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().to_string())).collect())
@@ -214,16 +253,16 @@ pub fn renomear_componente_em(
                 }
             }
             if trocou {
-                estado
-                    .sessao
-                    .substituir(&caminho, &saida)
-                    .map_err(|e| e.to_string())?;
+                trocas.push((caminho, saida));
             }
         }
     }
     let destino = dir.join(&para);
-    std::fs::rename(&origem, &destino).map_err(|e| format!("renomear: {e}"))?;
-    estado.sessao.renomear(&origem, &destino);
+    trocar_e_depois(estado, &trocas, |estado| {
+        std::fs::rename(&origem, &destino).map_err(|e| format!("renomear: {e}"))?;
+        estado.sessao.renomear(&origem, &destino);
+        Ok(())
+    })?;
     if estado.pagina == format!("qml/components/{de}") {
         estado.pagina = format!("qml/components/{para}");
     }
@@ -555,6 +594,7 @@ pub fn renomear_em(
     let alvo_para = format!("\"{para}\"");
     let mut paginas: Vec<String> = projeto.paginas.clone();
     paginas.sort();
+    let mut trocas: Vec<(PathBuf, String)> = Vec::new();
     for pagina in &paginas {
         let caminho = pasta.join(pagina);
         let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
@@ -569,14 +609,14 @@ pub fn renomear_em(
             }
         }
         if trocou {
-            estado
-                .sessao
-                .substituir(&caminho, &novo)
-                .map_err(|e| e.to_string())?;
+            trocas.push((caminho, novo));
         }
     }
-    std::fs::rename(&origem, &destino).map_err(|e| format!("renomear: {e}"))?;
-    estado.sessao.renomear(&origem, &destino);
+    trocar_e_depois(estado, &trocas, |estado| {
+        std::fs::rename(&origem, &destino).map_err(|e| format!("renomear: {e}"))?;
+        estado.sessao.renomear(&origem, &destino);
+        Ok(())
+    })?;
     if projeto.home.as_deref() == Some(de.as_str()) {
         crate::projeto::marcar_inicial(&raiz, &para).map_err(|e| format!("inicial: {e}"))?;
     }

@@ -15,3 +15,7 @@ poc/emulator/capturas/*.png
 /dist/
 /packaging/deb/estagio/
 poc/canvas/sample/build/
+
+# Snap: o rascunho mora em packaging/snap; a cópia em snap/ e o .snap são gerados
+/snap/
+*.snap

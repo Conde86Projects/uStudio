@@ -4,7 +4,7 @@
 
 Estúdio de apps para Ubuntu Touch: Designer visual que edita o QML de
 verdade, emulador com o Lomiri numa VM e console de comandos e logs.
-Spec em [doc/README.md](doc/README.md), plano do M0 em [tasks/plan.md](tasks/plan.md).
+Spec em [doc/README.md](doc/README.md), plano da 0.3.0 em [tasks/plano-0.3.0.md](tasks/plano-0.3.0.md).
 
 Repositórios: `github.com/Conde86Projects/uStudio` (origem, **privado**) e
 `gitlab.com/Conde86Projects/ustudio` (espelho, **público**).

@@ -1,0 +1,74 @@
+# RASCUNHO, ainda não construído (o snapcraft não está instalado na máquina
+# de desenvolvimento). Plano e decisões: tasks/plano-0.3.0.md §5.
+# Construir: `snapcraft` na raiz do repositório (precisa de LXD).
+# Instalar para teste: sudo snap install --dangerous --classic ustudio_*.snap
+name: ustudio
+title: uStudio
+base: core24
+version: '0.3.0'
+summary: Estúdio de apps para Ubuntu Touch
+description: |
+  Designer visual que edita o QML de verdade, emulador com o Lomiri numa VM
+  e console de comandos e logs. Precisa do computador do usuário (KVM, QEMU,
+  Docker e clickable), por isso usa confinamento classic.
+grade: devel
+confinement: classic
+platforms:
+  amd64:
+    build-on: [amd64]
+    build-for: [amd64]
+
+apps:
+  ustudio-app:
+    command: usr/bin/ustudio-app
+    desktop: meta/gui/ustudio-app.desktop
+    environment:
+      LD_LIBRARY_PATH: $SNAP/usr/lib/x86_64-linux-gnu:$SNAP/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH
+      QML2_IMPORT_PATH: $SNAP/usr/lib/x86_64-linux-gnu/qt5/qml
+      QT_PLUGIN_PATH: $SNAP/usr/lib/x86_64-linux-gnu/qt5/plugins
+  ustudio:
+    command: usr/bin/ustudio
+
+parts:
+  ustudio:
+    plugin: rust
+    source: .
+    rust-channel: stable
+    rust-path: [crates/ustudio-app, crates/ustudio-cli]
+    # O plugin instala em bin/; o programa acha o catálogo em <prefixo>/share
+    # ao lado do bin/, então tudo vai para usr/ (como no .deb).
+    organize:
+      bin: usr/bin
+    build-packages:
+      - build-essential
+      - pkg-config
+      - qtbase5-dev
+      - qtdeclarative5-dev
+    stage-packages:
+      - libqt5core5t64
+      - libqt5gui5t64
+      - libqt5qml5
+      - libqt5quick5
+      - libqt5network5t64
+      - qml-module-lomiri-components
+      - qml-module-qtquick2
+      - qml-module-qtquick-controls2
+      - qml-module-qtquick-layouts
+      - qml-module-qtquick-window2
+      - libgl1
+      - libgl1-mesa-dri
+
+  dados:
+    plugin: dump
+    source: .
+    organize:
+      catalog: usr/share/ustudio/catalog
+      packaging/deb/usr/share/applications/ustudio-app.desktop: meta/gui/ustudio-app.desktop
+      packaging/deb/usr/share/icons/hicolor/scalable/apps/ustudio-app.svg: meta/gui/ustudio-app.svg
+    stage:
+      - usr/share/ustudio/catalog
+      - meta/gui
+    override-prime: |
+      craftctl default
+      # O ícone no snap fica em meta/gui, não no tema do sistema.
+      sed -i 's|^Icon=.*|Icon=${SNAP}/meta/gui/ustudio-app.svg|' meta/gui/ustudio-app.desktop

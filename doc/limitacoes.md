@@ -60,3 +60,13 @@ A moldura do canvas mostra a proporção e o tamanho da tela do aparelho,
 mas não o recorte da câmera (notch). Os perfis só levam medidas
 conferidas, e as do recorte ainda não foram medidas
 ([dispositivos.md](dispositivos.md)).
+
+## Sem proporção entre filhos (`flex`) na Coluna e Linha flexíveis
+
+**O que acontece.** O Qt 5.15 do Lomiri não tem fator de proporção nos
+`ColumnLayout`/`RowLayout` (o `Layout.horizontalStretchFactor` só chegou no
+Qt 6.5). Um filho pode **Expandir** (`Layout.fillWidth`/`fillHeight`) ou ter
+tamanho fixo, mas não "ocupar 2 partes" enquanto o vizinho ocupa 1.
+
+**O que fazer.** Dois filhos expandidos dividem o espaço por igual. Para
+outras proporções, dê a um deles `Layout.preferredWidth` no código.

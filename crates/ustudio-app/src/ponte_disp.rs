@@ -73,13 +73,13 @@ pub mod ponte_disp {
         #[qinvokable]
         fn instalar_estado(self: Pin<&mut Self>) -> QString;
 
-        /// Liga ou desliga em segundo plano (`tipo`: `ligar` ou `parar`).
-        /// Devolve `"ok"`, `"ocupado"` ou `"erro: …"`; a resposta sai em
-        /// `operar_resultado`.
+        /// Operação lenta em segundo plano (`tipo`: `ligar`, `parar`, `foto` ou
+        /// `voltar`; `valor` é o rótulo da foto). Devolve `"ok"`, `"ocupado"` ou
+        /// `"erro: …"`; a resposta sai em `operar_resultado`.
         #[qinvokable]
-        fn operar(self: Pin<&mut Self>, tipo: QString, nome: QString) -> QString;
+        fn operar(self: Pin<&mut Self>, tipo: QString, nome: QString, valor: QString) -> QString;
 
-        /// Resposta do `operar` (`"ok|Ligando"`, `"ok|Desligado"` ou
+        /// Resposta do `operar` (`"ok|Ligando"`, `"ok|Desligado"`, `"ok|rótulo"` ou
         /// `"erro: …"`, uma vez só); `""` enquanto roda.
         #[qinvokable]
         fn operar_resultado(self: Pin<&mut Self>, tipo: QString) -> QString;

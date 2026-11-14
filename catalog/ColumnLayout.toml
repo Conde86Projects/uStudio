@@ -1,0 +1,22 @@
+type = "ColumnLayout"
+label = "Coluna flexível"
+group = "Layout"
+descricao = "Empilha os filhos de cima para baixo e deixa cada um ocupar o espaço que sobra (Expandir), como a Coluna do FlutterFlow."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-layouts-columnlayout.html"
+aceita_filhos = true
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+import = "import QtQuick.Layouts 1.15"
+insert = '''
+ColumnLayout {
+    id: ${id}
+    spacing: units.gu(2)
+}
+'''
+
+[[propriedades]]
+nome = "spacing"
+rotulo = "Espaçamento"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "5"

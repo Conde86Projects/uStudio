@@ -16,7 +16,7 @@ numa sessão gráfica normal: o Lomiri desenha as peças com OpenGL (veja
 **Pelo pacote `.deb`** (o jeito mais fácil):
 
 ```bash
-sudo apt install ./ustudio_0.2.6_amd64.deb
+sudo apt install ./ustudio_0.3.0_amd64.deb
 ```
 
 O `apt` instala junto o que falta (Qt 5 e o Lomiri). Depois, abra
@@ -84,7 +84,7 @@ session: Lomiri draws its components with OpenGL only (see
 [known limitations](limitacoes.md), in Portuguese).
 
 ```bash
-sudo apt install ./ustudio_0.2.6_amd64.deb
+sudo apt install ./ustudio_0.3.0_amd64.deb
 ```
 
 `apt` pulls in Qt 5 and Lomiri. Then open **uStudio** from the app menu,

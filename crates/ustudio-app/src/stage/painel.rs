@@ -77,6 +77,48 @@ pub(super) const LINHAS_COMUNS: &[(&str, &str, &str, &str, &str, &str)] = &[
     ("clip", "Cortar o que sai", "bool", "Avançado", "interruptor", "false"),
 ];
 
+/// Contêineres do `QtQuick.Layouts`: eles posicionam e dimensionam os filhos.
+pub(super) const LAYOUTS: &[&str] = &["ColumnLayout", "RowLayout", "GridLayout"];
+
+/// Linhas `Layout.*` do filho de um Layout: Expandir na largura e na altura
+/// (o `Expanded` do Flutter) e, em Coluna ou Linha, Alinhar no eixo cruzado.
+/// O Qt 5.15 não tem fator de proporção (`flex`): só expandir ou fixo.
+fn linhas_de_layout(pai: &str) -> Vec<PropriedadePainel> {
+    let linha = |nome: &str, rotulo: &str, tipo: &str, controle: &str, opcoes: &[&str]| PropriedadePainel {
+        nome: nome.to_string(),
+        rotulo: rotulo.to_string(),
+        tipo: tipo.to_string(),
+        secao: "Layout".to_string(),
+        controle: controle.to_string(),
+        opcoes: opcoes.iter().map(|o| (*o).to_string()).collect(),
+        padrao: if controle == "interruptor" { "false".to_string() } else { String::new() },
+        forma: String::new(),
+        atual: String::new(),
+    };
+    let mut linhas = vec![
+        linha("Layout.fillWidth", "Expandir na largura", "bool", "interruptor", &[]),
+        linha("Layout.fillHeight", "Expandir na altura", "bool", "interruptor", &[]),
+    ];
+    match pai {
+        "ColumnLayout" => linhas.push(linha(
+            "Layout.alignment",
+            "Alinhar",
+            "nome",
+            "lista",
+            &["Qt.AlignLeft", "Qt.AlignHCenter", "Qt.AlignRight"],
+        )),
+        "RowLayout" => linhas.push(linha(
+            "Layout.alignment",
+            "Alinhar",
+            "nome",
+            "lista",
+            &["Qt.AlignTop", "Qt.AlignVCenter", "Qt.AlignBottom"],
+        )),
+        _ => {}
+    }
+    linhas
+}
+
 /// Âncoras que a Posição no pai controla.
 pub(super) const ANCORAS: &[&str] = &[
     "anchors.fill",
@@ -233,6 +275,14 @@ pub(super) fn painel_do_objeto(
             forma: String::new(),
             atual: String::new(),
         });
+    }
+    // Filho de Coluna/Linha flexível (QtQuick.Layouts): Expandir e Alinhar
+    // (`Layout.*`, que só valem dentro de um Layout).
+    if visual {
+        let pai = pai_de(doc, obj).map(|p| doc.objeto(p).type_name.as_str()).unwrap_or("");
+        if LAYOUTS.contains(&pai) {
+            linhas.extend(linhas_de_layout(pai));
+        }
     }
     let posto = |secao: &str| {
         ORDEM_SECOES
@@ -604,7 +654,7 @@ pub(super) fn posicao_atual(props: &[(String, &ustudio_core::qml_source::Propert
         return ("centro".to_string(), "meio".to_string());
     }
     if tem("anchors.fill") {
-        return ("preencher".to_string(), String::new());
+        return ("preencher".to_string(), "preencher".to_string());
     }
     let h = if tem("anchors.left") && tem("anchors.right") {
         "preencher"
@@ -617,7 +667,9 @@ pub(super) fn posicao_atual(props: &[(String, &ustudio_core::qml_source::Propert
     } else {
         ""
     };
-    let v = if tem("anchors.top") {
+    let v = if tem("anchors.top") && tem("anchors.bottom") {
+        "preencher"
+    } else if tem("anchors.top") {
         "topo"
     } else if tem("anchors.verticalCenter") {
         "meio"
@@ -634,10 +686,11 @@ pub(super) fn posicao_atual(props: &[(String, &ustudio_core::qml_source::Propert
 pub(super) fn eixos_validos(doc: &QmlDocument, obj: usize) -> Vec<String> {
     let pai = pai_de(doc, obj).map(|p| doc.objeto(p).type_name.as_str()).unwrap_or("");
     let mut eixos = Vec::new();
-    if !matches!(pai, "Row" | "Grid" | "Flow") {
+    // Coluna, Linha e Grade flexíveis posicionam os dois eixos.
+    if !matches!(pai, "Row" | "Grid" | "Flow") && !LAYOUTS.contains(&pai) {
         eixos.push("h".to_string());
     }
-    if !matches!(pai, "Column" | "Grid" | "Flow") {
+    if !matches!(pai, "Column" | "Grid" | "Flow") && !LAYOUTS.contains(&pai) {
         eixos.push("v".to_string());
     }
     eixos
@@ -696,7 +749,7 @@ pub(super) fn validar_amarracao(
 }
 
 /// Edições da Posição no pai: `h` (esquerda, centro, direita, preencher,
-/// nenhum) e `v` (topo, meio, base, nenhum); `""` mantém o eixo. Dentro
+/// nenhum) e `v` (topo, meio, base, preencher, nenhum); `""` mantém o eixo. Dentro
 /// de Column o vertical não vale; em Row, o horizontal; em Grid/Flow,
 /// nenhum (o contêiner posiciona).
 pub(super) fn ops_posicionar(
@@ -725,6 +778,8 @@ pub(super) fn ops_posicionar(
     let mut quer: Vec<(&str, &str)> = Vec::new();
     if h2 == "centro" && v2 == "meio" {
         quer.push(("anchors.centerIn", "parent"));
+    } else if h2 == "preencher" && v2 == "preencher" {
+        quer.push(("anchors.fill", "parent"));
     } else {
         match h2.as_str() {
             "esquerda" => quer.push(("anchors.left", "parent.left")),
@@ -737,6 +792,10 @@ pub(super) fn ops_posicionar(
             _ => {}
         }
         match v2.as_str() {
+            "preencher" => {
+                quer.push(("anchors.top", "parent.top"));
+                quer.push(("anchors.bottom", "parent.bottom"));
+            }
             "topo" => quer.push(("anchors.top", "parent.top")),
             "meio" => quer.push(("anchors.verticalCenter", "parent.verticalCenter")),
             "base" => quer.push(("anchors.bottom", "parent.bottom")),
