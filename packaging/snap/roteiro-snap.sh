@@ -333,7 +333,7 @@ pause "Enter para continuar"
 # ── 6 ─────────────────────────────────────────────────────────────────────
 stage "Pedir a aprovação do 'classic'"
 say "Um snap classic só vai para a Store depois que revisores humanos aprovam."
-say "O pedido é um tópico no fórum do Snapcraft (em inglês). O texto abaixo já vai"
+say "O pedido é um tópico novo na categoria classic-confinement do fórum (em inglês). O texto abaixo já vai"
 say "copiado para a área de transferência, se o seu sistema tiver wl-copy ou xclip."
 PEDIDO=$(cat <<'TXT'
 Title: Request for classic confinement: ustudio
@@ -366,7 +366,7 @@ TXT
 printf '\n%s\n\n' "$PEDIDO" | sed 's/^/    /'
 if command -v wl-copy >/dev/null 2>&1; then printf '%s' "$PEDIDO" | wl-copy && note "copiado (wl-copy)"
 elif command -v xclip >/dev/null 2>&1; then printf '%s' "$PEDIDO" | xclip -selection clipboard && note "copiado (xclip)"; fi
-open_url "https://forum.snapcraft.io/c/store-requests"
+open_url "https://forum.snapcraft.io/c/store-requests/classic-confinement/26"
 step "Entre no fórum com a mesma conta Ubuntu One, clique em 'New Topic'."
 step "Cole o título (primeira linha) e o texto, e publique."
 pause "Publicou o pedido? Enter para continuar"

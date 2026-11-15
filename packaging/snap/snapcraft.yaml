@@ -57,6 +57,7 @@ parts:
       - qml-module-qtquick-layouts
       - qml-module-qtquick-window2
       - qtwayland5
+      - libxkbcommon0
       - libgl1
       - libgl1-mesa-dri
 
@@ -77,10 +78,9 @@ parts:
       # Qt compilado para /usr: num snap classic isso aponta para o sistema do
       # usuário (plugins do Controls de outra versão). O qt.conf ao lado do
       # binário manda o Qt procurar tudo relativo ao snap.
-      # O snap só leva as bibliotecas que a base não tem. O libxkbcommon da base
-      # precisa ser achado antes do do sistema do usuário (o libxkbcommon-x11 do
-      # snap não combina com um libxkbcommon mais novo e o app trava ao abrir).
-      mkdir -p usr/lib/x86_64-linux-gnu
-      ln -sf /snap/core24/current/usr/lib/x86_64-linux-gnu/libxkbcommon.so.0 usr/lib/x86_64-linux-gnu/libxkbcommon.so.0
+      # O snap leva o libxkbcommon dentro dele (stage-packages): ele precisa
+      # ser achado antes do do sistema do usuário (o libxkbcommon-x11 do snap
+      # não combina com um libxkbcommon mais novo e o app trava ao abrir).
+      # Sem symlink externo: a Store barra link para /snap/core24.
       mkdir -p usr/bin
       printf '[Paths]\nPrefix = ..\nArchData = lib/x86_64-linux-gnu/qt5\nLibraries = lib/x86_64-linux-gnu\nPlugins = lib/x86_64-linux-gnu/qt5/plugins\nImports = lib/x86_64-linux-gnu/qt5/imports\nQml2Imports = lib/x86_64-linux-gnu/qt5/qml\n' > usr/bin/qt.conf

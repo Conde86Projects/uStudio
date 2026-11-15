@@ -31,8 +31,14 @@ Store, o registro do nome e o pedido do `classic`.
   acha o catálogo em `<prefixo>/share/ustudio/catalog`).
 - `usr/bin/qt.conf`: sem ele o Qt procura os módulos QML no `/usr/lib` do
   computador do usuário (outra versão do `QtQuick.Controls`) e o app não abre.
-- Link `usr/lib/.../libxkbcommon.so.0` para a base `core24`: sem ele o app
+- `libxkbcommon0` nos `stage-packages` (cópia real dentro do snap): sem ele o app
   carrega o `libxkbcommon` do sistema com o `libxkbcommon-x11` do snap e trava.
+  **Não** use link para `/snap/core24/...`: a Store recusa (lint
+  `external_symlinks`).
+- Pedido de `classic`: tópico novo em
+  https://forum.snapcraft.io/c/store-requests/classic-confinement/26 . Até os
+  revisores aprovarem, a Store avisa "confinement 'classic' not allowed" e nem o
+  `snapcraft release … edge` funciona (`resource-not-ready`).
 - **Não usar `enable-patchelf`**: ele corrompe o que o Mesa lê ao percorrer as
   bibliotecas carregadas (`dl_iterate_phdr`) e o app trava ao criar o OpenGL.
 - `qtwayland5` nos pacotes, para abrir em Wayland.
