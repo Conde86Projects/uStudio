@@ -1,7 +1,7 @@
-# RASCUNHO, ainda não construído (o snapcraft não está instalado na máquina
-# de desenvolvimento). Plano e decisões: tasks/plano-0.3.0.md §5.
-# Construir: `snapcraft` na raiz do repositório (precisa de LXD).
-# Instalar para teste: sudo snap install --dangerous --classic ustudio_*.snap
+# Snap do uStudio (classic, core24). Construir: copiar este arquivo para
+# snap/snapcraft.yaml e rodar `snapcraft pack` na raiz do repositório (precisa
+# de LXD). Testar: sudo snap install --dangerous --classic ustudio_*.snap e
+# bash packaging/snap/testar.sh. Como foi feito: packaging/snap/README.md.
 name: ustudio
 title: uStudio
 base: core24
