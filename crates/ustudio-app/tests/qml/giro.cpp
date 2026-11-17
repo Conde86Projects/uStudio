@@ -13,6 +13,8 @@
 static int reprovado = 0;
 static QStringList avisos;
 static void capturar(QtMsgType tipo, const QMessageLogContext &, const QString &msg) {
+    // Aviso de desempenho do Qt (quadro lento com a máquina ocupada): não é erro da cena.
+    if (msg.contains("Last frame took")) return;
     if (msg.contains("TypeError") || msg.contains("invalid context")) avisos << msg;
     if (tipo == QtWarningMsg || tipo == QtCriticalMsg || tipo == QtFatalMsg) {
         fprintf(stderr, "QML: %s\n", qPrintable(msg));

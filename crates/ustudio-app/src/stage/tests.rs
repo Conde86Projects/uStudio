@@ -3853,6 +3853,72 @@ fn navegacao_a_mao_nao_e_reescrita() {
     assert_eq!(std::fs::read_to_string(&arq).expect("lê2"), antes, "intacto");
 }
 
+/// Atalho para a pasta de cima não faz o projeto girar em círculo: a lista
+/// dos `.qml` termina e o atalho para uma pasta de fora segue valendo.
+#[test]
+fn atalho_circular_nao_trava_a_lista_de_qml() {
+    let base = std::env::temp_dir().join(format!("ustudio-ciclo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join("qml/sub")).expect("pastas");
+    std::fs::create_dir_all(base.join("fora")).expect("fora");
+    std::fs::write(base.join("qml/A.qml"), "Item {}").expect("A");
+    std::fs::write(base.join("fora/B.qml"), "Item {}").expect("B");
+    std::os::unix::fs::symlink(base.join("qml"), base.join("qml/sub/volta")).expect("ciclo");
+    std::os::unix::fs::symlink(base.join("fora"), base.join("qml/compartilhado")).expect("fora");
+    let achados = super::coletar_qml(&base.join("qml")).expect("termina sem erro");
+    let nomes: Vec<String> = achados.iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).collect();
+    assert!(nomes.contains(&"A.qml".to_string()) && nomes.contains(&"B.qml".to_string()), "{nomes:?}");
+    assert_eq!(nomes.len(), 2, "{nomes:?}");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// O chip do Mapa só acusa quem chama o objeto pelo nome inteiro:
+/// `mydialog1.open()` não abre o `dialog1`.
+#[test]
+fn chama_overlay_exige_o_nome_inteiro() {
+    assert!(super::chama_overlay("dialog1.open()", "dialog1"));
+    assert!(super::chama_overlay("{ x = 1; dialog1.show() }", "dialog1"));
+    assert!(super::chama_overlay("bottomedge1.commit()", "bottomedge1"));
+    assert!(super::chama_overlay("loginPage.dialog1.open()", "dialog1"), "nome qualificado vale");
+    assert!(!super::chama_overlay("mydialog1.open()", "dialog1"));
+    assert!(!super::chama_overlay("a_dialog1.open()", "dialog1"));
+    assert!(!super::chama_overlay("dialog1.close()", "dialog1"));
+}
+
+/// Soltar no vazio também oferece Diálogo e Folha inferior: o objeto nasce na
+/// raiz da página (com o import dele, oculto) e o botão passa a abri-lo
+/// (`dialog1.open()`, `bottomedge1.commit()`). Tipo fora dessa lista recusa, e
+/// o Desfazer devolve o arquivo byte a byte.
+#[test]
+fn novo_overlay_ligado_cria_dialogo_e_folha_e_o_botao_abre() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_do_mapa("rotas-overlay");
+    let arq = origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).expect("lê");
+    let vazio = chave_de(&estado, "vazio");
+    let id = super::novo_overlay_ligado_em(&mut estado, &vazio, "clicked", "Dialog").expect("diálogo");
+    assert_eq!(id, "dialog1");
+    let simples = chave_de(&estado, "simples");
+    let folha = super::novo_overlay_ligado_em(&mut estado, &simples, "clicked", "BottomEdge").expect("folha");
+    assert_eq!(folha, "bottomedge1");
+    let texto = std::fs::read_to_string(&arq).expect("lê2");
+    assert!(texto.contains("Dialog {"), "{texto}");
+    assert!(texto.contains("import Lomiri.Components.Popups 1.3"), "o import do diálogo vem junto: {texto}");
+    assert!(texto.contains("dialog1.open()"), "{texto}");
+    assert!(texto.contains("BottomEdge {"), "{texto}");
+    assert!(texto.contains("bottomedge1.commit()"), "{texto}");
+    assert!(texto.contains("pageStack.push(Qt.resolvedUrl(\"Sobre.qml\"))"), "o handler que já havia fica: {texto}");
+    // O Mapa mostra cada um deles na página, com quem o abre.
+    let mapa = super::mapa_em(&estado).expect("mapa");
+    assert!(mapa.contains("ovl|LoginPage.qml|dialog1|Dialog|vazio · onClicked"), "{mapa}");
+    assert!(mapa.contains("ovl|LoginPage.qml|bottomedge1|BottomEdge|simples · onClicked"), "{mapa}");
+    assert!(super::novo_overlay_ligado_em(&mut estado, &vazio, "clicked", "Item").is_err(), "só Dialog e BottomEdge");
+    for _ in 0..4 {
+        super::desfazer_em(&mut estado).expect("desfaz");
+    }
+    assert_eq!(std::fs::read_to_string(&arq).expect("lê3"), antes, "byte a byte");
+}
+
 /// Renomear é tudo ou nada: se o passo final (o `rename` do arquivo) falha, as
 /// referências já reescritas voltam byte a byte, e texto que não parseia
 /// recusa antes de gravar qualquer arquivo.

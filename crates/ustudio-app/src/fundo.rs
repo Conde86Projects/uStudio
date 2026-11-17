@@ -19,8 +19,12 @@ pub fn pedir(tipo: &str, trabalho: impl FnOnce() -> String + Send + 'static) -> 
     drop(lista);
     let tipo = tipo.to_string();
     std::thread::spawn(move || {
-        let resposta = std::panic::catch_unwind(std::panic::AssertUnwindSafe(trabalho))
+        let mut resposta = std::panic::catch_unwind(std::panic::AssertUnwindSafe(trabalho))
             .unwrap_or_else(|_| "erro: o trabalho falhou".to_string());
+        // `""` quer dizer "ainda roda" para quem consulta: resposta vazia vira "ok|".
+        if resposta.is_empty() {
+            resposta = "ok|".to_string();
+        }
         if let Ok(mut lista) = TRABALHOS.lock() {
             if let Some((_, pronto)) = lista.iter_mut().find(|(t, _)| *t == tipo) {
                 *pronto = Some(resposta);
@@ -58,6 +62,8 @@ mod tests {
         solta.send(()).expect("solta");
         assert_eq!(esperar("teste-fundo"), "ok|pronto");
         assert_eq!(super::resultado("teste-fundo"), "", "uma vez só");
+        assert_eq!(super::pedir("teste-vazio", String::new), "ok");
+        assert_eq!(esperar("teste-vazio"), "ok|", "resposta vazia não some");
         assert_eq!(super::pedir("teste-panico", || panic!("boom")), "ok");
         assert!(esperar("teste-panico").starts_with("erro: "));
         assert_eq!(super::pedir("teste-panico", || "de novo".to_string()), "ok", "livre depois do pânico");

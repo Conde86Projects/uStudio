@@ -10,6 +10,8 @@
 static int reprovado = 0;
 static QStringList avisos;
 static void capturar(QtMsgType tipo, const QMessageLogContext &, const QString &msg) {
+    // Aviso de desempenho do Qt (quadro lento com a máquina ocupada): não é erro da cena.
+    if (msg.contains("Last frame took")) return;
     // print() do QML é debug e passa; warning/crítica (Loader que não
     // monta, tipo quebrado) reprova com o texto.
     if (tipo == QtWarningMsg || tipo == QtCriticalMsg || tipo == QtFatalMsg) {
@@ -61,6 +63,11 @@ int main(int argc, char **argv) {
     relatar("sem-arrasto", chamar(raiz, "soltarSemMover").toString(), "0|");
     // 2f: o × da seta tira o push do código.
     relatar("tirar", chamar(raiz, "tirarSeta").toString(), "desligar|us:A.qml#1|onClicked|B.qml");
+    // Diálogos e folhas da página aparecem como chips tracejados no nó.
+    relatar("overlay-no-mapa", chamar(raiz, "temOverlay").toString(), "true|true|false");
+    // 2f2: soltar no vazio também cria Diálogo e Folha inferior ligados ao botão.
+    relatar("dialogo-aqui", chamar(raiz, "criarDialogo").toString(), "overlay|us:A.qml#2|clicked|Dialog||Diálogo ");
+    relatar("folha-aqui", chamar(raiz, "criarFolha").toString(), "overlay|us:A.qml#2|clicked|BottomEdge||Folha in");
     // 2g: cada página mostra suas variáveis como chips.
     relatar("chips", chamar(raiz, "temChip").toString(), "true|true");
     // 2h: botão sobre variável bool oferece 3 ações; a escolhida vai para o código.

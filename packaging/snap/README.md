@@ -8,8 +8,7 @@ decisões (confinamento `classic`, base `core24`) estão em
 Testado: o app abre em Wayland, X11 e tela virtual com uma placa Intel Arc
 B580; o Ambiente enxerga o QEMU, o Docker, o clickable e o Lomiri do
 computador; o Canvas desenha as peças do Lomiri e o Mapa mostra alças e chips.
-Pendências: 3 ícones do tema do Lomiri não aparecem (limpar texto e setas dos
-campos) e outras GPUs não foram testadas.
+Pendência: outras GPUs não foram testadas.
 
 ## Construir e instalar
 
@@ -42,6 +41,11 @@ Store, o registro do nome e o pedido do `classic`.
 - **Não usar `enable-patchelf`**: ele corrompe o que o Mesa lê ao percorrer as
   bibliotecas carregadas (`dl_iterate_phdr`) e o app trava ao criar o OpenGL.
 - `qtwayland5` nos pacotes, para abrir em Wayland.
+- **Ícones**: o Qt do snap não tem o tema de plataforma do GNOME (`libqgtk3`) e usa
+  só o `hicolor`, onde faltam ícones do Suru como `edit-clear` (o Lomiri mostra
+  "Failed to get image from provider: image://theme/…"). O snap leva os ícones do
+  Suru como um `hicolor` próprio em `usr/share/ustudio-icons`, e só essa pasta entra
+  no `XDG_DATA_DIRS`.
 - **`LD_LIBRARY_PATH` não pode vazar para os filhos**: o loader só o lê na
   partida, então o app o tira do ambiente ao abrir (`soltar_bibliotecas_do_snap`
   em `main.rs`, só quando há `$SNAP`). Sem isso, os programas do computador que

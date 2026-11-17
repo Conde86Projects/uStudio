@@ -36,6 +36,13 @@ done
 timeout 120 "$APP" --tamanho=1280x800 --captura="$SAIDA/auto.png" "$PROJETO" >"$SAIDA/auto.log" 2>&1
 [[ $? -eq 0 && -s "$SAIDA/auto.png" ]] && passou "abre-automatico" || falhou "abre-automatico (veja $SAIDA/auto.log)"
 
+# 3b. Os ícones do Lomiri (limpar texto, setas) são achados dentro do snap.
+if grep -q 'image://theme' "$SAIDA/auto.log"; then
+  falhou "icones ($(grep -c 'image://theme' "$SAIDA/auto.log") aviso(s) de image://theme em $SAIDA/auto.log)"
+else
+  passou "icones"
+fi
+
 # 4. Os programas do computador não herdam o ambiente do snap. Um `gnome-shell`
 #    falso no PATH grava o que enxerga; com LD_LIBRARY_PATH do snap, o de verdade
 #    falha, o app não acha a escala da tela e a janela abre pequena.

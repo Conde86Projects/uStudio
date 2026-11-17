@@ -448,6 +448,23 @@ Window {
     // Dispositivos e Configurações; a tela atual fica marcada. O Tema é o
     // designer com o painel de Tema no lugar de Páginas/Árvore/Paleta.
     property bool painelTema: false
+    // Painel da coluna esquerda do Designer, um por vez (como no FlutterFlow);
+    // o último escolhido volta na próxima abertura.
+    readonly property var paineisEsq: [
+        { qual: "paginas", icone: "▤", nome: "Páginas" },
+        { qual: "arvore", icone: "☰", nome: "Árvore" },
+        { qual: "componentes", icone: "✚", nome: "Componentes" }
+    ]
+    property string painelEsq: {
+        var salvo = conf.valor("painel_esquerdo");
+        return (salvo === "arvore" || salvo === "componentes") ? salvo : "paginas";
+    }
+    function escolherPainelEsq(qual) {
+        painelEsq = qual;
+        painelTema = false;
+        var r = conf.definir("painel_esquerdo", qual);
+        if (r !== "ok") print("COLUNAS: " + r);
+    }
     property string vista: telaInicio.visible ? "inicio"
                          : (dispositivos.visible ? "dispositivos" : (painelTema ? "tema" : "designer"))
 
@@ -496,6 +513,7 @@ Window {
         }
 
         Column {
+            id: trilhoPrincipal
             y: 8
             width: parent.width
             spacing: 4
@@ -529,6 +547,39 @@ Window {
                         opacity: semProjeto ? 0.5 : 1
                         dica: semProjeto ? Idioma.tr(modelData.nome) + Idioma.tr(": abra ou crie um projeto primeiro") : Idioma.tr(modelData.nome)
                         onClicked: janela.irPara(modelData.qual)
+                    }
+                }
+            }
+        }
+
+        // Painéis da coluna esquerda do Designer: só com projeto aberto.
+        Column {
+            visible: fonte !== "" && (janela.vista === "designer" || janela.vista === "tema")
+            anchors.top: trilhoPrincipal.bottom
+            anchors.topMargin: 10
+            width: parent.width
+            spacing: 4
+            Rectangle {
+                x: 10
+                width: parent.width - 20
+                height: 1
+                color: estilo.linha
+            }
+            Repeater {
+                model: janela.paineisEsq
+                delegate: Item {
+                    width: trilho.width
+                    height: 40
+                    BotaoPlano {
+                        objectName: "painel_" + modelData.qual
+                        anchors.centerIn: parent
+                        width: 36
+                        height: 36
+                        text: modelData.icone
+                        font.pixelSize: estilo.tamanhoGrande
+                        corTexto: (!janela.painelTema && janela.painelEsq === modelData.qual) ? estilo.acento : estilo.textoSecundario
+                        dica: Idioma.tr(modelData.nome)
+                        onClicked: janela.escolherPainelEsq(modelData.qual)
                     }
                 }
             }
@@ -843,7 +894,7 @@ Window {
                         }
                     }
                     Secao {
-                        visible: !janela.painelTema
+                        visible: !janela.painelTema && janela.painelEsq === "paginas"
                         width: parent.width
                         titulo: Idioma.tr("Páginas")
                         Paginas {
@@ -854,7 +905,7 @@ Window {
                         }
                     }
                     Secao {
-                        visible: !janela.painelTema
+                        visible: !janela.painelTema && janela.painelEsq === "arvore"
                         width: parent.width
                         titulo: Idioma.tr("Árvore")
                         Arvore {
@@ -866,7 +917,7 @@ Window {
                         }
                     }
                     Secao {
-                        visible: !janela.painelTema
+                        visible: !janela.painelTema && janela.painelEsq === "componentes"
                         width: parent.width
                         titulo: Idioma.tr("Paleta")
                         Paleta {

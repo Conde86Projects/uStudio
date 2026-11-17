@@ -142,7 +142,9 @@ mesmo escreve (a mesma premissa de linha do `destinos_push`). Um handler escrito
   operação `ReplaceHandler`. Testes `ligar_pagina_troca_o_destino_e_desfaz`
   e os do `replace_handler`.
 - **Passo 2 (soltar no vazio):** menu "Nova página aqui" (`nova_pagina_ligada`).
-  **Ainda falta** "Diálogo" e "Folha inferior" do menu.
+  O menu também cria **Diálogo** e **Folha inferior** (`novo_overlay_ligado`):
+  o objeto nasce na raiz da página e o botão passa a abri-lo; teste
+  `novo_overlay_ligado_cria_dialogo_e_folha_e_o_botao_abre`.
 - **Passo 4:** o destino muda puxando a alça de novo (o `push` antigo sai); em
   vez de "selecionar a seta e Delete", a seta ganhou um **×** (mais fácil de
   achar no mapa). Testes `desligar_pagina_tira_o_push_e_o_handler_vazio` e
@@ -154,7 +156,7 @@ mesmo escreve (a mesma premissa de linha do `destinos_push`). Um handler escrito
   sentidos. Testes `criar_variavel_declara_na_raiz_e_recusa_nome_ruim`,
   `ligar_variavel_escreve_a_acao_no_handler` e `ligar_variavel_amarra_o_checked`.
   Limites: só variáveis da própria página; ações fixas (somar 1, não "somar N").
-- **Passo 5 (linha tracejada para diálogo/folha):** fica para a 0.3.1.
+- **Passo 5 (linha tracejada para diálogo/folha):** o objeto e a ligação já existem (acima); a seta tracejada no Mapa fica para a 0.3.1.
 - O aviso depois de cada gesto já mostra a linha escrita (§4, "Escrevi isto").
 
 > A imagem 4 citada na conversa não chegou (só três imagens). Se for o

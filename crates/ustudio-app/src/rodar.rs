@@ -322,9 +322,9 @@ pub(crate) fn despachar(
                 let cauda = ultimas_linhas(d.log_arquivo, 3);
                 let codigo = saida.code().map_or("sinal".to_string(), |c| c.to_string());
                 let pasta = raiz.to_string_lossy().to_string();
-                if let Ok(id) = crate::processos::iniciar(&registro, &pasta) {
+                // Sem HOME não há registro para gravar; o erro abaixo segue igual.
+                if let (Ok(id), Ok(arq)) = (crate::processos::iniciar(&registro, &pasta), crate::processos::caminho_registro()) {
                     let fim = saida.code().unwrap_or(128);
-                    let arq = crate::processos::caminho_registro().expect("caminho");
                     let _ = crate::processos::concluir_em(&arq, &id, fim, &cauda);
                 }
                 return Err(format!("erro: saiu cedo (código {codigo}): {cauda}"));
@@ -586,7 +586,8 @@ mod tests {
         assert_eq!(estado(), "", "o aviso sai uma vez só");
         assert!(!Path::new(pid_arquivo()).exists(), "pid limpo");
         rodar_em(&estado_em(origem), bin, None).expect("roda de novo");
-        assert!(parar().starts_with("ok|"), "para");
+        let parado = parar();
+        assert!(parado.starts_with("ok|"), "para: {parado}");
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert_eq!(estado(), "", "parado de propósito não avisa fechou");
         let _ = std::fs::remove_dir_all(&base);

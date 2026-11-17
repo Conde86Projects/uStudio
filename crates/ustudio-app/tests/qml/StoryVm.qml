@@ -13,7 +13,7 @@ Item {
         id: ponteFalsa
         signal paginaChanged
         function storyboard() {
-            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nalerta|destino-quebrado|B.qml → Fantasma.qml\nvar|A.qml|logado|bool|false\nvar|A.qml|n|int|0\nvar|B.qml|outra|string|";
+            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nalerta|destino-quebrado|B.qml → Fantasma.qml\novl|A.qml|dialog1|Dialog|ir · onClicked\novl|A.qml|bottomedge1|BottomEdge|\nvar|A.qml|logado|bool|false\nvar|A.qml|n|int|0\nvar|B.qml|outra|string|";
         }
         function miniatura(n) {
             return n === "A.qml" ? Qt.resolvedUrl("MiniFiel.qml") : "";
@@ -27,6 +27,7 @@ Item {
         function desligar_pagina(c, s, p) { chamadas = chamadas.concat(["desligar|" + c + "|" + s + "|" + p]); return "ok|" + c + "|r"; }
         function criar_variavel(p, n, t) { chamadas = chamadas.concat(["criar|" + p + "|" + n + "|" + t]); return "ok|" + n; }
         function ligar_variavel(c, s, v, a) { chamadas = chamadas.concat(["variavel|" + c + "|" + s + "|" + v + "|" + a]); return "ok|" + c + "|r"; }
+        function novo_overlay_ligado(c, s, t) { chamadas = chamadas.concat(["overlay|" + c + "|" + s + "|" + t]); return "ok|" + (t === "Dialog" ? "dialog1" : "bottomedge1"); }
         function nova_pagina_ligada(c, s) { chamadas = chamadas.concat(["nova|" + c + "|" + s]); return "ok|NovaPagina.qml"; }
     }
     QtObject {
@@ -105,6 +106,11 @@ Item {
         roteiro.desligar(roteiro.setas[0]);
         return ponteFalsa.chamadas.join(",");
     }
+    function temOverlay() {
+        var d = achar(roteiro, "overlay:A.qml:dialog1");
+        var f = achar(roteiro, "overlay:A.qml:bottomedge1");
+        return (d !== null) + "|" + (f !== null) + "|" + (achar(roteiro, "overlay:B.qml:dialog1") !== null);
+    }
     // Variáveis: chips, soltar a alça num chip, tipos que não combinam, criar.
     function temChip() {
         return (achar(roteiro, "chip:A.qml:logado") !== null) + "|" + (achar(roteiro, "chip:B.qml:outra") !== null);
@@ -136,4 +142,14 @@ Item {
         roteiro.criarVariavel();
         return ponteFalsa.chamadas.join(",") + "|" + roteiro.paginaForm.length;
     }
+    // Soltar no vazio e escolher Diálogo ou Folha inferior.
+    function criarOverlay(tipo) {
+        ponteFalsa.chamadas = [];
+        roteiro.iniciarArrasto("us:A.qml#2", { x: 20, y: 60 }, "Button");
+        roteiro.soltarArrasto({ x: 500, y: 400 });
+        roteiro.novoOverlay(tipo);
+        return ponteFalsa.chamadas.join(",") + "|" + roteiro.chaveNova + "|" + camadaFalsa.mensagem.slice(0, 8);
+    }
+    function criarDialogo() { return criarOverlay("Dialog"); }
+    function criarFolha() { return criarOverlay("BottomEdge"); }
 }

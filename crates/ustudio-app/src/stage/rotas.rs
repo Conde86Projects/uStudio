@@ -191,6 +191,44 @@ pub fn nova_pagina_ligada_em(estado: &mut EstadoCanvas, chave: &str, sinal: &str
     ligado.map(|_| arquivo)
 }
 
+/// Cria um Diálogo ou uma Folha inferior (`Dialog` | `BottomEdge`) na raiz da
+/// página do botão e liga o botão a ele (`dialog1.open()` ou
+/// `bottomedge1.commit()`). Devolve o `id` do objeto novo. Se ligar falha, o
+/// objeto inserido é desfeito.
+pub fn novo_overlay_ligado_em(
+    estado: &mut EstadoCanvas,
+    chave: &str,
+    sinal: &str,
+    tipo: &str,
+) -> Result<String, String> {
+    travado(estado)?;
+    if !matches!(tipo, "Dialog" | "BottomEdge") {
+        return Err(format!("tipo desconhecido (Dialog|BottomEdge): {tipo}"));
+    }
+    // A raiz da página é sempre o objeto 0 do mesmo arquivo (`us:Arq.qml#0`).
+    let raiz = chave
+        .rsplit_once('#')
+        .map(|(arquivo, _)| format!("{arquivo}#0"))
+        .ok_or_else(|| "chave inválida".to_string())?;
+    let (nova, _) = inserir_em(estado, &raiz, usize::MAX, tipo)?;
+    let id = estado
+        .alvos
+        .get(&nova)
+        .and_then(|a| a.id.clone())
+        .ok_or_else(|| "peça nova sem id".to_string())?;
+    let ligado = if tipo == "Dialog" {
+        dialogo_acao_em(estado, chave, sinal, &id, "open").map(|_| ())
+    } else {
+        completar_handler(estado, chave, sinal, format!("{id}.commit()")).map(|_| ())
+    };
+    if let Err(e) = ligado {
+        let _ = estado.sessao.desfazer();
+        reestagiar(estado)?;
+        return Err(e);
+    }
+    Ok(id)
+}
+
 /// Liga pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
 pub fn ligar_pagina(chave: &str, sinal: &str, pagina: &str) -> String {
     com_estado(|e| ligar_pagina_em(e, chave, sinal, pagina).map(|(c, r)| format!("{c}|{r}")))
@@ -199,6 +237,11 @@ pub fn ligar_pagina(chave: &str, sinal: &str, pagina: &str) -> String {
 /// Desliga pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
 pub fn desligar_pagina(chave: &str, sinal: &str, pagina: &str) -> String {
     com_estado(|e| desligar_pagina_em(e, chave, sinal, pagina).map(|(c, r)| format!("{c}|{r}")))
+}
+
+/// Cria o Diálogo ou a Folha inferior e liga pelo `PRONTO` (`"ok|id"` ou `"erro: …"`).
+pub fn novo_overlay_ligado(chave: &str, sinal: &str, tipo: &str) -> String {
+    com_estado(|e| novo_overlay_ligado_em(e, chave, sinal, tipo))
 }
 
 /// Cria a página e liga pelo `PRONTO` (`"ok|Arq.qml"` ou `"erro: …"`).

@@ -25,8 +25,27 @@ cd uStudio
 bash poc/env-check.sh
 ```
 
-O script só lê o sistema e imprime ✔/✖ por item (Rust, git, `/dev/kvm`,
-QEMU, Docker, clickable, Qt 5.15 + Lomiri, GPU, disco). Nada é instalado.
+O script só lê o sistema e imprime ✔/✖ por item (Rust, cargo, git, `/dev/kvm`,
+QEMU, Docker, clickable, Qt 5.15 + Lomiri, import real de `Lomiri.Components`
+em QML, GPU, disco). Nada é instalado.
+
+### Pacotes para compilar do código-fonte
+
+No Ubuntu / Debian (o Lomiri só existe para Qt 5, então tudo é a versão Qt 5):
+
+```bash
+sudo apt install build-essential pkg-config git cargo rustc \
+  qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools qtquickcontrols2-5-dev \
+  qml-module-lomiri-components qml-module-qtquick-controls2 qml-module-qtquick-layouts \
+  qml-module-qtquick-window2 qml-module-qtquick-localstorage
+```
+
+Opcionais, só para dispositivo/emulador: `qemu-system-x86 qemu-utils`, `docker.io`
+e o [clickable](https://clickable-ut.dev). Se o `qmlscene` disser
+`could not find a Qt installation of ''` ou o app disser
+`module "Lomiri.Components" is not installed`, o Qt em uso não é o 5: rode
+`QT_SELECT=5 qmlscene …` e compile com
+`QMAKE=$(command -v qmake-qt5 || echo /usr/lib/qt5/bin/qmake) cargo build --release -p ustudio-app`.
 
 Teste visual do Qt (manual — confirma que a janela aparece na tela):
 

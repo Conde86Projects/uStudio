@@ -34,9 +34,27 @@ cd ustudio
 bash poc/env-check.sh
 ```
 
-The script only reads the system and prints ✔/✖ per item (Rust, git,
-`/dev/kvm`, QEMU, Docker, clickable, Qt 5.15 + Lomiri, GPU, disk). Nothing
-is installed.
+The script only reads the system and prints ✔/✖ per item (Rust, cargo, git,
+`/dev/kvm`, QEMU, Docker, clickable, Qt 5.15 + Lomiri, a real QML import of
+`Lomiri.Components`, GPU, disk). Nothing is installed.
+
+### Packages to build from source
+
+On Ubuntu / Debian (Lomiri only exists for Qt 5, so everything is the Qt 5 flavour):
+
+```bash
+sudo apt install build-essential pkg-config git cargo rustc \
+  qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools qtquickcontrols2-5-dev \
+  qml-module-lomiri-components qml-module-qtquick-controls2 qml-module-qtquick-layouts \
+  qml-module-qtquick-window2 qml-module-qtquick-localstorage
+```
+
+Optional, only for the device/emulator features: `qemu-system-x86 qemu-utils`,
+`docker.io` and [clickable](https://clickable-ut.dev).
+If `qmlscene` says `could not find a Qt installation of ''` or the app says
+`module "Lomiri.Components" is not installed`, the Qt in use is not the Qt 5 one:
+run `QT_SELECT=5 qmlscene …` and build with
+`QMAKE=$(command -v qmake-qt5 || echo /usr/lib/qt5/bin/qmake) cargo build --release -p ustudio-app`.
 
 Visual Qt test (manual: confirms a window shows up on screen):
 

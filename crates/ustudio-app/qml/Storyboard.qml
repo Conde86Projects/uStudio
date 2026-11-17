@@ -264,6 +264,22 @@ Item {
         if (visible) recarregar();
     }
 
+    // Soltou no vazio e escolheu Diálogo ou Folha inferior: cria na página do
+    // botão e liga o botão a ele.
+    function novoOverlay(tipo) {
+        var chave = chaveNova;
+        chaveNova = "";
+        var r = ponte.novo_overlay_ligado(chave, "clicked", tipo);
+        if (r.indexOf("ok|") !== 0) {
+            avisar(Idioma.msg(r));
+            return;
+        }
+        var id = r.slice(3);
+        avisar(tipo === "Dialog" ? Idioma.tr("Diálogo %1 criado; o botão o abre.").arg(id)
+                                 : Idioma.tr("Folha inferior %1 criada; o botão a abre.").arg(id));
+        if (visible) recarregar();
+    }
+
     // Tira a navegação da seta (o rótulo é `id · onSinal`).
     function desligar(seta) {
         var partes = seta.texto.split(" · ");
@@ -324,6 +340,7 @@ Item {
         var ss = [];
         var als = [];
         var vs = {};
+        var ovs = {};
         var linhas = bruto.split("\n");
         for (var i = 0; i < linhas.length; i++) {
             if (linhas[i] === "") continue;
@@ -335,17 +352,23 @@ Item {
                 } catch (e) {
                     mini = "";
                 }
-                ns.push({ nome: p[1], inicial: p[2] === "1", itens: p[3], voltar: p[4] === "1", mini: mini, vars: [] });
+                ns.push({ nome: p[1], inicial: p[2] === "1", itens: p[3], voltar: p[4] === "1", mini: mini, vars: [], ovls: [] });
             } else if (p[0] === "seta") {
                 ss.push({ de: p[1], para: p[2], texto: p[3], chave: p[4] });
             } else if (p[0] === "alerta") {
                 als.push({ tipo: p[1], texto: p[2] });
+            } else if (p[0] === "ovl") {
+                if (!(p[1] in ovs)) ovs[p[1]] = [];
+                ovs[p[1]].push({ id: p[2], tipo: p[3], quem: p[4] });
             } else if (p[0] === "var") {
                 if (!(p[1] in vs)) vs[p[1]] = [];
                 vs[p[1]].push({ nome: p[2], tipo: p[3], inicial: p[4] });
             }
         }
-        for (var v = 0; v < ns.length; v++) ns[v].vars = ns[v].nome in vs ? vs[ns[v].nome] : [];
+        for (var v = 0; v < ns.length; v++) {
+            ns[v].vars = ns[v].nome in vs ? vs[ns[v].nome] : [];
+            ns[v].ovls = ns[v].nome in ovs ? ovs[ns[v].nome] : [];
+        }
         // Só desenha seta entre caixas existentes (quebrada fica no alerta).
         var idx = {};
         for (var a = 0; a < ns.length; a++) idx[ns[a].nome] = a;
@@ -609,6 +632,28 @@ Item {
                                 }
                             }
                         }
+                        // Diálogos e folhas da página: tracejado, com quem os abre.
+                        Repeater {
+                            model: modelData.ovls
+                            delegate: Rectangle {
+                                objectName: "overlay:" + nomeNo + ":" + modelData.id
+                                width: Math.min(rotuloOvl.implicitWidth + 12, 164)
+                                height: 20
+                                radius: 4
+                                color: "transparent"
+                                border.color: estilo.acento
+                                Text {
+                                    id: rotuloOvl
+                                    anchors.centerIn: parent
+                                    width: parent.width - 8
+                                    elide: Text.ElideRight
+                                    text: (modelData.tipo === "BottomEdge" ? "⌄ " : "▭ ") + modelData.id
+                                          + (modelData.quem !== "" ? " ← " + modelData.quem.split(" · ")[0] : "")
+                                    color: estilo.texto
+                                    font.pointSize: estilo.tamanhoMiudo
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -683,7 +728,7 @@ Item {
                 x: px
                 y: py
                 width: 190
-                height: 62
+                height: 124
                 radius: 6
                 color: estilo.cartao
                 border.color: estilo.acento
@@ -702,6 +747,36 @@ Item {
                             objectName: "novaPaginaAqui"
                             anchors.fill: parent
                             onClicked: mapa.novaPagina()
+                        }
+                    }
+                    Item {
+                        width: parent.width
+                        height: 31
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: 10
+                            text: Idioma.tr("Diálogo aqui")
+                            color: estilo.texto
+                        }
+                        MouseArea {
+                            objectName: "dialogoAqui"
+                            anchors.fill: parent
+                            onClicked: mapa.novoOverlay("Dialog")
+                        }
+                    }
+                    Item {
+                        width: parent.width
+                        height: 31
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: 10
+                            text: Idioma.tr("Folha inferior aqui")
+                            color: estilo.texto
+                        }
+                        MouseArea {
+                            objectName: "folhaAqui"
+                            anchors.fill: parent
+                            onClicked: mapa.novoOverlay("BottomEdge")
                         }
                     }
                     Item {

@@ -1012,6 +1012,15 @@ pub(crate) fn nome_arquivo(caminho: &Path) -> Result<String, String> {
         .ok_or_else(|| format!("nome inválido: {}", caminho.display()))
 }
 
+/// `caminho` é um atalho para a pasta `dentro` ou para uma acima dela? Entrar
+/// nele giraria em círculo ("Too many levels of symbolic links").
+fn volta_para_cima(caminho: &Path, dentro: &Path) -> bool {
+    match (std::fs::canonicalize(caminho), std::fs::canonicalize(dentro)) {
+        (Ok(alvo), Ok(aqui)) => aqui.starts_with(&alvo),
+        _ => false,
+    }
+}
+
 /// Todos os `.qml` sob a pasta (o resto — `qmldir`, imagens — copia sem tocar).
 pub(crate) fn coletar_qml(raiz: &Path) -> Result<Vec<PathBuf>, String> {
     let mut saida = Vec::new();
@@ -1020,7 +1029,7 @@ pub(crate) fn coletar_qml(raiz: &Path) -> Result<Vec<PathBuf>, String> {
         let entradas = std::fs::read_dir(&dir).map_err(|e| format!("listar: {e}"))?;
         for entrada in entradas {
             let caminho = entrada.map_err(|e| format!("listar: {e}"))?.path();
-            if caminho.is_dir() {
+            if caminho.is_dir() && !volta_para_cima(&caminho, &dir) {
                 pilha.push(caminho);
             } else if caminho.extension().and_then(|e| e.to_str()) == Some("qml") {
                 saida.push(caminho);
@@ -1043,7 +1052,7 @@ fn espelhar_dir(origem: &Path, destino: &Path) -> Result<(), String> {
         let caminho = entrada.map_err(|e| format!("listar: {e}"))?.path();
         let nome = caminho.file_name().ok_or("nome inválido")?;
         let alvo = destino.join(nome);
-        if caminho.is_dir() {
+        if caminho.is_dir() && !volta_para_cima(&caminho, origem) {
             espelhar_dir(&caminho, &alvo)?;
             continue;
         }
@@ -3000,6 +3009,17 @@ pub fn dialogo_acao(
     }
 }
 
+/// O código abre o objeto `id` (`id.open(`, `.commit(` ou `.show(`), pelo nome
+/// inteiro: `mydialog1.open()` não conta para `dialog1`.
+fn chama_overlay(codigo: &str, id: &str) -> bool {
+    ["open(", "commit(", "show("].iter().any(|metodo| {
+        let alvo = format!("{id}.{metodo}");
+        codigo.match_indices(&alvo).any(|(i, _)| {
+            !codigo[..i].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_')
+        })
+    })
+}
+
 /// Mapa do storyboard (T43): linhas `pag|…`, `seta|…`, `alerta|…`.
 /// Erro quando alguma página não parseia (o observador já avisa a quebra).
 pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
@@ -3057,6 +3077,23 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
     for (pagina, doc) in &paginas {
         for d in doc.declaracoes.iter().filter(|d| matches!(d.tipo.as_str(), "bool" | "int" | "real" | "string")) {
             linhas.push(format!("var|{pagina}|{}|{}|{}", d.nome, d.tipo, d.padrao.replace('|', "/")));
+        }
+    }
+    // Diálogos e folhas da página, com quem os abre (`dialog1.open()`).
+    for (pagina, doc) in &paginas {
+        for obj in &doc.objects {
+            let (Some(id), "Dialog" | "Popover" | "BottomEdge") = (obj.id.as_deref(), obj.type_name.as_str()) else {
+                continue;
+            };
+            let quem: Vec<String> = doc
+                .objects
+                .iter()
+                .flat_map(|o| {
+                    let dono = o.id.clone().unwrap_or_else(|| o.type_name.clone());
+                    o.handlers.iter().filter(|h| chama_overlay(&h.code, id)).map(move |h| format!("{dono} · {}", h.signal))
+                })
+                .collect();
+            linhas.push(format!("ovl|{pagina}|{id}|{}|{}", obj.type_name, quem.join(", ").replace('|', "/")));
         }
     }
     Ok(linhas.join("\n"))

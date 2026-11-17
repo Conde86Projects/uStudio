@@ -5,7 +5,7 @@
 name: ustudio
 title: uStudio
 base: core24
-version: '0.3.0'
+version: '0.3.1'
 summary: Estúdio de apps para Ubuntu Touch
 description: |
   Designer visual que edita o QML de verdade, emulador com o Lomiri numa VM
@@ -27,6 +27,9 @@ apps:
       # (main.rs), para não vazar para os programas do computador do usuário.
       # Os módulos QML e os plugins do Qt vêm do usr/bin/qt.conf.
       LD_LIBRARY_PATH: $SNAP/usr/lib/x86_64-linux-gnu:$SNAP/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH
+      # Só ícones (ver `dados`): o Qt do snap não tem o tema de plataforma do
+      # GNOME e usa só o hicolor.
+      XDG_DATA_DIRS: $SNAP/usr/share/ustudio-icons:/usr/local/share:/usr/share
   ustudio:
     command: usr/bin/ustudio
 
@@ -62,6 +65,7 @@ parts:
       - libgl1-mesa-dri
 
   dados:
+    after: [ustudio]
     plugin: dump
     source: .
     organize:
@@ -82,5 +86,19 @@ parts:
       # ser achado antes do do sistema do usuário (o libxkbcommon-x11 do snap
       # não combina com um libxkbcommon mais novo e o app trava ao abrir).
       # Sem symlink externo: a Store barra link para /snap/core24.
+      # Ícones do Lomiri como hicolor: sem o tema de plataforma do GNOME o Qt do
+      # snap só usa o hicolor, que não tem edit-clear e outros do Suru (no
+      # computador do usuário o Qt acha pelo Yaru). Pasta só de ícones para o
+      # XDG_DATA_DIRS não mostrar nada mais do snap aos programas do sistema.
+      ICONES=usr/share/ustudio-icons/icons/hicolor
+      mkdir -p $ICONES
+      cp usr/share/icons/hicolor/index.theme $ICONES/index.theme
+      for ctx in actions apps devices mimetypes places status; do
+        mkdir -p $ICONES/scalable/$ctx
+        cp usr/share/icons/suru/$ctx/scalable/*.svg $ICONES/scalable/$ctx/ 2>/dev/null || true
+      done
+      # As setas dos campos (toolkit_chevron-*) estão numa pasta que o hicolor não
+      # lista: vão junto das ações (os nomes não se repetem).
+      cp usr/share/icons/suru/toolkit/scalable/*.svg $ICONES/scalable/actions/ 2>/dev/null || true
       mkdir -p usr/bin
       printf '[Paths]\nPrefix = ..\nArchData = lib/x86_64-linux-gnu/qt5\nLibraries = lib/x86_64-linux-gnu\nPlugins = lib/x86_64-linux-gnu/qt5/plugins\nImports = lib/x86_64-linux-gnu/qt5/imports\nQml2Imports = lib/x86_64-linux-gnu/qt5/qml\n' > usr/bin/qt.conf

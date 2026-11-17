@@ -38,6 +38,8 @@ pub struct Configuracao {
     pub largura_esquerda: u32,
     /// Largura da coluna direita (painel do objeto), em px.
     pub largura_direita: u32,
+    /// Painel da coluna esquerda do Designer: `paginas`, `arvore` ou `componentes`.
+    pub painel_esquerdo: String,
 }
 
 impl Default for Configuracao {
@@ -59,6 +61,7 @@ impl Default for Configuracao {
             arch: "all".to_string(),
             largura_esquerda: 260,
             largura_direita: 340,
+            painel_esquerdo: "paginas".to_string(),
         }
     }
 }
@@ -80,6 +83,7 @@ pub const CHAVES: &[&str] = &[
     "arch",
     "largura_esquerda",
     "largura_direita",
+    "painel_esquerdo",
 ];
 
 /// Faixa das larguras das colunas do Designer (px).
@@ -186,6 +190,7 @@ pub fn valor_da(cfg: &Configuracao, chave: &str) -> Option<String> {
         "arch" => Some(cfg.arch.clone()),
         "largura_esquerda" => Some(cfg.largura_esquerda.to_string()),
         "largura_direita" => Some(cfg.largura_direita.to_string()),
+        "painel_esquerdo" => Some(cfg.painel_esquerdo.clone()),
         _ => None,
     }
 }
@@ -261,6 +266,12 @@ pub fn definir(cfg: &mut Configuracao, chave: &str, valor: &str) -> Result<(), S
         }
         "largura_esquerda" => cfg.largura_esquerda = faixa(chave, valor, &FAIXA_COLUNA)?,
         "largura_direita" => cfg.largura_direita = faixa(chave, valor, &FAIXA_COLUNA)?,
+        "painel_esquerdo" => {
+            if !matches!(valor, "paginas" | "arvore" | "componentes") {
+                return Err(format!("painel desconhecido (paginas|arvore|componentes): {valor}"));
+            }
+            cfg.painel_esquerdo = valor.to_string();
+        }
         _ => return Err(format!("configuração desconhecida: {chave}")),
     }
     Ok(())
@@ -343,6 +354,9 @@ pub fn carregar_em(caminho: &Path) -> Result<Configuracao, String> {
     if let Some(v) = texto_de("arch") {
         definir(&mut cfg, "arch", v)?;
     }
+    if let Some(v) = texto_de("painel_esquerdo") {
+        definir(&mut cfg, "painel_esquerdo", v)?;
+    }
     for chave in ["largura_esquerda", "largura_direita"] {
         if let Some(v) = numero_de(chave) {
             definir(&mut cfg, chave, &v.to_string())?;
@@ -422,7 +436,7 @@ mod testes {
         assert_eq!((cfg.ram_padrao, cfg.cpus_padrao), (3072, 4));
         assert_eq!(cfg.gpu, "virgl");
         assert_eq!((cfg.clickable.as_str(), cfg.arch.as_str()), ("clickable", "all"));
-        assert_eq!(CHAVES.len(), 15);
+        assert_eq!(CHAVES.len(), 16);
         assert!(CHAVES.iter().all(|c| valor_da(&cfg, c).is_some()));
         assert_eq!(valor_da(&cfg, "inexiste"), None);
     }
@@ -470,6 +484,7 @@ mod testes {
                 "arch",
                 "largura_esquerda",
                 "largura_direita",
+                "painel_esquerdo",
             ]
         );
     }
@@ -489,6 +504,19 @@ mod testes {
         let lido = carregar_em(&arq).expect("lê");
         assert_eq!(lido.largura_direita, 420);
         assert_eq!(valor_em(&arq, "largura_esquerda").expect("valor"), "260");
+        let _ = std::fs::remove_file(&arq);
+    }
+
+    /// O painel da coluna esquerda é guardado e só aceita os três nomes.
+    #[test]
+    fn painel_esquerdo_guarda_e_recusa() {
+        let mut cfg = Configuracao::default();
+        assert_eq!(cfg.painel_esquerdo, "paginas");
+        definir(&mut cfg, "painel_esquerdo", "arvore").expect("válido");
+        assert!(definir(&mut cfg, "painel_esquerdo", "tema").is_err(), "tema é outro painel");
+        let arq = std::env::temp_dir().join(format!("ustudio-painel-{}.toml", std::process::id()));
+        salvar_em(&arq, &cfg).expect("grava");
+        assert_eq!(carregar_em(&arq).expect("lê").painel_esquerdo, "arvore");
         let _ = std::fs::remove_file(&arq);
     }
 

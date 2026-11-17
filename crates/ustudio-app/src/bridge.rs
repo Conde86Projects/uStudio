@@ -354,6 +354,11 @@ pub mod ponte {
             acao: QString,
         ) -> QString;
 
+        /// Mapa editável: cria um Diálogo ou Folha inferior (`Dialog`|`BottomEdge`)
+        /// na página e liga o botão a ele: `"ok|id"`.
+        #[qinvokable]
+        fn novo_overlay_ligado(self: Pin<&mut Self>, chave: QString, sinal: QString, tipo: QString) -> QString;
+
         /// Mapa editável: cria `NovaPagina.qml` e liga o botão a ela: `"ok|Arq.qml"`.
         #[qinvokable]
         fn nova_pagina_ligada(self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString;
@@ -1575,6 +1580,15 @@ impl ponte::Ponte {
             &String::from(&variavel),
             &String::from(&acao),
         );
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Mapa editável: cria o Diálogo ou a Folha inferior e liga o botão (`"ok|id"`).
+    pub fn novo_overlay_ligado(mut self: Pin<&mut Self>, chave: QString, sinal: QString, tipo: QString) -> QString {
+        let r = crate::stage::novo_overlay_ligado(&String::from(&chave), &String::from(&sinal), &String::from(&tipo));
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }
