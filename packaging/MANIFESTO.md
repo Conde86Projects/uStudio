@@ -18,7 +18,7 @@ liberar espaço no disco.
 - **Robustez:** download com novas tentativas, um por imagem (também entre o app
   e o terminal), disco cheio detectado, erros do SSH separados.
 - **Snap:** `ustudio_0.4.0_amd64.snap` (SHA256
-  `81ac7e588f7524de0ab4e17e6bb37a9aa1143b875de4f461ed1bdcbe5aa36642`),
+  `828f96667491610f89492fef4a1ba681fa7b308f73d30b6c482650b996f1da6e`),
   `classic`, base `core24`; passa no `testar.sh` (Wayland, X11, ícones) e a CLI
   roda pelo snap (`ustudio`). O pedido do classic aguarda a Snap Store. Ver
   `packaging/snap/README.md`.
