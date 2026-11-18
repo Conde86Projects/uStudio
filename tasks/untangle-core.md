@@ -35,7 +35,7 @@ Extras escolhidos: **comentários** e **testes**. Comportamento tem que ficar ig
 - [x] 3 tabela de versões do UT
 - [x] 4 chave SSH fora do gerente de VM
 - [x] 5 dispositivos: segurança e donos dos arquivos
-- [ ] 6 dividir `dispositivos.rs`
+- [x] 6 dividir `dispositivos.rs`
 - [ ] 7 dividir `projeto.rs`
 - [ ] 8 `ambiente` e `preparar`
 - [ ] 9 catálogo e `qml_source`

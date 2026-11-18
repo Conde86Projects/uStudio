@@ -1,10 +1,43 @@
 //! Imagem do dispositivo: download com `curl`, verificação e descompressão
 //! do `.xz`, instalação local e estado da descarga.
 
-use super::*;
-use std::path::Path;
-#[cfg(test)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use super::registro::*;
+
+/// Pasta das imagens honrando a config (`""` = padrão do registro;
+/// `~` = HOME). É a raiz que instalar, estado e boot compartilham.
+pub fn dir_imagens(base: &Path, cfg_pasta: &str) -> PathBuf {
+    let limpa = cfg_pasta.trim();
+    if limpa.is_empty() {
+        return base.join("images");
+    }
+    crate::sistema::expandir_til(limpa).unwrap_or_else(|_| PathBuf::from(limpa))
+}
+
+/// Arquivo da imagem base (`.raw` do CI ou `.qcow2` convertido) sob `imgs`.
+pub(super) fn base_imagem(canal: &str, imgs: &Path) -> Option<PathBuf> {
+    for arq in ["base.qcow2", "base.raw"] {
+        let caminho = pasta_canal(imgs, canal).join(arq);
+        if caminho.is_file() {
+            return Some(caminho);
+        }
+    }
+    None
+}
+
+/// `<imgs>/<canal>/`: o layout que instalar, estado e boot compartilham
+/// (M6.5, fonte única do sufixo por canal).
+pub(super) fn pasta_canal(imgs: &Path, canal: &str) -> PathBuf {
+    imgs.join(canal)
+}
+
+/// Se a imagem do canal está baixada na pasta dada (M6.5, Opção A: estado e
+/// boot concordam na mesma raiz resolvida — `dir_imagens`; sem `base`
+/// implícito, sem sobreposição entre pastas).
+#[must_use]
+pub fn imagem_pronta(imgs: &Path, canal: &str) -> bool {
+    base_imagem(canal, imgs).is_some()
+}
 
 /// URL do CI da UBports por canal.
 pub fn url_imagem(canal: &str) -> Result<String, String> {

@@ -360,6 +360,7 @@ mod testes {
                         pilha.push(c);
                     } else if c.extension().is_some_and(|x| x == "rs")
                         && !c.ends_with("stage/tests.rs")
+                        && !c.ends_with("dispositivos/testes.rs")
                     {
                         arquivos.push(c);
                     }

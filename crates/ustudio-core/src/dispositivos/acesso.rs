@@ -8,7 +8,8 @@
 //! cena. É a imagem de desenvolvimento de quem usa o uStudio, escutando só em
 //! `127.0.0.1`.
 
-use super::*;
+use super::{imagem::*, registro::*, vm::*};
+use std::path::{Path, PathBuf};
 
 /// Dono do `/home/phablet` na imagem (uid e gid do usuário `phablet`).
 const PHABLET: u32 = 32011;
