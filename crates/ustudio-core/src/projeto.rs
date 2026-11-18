@@ -29,14 +29,7 @@ pub struct Projeto {
 /// Vazio ou `~` começa no HOME; erro em português quando não lê.
 pub fn pastas_em(caminho: &str) -> Result<(String, Vec<String>), String> {
     let limpo = caminho.trim().trim_end_matches('/');
-    let texto = if limpo.is_empty() || limpo == "~" {
-        std::env::var("HOME").map_err(|_| "sem pasta HOME".to_string())?
-    } else if let Some(resto) = limpo.strip_prefix("~/") {
-        let casa = std::env::var("HOME").map_err(|_| "sem pasta HOME".to_string())?;
-        format!("{casa}/{resto}")
-    } else {
-        limpo.to_string()
-    };
+    let texto = crate::sistema::expandir_til(limpo)?.to_string_lossy().into_owned();
     if texto.contains(['|', '\n']) {
         return Err(format!("caminho inválido: {texto}"));
     }

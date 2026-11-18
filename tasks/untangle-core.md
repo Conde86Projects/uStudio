@@ -31,7 +31,7 @@ Extras escolhidos: **comentários** e **testes**. Comportamento tem que ficar ig
 
 ## Estado
 - [x] 1 mortos e comentários
-- [ ] 2 sistema (`tem_bin`, config, `~`, debugfs)
+- [x] 2 sistema (`tem_bin`, config, `~`, debugfs)
 - [ ] 3 tabela de versões do UT
 - [ ] 4 chave SSH fora do gerente de VM
 - [ ] 5 dispositivos: segurança e donos dos arquivos

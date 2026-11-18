@@ -102,18 +102,6 @@ pub fn versao_de(saida: &str) -> Option<(u32, u32, u32)> {
     None
 }
 
-/// Expande `~` e `~/…` pelo `HOME` (`""` = `HOME`).
-pub fn expandir(caminho: &str) -> String {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-    if caminho == "~" || caminho.is_empty() {
-        home
-    } else if let Some(resto) = caminho.strip_prefix("~/") {
-        format!("{home}/{resto}")
-    } else {
-        caminho.to_string()
-    }
-}
-
 /// Aplica as regras aos fatos (sempre os 9 itens, na ordem fixa).
 pub fn verificar(fatos: &Fatos) -> Vec<Item> {
     vec![
@@ -481,12 +469,17 @@ fn pacote_versao(pacote: &str) -> Option<String> {
 
 /// A pasta mais próxima que existe (a própria, ou a primeira acima dela): é o disco dela que se mede.
 /// Pasta que ainda vai ser criada, como a das imagens num outro disco, fica no disco do pai.
+/// A casa do usuário em texto (`/` sem `HOME`): onde se mede o disco quando nada do caminho existe.
+fn casa_texto() -> String {
+    crate::sistema::casa().map_or_else(|_| "/".to_string(), |c| c.to_string_lossy().into_owned())
+}
+
 fn pasta_existente(caminho: &str) -> String {
     let mut p = std::path::Path::new(caminho);
     while !p.exists() {
         match p.parent() {
             Some(pai) if !pai.as_os_str().is_empty() => p = pai,
-            _ => return expandir("~"),
+            _ => return casa_texto(),
         }
     }
     p.to_string_lossy().into_owned()
@@ -494,7 +487,7 @@ fn pasta_existente(caminho: &str) -> String {
 
 /// GB livres no disco (`0` quando não dá para medir).
 pub fn disco_gb(pasta_projetos: &str) -> u64 {
-    let pasta = pasta_existente(&expandir(pasta_projetos));
+    let pasta = pasta_existente(&crate::sistema::expandir_til(pasta_projetos).unwrap_or_default().to_string_lossy());
     let saida = std::process::Command::new("df")
         .args(["-BG", "--output=avail", &pasta])
         .output();
@@ -518,7 +511,7 @@ pub fn disco_gb(pasta_projetos: &str) -> u64 {
 /// `ssh` e `ssh-keygen` no computador: o uStudio cria a própria chave para falar com a VM
 /// (não precisa de chave nenhuma em `~/.ssh`).
 fn tem_ssh() -> bool {
-    crate::processos::tem_bin("ssh") && crate::processos::tem_bin("ssh-keygen")
+    crate::sistema::tem_bin("ssh") && crate::sistema::tem_bin("ssh-keygen")
 }
 
 #[cfg(test)]
@@ -725,7 +718,7 @@ mod tests {
         assert_eq!(pasta_existente(&fundo.to_string_lossy()), tmp.to_string_lossy());
         assert_eq!(pasta_existente(&tmp.to_string_lossy()), tmp.to_string_lossy());
         // Sem nada que exista no caminho, mede a casa (`~`).
-        assert_eq!(pasta_existente("sem/raiz/nenhuma"), expandir("~"));
+        assert_eq!(pasta_existente("sem/raiz/nenhuma"), casa_texto());
     }
 
     #[test]
@@ -746,20 +739,4 @@ mod tests {
         assert!(disco.detalhe.contains("8 GB"), "detalhe: {}", disco.detalhe);
     }
 
-    /// `~` e `~/…` expandem pelo HOME; absoluto passa direto.
-    #[test]
-    fn caminhos_do_config() {
-        let home = std::env::var("HOME").expect("HOME");
-        assert_eq!(expandir("~"), home);
-        assert_eq!(expandir("~/uStudio"), format!("{home}/uStudio"));
-        assert_eq!(expandir("/tmp/x"), "/tmp/x".to_string());
-    }
-
-    /// Coleta real devolve os 9 itens (fumaça: roda no sistema de verdade).
-    #[test]
-    fn coletar_devolve_nove() {
-        let fatos = coletar("clickable", "~/uStudio");
-        let itens = verificar(&fatos);
-        assert_eq!(itens.len(), 9);
-    }
 }

@@ -1016,13 +1016,10 @@ impl ponte::Ponte {
                 return QString::from(&format!("erro: versão do UT desconhecida: {outra}"));
             }
         };
-        let mut pasta = String::from(&pasta);
-        if let Some(dentro) = pasta.strip_prefix("~/") {
-            let Some(home) = std::env::var_os("HOME") else {
-                return QString::from("erro: sem HOME para expandir ~/");
-            };
-            pasta = format!("{}/{dentro}", std::path::Path::new(&home).display());
-        }
+        let pasta = match ustudio_core::sistema::expandir_til(&String::from(&pasta)) {
+            Ok(p) => p.to_string_lossy().into_owned(),
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
         let params = crate::projeto::NovoProjeto {
             nome: String::from(&nome),
             app_id: String::from(&app_id),

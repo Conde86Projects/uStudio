@@ -289,25 +289,10 @@ pub fn reexecutar_com_teto(
     }
 }
 
-/// Trava dos testes que desviam `USTUDIO_CONFIG_DIR` (env é global) e de
-/// todo teste que escreve no registro sem desviar (despachos do Empacotar):
-/// sem ela, o despacho cai no desvio alheio e o dono lê item estranho.
-/// Fica fora de `#[cfg(test)]` porque os testes do app (outro crate) a usam.
-#[doc(hidden)]
-pub static BLOQUEIO_CONFIG: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 /// Arquivo do registro (`~/.config/ustudio/console-processos.jsonl`).
 /// `USTUDIO_CONFIG_DIR` desvia a pasta (testes do gancho do Rodar).
 pub fn caminho_registro() -> Result<std::path::PathBuf, String> {
-    Ok(pasta_config()?.join("console-processos.jsonl"))
-}
-
-/// Pasta de configuração do uStudio (`~/.config/ustudio`; `USTUDIO_CONFIG_DIR` a desvia).
-pub fn pasta_config() -> Result<std::path::PathBuf, String> {
-    std::env::var_os("USTUDIO_CONFIG_DIR")
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|casa| std::path::PathBuf::from(casa).join(".config").join("ustudio")))
-        .ok_or("sem pasta HOME".to_string())
+    Ok(crate::sistema::pasta_config()?.join("console-processos.jsonl"))
 }
 
 /// Atalho com o caminho padrão (gancho do Rodar e ponte).
@@ -351,16 +336,6 @@ pub fn abrir_pasta_em(abridor: &str, pasta: &str) -> Result<String, String> {
     } else {
         Err(format!("abrir pasta: {abridor} recusou {pasta}"))
     }
-}
-
-/// O programa existe (caminho direto ou no `PATH`)?
-pub fn tem_bin(bin: &str) -> bool {
-    if bin.contains('/') {
-        return std::path::Path::new(bin).is_file();
-    }
-    std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).any(|d| d.join(bin).is_file()))
-        .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -447,7 +422,7 @@ mod tests {
     /// Atalhos usam o caminho padrão desviado por `USTUDIO_CONFIG_DIR`.
     #[test]
     fn atalhos_usam_config_dir() {
-        let _guarda = super::BLOQUEIO_CONFIG
+        let _guarda = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base = std::env::temp_dir().join(format!("ustudio-m81-cfg-{}", std::process::id()));
@@ -506,7 +481,7 @@ mod tests {
     /// Rodar e Empacotar ao mesmo tempo: o fim de um fecha só o seu registro.
     #[test]
     fn concluir_rodando_fecha_so_o_subcomando() {
-        let _guarda = super::BLOQUEIO_CONFIG
+        let _guarda = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base = std::env::temp_dir().join(format!("ustudio-cfg-sub-{}", std::process::id()));

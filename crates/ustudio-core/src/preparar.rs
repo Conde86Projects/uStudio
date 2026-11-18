@@ -387,7 +387,7 @@ fn conferir(p: &Pedido, imgs: &Path, ctx: &mut Contexto) -> Result<String, Falha
         if programa == "curl" && !precisa_baixar || programa == "unxz" && !precisa_baixar {
             continue;
         }
-        let existe = programa == "debugfs" && ["/usr/sbin/debugfs", "/sbin/debugfs"].iter().any(|c| Path::new(c).is_file()) || crate::processos::tem_bin(programa);
+        let existe = if programa == "debugfs" { crate::sistema::achar_debugfs().is_some() } else { crate::sistema::tem_bin(programa) };
         ctx.log(&format!("{programa}: {}", if existe { "ok" } else { "não encontrado" }));
         if !existe {
             return Err(Falha { detalhe: format!("falta o programa {programa} ({para})"), correcao: format!("sudo apt install {pacote}") });

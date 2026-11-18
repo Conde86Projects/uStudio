@@ -342,7 +342,7 @@ mod tests {
     use crate::stage::EstadoCanvas;
 
     /// Os despachos partilham pid/log/aviso: um de cada vez (como o
-    /// `BLOQUEIO_CONFIG` do registro e o `SERIE` do stage).
+    /// `TRAVA_DE_AMBIENTE` do registro e o `SERIE` do stage).
     static BLOQUEIO: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     /// Copia a amostra para pasta temporária (igual ao `stage`, sem PRONTO).
@@ -400,9 +400,9 @@ mod tests {
     #[test]
     fn empacota_com_stub_e_avisa_pronto() {
         let _bloqueio = BLOQUEIO.lock().unwrap();
-        // Escreve no registro sem desviar: segura o BLOQUEIO_CONFIG para o
+        // Escreve no registro sem desviar: segura o TRAVA_DE_AMBIENTE para o
         // despacho não cair no desvio de um teste vizinho do Rodar.
-        let _config = crate::processos::BLOQUEIO_CONFIG
+        let _config = ustudio_core::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         // Dorme além da janela de falha imediata (2 s) e sai zerado.
@@ -441,7 +441,7 @@ mod tests {
     fn empacotar_falha_cedo() {
         let _bloqueio = BLOQUEIO.lock().unwrap();
         // Despacha (escreve no registro) sem desviar: mesma trava acima.
-        let _config = crate::processos::BLOQUEIO_CONFIG
+        let _config = ustudio_core::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let cai = stub("cai", "#!/bin/sh\necho quebrou-tudo\nexit 3\n");

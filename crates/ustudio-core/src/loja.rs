@@ -101,16 +101,7 @@ fn relativo(raiz: &Path, caminho: &Path) -> String {
 }
 
 fn normalizar(raiz: &Path) -> PathBuf {
-    let texto = raiz.to_string_lossy();
-    if texto == "~" {
-        let casa = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-        return PathBuf::from(casa);
-    }
-    if let Some(resto) = texto.strip_prefix("~/") {
-        let casa = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-        return PathBuf::from(casa).join(resto);
-    }
-    raiz.to_path_buf()
+    crate::sistema::expandir_til(&raiz.to_string_lossy()).unwrap_or_else(|_| raiz.to_path_buf())
 }
 
 fn avisa_nome(valor: &serde_json::Value, texto: &str, avisos: &mut Vec<AvisoLoja>) {

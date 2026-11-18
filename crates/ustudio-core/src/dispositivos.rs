@@ -108,12 +108,7 @@ pub fn dir_imagens(base: &Path, cfg_pasta: &str) -> PathBuf {
     if limpa.is_empty() {
         return base.join("images");
     }
-    if let Some(resto) = limpa.strip_prefix("~/") {
-        if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home).join(resto);
-        }
-    }
-    PathBuf::from(limpa)
+    crate::sistema::expandir_til(limpa).unwrap_or_else(|_| PathBuf::from(limpa))
 }
 
 /// Arquivo da imagem base (`.raw` do CI ou `.qcow2` convertido) sob `imgs`.
@@ -471,8 +466,8 @@ pub fn amostra_padrao(destino: &str) -> String {
     let base = pasta_base().unwrap_or_else(|_| PathBuf::from(""));
     let registro = crate::processos::caminho_registro().unwrap_or_else(|_| PathBuf::from(""));
     let bins = [
-        ("qemu-img", crate::processos::tem_bin("qemu-img")),
-        ("clickable", crate::processos::tem_bin("clickable")),
+        ("qemu-img", crate::sistema::tem_bin("qemu-img")),
+        ("clickable", crate::sistema::tem_bin("clickable")),
     ];
     let pastas = [base.as_path(), std::path::Path::new(destino)];
     amostrar_em(&Fontes {
@@ -1036,7 +1031,7 @@ pub fn abrir_janela_em(base: &Path, nome: &str) -> Result<String, String> {
     if pid_vivo(base, nome).is_none() {
         return Err(format!("ligue o {nome} para abrir a tela em outra janela"));
     }
-    let cmd = comando_janela(disp.vnc, crate::processos::tem_bin).ok_or(
+    let cmd = comando_janela(disp.vnc, crate::sistema::tem_bin).ok_or(
         "sem visualizador VNC: instale o Remmina, o KRDC ou o TigerVNC (vncviewer)",
     )?;
     let mut filho = std::process::Command::new(&cmd[0])
@@ -1425,7 +1420,7 @@ mod testes {
     /// Amostra com stubs — payload em português, sem QEMU de verdade.
     #[test]
     fn amostra_hospedeiro_com_stubs() {
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp("m24-amostra-base");
@@ -1447,7 +1442,7 @@ mod testes {
     /// A sonda publica amostras e para sem vazar thread.
     #[test]
     fn sonda_publica_e_para_sem_vazar() {
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let contador = std::sync::Arc::new(std::sync::Mutex::new(0usize));
@@ -1480,7 +1475,7 @@ mod testes {
     /// A entrada de produção publica amostra real e para sem vazar.
     #[test]
     fn sonda_padrao_publica_e_para() {
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         super::sonda_parar();
@@ -1871,7 +1866,7 @@ mod testes {
     #[test]
     fn instalar_imagem_e_overlay() {
         // Troca o PATH do processo: em série com quem roda programas.
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp("ustudio-t4-imagem");
@@ -2217,7 +2212,7 @@ mod testes {
     #[test]
     fn ligar_recusas_rapidas() {
         // Trava o ambiente global (M6.4: `USTUDIO_QEMU` é processo todo).
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp("ustudio-t4-ligar");
@@ -2670,7 +2665,7 @@ mod testes {
     #[test]
     fn ligar_morre_cedo_e_limpo() {
         // Trava o ambiente global (M6.4: `USTUDIO_QEMU` é processo todo).
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp("ustudio-m64-cai");
@@ -2697,7 +2692,7 @@ mod testes {
     /// órfão no runtime; o próximo ligar até tolera, mas o lixo ficava).
     #[test]
     fn apagar_remove_socket_orfao() {
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp("ustudio-m102-apagar");
@@ -2720,7 +2715,7 @@ mod testes {
     /// responder não vira órfão nem polui a próxima execução).
     #[test]
     fn ligar_falha_limpa_grupo_e_socket() {
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp("ustudio-m102-falha");
@@ -2766,7 +2761,7 @@ mod testes {
         static PROXIMO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let unico = PROXIMO.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let disp = format!("tardio-{unico}");
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp(&format!("ustudio-m102-tardio-{unico}"));
@@ -2860,7 +2855,7 @@ mod testes {
         // Com o pid: duas rodadas (`cargo test` em paralelo ou resto de
         // uma anterior morta no meio) não dividem pasta nem marca.
         let disp = format!("ciclo-{}-{}", std::process::id(), unico);
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp(&format!("ustudio-m102-ciclo-{unico}"));
@@ -2912,7 +2907,7 @@ mod testes {
     #[test]
     fn fotos_e_recursos() {
         // Outros testes trocam o PATH por um `qemu-img` falso: em série.
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp(&format!("ustudio-t4-fotos-{}", std::process::id()));
@@ -2924,7 +2919,7 @@ mod testes {
         assert_eq!((d.ram_mb, d.cpus, d.canal.as_str()), (2048, 2, "noble"));
         super::recursos_em(&base, "fp5", 100, 2).expect_err("RAM baixa");
         super::recursos_em(&base, "fantasma", 2048, 2).expect_err("fora do registro");
-        if !crate::processos::tem_bin("qemu-img") {
+        if !crate::sistema::tem_bin("qemu-img") {
             eprintln!("sem qemu-img: fotos não testadas");
             return;
         }
@@ -3028,7 +3023,7 @@ mod testes {
     /// o desligado fica de fora da lista.
     #[test]
     fn desligar_todos_para_so_os_ligados() {
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let unico = std::process::id();
@@ -3069,7 +3064,7 @@ mod testes {
         static PROXIMO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let unico = PROXIMO.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let disp = format!("teimoso-{unico}");
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp(&format!("ustudio-m102-teimoso-{unico}"));
@@ -3158,7 +3153,7 @@ mod testes {
     /// o QMP é o servidor único e a cópia é a compartilhada com o T6.
     #[test]
     fn cadeia_integrada_t4_t5_t6() {
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let nome = format!("cadeia-{}", std::process::id());
@@ -3307,7 +3302,7 @@ mod testes {
     #[test]
     fn pasta_capturas_sob_home() {
         // Trava o ambiente global (M6.4: `HOME` é processo todo).
-        let _serie = crate::teste_util::SERIE
+        let _serie = crate::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let casa = std::env::temp_dir().join("ustudio-t5-casa");

@@ -24,7 +24,7 @@ pub struct Gravacao {
 
 /// Pasta da chave (`<config do uStudio>/ssh`).
 pub fn pasta_ssh() -> Result<PathBuf, String> {
-    Ok(crate::processos::pasta_config()?.join("ssh"))
+    Ok(crate::sistema::pasta_config()?.join("ssh"))
 }
 
 /// A chave privada do uStudio, se já existe (o `ssh` a usa com `-i`).
@@ -105,13 +105,9 @@ pub fn particao_raiz(raw: &Path) -> Result<u64, String> {
         .ok_or_else(|| "a imagem não tem partição Linux".to_string())
 }
 
-/// O `debugfs` (fica em `/usr/sbin`, que o `PATH` de usuário nem sempre tem).
+/// O `debugfs`, com a mensagem de como instalar quando falta.
 fn debugfs() -> Result<PathBuf, String> {
-    ["debugfs", "/usr/sbin/debugfs", "/sbin/debugfs"]
-        .iter()
-        .find(|c| crate::processos::tem_bin(c))
-        .map(PathBuf::from)
-        .ok_or_else(|| "sem debugfs: instale o e2fsprogs (sudo apt install e2fsprogs)".to_string())
+    crate::sistema::achar_debugfs().ok_or_else(|| "sem debugfs: instale o e2fsprogs (sudo apt install e2fsprogs)".to_string())
 }
 
 /// Lê um arquivo de dentro da imagem (vazio se não existe).
@@ -138,7 +134,7 @@ fn dispositivos_em_uso(base: &Path, canal: &str) -> Vec<String> {
 /// todos, e outro usuário poderia trocar a chave ou o `sudoers` entre a gravação e a leitura.
 fn pasta_temporaria() -> Result<PathBuf, String> {
     use std::os::unix::fs::DirBuilderExt;
-    let pasta = crate::processos::pasta_config()?.join("tmp").join(format!("gravar-{}", std::process::id()));
+    let pasta = crate::sistema::pasta_config()?.join("tmp").join(format!("gravar-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&pasta);
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&pasta).map_err(|e| format!("pasta temporária: {e}"))?;
     Ok(pasta)
@@ -248,7 +244,7 @@ mod testes {
     /// `mke2fs`/`debugfs` no computador, o teste não tem como rodar.
     fn disco_falso(base: &Path) -> Option<PathBuf> {
         for bin in ["mke2fs", "/sbin/mke2fs", "/usr/sbin/mke2fs"] {
-            if crate::processos::tem_bin(bin) && debugfs().is_ok() {
+            if crate::sistema::tem_bin(bin) && debugfs().is_ok() {
                 let arvore = base.join("arvore");
                 std::fs::create_dir_all(arvore.join("home/phablet")).ok()?;
                 std::fs::create_dir_all(arvore.join("etc/sudoers.d")).ok()?;
@@ -294,7 +290,7 @@ mod testes {
     #[test]
     fn autoriza_a_imagem_sem_repetir_e_sem_estragar_disco_em_uso() {
         // Os temporários vão para a configuração do uStudio: desvia para não sujar a do usuário.
-        let _trava = crate::processos::BLOQUEIO_CONFIG.lock().unwrap_or_else(|e| e.into_inner());
+        let _trava = crate::sistema::TRAVA_DE_AMBIENTE.lock().unwrap_or_else(|e| e.into_inner());
         let config = std::env::temp_dir().join(format!("ustudio-acesso-cfg-{}", std::process::id()));
         let _volta = PastaDesviada(std::env::var_os("USTUDIO_CONFIG_DIR"));
         std::env::set_var("USTUDIO_CONFIG_DIR", &config);
@@ -356,7 +352,7 @@ mod testes {
     #[test]
     fn temporarios_ficam_numa_pasta_so_do_dono() {
         use std::os::unix::fs::PermissionsExt;
-        let _trava = crate::processos::BLOQUEIO_CONFIG.lock().unwrap_or_else(|e| e.into_inner());
+        let _trava = crate::sistema::TRAVA_DE_AMBIENTE.lock().unwrap_or_else(|e| e.into_inner());
         let config = std::env::temp_dir().join(format!("ustudio-tmp-cfg-{}", std::process::id()));
         let _volta = PastaDesviada(std::env::var_os("USTUDIO_CONFIG_DIR"));
         std::env::set_var("USTUDIO_CONFIG_DIR", &config);
@@ -370,11 +366,11 @@ mod testes {
     /// já autorizadas passariam a recusar a chave); sumir a privada gera outra.
     #[test]
     fn garantir_chave_nao_troca_a_chave_por_perder_a_publica() {
-        if !crate::processos::tem_bin("ssh-keygen") {
+        if !crate::sistema::tem_bin("ssh-keygen") {
             eprintln!("sem ssh-keygen: teste pulado");
             return;
         }
-        let _trava = crate::processos::BLOQUEIO_CONFIG.lock().unwrap_or_else(|e| e.into_inner());
+        let _trava = crate::sistema::TRAVA_DE_AMBIENTE.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("ustudio-chave-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let _volta = PastaDesviada(std::env::var_os("USTUDIO_CONFIG_DIR"));

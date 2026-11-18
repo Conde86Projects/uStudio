@@ -20,7 +20,3 @@ pub fn executavel(caminho: &std::path::Path, texto: &str) {
     sh.stdin.take().expect("stdin").write_all(texto.as_bytes()).expect("grava");
     assert!(sh.wait().expect("espera").success(), "gravar {caminho:?}");
 }
-
-/// Serializa os testes que mexem em variáveis de ambiente (`HOME`, `PATH`,
-/// `USTUDIO_QEMU`…): o ambiente é global ao processo de teste.
-pub static SERIE: std::sync::Mutex<()> = std::sync::Mutex::new(());
