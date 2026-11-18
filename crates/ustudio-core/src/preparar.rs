@@ -466,7 +466,7 @@ fn correcao_em_uso(erro: &str) -> Option<String> {
 }
 
 fn autorizar(p: &Pedido, base: &Path, imgs: &Path, ctx: &mut Contexto) -> Result<String, Falha> {
-    let publica = acesso::garantir_chave().map_err(Falha::de)?;
+    let publica = crate::chave_ssh::garantir_chave().map_err(Falha::de)?;
     ctx.log("chave do uStudio pronta");
     let g = acesso::autorizar_imagem_em(base, imgs, &p.canal, &publica).map_err(|e| {
         let mut falha = Falha::de(e.clone());

@@ -205,7 +205,7 @@ pub fn imagem(comando: Imagem) -> anyhow::Result<()> {
         }
         Imagem::Authorize { canal } => {
             let (base, imgs) = pastas()?;
-            let publica = acesso::garantir_chave().map_err(anyhow::Error::msg)?;
+            let publica = ustudio_core::chave_ssh::garantir_chave().map_err(anyhow::Error::msg)?;
             let g = acesso::autorizar_imagem_em(&base, &imgs, &canal, &publica).map_err(anyhow::Error::msg)?;
             diz!("ok: {}", g.detalhe);
             Ok(())

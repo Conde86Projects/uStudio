@@ -33,7 +33,7 @@ Extras escolhidos: **comentários** e **testes**. Comportamento tem que ficar ig
 - [x] 1 mortos e comentários
 - [x] 2 sistema (`tem_bin`, config, `~`, debugfs)
 - [x] 3 tabela de versões do UT
-- [ ] 4 chave SSH fora do gerente de VM
+- [x] 4 chave SSH fora do gerente de VM
 - [ ] 5 dispositivos: segurança e donos dos arquivos
 - [ ] 6 dividir `dispositivos.rs`
 - [ ] 7 dividir `projeto.rs`

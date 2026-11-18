@@ -20,3 +20,25 @@ pub fn executavel(caminho: &std::path::Path, texto: &str) {
     sh.stdin.take().expect("stdin").write_all(texto.as_bytes()).expect("grava");
     assert!(sh.wait().expect("espera").success(), "gravar {caminho:?}");
 }
+
+/// Desvia a pasta de configuração para o teste e a devolve ao fim, até em pânico.
+pub struct PastaDesviada(Option<std::ffi::OsString>);
+
+impl PastaDesviada {
+    /// Aponta `USTUDIO_CONFIG_DIR` para `pasta` até este valor sair de escopo. Quem usa segura
+    /// antes a `sistema::TRAVA_DE_AMBIENTE`: o ambiente é um só para o processo de teste.
+    pub fn para(pasta: &std::path::Path) -> Self {
+        let antes = std::env::var_os("USTUDIO_CONFIG_DIR");
+        std::env::set_var("USTUDIO_CONFIG_DIR", pasta);
+        Self(antes)
+    }
+}
+
+impl Drop for PastaDesviada {
+    fn drop(&mut self) {
+        match &self.0 {
+            Some(v) => std::env::set_var("USTUDIO_CONFIG_DIR", v),
+            None => std::env::remove_var("USTUDIO_CONFIG_DIR"),
+        }
+    }
+}

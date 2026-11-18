@@ -98,7 +98,7 @@ fn args_ssh(porta: u16) -> Vec<String> {
         .map(|a| (*a).to_string())
         .collect();
     // A chave do uStudio (gravada na imagem pelo assistente) vai primeiro; as do usuário seguem valendo.
-    if let Some(chave) = crate::dispositivos::acesso::chave_privada() {
+    if let Some(chave) = crate::chave_ssh::chave_privada() {
         args.extend(["-i".to_string(), chave.display().to_string()]);
     }
     args.push("phablet@127.0.0.1".to_string());

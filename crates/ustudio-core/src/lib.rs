@@ -5,6 +5,7 @@
 pub mod ambiente;
 pub mod arquivo;
 pub mod catalog;
+pub mod chave_ssh;
 pub mod convidado;
 pub mod dispositivos;
 pub mod destacar;
