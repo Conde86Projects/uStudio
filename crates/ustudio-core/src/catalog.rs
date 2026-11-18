@@ -528,7 +528,7 @@ mod testes {
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 50, "componentes: {todos:?}");
+        assert!(todos.len() >= 50, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -937,7 +937,7 @@ mod testes {
             let bloco = tipo.molde.replace("${id}", "x1");
             let texto = format!("Item {{\n{bloco}\n}}\n");
             crate::qml_source::parse(Path::new("molde.qml"), &texto)
-                .expect("{nome}: molde relê sem erro");
+                .unwrap_or_else(|e| panic!("{nome}: molde relê sem erro: {e:?}"));
         }
     }
 

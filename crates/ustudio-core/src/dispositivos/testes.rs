@@ -737,6 +737,9 @@ fn estado_sonda_processo_e_qmp() {
             br#"{"return": {}}"#.to_vec()
         }
     });
+    while !sock.exists() {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     assert_eq!(estado_em(&base, &dir_imagens(&base, ""), "sonda").expect("estado").0, Estado::Pronto);
     junta.join().expect("servidor");
     let _ = falso.kill();

@@ -26,17 +26,21 @@ impl Designer {
         raiz.join(".ustudio/designer.json")
     }
 
-    /// Lê o arquivo; chave de página fora do formato e marca vazia são ignoradas.
-    pub(super) fn ler(raiz: &Path) -> Self {
-        let mut d: Self = std::fs::read_to_string(Self::caminho(raiz))
-            .ok()
-            .and_then(|texto| serde_json::from_str(&texto).ok())
-            .unwrap_or_default();
+    /// Lê o arquivo; ausente vale vazio. Chave de página fora do formato e marca vazia são ignoradas.
+    ///
+    /// # Erros
+    ///
+    /// O arquivo existe mas não é um JSON do formato: quem grava em cima apagaria o que o usuário tinha.
+    pub(super) fn ler(raiz: &Path) -> Result<Self, String> {
+        let mut d: Self = match std::fs::read_to_string(Self::caminho(raiz)) {
+            Ok(texto) => serde_json::from_str(&texto).map_err(|e| format!("designer.json ilegível (conserte ou apague): {e}"))?,
+            Err(_) => Self::default(),
+        };
         d.fechados.retain(|pagina, _| pagina_canvas_valida(pagina));
         for marcas in d.fechados.values_mut() {
             marcas.retain(|m| !m.is_empty());
         }
-        d
+        Ok(d)
     }
 
     pub(super) fn gravar(&self, raiz: &Path) -> Result<(), String> {
@@ -53,7 +57,7 @@ pub fn ignorar(raiz: &Path, item: &str) -> Result<bool, String> {
     if item.trim().is_empty() {
         return Err(format!("ignorado inválido: {item}"));
     }
-    let mut d = Designer::ler(raiz);
+    let mut d = Designer::ler(raiz)?;
     if d.ignorar.iter().any(|i| i == item) {
         return Ok(false);
     }
@@ -67,7 +71,7 @@ pub fn ignorar(raiz: &Path, item: &str) -> Result<bool, String> {
 /// `.ustudio/designer.json`). Ausente ou inválido: vazio, sem erro.
 #[must_use]
 pub fn ler_fechados(raiz: &Path) -> BTreeMap<String, Vec<String>> {
-    Designer::ler(raiz).fechados
+    Designer::ler(raiz).map(|d| d.fechados).unwrap_or_default()
 }
 
 /// Guarda os nós recolhidos da Árvore de uma página (item 5): funde no
@@ -84,7 +88,7 @@ pub fn gravar_fechados(raiz: &Path, pagina: &str, marcas: &[String]) -> Result<(
     if !pagina_canvas_valida(pagina) || (!conhecidas.is_empty() && !conhecidas.iter().any(|p| p == pagina)) {
         return Err(format!("página inválida para fechados: {pagina}"));
     }
-    let mut d = Designer::ler(raiz);
+    let mut d = Designer::ler(raiz)?;
     if marcas.is_empty() {
         d.fechados.remove(pagina);
     } else {
@@ -102,10 +106,10 @@ pub fn gravar_fechados(raiz: &Path, pagina: &str, marcas: &[String]) -> Result<(
 /// Página fora de `qml/pages` ou gravação impossível.
 pub fn marcar_inicial(raiz: &Path, pagina: &str) -> Result<(), String> {
     let projeto = abrir(raiz)?;
-    if !pagina.ends_with(".qml") || pagina.contains(['/', '\\', '"', ':']) || !projeto.paginas.iter().any(|p| p == pagina) {
+    if !pagina_canvas_valida(pagina) || !projeto.paginas.iter().any(|p| p == pagina) {
         return Err(format!("página inválida para inicial: {pagina}"));
     }
-    let mut d = Designer::ler(raiz);
+    let mut d = Designer::ler(raiz)?;
     d.home = Some(pagina.to_string());
     d.gravar(raiz)
 }

@@ -95,7 +95,7 @@ pub fn abrir(raiz: &std::path::Path) -> Result<Projeto, String> {
         home: None,
         ignorar: Vec::new(),
     };
-    let designer = Designer::ler(raiz);
+    let designer = Designer::ler(raiz).unwrap_or_default();
     projeto.home = designer.home.filter(|home| projeto.paginas.contains(home));
     projeto.ignorar = designer.ignorar;
     Ok(projeto)

@@ -101,10 +101,7 @@ pub fn argumentos_ao_reabrir(atuais: &[String], projeto_aberto: Option<&str>) ->
 
 /// Caminho do arquivo (`~/.config/ustudio/config.toml`).
 pub fn caminho() -> Result<PathBuf, String> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| "sem HOME para as configurações".to_string())?;
-    Ok(home.join(".config/ustudio/config.toml"))
+    Ok(ustudio_core::sistema::pasta_config()?.join("config.toml"))
 }
 
 // Faixas e validadores da VM: fonte única no núcleo (`ustudio_core::dispositivos`).

@@ -346,6 +346,6 @@ mod testes {
     fn teto_leitura_normaliza() {
         assert_eq!(super::normalizar_n(0), 1);
         assert_eq!(super::normalizar_n(200), 200);
-        assert_eq!(super::normalizar_n(99999), super::TETO_LEITURA);
+        assert_eq!(super::normalizar_n(99999), 500);
     }
 }

@@ -49,8 +49,7 @@ pub const fn estado_nome(estado: Estado) -> &'static str {
 ///
 /// Fora do registro, ligado, ou falha de disco.
 pub fn apagar_em(base: &Path, nome: &str) -> Result<(), String> {
-    let disp = exigir_em(base, nome)?;
-    let _ = disp;
+    exigir_em(base, nome)?;
     if pid_vivo(base, nome).is_some() {
         return Err(format!("pare o {nome} antes de apagar"));
     }

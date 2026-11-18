@@ -71,8 +71,10 @@ mod testes {
     #[test]
     fn canal_desconhecido_diz_quais_existem() {
         assert!(validar_canal("noble").is_ok());
-        assert_eq!(validar_canal("xenial"), Err("canal desconhecido (noble|focal): xenial".to_string()));
-        let canais: Vec<&str> = VERSOES.iter().map(|v| v.canal).collect();
-        assert_eq!(canais.join("|"), "noble|focal", "a frase do erro acompanha a tabela");
+        let erro = validar_canal("xenial").expect_err("canal fora da tabela");
+        assert!(erro.contains("xenial"), "{erro}");
+        for v in &VERSOES {
+            assert!(erro.contains(v.canal), "o erro cita {}: {erro}", v.canal);
+        }
     }
 }

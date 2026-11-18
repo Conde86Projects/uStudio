@@ -640,3 +640,19 @@ fn canvas_tolerante_e_ancorado() {
     );
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// Um `designer.json` com erro de sintaxe não é sobrescrito por uma gravação: o usuário perderia a
+/// página inicial e os avisos ignorados que ainda estão lá.
+#[test]
+fn designer_corrompido_nao_e_sobrescrito() {
+    let base = std::env::temp_dir().join(format!("ustudio-designer-ruim-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join(".ustudio")).expect("pasta");
+    std::fs::create_dir_all(base.join("qml/pages")).expect("páginas");
+    std::fs::write(base.join("clickable.yaml"), "builder: pure\n").expect("yaml");
+    let ruim = "{\"home\": \"A.qml\", \"ignorar\": [";
+    std::fs::write(base.join(".ustudio/designer.json"), ruim).expect("designer");
+    ignorar(&base, "us:A.qml#1:x").expect_err("não grava em cima de arquivo ilegível");
+    assert_eq!(std::fs::read_to_string(base.join(".ustudio/designer.json")).unwrap(), ruim);
+    let _ = std::fs::remove_dir_all(&base);
+}

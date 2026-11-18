@@ -45,11 +45,7 @@ pub fn extrair_referencia(texto: &str) -> Option<(String, usize)> {
 
 /// Arquivo do histórico do Shell (`~/.config/ustudio/shell-historico`).
 pub fn caminho_historico() -> Result<std::path::PathBuf, String> {
-    let casa = std::env::var("HOME").map_err(|_| "sem pasta HOME".to_string())?;
-    Ok(std::path::PathBuf::from(casa)
-        .join(".config")
-        .join("ustudio")
-        .join("shell-historico"))
+    Ok(ustudio_core::sistema::pasta_config()?.join("shell-historico"))
 }
 
 /// Guarda no histórico (sem repetir o último; máx 50; ignora vazio).
