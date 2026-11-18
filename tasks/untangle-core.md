@@ -38,6 +38,6 @@ Extras escolhidos: **comentários** e **testes**. Comportamento tem que ficar ig
 - [x] 6 dividir `dispositivos.rs`
 - [x] 7 dividir `projeto.rs`
 - [x] 8 `ambiente` e `preparar`
-- [ ] 9 catálogo e `qml_source`
+- [x] 9 catálogo e `qml_source`
 - [ ] 10 testes
 - [ ] 11 nova varredura por subagentes até não sobrar nada

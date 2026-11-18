@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::qml_source::{proximo_id, Error, QmlDocument, QmlObject};
+use crate::qml_source::{proximo_id, Error, QmlDocument};
 
 /// Catálogo de componentes do repo (só existe em quem compilou).
 pub const CATALOGO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../catalog");
@@ -236,13 +236,8 @@ impl Catalogo {
     ///
     /// Devolve [`Error::Catalogo`] quando o componente falta no catálogo.
     pub fn molde(&self, doc: &QmlDocument, componente: &str) -> Result<String, Error> {
-        let tipo = self
-            .tipos
-            .get(componente)
-            .ok_or_else(|| Error::Catalogo(componente.to_string()))?;
-        Ok(tipo
-            .molde
-            .replace("${id}", &proximo_id(doc, &tipo.nome.to_lowercase())))
+        let tipo = self.tipos.get(componente).ok_or_else(|| Error::Catalogo(componente.to_string()))?;
+        self.molde_com_id(componente, &proximo_id(doc, &tipo.nome.to_lowercase()))
     }
 
     /// Molde com `id` explícito (a página nova usa o nome do arquivo, T35).
@@ -374,29 +369,10 @@ fn ler_tipo(caminho: &Path) -> Result<Tipo, Error> {
     })
 }
 
-/// Diz se o objeto ganha `objectName` (e entra no mapa): tipo com
-/// maiúscula (não é propriedade agrupada como `anchors`), não é
-/// `Component` (o QML só aceita `id` nele) nem `StyleHints`/`ThemeSettings`
-/// (estilo e tema do pai: configuração, não peça) e
-/// ainda não tem `objectName`.
-///
-/// O canvas usa a mesma regra para contar irmãos (QML enxerga só os
-/// marcados; o índice marcado vira índice real aqui no `stage` da T10).
-#[must_use]
-pub fn marcavel(objeto: &QmlObject) -> bool {
-    let eh_objeto = objeto
-        .type_name
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_uppercase());
-    let proibido = matches!(objeto.type_name.as_str(), "Component" | "StyleHints" | "ThemeSettings");
-    let ja_tem = objeto.props.iter().any(|p| p.name == "objectName");
-    eh_objeto && !proibido && !ja_tem
-}
-
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::qml_source::marcavel;
     use std::path::PathBuf;
 
     fn catalogo_repo() -> Catalogo {

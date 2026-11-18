@@ -32,10 +32,6 @@ pub fn caminho(raiz: &Path) -> PathBuf {
     raiz.join(ARQUIVO)
 }
 
-pub fn chave_para(arquivo: &str, objeto: usize) -> String {
-    format!("us:{arquivo}#{objeto}")
-}
-
 pub fn confere(registro: &Registro, arquivo: &str, chave: &str, propriedade: &str) -> bool {
     registro.arquivo == arquivo && registro.chave == chave && registro.propriedade == propriedade
 }
@@ -94,8 +90,7 @@ pub fn ler(raiz: &Path) -> Vec<Registro> {
         .unwrap_or_default()
 }
 
-/// Grava a lista inteira de uma vez (tmp+rename na mesma pasta; queda de
-/// energia ou disco cheio no meio deixa o original intacto).
+/// Grava a lista inteira de uma vez, sem cortar o arquivo se a gravação falhar no meio.
 pub fn salvar(raiz: &Path, registros: &[Registro]) -> Result<(), String> {
     let valor = serde_json::json!({
         "version": VERSAO,
@@ -103,19 +98,7 @@ pub fn salvar(raiz: &Path, registros: &[Registro]) -> Result<(), String> {
     });
     let texto = serde_json::to_string_pretty(&valor).map_err(|e| format!("json: {e}"))?;
     let arquivo = caminho(raiz);
-    let nome = arquivo
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let temporario = arquivo.with_file_name(format!(".{nome}.ustudio-tmp"));
-    let resultado = std::fs::write(&temporario, &texto)
-        .and_then(|()| std::fs::File::open(&temporario)?.sync_all())
-        .and_then(|()| std::fs::rename(&temporario, &arquivo));
-    if let Err(e) = resultado {
-        let _ = std::fs::remove_file(&temporario);
-        return Err(format!("gravar sidecar: {e}"));
-    }
-    Ok(())
+    crate::arquivo::gravar_atomico(&arquivo, &texto).map_err(|e| format!("gravar sidecar: {e}"))
 }
 
 pub fn definir(raiz: &Path, registro: Registro) -> Result<(), String> {

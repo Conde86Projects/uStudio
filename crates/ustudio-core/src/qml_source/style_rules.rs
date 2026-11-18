@@ -159,7 +159,7 @@ pub fn verificar_com_destaques(
             if let Some(aviso) = regra_fonte(n, prop) {
                 avisos.push(aviso);
             }
-            let chave = crate::destacar::chave_para(arquivo, n);
+            let chave = super::chave_do_objeto(arquivo, n);
             let destacado = destaques
                 .iter()
                 .any(|r| crate::destacar::confere(r, arquivo, &chave, &prop.name));

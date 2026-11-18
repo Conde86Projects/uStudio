@@ -5,6 +5,7 @@
 //! inverso (desfazer) sai de [`TextPatch::inverso`].
 
 use crate::qml_source::document::{Error, QmlDocument};
+use crate::qml_source::parse::{indentacao, unidade_recuo};
 use crate::qml_source::patch::TextPatch;
 
 /// Operação de edição do Designer.
@@ -238,23 +239,6 @@ fn pula_quebra(texto: &str, pos: usize) -> usize {
     }
 }
 
-fn recuo_linha(texto: &str, desloc: usize) -> String {
-    let inicio = inicio_linha(texto, desloc);
-    texto[inicio..]
-        .chars()
-        .take_while(|c| *c == ' ' || *c == '\t')
-        .collect()
-}
-
-/// Um nível de recuo: tab se o recuo usa tab, senão 4 espaços.
-fn unidade_recuo(recuo: &str) -> &'static str {
-    if recuo.contains('\t') {
-        "\t"
-    } else {
-        "    "
-    }
-}
-
 /// Posição do `{` que abre o inicializador, a partir do fim do tipo.
 fn abre_chave(texto: &str, a_partir: usize) -> Result<usize, Error> {
     texto[a_partir.min(texto.len())..]
@@ -288,7 +272,7 @@ fn linha_anterior_vazia(texto: &str, pos: usize) -> bool {
 
 /// Troca ou cria uma propriedade.
 pub mod set_property {
-    use super::{abre_chave, fim_linha, quebra, recuo_linha, unidade_recuo};
+    use super::{abre_chave, fim_linha, indentacao, quebra, unidade_recuo};
     use crate::qml_source::document::Error;
     use crate::qml_source::{ObjectRef, QmlDocument, TextPatch};
 
@@ -344,7 +328,7 @@ pub mod set_property {
                     format!("; {nome}: {valor}"),
                 ));
             }
-            (posicao, recuo_linha(texto, ancora.start))
+            (posicao, indentacao(texto, ancora.start))
         } else {
             // Sem propriedades nem id: depois do `{`, com o recuo dos filhos ou um nível.
             let abre = abre_chave(texto, objeto.span.start + objeto.type_name.len())?;
@@ -1545,14 +1529,14 @@ pub mod set_handler {
         signal: &str,
         code: &str,
     ) -> Result<TextPatch, Error> {
-        use super::{abre_chave, fim_linha, inicio_linha, quebra, recuo_linha, unidade_recuo};
+        use super::{abre_chave, fim_linha, indentacao, inicio_linha, quebra, unidade_recuo};
         let alvo = obj.resolver(doc)?;
         let objeto = doc.objeto(alvo);
         let texto = &doc.text;
         let fim = quebra(texto);
         // Handler existe: completa o bloco ou converte a expressão.
         if let Some(handler) = objeto.handlers.iter().find(|h| h.signal == signal) {
-            let membro = recuo_linha(texto, handler.span.start);
+            let membro = indentacao(texto, handler.span.start);
             let corpo = format!("{membro}{}", unidade_recuo(&membro));
             if handler.code.trim_start().starts_with('{') {
                 let fecha = handler.span.end - 1;
@@ -1606,7 +1590,7 @@ pub mod set_handler {
                     format!("; {signal}: {{{code}}}"),
                 ));
             }
-            let recuo = recuo_linha(texto, ancora.start);
+            let recuo = indentacao(texto, ancora.start);
             return Ok(TextPatch::substituir(
                 fim_linha(texto, ancora.end)..fim_linha(texto, ancora.end),
                 String::new(),

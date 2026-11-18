@@ -25,7 +25,7 @@
 //! mostra o local da declaração, não a instância); itens sobrepostos
 //! resolvem pelo primeiro filho que contém o ponto, sem garantia de `z`.
 
-use crate::qml_source::document::{Error, QmlDocument};
+use crate::qml_source::document::{Error, QmlDocument, QmlObject};
 
 /// Um objeto instrumentado: a entrada do mapa chave → rótulo.
 #[derive(Debug, PartialEq)]
@@ -62,6 +62,33 @@ pub fn rotulo(item: &ItemInstrumentado) -> String {
     format!("{} · {} · {}:{}", quem, item.tipo, item.arquivo, item.linha)
 }
 
+/// Diz se o objeto ganha `objectName` (e entra no mapa): tipo com
+/// maiúscula (não é propriedade agrupada como `anchors`), não é
+/// `Component` (o QML só aceita `id` nele) nem `StyleHints`/`ThemeSettings`
+/// (estilo e tema do pai: configuração, não peça) e
+/// ainda não tem `objectName`.
+///
+/// O canvas usa a mesma regra para contar irmãos (QML enxerga só os
+/// marcados; o índice marcado vira índice real aqui no `stage` da T10).
+#[must_use]
+pub fn marcavel(objeto: &QmlObject) -> bool {
+    let eh_objeto = objeto
+        .type_name
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_uppercase());
+    let proibido = matches!(objeto.type_name.as_str(), "Component" | "StyleHints" | "ThemeSettings");
+    let ja_tem = objeto.props.iter().any(|p| p.name == "objectName");
+    eh_objeto && !proibido && !ja_tem
+}
+
+/// A chave de um objeto (`us:Pagina.qml#3`): vai no `objectName` do código instrumentado e é como a
+/// seleção, os destaques e o Verificador falam do mesmo objeto.
+#[must_use]
+pub fn chave_do_objeto(arquivo: &str, indice: usize) -> String {
+    format!("us:{arquivo}#{indice}")
+}
+
 /// Contêineres que, vazios, têm tamanho 0 × 0 e não dão onde soltar.
 const CONTEINERES: &[&str] = &["Column", "Row", "Grid", "Flow", "ColumnLayout", "RowLayout", "GridLayout"];
 
@@ -81,7 +108,7 @@ pub fn instrumentar_com_dica(
     let mut insercoes: Vec<(usize, String)> = Vec::new();
     let mut itens = Vec::new();
     for (n, objeto) in doc.objects.iter().enumerate() {
-        if !crate::catalog::marcavel(objeto) {
+        if !marcavel(objeto) {
             continue;
         }
         let apos_tipo = doc
@@ -91,13 +118,10 @@ pub fn instrumentar_com_dica(
         let abre = abertura_corpo(apos_tipo)
             .map(|i| objeto.span.start + i + 1)
             .ok_or(Error::TrechoInvalido)?;
-        let unidade = if objeto.indent.contains('\t') {
-            "\t"
-        } else {
-            "    "
-        };
+        let unidade = super::parse::unidade_recuo(&objeto.indent);
+        let chave = chave_do_objeto(arquivo, n);
         let mut pedaco = format!(
-            "\n{}{unidade}objectName: \"us:{arquivo}#{n}\";",
+            "\n{}{unidade}objectName: \"{chave}\";",
             objeto.indent
         );
         let tem_tamanho = objeto.props.iter().any(|p| matches!(p.name.as_str(), "width" | "height" | "anchors.fill"));
@@ -118,7 +142,7 @@ pub fn instrumentar_com_dica(
         }
         insercoes.push((abre, pedaco));
         itens.push(ItemInstrumentado {
-            chave: format!("us:{arquivo}#{n}"),
+            chave,
             id: objeto.id.clone(),
             tipo: objeto.type_name.clone(),
             arquivo: arquivo.to_string(),

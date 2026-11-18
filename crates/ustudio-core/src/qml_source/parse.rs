@@ -94,13 +94,22 @@ fn campo<'a>(no: Node, campo: &str, text: &'a str) -> Result<&'a str, Error> {
 }
 
 /// Recuo da linha onde o objeto começa (espaços/tabs do início da linha).
-fn indentacao(text: &str, inicio: usize) -> String {
+pub(super) fn indentacao(text: &str, inicio: usize) -> String {
     let ate = text.floor_char_boundary(inicio.min(text.len()));
     let inicio_linha = text[..ate].rfind('\n').map_or(0, |pos| pos + 1);
     text[inicio_linha..]
         .chars()
         .take_while(|c| *c == ' ' || *c == '\t')
         .collect()
+}
+
+/// Um nível de recuo: tab se o recuo usa tab, senão 4 espaços.
+pub(super) fn unidade_recuo(recuo: &str) -> &'static str {
+    if recuo.contains('\t') {
+        "\t"
+    } else {
+        "    "
+    }
 }
 
 fn ler_import(no: Node, text: &str) -> Result<Import, Error> {
