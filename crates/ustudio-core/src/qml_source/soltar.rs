@@ -1,8 +1,7 @@
 //! Alvo de soltar tolerante: ponto em y vira índice entre os filhos.
 //!
-//! Regra testável da tolerância (item 2 do M1): soltar logo abaixo do
-//! último filho conta como fim, logo acima do primeiro conta como início.
-//! A adoção no SelectionLayer fica para o M2. Caixas ordenadas, sem
+//! Regra testável da tolerância: soltar logo abaixo do último filho conta como
+//! fim, logo acima do primeiro conta como início. Caixas ordenadas, sem
 //! sobreposição, na mesma unidade do ponto e da tolerância.
 
 /// Para onde o ponto solto aponta: posição entre os filhos ou fora.
@@ -46,25 +45,25 @@ mod tests {
         vec![(10.0, 30.0), (40.0, 60.0), (70.0, 90.0)]
     }
 
-    /// T24: logo abaixo do último (dentro da tol) conta como fim.
+    /// Logo abaixo do último (dentro da tol) conta como fim.
     #[test]
     fn abaixo_dentro_da_tolerancia_eh_fim() {
         assert_eq!(indice(&caixas(), 95.0, 10.0), Alvo::Indice(3));
     }
 
-    /// T24: abaixo além da tol é fora.
+    /// Abaixo além da tol é fora.
     #[test]
     fn abaixo_fora_da_tolerancia_eh_fora() {
         assert_eq!(indice(&caixas(), 125.0, 10.0), Alvo::Fora);
     }
 
-    /// T24: logo acima do primeiro (dentro da tol) conta como início.
+    /// Logo acima do primeiro (dentro da tol) conta como início.
     #[test]
     fn acima_dentro_da_tolerancia_eh_inicio() {
         assert_eq!(indice(&caixas(), 5.0, 10.0), Alvo::Indice(0));
     }
 
-    /// T24: acima além da tol é fora.
+    /// Acima além da tol é fora.
     #[test]
     fn acima_fora_da_tolerancia_eh_fora() {
         assert_eq!(indice(&caixas(), -5.0, 10.0), Alvo::Fora);

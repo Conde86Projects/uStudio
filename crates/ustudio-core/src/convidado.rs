@@ -194,7 +194,7 @@ mod testes {
         ssh
     }
 
-    /// M7.5: o log do convidado vem do `ssh` (stub) com porta e comando.
+    /// O log do convidado vem do `ssh` (stub) com porta e comando.
     #[test]
     fn log_convidado_vem_do_ssh() {
         let base = std::env::temp_dir().join(format!("ustudio-t6-ssh-{}", std::process::id()));
@@ -261,7 +261,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M8.1: executa no convidado via stub e recusa sem SSH.
+    /// Executa no convidado via stub e recusa sem SSH.
     #[test]
     fn shell_executa_e_recusa() {
         let base = std::env::temp_dir().join(format!("ustudio-t6-shell-{}", std::process::id()));
@@ -293,7 +293,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// T5: soltar `.click` instala pelo ssh (arquivo no stdin, `pkcon`) e
+    /// Soltar `.click` instala pelo ssh (arquivo no stdin, `pkcon`) e
     /// abre o app pelo app-id que o `click info` devolve.
     #[test]
     fn instala_e_abre_click() {
@@ -341,7 +341,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M10.1: o teto normaliza o pedido da ponte (0 vira 1, acima recorta).
+    /// O teto normaliza o pedido da ponte (0 vira 1, acima recorta).
     #[test]
     fn teto_leitura_normaliza() {
         assert_eq!(super::normalizar_n(0), 1);

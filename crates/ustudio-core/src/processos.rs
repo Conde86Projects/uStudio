@@ -48,14 +48,6 @@ pub fn estado(r: &Registro) -> String {
     }
 }
 
-/// Caminho do arquivo (`~/.config/ustudio/console-processos.jsonl`).
-pub fn caminho() -> Result<std::path::PathBuf, String> {
-    let home = std::env::var_os("HOME")
-        .map(std::path::PathBuf::from)
-        .ok_or_else(|| "sem HOME para o registro".to_string())?;
-    Ok(home.join(".config/ustudio/console-processos.jsonl"))
-}
-
 /// Millis desde a época (`0` sem relógio).
 fn agora_ms() -> u64 {
     std::time::SystemTime::now()

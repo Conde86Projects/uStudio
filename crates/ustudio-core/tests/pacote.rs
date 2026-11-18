@@ -1,4 +1,4 @@
-//! M11.1: regressão dos metadados do pacote .deb (espelha o que
+//! Regressão dos metadados do pacote .deb (espelha o que
 //! `packaging/deb/montar.sh` e `testar.sh` exigem: versões travadas,
 //! `control.in` com marcadores e arquivos do pacote presentes).
 
@@ -22,7 +22,7 @@ fn versao_de(caixa: &str) -> String {
         .expect("versão no Cargo.toml")
 }
 
-/// M11.1: app e cli andam na mesma versão (o `montar.sh` aborta se divergir).
+/// App e cli andam na mesma versão (o `montar.sh` aborta se divergir).
 #[test]
 fn versoes_app_e_cli_coincidem() {
     let app = versao_de("ustudio-app");
@@ -31,7 +31,7 @@ fn versoes_app_e_cli_coincidem() {
     assert!(!app.is_empty(), "versão não vazia");
 }
 
-/// M11.3: o manifesto de lançamento trava versão, hash do .deb,
+/// O manifesto de lançamento trava versão, hash do .deb,
 /// contagem de testes e portões (o relatório de conformidade do marco
 /// sai daqui; sem o arquivo, o lançamento não fecha).
 #[test]
@@ -142,7 +142,7 @@ fn sha_de(bytes: &[u8]) -> String {
     saida
 }
 
-/// M11.1: `control.in` traz os marcadores que o `montar.sh` substitui e
+/// `control.in` traz os marcadores que o `montar.sh` substitui e
 /// os arquivos do pacote existem (binários saem do build, o resto é fonte).
 #[test]
 fn controle_e_arquivos_do_pacote() {

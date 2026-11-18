@@ -297,7 +297,6 @@ fn bin_qemu(qemu_bin: &str) -> &str {
     }
 }
 
-/// Pior estado da lista (`"critico"`, `"aviso"` ou `"ok"`).
 pub fn resumo(itens: &[Item]) -> &'static str {
     let mut pior = Estado::Ok;
     for item in itens {
@@ -314,7 +313,6 @@ pub fn resumo(itens: &[Item]) -> &'static str {
     }
 }
 
-/// Palavra do protocolo para a ponte.
 fn palavra(estado: Estado) -> &'static str {
     match estado {
         Estado::Ok => "ok",

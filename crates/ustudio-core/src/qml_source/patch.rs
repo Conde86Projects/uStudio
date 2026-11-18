@@ -7,7 +7,6 @@ use std::ops::Range;
 
 use crate::qml_source::document::Error;
 
-/// Troca de `trecho` por `novo` num texto.
 #[derive(Debug, PartialEq, Clone)]
 pub struct TextPatch {
     /// Intervalo de bytes substituído no texto original.

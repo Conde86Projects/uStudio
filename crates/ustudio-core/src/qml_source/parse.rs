@@ -14,7 +14,7 @@
 //! - handler função (`function onFoo() { … }`, Qt 5.15+) é
 //!   `function_declaration` (campos `name`, `body`).
 //!
-//! Limites da T2 (revisitar com o corpus real na T5): declarações `signal`,
+//! Limites: declarações `signal`,
 //! `required`, `property` sem valor e componentes `inline` são ignorados;
 //! referências ao tema do projeto (`Theme.cor`) contam como expressão.
 
@@ -84,12 +84,10 @@ fn primeiro_problema(no: Node) -> Option<Node> {
     None
 }
 
-/// Fatia o texto pelo intervalo de bytes de um nó.
 fn fatiar(text: &str, trecho: Range<usize>) -> Result<&str, Error> {
     text.get(trecho).ok_or(Error::TrechoInvalido)
 }
 
-/// Texto do filho de um campo (`type_name`, `name`, …).
 fn campo<'a>(no: Node, campo: &str, text: &'a str) -> Result<&'a str, Error> {
     let filho = no.child_by_field_name(campo).ok_or(Error::TrechoInvalido)?;
     fatiar(text, filho.byte_range())
@@ -250,7 +248,7 @@ fn ler_binding(doc: &mut QmlDocument, dono: ObjectId, no: Node, text: &str) -> R
     // Objeto como valor (`header: PageHeader { … }`, `delegate: …`) vira filho.
     if valor.kind() == "ui_object_definition" {
         let filho = construir(doc, valor, text)?;
-        // O membro é o binding inteiro (`header: …`), para apagar (T4).
+        // O membro é o binding inteiro (`header: …`), para apagar.
         doc.objeto_mut(filho).member_span = no.byte_range();
         doc.objeto_mut(dono).children.push(filho);
         return Ok(());

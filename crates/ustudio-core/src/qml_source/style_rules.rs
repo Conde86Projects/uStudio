@@ -1,4 +1,4 @@
-//! Verificador de padrões (T40): avisos sobre o documento, sem bloquear.
+//! Verificador de padrões: avisos sobre o documento, sem bloquear.
 //!
 //! Cada regra tem seus dados em `rules/<id>.toml` (um arquivo por regra,
 //! como prevê o mapa de módulos); o motor que casa e sugere fica aqui.
@@ -153,10 +153,10 @@ pub fn verificar_com_destaques(
     let mut avisos = Vec::new();
     for (n, objeto) in doc.objects.iter().enumerate() {
         for prop in &objeto.props {
-            if let Some(aviso) = regra_medida(doc, n, prop) {
+            if let Some(aviso) = regra_medida(n, prop) {
                 avisos.push(aviso);
             }
-            if let Some(aviso) = regra_fonte(doc, n, prop) {
+            if let Some(aviso) = regra_fonte(n, prop) {
                 avisos.push(aviso);
             }
             let chave = crate::destacar::chave_para(arquivo, n);
@@ -180,7 +180,7 @@ pub fn verificar_com_destaques(
 }
 
 /// Número puro em medida (`width: 120`): prefira `units.gu`.
-fn regra_medida(_doc: &QmlDocument, n: usize, prop: &crate::qml_source::Property) -> Option<Aviso> {
+fn regra_medida(n: usize, prop: &crate::qml_source::Property) -> Option<Aviso> {
     let r = regras();
     let medida = r.medida_props.iter().any(|p| p == &prop.name)
         || r.medida_contem.iter().any(|c| prop.name.contains(c));
@@ -204,7 +204,7 @@ fn regra_medida(_doc: &QmlDocument, n: usize, prop: &crate::qml_source::Property
 }
 
 /// `font.pixelSize`/`font.pointSize`: use `textSize`.
-fn regra_fonte(_doc: &QmlDocument, n: usize, prop: &crate::qml_source::Property) -> Option<Aviso> {
+fn regra_fonte(n: usize, prop: &crate::qml_source::Property) -> Option<Aviso> {
     if !regras()
         .fonte_contem
         .iter()

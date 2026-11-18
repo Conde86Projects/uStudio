@@ -28,22 +28,18 @@ pub struct Registro {
     pub literal: String,
 }
 
-/// Caminho do sidecar para a raiz do projeto.
 pub fn caminho(raiz: &Path) -> PathBuf {
     raiz.join(ARQUIVO)
 }
 
-/// Chave canônica para (`arquivo`, índice do objeto).
 pub fn chave_para(arquivo: &str, objeto: usize) -> String {
     format!("us:{arquivo}#{objeto}")
 }
 
-/// Verdadeiro quando o registro cobre exatamente este slot.
 pub fn confere(registro: &Registro, arquivo: &str, chave: &str, propriedade: &str) -> bool {
     registro.arquivo == arquivo && registro.chave == chave && registro.propriedade == propriedade
 }
 
-/// Registro que cobre o slot, se houver.
 pub fn por_slot<'a>(
     registros: &'a [Registro],
     arquivo: &str,
@@ -122,7 +118,6 @@ pub fn salvar(raiz: &Path, registros: &[Registro]) -> Result<(), String> {
     Ok(())
 }
 
-/// Insere ou substitui o registro do slot.
 pub fn definir(raiz: &Path, registro: Registro) -> Result<(), String> {
     let mut registros = ler(raiz);
     if let Some(atual) = registros.iter_mut().find(|r| {
@@ -137,7 +132,6 @@ pub fn definir(raiz: &Path, registro: Registro) -> Result<(), String> {
     salvar(raiz, &registros)
 }
 
-/// Remove o registro do slot; devolve `true` quando algo saiu.
 pub fn reverter(
     raiz: &Path,
     arquivo: &str,

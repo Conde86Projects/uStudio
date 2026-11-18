@@ -1,4 +1,4 @@
-//! Gerente de dispositivos (T4): perfis de fábrica de `doc/dispositivos.md`,
+//! Gerente de dispositivos: perfis de fábrica de `doc/dispositivos.md`,
 //! registro em disco, ciclo de vida do fluxo 10 e linha do QEMU.
 //!
 //! Regras de teste: o que decide (perfis, transição, argumentos) é função
@@ -48,64 +48,6 @@ pub const fn estado_nome(estado: Estado) -> &'static str {
         Estado::Desligando => "Desligando",
         Estado::Desligado => "Desligado",
         Estado::Erro => "Erro",
-    }
-}
-
-/// Evento do ciclo de vida (fluxo 10).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Evento {
-    /// Imagem baixada + checksum ok + overlay criado.
-    ImagemPronta,
-    /// `start` no `Criado` ou `Desligado` (ou `RestaurarFoto` no `Desligado`).
-    Iniciar,
-    /// QMP conectou e SSH responde.
-    QmpOk,
-    /// `install`/`launch` começou.
-    Ocupar,
-    /// Terminou.
-    Liberar,
-    /// `stop` (`system_powerdown`).
-    Parar,
-    /// QEMU saiu.
-    Saiu,
-    /// Força após 20 s (`quit`).
-    Forcar,
-    /// Timeout (90 s no `Ligando`, QEMU sumiu).
-    Falha,
-    /// Salvar foto (fica `Pronto`).
-    Foto,
-    /// Restaurar foto (só `Desligado`, volta `Ligando`).
-    RestaurarFoto,
-    /// Restaurar de fábrica (só `Desligado`, apaga o overlay).
-    Fabrica,
-    /// Apagar o dispositivo (só `Desligado`, some do registro).
-    Apagar,
-    /// Limpar o erro (volta `Desligado`).
-    Limpar,
-}
-
-/// Transição do fluxo 10 (`None` = evento inválido nesse estado).
-#[must_use]
-pub const fn transicao(de: Estado, evento: Evento) -> Option<Estado> {
-    match (de, evento) {
-        (Estado::SemImagem, Evento::ImagemPronta) => Some(Estado::Criado),
-        (Estado::Criado, Evento::Iniciar) | (Estado::Desligado, Evento::Iniciar) => {
-            Some(Estado::Ligando)
-        }
-        (Estado::Desligado, Evento::RestaurarFoto) => Some(Estado::Ligando),
-        (Estado::Ligando, Evento::QmpOk) => Some(Estado::Pronto),
-        (Estado::Ligando, Evento::Falha) => Some(Estado::Erro),
-        (Estado::Pronto, Evento::Ocupar) => Some(Estado::Ocupado),
-        (Estado::Ocupado, Evento::Liberar) => Some(Estado::Pronto),
-        (Estado::Pronto, Evento::Parar) => Some(Estado::Desligando),
-        (Estado::Desligando, Evento::Saiu) | (Estado::Desligando, Evento::Forcar) => {
-            Some(Estado::Desligado)
-        }
-        (Estado::Pronto, Evento::Foto) => Some(Estado::Pronto),
-        (Estado::Desligado, Evento::Fabrica) => Some(Estado::Criado),
-        (Estado::Desligado, Evento::Apagar) => Some(Estado::SemImagem),
-        (Estado::Erro, Evento::Limpar) => Some(Estado::Desligado),
-        _ => None,
     }
 }
 
@@ -160,7 +102,7 @@ fn pasta_disp(base: &Path, nome: &str) -> PathBuf {
 
 /// Pasta das imagens (`images/<canal>/`).
 /// Pasta das imagens honrando a config (`""` = padrão do registro;
-/// `~` = HOME). É a raiz que instalar, estado e boot compartilham (M6.5).
+/// `~` = HOME). É a raiz que instalar, estado e boot compartilham.
 pub fn dir_imagens(base: &Path, cfg_pasta: &str) -> PathBuf {
     let limpa = cfg_pasta.trim();
     if limpa.is_empty() {
@@ -240,10 +182,10 @@ fn validar_nome(nome: &str) -> Result<(), String> {
     }
 }
 
-/// Faixas canônicas de RAM (MB) e CPUs — fonte única (M6.1). Valores vigentes
+/// Faixas canônicas de RAM (MB) e CPUs — fonte única. Valores vigentes
 /// desde o M5; cada mensagem foi preservada byte a byte para não quebrar goldens.
 pub const FAIXA_RAM_MB: std::ops::RangeInclusive<u32> = 1024..=16384;
-/// Faixa canônica de CPUs — fonte única (M6.1); vale o mesmo que diz a
+/// Faixa canônica de CPUs — fonte única; vale o mesmo que diz a
 /// `FAIXA_RAM_MB` sobre valores vigentes e mensagens preservadas.
 pub const FAIXA_CPUS: std::ops::RangeInclusive<u32> = 1..=16;
 
@@ -273,7 +215,7 @@ pub fn validar_cpus(cpus: u32) -> Result<u32, String> {
     }
 }
 
-/// GPUs conhecidas — fonte única (M6.2). As mensagens de cada chamador foram
+/// GPUs conhecidas — fonte única. As mensagens de cada chamador foram
 /// preservadas byte a byte; a lista aparece uma vez e cada mensagem a cita
 /// via `join` em vez de repetir literais.
 pub const GPUS: &[&str] = &["virgl", "software"];
@@ -287,7 +229,7 @@ pub fn validar_gpu(valor: &str) -> Result<(), String> {
     }
 }
 
-/// Opções da VM montadas num lugar só (M6.3): o que `criar`/`ligar` precisam
+/// Opções da VM montadas num lugar só: o que `criar`/`ligar` precisam
 /// sem que a ponte conheça campos internos da `Configuracao`.
 #[derive(Debug)]
 pub struct OpcoesVm {
@@ -397,7 +339,7 @@ pub fn perfil_de(base: &Path, nome: &str) -> Option<String> {
 }
 
 /// Todos os registrados, por nome (pasta sem `dispositivo.json` é ignorada).
-/// Entradas da amostra de telemetria (M24.1): caminhos explícitos para a
+/// Entradas da amostra de telemetria: caminhos explícitos para a
 /// suite não depender do hospedeiro; a produção resolve os reais.
 pub struct Fontes<'a> {
     /// Registro de aparelhos (`devices/`).
@@ -422,7 +364,7 @@ fn disco_sondar(pasta: &Path) -> &'static str {
     }
 }
 
-/// Amostra do GuardaCadeia (M24.1): `"fonte|estado|detalhe"`, uma linha por
+/// Amostra do GuardaCadeia: `"fonte|estado|detalhe"`, uma linha por
 /// fonte, em português para a T0 consumir (`aparelhos`, `processos`, `bin`,
 /// `disco`). Sem QEMU de verdade: só registro, contagens e sondas de disco.
 #[must_use]
@@ -449,7 +391,7 @@ pub fn amostrar_em(fontes: &Fontes) -> String {
     linhas.join("\n")
 }
 
-/// Última amostra publicada (M24.1): a ponte lê aqui a cada polling.
+/// Última amostra publicada: a ponte lê aqui a cada polling.
 static ULTIMA: std::sync::OnceLock<std::sync::Mutex<String>> = std::sync::OnceLock::new();
 
 fn ultima() -> &'static std::sync::Mutex<String> {
@@ -469,7 +411,7 @@ pub fn ultima_amostra() -> String {
     ultima().lock().map(|g| g.clone()).unwrap_or_default()
 }
 
-/// Sonda periódica (M24.1): o fio amostra e publica até parar.
+/// Sonda periódica: o fio amostra e publica até parar.
 pub struct Sonda {
     parada: std::sync::Arc<std::sync::atomic::AtomicBool>,
     fio: Option<std::thread::JoinHandle<()>>,
@@ -514,7 +456,7 @@ impl Drop for Sonda {
     }
 }
 
-/// Sonda ligada pela ponte (M24.1): só uma por vez, troca a anterior.
+/// Sonda ligada pela ponte: só uma por vez, troca a anterior.
 static SONDA: std::sync::OnceLock<std::sync::Mutex<Option<Sonda>>> =
     std::sync::OnceLock::new();
 
@@ -522,7 +464,7 @@ fn sonda() -> &'static std::sync::Mutex<Option<Sonda>> {
     SONDA.get_or_init(|| std::sync::Mutex::new(None))
 }
 
-/// Amostra padrão (M24.1): resolve os caminhos reais do hospedeiro; nunca
+/// Amostra padrão: resolve os caminhos reais do hospedeiro; nunca
 /// explode — base ausente vira contagem zero e disco ausente.
 #[must_use]
 pub fn amostra_padrao(destino: &str) -> String {
@@ -869,8 +811,7 @@ pub fn ligar_em(base: &Path, nome: &str, gpu: &str, dir: &Path) -> Result<Estado
     // Regra única em `validar_gpu`; a mensagem canônica (maiúscula) vale aqui
     // também — nenhum teste ou tela travava a minúscula antiga.
     validar_gpu(gpu)?;
-    // O diagrama (transicao) exige `Criado`; aqui o `SemImagem` com imagem
-    // no canal dobra `ImagemPronta` + `Iniciar` (o overlay sai no `garantir`).
+    // `SemImagem` com a imagem no canal também liga: o disco de diferenças nasce no `garantir`.
     match estado_em(base, nome)?.0 {
         Estado::Criado | Estado::Desligado | Estado::SemImagem => {}
         outro => return Err(format!("{} não liga de {}", nome, estado_nome(outro))),
@@ -915,7 +856,7 @@ pub fn ligar_em(base: &Path, nome: &str, gpu: &str, dir: &Path) -> Result<Estado
             Ok(Estado::Ligando)
         }
         None => {
-            // Higiene de falha (M10.2): o filho pode ter subido sem
+            // Higiene de falha: o filho pode ter subido sem
             // responder — uma varredura após 1 s fecha a janela de corrida
             // do `setsid -f`, e o grupo + socket caem antes do erro.
             std::thread::sleep(std::time::Duration::from_secs(1));
@@ -950,7 +891,7 @@ pub fn parar_em(base: &Path, nome: &str) -> Result<Estado, String> {
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
     }
-    // Força no GRUPO (M10.2): o QEMU sobe destacado, então só os dele
+    // Força no GRUPO: o QEMU sobe destacado, então só os dele
     // caem — filhos que o `kill` no líder deixava órfãos morrem juntos.
     matar_grupo(pid);
     let _ = std::fs::remove_file(&sock);
@@ -1442,7 +1383,7 @@ mod testes {
         criar_em(base, nome, "fp5", "noble", 3072, 4).expect("cria")
     }
 
-    /// T4: 6 perfis de fábrica, sem resolução chutada (`billie2` sem tela).
+    /// 6 perfis de fábrica, sem resolução chutada (`billie2` sem tela).
     #[test]
     fn perfis_seis_e_sem_chute() {
         assert_eq!(
@@ -1469,7 +1410,7 @@ mod testes {
         assert_eq!(perfil("algiz").and_then(|p| p.polegadas), None);
     }
 
-    /// T4: compatibilidade aparelho ↔ versão (vazio = a confirmar, combina).
+    /// Compatibilidade aparelho ↔ versão (vazio = a confirmar, combina).
     #[test]
     fn combina_versao() {
         assert!(combina("fp5", "24.04"));
@@ -1481,7 +1422,7 @@ mod testes {
         assert!(!combina("nokia", "24.04"));
     }
 
-    /// M24.1: amostra com stubs — payload em português, sem QEMU de verdade.
+    /// Amostra com stubs — payload em português, sem QEMU de verdade.
     #[test]
     fn amostra_hospedeiro_com_stubs() {
         let _serie = crate::teste_util::SERIE
@@ -1503,7 +1444,7 @@ mod testes {
         assert_eq!(super::amostrar_em(&fontes), esperado);
     }
 
-    /// M24.1: a sonda publica amostras e para sem vazar thread.
+    /// A sonda publica amostras e para sem vazar thread.
     #[test]
     fn sonda_publica_e_para_sem_vazar() {
         let _serie = crate::teste_util::SERIE
@@ -1536,7 +1477,7 @@ mod testes {
         );
     }
 
-    /// M24.1: a entrada de produção publica amostra real e para sem vazar.
+    /// A entrada de produção publica amostra real e para sem vazar.
     #[test]
     fn sonda_padrao_publica_e_para() {
         let _serie = crate::teste_util::SERIE
@@ -1557,40 +1498,7 @@ mod testes {
         assert!(!super::sonda_parar(), "segunda para dá falso");
     }
 
-    /// T4: o fluxo 10 inteiro passa nas transições, e inválida recusa.
-    #[test]
-    fn transicao_cobre_fluxo10() {
-        use Estado::*;
-        use Evento::*;
-        let vai = |de: Estado, ev: Evento| transicao(de, ev).expect("transição válida");
-        assert_eq!(vai(SemImagem, ImagemPronta), Criado);
-        assert_eq!(vai(Criado, Iniciar), Ligando);
-        assert_eq!(vai(Desligado, Iniciar), Ligando);
-        assert_eq!(vai(Desligado, RestaurarFoto), Ligando);
-        assert_eq!(vai(Ligando, QmpOk), Pronto);
-        assert_eq!(vai(Ligando, Falha), Erro);
-        assert_eq!(vai(Pronto, Ocupar), Ocupado);
-        assert_eq!(vai(Ocupado, Liberar), Pronto);
-        assert_eq!(vai(Pronto, Foto), Pronto);
-        assert_eq!(vai(Pronto, Parar), Desligando);
-        assert_eq!(vai(Desligando, Saiu), Desligado);
-        assert_eq!(vai(Desligando, Forcar), Desligado);
-        assert_eq!(vai(Desligado, Fabrica), Criado);
-        assert_eq!(vai(Desligado, Apagar), SemImagem);
-        assert_eq!(vai(Erro, Limpar), Desligado);
-        for invalida in [
-            (Criado, Parar),
-            (Pronto, Iniciar),
-            (Ligando, Apagar),
-            (SemImagem, Iniciar),
-            (Desligado, QmpOk),
-            (Criado, Fabrica),
-        ] {
-            assert_eq!(transicao(invalida.0, invalida.1), None, "{invalida:?}");
-        }
-    }
-
-    /// T4: criar lista reler; recusas não escrevem nada.
+    /// Criar lista reler; recusas não escrevem nada.
     #[test]
     fn criar_listar_apagar() {
         let base = base_temp("ustudio-t4-registro");
@@ -1618,7 +1526,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M6.1: bordas das faixas no criar travadas byte a byte.
+    /// Bordas das faixas no criar travadas byte a byte.
     #[test]
     fn criar_faixas_travadas() {
         let base = base_temp("ustudio-m61-faixas");
@@ -1659,7 +1567,7 @@ mod testes {
         assert_eq!(casa, (true, false));
     }
 
-    /// M6.5: instalar + estado concordam na mesma pasta (fio único, Opção A;
+    /// Instalar + estado concordam na mesma pasta (fio único, Opção A;
     /// red antes da nova assinatura). Pastas distintas não se enxergam.
     #[test]
     fn instalar_estado_mesma_pasta() {
@@ -1685,7 +1593,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M7.5: URL do CI por canal (o 24.04 sai do job 24.04-1.x, com o nome
+    /// URL do CI por canal (o 24.04 sai do job 24.04-1.x, com o nome
     /// que o CI publica); o 20.04 saiu do CI e recusa explicando.
     #[test]
     fn url_imagem_por_canal() {
@@ -1699,7 +1607,7 @@ mod testes {
         super::url_imagem("outro").expect_err("canal");
     }
 
-    /// M7.5: percentual satura e zera sem total.
+    /// Percentual satura e zera sem total.
     #[test]
     fn pct_satura_e_zero() {
         assert_eq!(super::pct(50, Some(100)), 50);
@@ -1708,7 +1616,7 @@ mod testes {
         assert_eq!(super::pct(1, Some(3)), 33);
     }
 
-    /// M7.5: `file://` baixa, retoma do meio e falha em português.
+    /// `file://` baixa, retoma do meio e falha em português.
     #[test]
     fn baixar_file_resume_e_erro() {
         let base = base_temp("ustudio-t4-baixar");
@@ -1740,7 +1648,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M7.5: `http://` local informa o total e o progresso chega a 100.
+    /// `http://` local informa o total e o progresso chega a 100.
     #[test]
     fn baixar_http_com_total() {
         let base = base_temp("ustudio-t4-http");
@@ -1778,7 +1686,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M7.5: `unxz -t` aprova o íntegro e recusa o corrompido.
+    /// `unxz -t` aprova o íntegro e recusa o corrompido.
     #[test]
     fn verificar_xz_ok_e_ruim() {
         let base = base_temp("ustudio-t4-xz");
@@ -1797,7 +1705,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M8.3: pct da fase 2 vai de 90 a 100 e satura sem total.
+    /// Pct da fase 2 vai de 90 a 100 e satura sem total.
     #[test]
     fn pct_fase2_vai_90_a_100() {
         assert_eq!(super::pct_fase2(0, 100), 90);
@@ -1807,7 +1715,7 @@ mod testes {
         assert_eq!(super::pct_fase2(0, 0), 90);
     }
 
-    /// M8.3: monta um `.xz` real para os testes de descompressão.
+    /// Monta um `.xz` real para os testes de descompressão.
     fn xz_teste(base: &Path, nome: &str, cru: &[u8]) -> PathBuf {
         std::fs::write(base.join("cru.bin"), cru).expect("cru");
         let saida = std::process::Command::new("xz")
@@ -1821,7 +1729,7 @@ mod testes {
         xz
     }
 
-    /// M8.3: descomprime ok (90→100 monotônico, parcial some, vira pronta).
+    /// Descomprime ok (90→100 monotônico, parcial some, vira pronta).
     #[test]
     fn descomprimir_ok_com_progresso() {
         let base = base_temp("ustudio-t4-raw-ok");
@@ -1845,7 +1753,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M8.3: `.xz` cortado (interrupção) vira erro PT sem parcial nem final.
+    /// `.xz` cortado (interrupção) vira erro PT sem parcial nem final.
     #[test]
     fn descomprimir_cortado_limpa() {
         let base = base_temp("ustudio-t4-raw-corta");
@@ -1869,7 +1777,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M8.3: sem descompactador, erro PT sem criar nada.
+    /// Sem descompactador, erro PT sem criar nada.
     #[test]
     fn descomprimir_sem_ferramenta() {
         let base = base_temp("ustudio-t4-raw-sem");
@@ -1909,7 +1817,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M7.5: o fundo grava o estado; erro de rede aparece em português.
+    /// O fundo grava o estado; erro de rede aparece em português.
     #[test]
     fn descarga_thread_atualiza_estado() {
         let base = base_temp("ustudio-t4-fundo");
@@ -1936,7 +1844,7 @@ mod testes {
         }
         assert!(estado.starts_with("ok|"), "estado: {estado}");
         assert!(!imgs.join("noble").join("fonte.raw.xz").exists(), "o .xz sai depois de descomprimir (3,4 GB perdidos)");
-        // M8.3: o fim do download descomprime sozinho para `base.raw`.
+        // O fim do download descomprime sozinho para `base.raw`.
         let cru = b"0123456789".repeat(5000);
         assert_eq!(
             std::fs::read(imgs.join("noble").join("base.raw")).expect("raw"),
@@ -1959,7 +1867,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// T4: instala a imagem local e o overlay sai do `qemu-img` falso no PATH.
+    /// Instala a imagem local e o overlay sai do `qemu-img` falso no PATH.
     #[test]
     fn instalar_imagem_e_overlay() {
         // Troca o PATH do processo: em série com quem roda programas.
@@ -1995,7 +1903,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// T4: sem imagem no canal, o overlay manda usar o "Baixar imagem".
+    /// Sem imagem no canal, o overlay manda usar o "Baixar imagem".
     #[test]
     fn overlay_sem_imagem_explica() {
         let base = base_temp("ustudio-t4-sem-imagem");
@@ -2005,7 +1913,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// T4: linha do QEMU segue a spec, com e sem resolução confirmada.
+    /// Linha do QEMU segue a spec, com e sem resolução confirmada.
     #[test]
     fn args_qemu_golden() {
         let base = base_temp("ustudio-t4-args");
@@ -2040,7 +1948,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M5.3: `software` troca o VGA (llvmpipe) mantendo o resto da linha.
+    /// `software` troca o VGA (llvmpipe) mantendo o resto da linha.
     #[test]
     fn args_qemu_gpu_software() {
         let base = base_temp("ustudio-m53-gpu");
@@ -2061,7 +1969,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M6.2: recusa da GPU no ligar travada byte a byte.
+    /// Recusa da GPU no ligar travada byte a byte.
     #[test]
     fn ligar_gpu_travada() {
         let base = base_temp("ustudio-m62-gpu");
@@ -2073,7 +1981,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M5.3: a pasta de imagens da config vale no lookup; vazio é o registro.
+    /// A pasta de imagens da config vale no lookup; vazio é o registro.
     #[test]
     fn dir_imagens_honra_config() {
         let base = base_temp("ustudio-m53-pasta");
@@ -2099,7 +2007,7 @@ mod testes {
     /// mandam 2: `capabilities` + comando; folga para o futuro sem loop cego).
     const MAX_COMANDOS: usize = 4;
 
-    /// Servidor QMP falso único (M6.4): até `conexoes` conexões; cada comando
+    /// Servidor QMP falso único: até `conexoes` conexões; cada comando
     /// não-vazio passa por `rotear`, que devolve os bytes da resposta. O
     /// screendump e a coleta de eventos vivem no `rotear` de cada teste.
     fn servidor_qmp_unico(
@@ -2137,11 +2045,11 @@ mod testes {
         })
     }
 
-    /// T4: o QMP mínimo fala com servidor de verdade (falso) e recusa erro.
+    /// O QMP mínimo fala com servidor de verdade (falso) e recusa erro.
     #[test]
     fn qmp_fala_e_recusa() {
         let sock = std::env::temp_dir().join(format!("ustudio-t4-qmp-{}.sock", std::process::id()));
-        // Red (M6.4): um servidor falso para os dois testes (some o duplo).
+        // Red: um servidor falso para os dois testes (some o duplo).
         let junta = servidor_qmp_unico(sock.clone(), 2, |pedido| {
             if pedido.contains("savevm") {
                 br#"{"error": {}}"#.to_vec()
@@ -2168,7 +2076,7 @@ mod testes {
             .expect("sleep falso")
     }
 
-    /// T4: sondagem real — overlay+processo+QMP viram `Pronto`; sem socket, `Ligando`.
+    /// Sondagem real — overlay+processo+QMP viram `Pronto`; sem socket, `Ligando`.
     #[test]
     fn estado_sonda_processo_e_qmp() {
         let base = base_temp("ustudio-t4-sonda");
@@ -2285,7 +2193,7 @@ mod testes {
         let _ = std::fs::remove_file(destino);
     }
 
-    /// T4: fábrica apaga só o overlay; com processo vivo, recusa.
+    /// Fábrica apaga só o overlay; com processo vivo, recusa.
     #[test]
     fn fabrica_apaga_overlay() {
         let base = base_temp("ustudio-t4-fabrica");
@@ -2305,7 +2213,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// T4: ligar recusa fora do registro, sem imagem e sem QEMU (rápido).
+    /// Ligar recusa fora do registro, sem imagem e sem QEMU (rápido).
     #[test]
     fn ligar_recusas_rapidas() {
         // Trava o ambiente global (M6.4: `USTUDIO_QEMU` é processo todo).
@@ -2334,7 +2242,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// T5: toque vira px da resolução confirmada; sem ela, recusa sem chutar.
+    /// Toque vira px da resolução confirmada; sem ela, recusa sem chutar.
     #[test]
     fn toque_json_golden() {
         let pressionado = toque_json("fp5", 0.5, 0.25, true, false).expect("fp5");
@@ -2358,7 +2266,7 @@ mod testes {
         toque_json("nokia", 0.5, 0.5, true, false).expect_err("desconhecido");
     }
 
-    /// M5.1: na vista girada, o 0..1 corre sobre o quadro exibido (2700×1224
+    /// Na vista girada, o 0..1 corre sobre o quadro exibido (2700×1224
     /// no fp5): x exibido vira y do convidado, e vice-versa.
     #[test]
     fn toque_json_paisagem_golden() {
@@ -2390,7 +2298,7 @@ mod testes {
         toque_json("algiz", 0.5, 0.5, true, true).expect_err("sem resolução girada");
     }
 
-    /// M5.2: deslize vira uma rajada só (`down`, interpolados, `up`); sem
+    /// Deslize vira uma rajada só (`down`, interpolados, `up`); sem
     /// resolução, recusa sem chutar.
     #[test]
     fn deslize_json_golden() {
@@ -2414,7 +2322,7 @@ mod testes {
         deslize_json("algiz", 0.1, 0.1, 0.5, 0.9, true).expect_err("sem resolução girada");
     }
 
-    /// M6.6: deslize grampa fora-da-faixa (F1; o toque já travava os limites).
+    /// Deslize grampa fora-da-faixa (F1; o toque já travava os limites).
     #[test]
     fn deslize_json_grampos() {
         let fora = deslize_json("fp5", -0.5, 0.5, 1.5, 0.5, false).expect("grampos");
@@ -2437,7 +2345,7 @@ mod testes {
         );
     }
 
-    /// M6.6: pinça horizontal — centro (612,1350), vetor 0.3 vira 367.2 px
+    /// Pinça horizontal — centro (612,1350), vetor 0.3 vira 367.2 px
     /// para cada lado: começa junta, termina em 245/979 (F3+F4; o formato
     /// `mtt` de dois slots segue o esquema do QEMU 11).
     #[test]
@@ -2462,7 +2370,7 @@ mod testes {
         pinca_json("algiz", 0.5, 0.5, 0.3, 0.0, false).expect_err("sem resolução");
     }
 
-    /// M6.6: pinça diagonal usa a distância euclidiana (F3): vetor (0.24,
+    /// Pinça diagonal usa a distância euclidiana (F3): vetor (0.24,
     /// 0.1) vira (293.76, 270.0) px, norma ≈ 399 — termina em (318, 1080) e
     /// (906, 1620), cada dedo a 399 px do centro.
     #[test]
@@ -2479,7 +2387,7 @@ mod testes {
         ), "{abre}");
     }
 
-    /// M6.6: em paisagem o vetor gira sem transladar (F3): arrasto +x na
+    /// Em paisagem o vetor gira sem transladar (F3): arrasto +x na
     /// vista (0.2) abre na vertical do convidado — 810/1890 herdados do
     /// golden antigo, eixo trocado de propósito, x parado em 612.
     #[test]
@@ -2490,7 +2398,7 @@ mod testes {
         assert!(girada.contains(r#""axis": "y", "value": 810"#), "{girada}");
     }
 
-    /// M6.6: pinça grampa nas bordas (F1): vetor 2.0 larga os dedos em 0/1224.
+    /// Pinça grampa nas bordas (F1): vetor 2.0 larga os dedos em 0/1224.
     #[test]
     fn pinca_json_grampos() {
         let fora = pinca_json("fp5", 0.5, 0.5, 2.0, 0.0, false).expect("grampos");
@@ -2499,7 +2407,7 @@ mod testes {
         pinca_json("algiz", 0.5, 0.5, 2.0, 0.0, true).expect_err("sem resolução girada");
     }
 
-    /// M6.6: vetor nulo não abre nem quebra (F4 explícito): os 22 eventos
+    /// Vetor nulo não abre nem quebra (F4 explícito): os 22 eventos
     /// ficam no centro — se o raio inicial voltar, este golden quebra.
     #[test]
     fn pinca_json_vetor_nulo() {
@@ -2516,7 +2424,7 @@ mod testes {
         );
     }
 
-    /// M6.6: paisagem + vetor estourado grampa nos dois eixos (F1×F3):
+    /// Paisagem + vetor estourado grampa nos dois eixos (F1×F3):
     /// dedos em (612, 0)/(612, 2700).
     #[test]
     fn pinca_json_paisagem_grampos() {
@@ -2526,7 +2434,7 @@ mod testes {
         assert!(fora.contains(r#""axis": "y", "value": 2700"#), "{fora}");
     }
 
-    /// M6.6: 0..1 da vista vira px numa função só (red antes de existir).
+    /// 0..1 da vista vira px numa função só (red antes de existir).
     #[test]
     fn ponto_para_unico() {
         assert_eq!(
@@ -2544,7 +2452,7 @@ mod testes {
         ponto_para("nokia", 0.5, 0.5, false).expect_err("desconhecido");
     }
 
-    /// M5.1: girar um PPM P6 90° no sentido horário, byte a byte.
+    /// Girar um PPM P6 90° no sentido horário, byte a byte.
     #[test]
     fn girar_ppm_golden() {
         fn ppm(larg: u32, alt: u32, px: &[u8]) -> Vec<u8> {
@@ -2583,7 +2491,7 @@ mod testes {
         girar_ppm(&sobrando).expect_err("sobrando");
     }
 
-    /// M5.1: a orientação alterna, persiste e volta; registro antigo sem o
+    /// A orientação alterna, persiste e volta; registro antigo sem o
     /// campo continua retrato.
     #[test]
     fn foto_com_virgl_explica_a_saida() {
@@ -2611,7 +2519,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// T5: tecla vira `qcode`; código estranho recusa.
+    /// Tecla vira `qcode`; código estranho recusa.
     #[test]
     fn tecla_json_golden() {
         let volume = tecla_json("volume_up", true).expect("volume");
@@ -2665,7 +2573,7 @@ mod testes {
         })
     }
 
-    /// T5: retrato e entrada falam com a VM (falsa) de ponta a ponta.
+    /// Retrato e entrada falam com a VM (falsa) de ponta a ponta.
     #[test]
     fn retrato_e_entrada_ponta_a_ponta() {
         let base = base_temp("ustudio-t5-tela");
@@ -2703,7 +2611,7 @@ mod testes {
         caminho.exists()
     }
 
-    /// Guarda da cadeia (M6.4): mata o falso pelo pid, remove o socket,
+    /// Guarda da cadeia: mata o falso pelo pid, remove o socket,
     /// restaura o ambiente e apaga a casa — inclusive em pânico (o `drop`
     /// nunca panica: tudo com `let _ =`).
     struct GuardaCadeia {
@@ -2743,7 +2651,7 @@ mod testes {
         }
     }
 
-    /// M6.4: registro corrompido vira `Err`, nunca pânico (barreira da cadeia).
+    /// Registro corrompido vira `Err`, nunca pânico (barreira da cadeia).
     #[test]
     fn cadeia_registro_corrompido_nao_panica() {
         let base = base_temp("ustudio-m64-corrompido");
@@ -2757,7 +2665,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M6.4: QEMU que sai cedo vira `Err` sem deixar socket nem processo
+    /// QEMU que sai cedo vira `Err` sem deixar socket nem processo
     /// (interrupção abrupta não polui a próxima execução; ~30 s pelo prazo).
     #[test]
     fn ligar_morre_cedo_e_limpo() {
@@ -2785,7 +2693,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M10.2: apagar leva o socket junto (VM caída deixava `ustudio-*.qmp`
+    /// Apagar leva o socket junto (VM caída deixava `ustudio-*.qmp`
     /// órfão no runtime; o próximo ligar até tolera, mas o lixo ficava).
     #[test]
     fn apagar_remove_socket_orfao() {
@@ -2808,7 +2716,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M10.2: ligar que falha limpa grupo + socket (o filho subido sem
+    /// Ligar que falha limpa grupo + socket (o filho subido sem
     /// responder não vira órfão nem polui a próxima execução).
     #[test]
     fn ligar_falha_limpa_grupo_e_socket() {
@@ -2844,7 +2752,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M10.2: filho que aparece DEPOIS da primeira varredura (janela de
+    /// Filho que aparece DEPOIS da primeira varredura (janela de
     /// corrida do `setsid -f`) morre no grupo antes do erro.
     /// Determinístico pela grade de 1 s do `ligar`: o agente A toca o
     /// socket a +1,2 s (mãos limpas, sem a marca no texto) e o agente B
@@ -2940,7 +2848,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M10.2: ciclo criar→ligar→parar→apagar ×3 sem restos — o falso
+    /// Ciclo criar→ligar→parar→apagar ×3 sem restos — o falso
     /// some o socket logo após o `ligar` o ver (VM sem QMP: o `parar`
     /// cai direto no `matar_grupo`, sem os 20 s de `powerdown`), então
     /// cada volta é rápida e o final prova registro vazio, sem socket
@@ -3153,7 +3061,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M10.2: `parar` com `powerdown` ignorado cai no grupo após os 20 s —
+    /// `parar` com `powerdown` ignorado cai no grupo após os 20 s —
     /// o falso segura o socket (QMP tentado, sem resposta) e dorme; o
     /// `matar_grupo` leva líder + dorminhoco e o socket cai junto.
     #[test]
@@ -3199,7 +3107,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M10.2: `matar_grupo` derruba a árvore inteira (líder + filhos),
+    /// `matar_grupo` derruba a árvore inteira (líder + filhos),
     /// não só o pid — o `kill -9` no líder deixava o filho órfão (probe).
     #[test]
     fn mata_grupo_mata_arvore() {
@@ -3245,7 +3153,7 @@ mod testes {
         panic!("árvore sobreviveu: {lider} {filho}");
     }
 
-    /// M6.4: a cadeia T4→T5→T6 hermética — nomes únicos por execução (pid),
+    /// A cadeia T4→T5→T6 hermética — nomes únicos por execução (pid),
     /// teardown pela guarda (vale em pânico), sem `pkill` nem sleep cego;
     /// o QMP é o servidor único e a cópia é a compartilhada com o T6.
     #[test]
@@ -3269,7 +3177,7 @@ mod testes {
             home_antigo,
             qemu_antigo,
         };
-        // 1. Os padrões da config (T7) chegam como valores: a leitura do
+        // 1. Os padrões da config chegam como valores: a leitura do
         // `config.toml` é testada na `configuracao` do app.
         let (gpu, ram, cpus, pasta_imagens) = ("software", 2048, 2, "");
         // 2. T4 cria com os padrões (a forma envia vazio).
@@ -3356,7 +3264,7 @@ mod testes {
         // 8. A guarda apaga tudo no `drop` (inclusive em pânico): nada manual.
     }
 
-    /// M5.1: com a vista em paisagem, o retrato sai com o PPM girado.
+    /// Com a vista em paisagem, o retrato sai com o PPM girado.
     #[test]
     fn retrato_paisagem_gira_ppm() {
         fn ppm(larg: u32, alt: u32, px: &[u8]) -> Vec<u8> {
@@ -3395,7 +3303,7 @@ mod testes {
         let _ = std::fs::remove_file(sock_qmp("giro"));
     }
 
-    /// T5: pasta de capturas nasce sob o HOME.
+    /// Pasta de capturas nasce sob o HOME.
     #[test]
     fn pasta_capturas_sob_home() {
         // Trava o ambiente global (M6.4: `HOME` é processo todo).

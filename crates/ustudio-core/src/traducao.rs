@@ -24,7 +24,6 @@ pub fn idioma_do_sistema(
     }
 }
 
-/// Idioma do sistema lido do ambiente deste processo.
 #[must_use]
 pub fn idioma_do_ambiente() -> &'static str {
     let var = |n: &str| std::env::var(n).ok();

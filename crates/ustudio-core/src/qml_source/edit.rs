@@ -1,9 +1,8 @@
 //! Edições mínimas no [`QmlDocument`]: cada operação do Designer vira um
 //! [`TextPatch`] que só toca os bytes do trecho alvo.
 //!
-//! T3: [`EditOp::SetProperty`] e [`EditOp::RemoveProperty`]. Inserir, mover e
-//! apagar objetos chegam na T4. O patch inverso (desfazer) sai de
-//! [`TextPatch::inverso`].
+//! Propriedades, handlers e objetos (inserir, mover, apagar, renomear). O patch
+//! inverso (desfazer) sai de [`TextPatch::inverso`].
 
 use crate::qml_source::document::{Error, QmlDocument};
 use crate::qml_source::patch::TextPatch;
@@ -202,7 +201,6 @@ pub fn proximo_id(doc: &QmlDocument, base: &str) -> String {
     }
 }
 
-/// Quebra de linha do arquivo (`\r\n` ou `\n`).
 fn quebra(texto: &str) -> &'static str {
     if texto.contains("\r\n") {
         "\r\n"
@@ -240,7 +238,6 @@ fn pula_quebra(texto: &str, pos: usize) -> usize {
     }
 }
 
-/// Recuo da linha (espaços/tabs do início).
 fn recuo_linha(texto: &str, desloc: usize) -> String {
     let inicio = inicio_linha(texto, desloc);
     texto[inicio..]
@@ -266,7 +263,6 @@ fn abre_chave(texto: &str, a_partir: usize) -> Result<usize, Error> {
         .ok_or(Error::TrechoInvalido)
 }
 
-/// Só espaços/tabs no trecho.
 fn so_espaco(trecho: &str) -> bool {
     trecho.chars().all(|c| c == ' ' || c == '\t')
 }
@@ -404,7 +400,7 @@ pub mod set_property {
             alvo_inexistente_erro();
         }
 
-        /// M21.2: trocar valor-objeto (`model: ListModel { … }`) substitui
+        /// Trocar valor-objeto (`model: ListModel { … }`) substitui
         /// o binding inteiro em vez de empilhar uma segunda linha `model:`.
         #[test]
         fn troca_binding_objeto() {
@@ -1830,24 +1826,6 @@ mod tests {
         assert_eq!(
             apply(&doc, &op),
             Err(Error::PropriedadeAusente("text".to_string()))
-        );
-    }
-
-    /// Molde do catálogo com `${id}` resolvido; componente ausente erra.
-    #[test]
-    fn snippet_do_catalogo() {
-        use crate::qml_source::parse;
-        use std::path::PathBuf;
-        let catalogo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog");
-        let texto = "import QtQuick 2.15\n\nColumn {\n}\n";
-        let doc = parse(Path::new("a.qml"), texto).expect("parseia");
-        let bloco =
-            crate::catalog::snippet_catalogo(&catalogo, &doc, "Button").expect("Button existe");
-        assert!(bloco.contains("id: button1"), "bloco: {bloco}");
-        assert!(bloco.contains("Button {"), "bloco: {bloco}");
-        assert_eq!(
-            crate::catalog::snippet_catalogo(&catalogo, &doc, "Inexistente"),
-            Err(Error::Catalogo("Inexistente".to_string()))
         );
     }
 

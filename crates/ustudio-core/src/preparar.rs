@@ -62,7 +62,6 @@ pub struct Estado {
     pub terminou: bool,
 }
 
-/// Quantas linhas do log ficam guardadas.
 const TETO_LOG: usize = 400;
 
 impl Estado {
@@ -175,7 +174,6 @@ pub struct Contexto<'a> {
 }
 
 impl Contexto<'_> {
-    /// Atualiza o detalhe e a barra da etapa atual.
     pub fn detalhe(&mut self, texto: &str, progresso: Option<u8>) {
         let e = &mut self.estado.etapas[self.atual];
         e.detalhe = texto.to_string();
@@ -183,7 +181,6 @@ impl Contexto<'_> {
         (self.relatar)(self.estado);
     }
 
-    /// Acrescenta uma linha ao log (o "terminal").
     pub fn log(&mut self, linha: &str) {
         self.estado.log.push(linha.to_string());
         if self.estado.log.len() > TETO_LOG {
@@ -490,7 +487,6 @@ fn criar(p: &Pedido, base: &Path, ctx: &mut Contexto) -> Result<String, Falha> {
     Ok(format!("{} criado ({} MB, {} CPUs)", d.nome, d.ram_mb, d.cpus))
 }
 
-/// Segundos que se espera o SSH da VM responder depois de ligar.
 const ESPERA_SSH_S: u64 = 240;
 
 fn ligar(p: &Pedido, base: &Path, imgs: &Path, ctx: &mut Contexto) -> Result<String, Falha> {

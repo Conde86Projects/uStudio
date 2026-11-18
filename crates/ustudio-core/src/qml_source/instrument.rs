@@ -1,4 +1,4 @@
-//! Cópia instrumentada para o canvas (T8): cada objeto ganha um
+//! Cópia instrumentada para o canvas: cada objeto ganha um
 //! `objectName: "us:<arquivo>#<n>"` como primeira declaração do corpo,
 //! com `n` = o índice do objeto em pré-ordem ([`QmlDocument::objects`]).
 //!
@@ -60,16 +60,6 @@ pub fn rotulo(item: &ItemInstrumentado) -> String {
         None => format!("{} (sem id)", item.tipo),
     };
     format!("{} · {} · {}:{}", quem, item.tipo, item.arquivo, item.linha)
-}
-
-/// Instrumenta o documento: injeta o `objectName` e devolve texto + mapa.
-///
-/// # Erros
-///
-/// Devolve [`Error::TrechoInvalido`] se a abertura do corpo não for achada
-/// (não acontece com documento lido pelo `parse`: o `{` sempre segue o tipo).
-pub fn instrumentar(doc: &QmlDocument, arquivo: &str) -> Result<Instrumentado, Error> {
-    instrumentar_com_dica(doc, arquivo, None)
 }
 
 /// Contêineres que, vazios, têm tamanho 0 × 0 e não dão onde soltar.
@@ -203,7 +193,7 @@ mod tests {
     fn golden(caso_nome: &str, arquivo: &str, itens_esperados: usize) -> Instrumentado {
         let (caminho, antes, depois_esperado) = caso(caso_nome);
         let doc = parse(&caminho, &antes).expect("antes.qml parseia");
-        let inst = instrumentar(&doc, arquivo).expect("instrumenta");
+        let inst = instrumentar_com_dica(&doc, arquivo, None).expect("instrumenta");
         assert_eq!(
             inst.texto, depois_esperado,
             "{caso_nome}: depois byte a byte"
@@ -323,7 +313,7 @@ mod tests {
         assert!(com.texto.contains("text: \"solte aqui\""), "{}", com.texto);
         assert_eq!(com.itens.len(), 6, "a caixa não entra no mapa");
         parse(std::path::Path::new("a.qml"), &com.texto).expect("a cópia relê sem erro");
-        let sem = instrumentar(&doc, "a.qml").expect("instrumenta");
+        let sem = instrumentar_com_dica(&doc, "a.qml", None).expect("instrumenta");
         assert!(!sem.texto.contains("us-vazio"), "sem dica, nada de caixa");
     }
 }

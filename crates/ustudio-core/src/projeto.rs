@@ -1,4 +1,4 @@
-//! Projeto aberto no Designer (T28): pasta com `clickable.yaml`.
+//! Projeto aberto no Designer: pasta com `clickable.yaml`.
 //!
 //! Lista `qml/pages/*.qml` (+ `qml/components/`), lê o `framework` do
 //! `manifest.json` e o `home` de `.ustudio/designer.json`.
@@ -25,7 +25,7 @@ pub struct Projeto {
 /// # Erros
 ///
 /// Sem `clickable.yaml` na raiz, recusa com faixa explicando.
-/// Lista subpastas para o seletor do Abrir… (M8.4).
+/// Lista subpastas para o seletor do Abrir….
 /// Vazio ou `~` começa no HOME; erro em português quando não lê.
 pub fn pastas_em(caminho: &str) -> Result<(String, Vec<String>), String> {
     let limpo = caminho.trim().trim_end_matches('/');
@@ -220,7 +220,7 @@ fn ler_ignorar(caminho: &std::path::Path) -> Vec<String> {
 }
 
 /// Ignora o aviso aqui: grava em `.ustudio/designer.json` sem tocar no
-/// código (T40). Devolve `false` quando já estava ignorado.
+/// código. Devolve `false` quando já estava ignorado.
 pub fn ignorar(raiz: &std::path::Path, item: &str) -> Result<bool, String> {
     if item.contains(['"', '\\']) || item.trim().is_empty() {
         return Err(format!("ignorado inválido: {item}"));
@@ -239,7 +239,7 @@ pub fn ignorar(raiz: &std::path::Path, item: &str) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Posição da caixa de uma página no Storyboard (M21.1).
+/// Posição da caixa de uma página no Storyboard.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PosicaoCaixa {
     /// Coluna em px (inteiro ≥ 0, como o `moverPara` do QML).
@@ -464,7 +464,7 @@ pub fn marcar_inicial(raiz: &std::path::Path, pagina: &str) -> Result<(), String
     gravar_designer(raiz, Some(pagina), &projeto.ignorar, &ler_fechados(raiz))
 }
 
-/// Parâmetros do assistente de Novo projeto (T2): o diálogo coleta e o
+/// Parâmetros do assistente de Novo projeto: o diálogo coleta e o
 /// `criar` valida e escreve um projeto clickable comum.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NovoProjeto {
@@ -509,7 +509,7 @@ pub fn criar(raiz: &std::path::Path, params: &NovoProjeto) -> Result<Projeto, St
     if params.tema != "Ambiance" && params.tema != "SuruDark" {
         return Err(format!("tema desconhecido: {}", params.tema));
     }
-    nome_aparelho(&params.aparelho)
+    crate::perfis::nome_aparelho(&params.aparelho)
         .ok_or_else(|| format!("aparelho desconhecido: {}", params.aparelho))?;
     if !MODELOS.contains(&params.modelo.as_str()) {
         return Err(format!("modelo desconhecido: {}", params.modelo));
@@ -555,10 +555,10 @@ fn gravar_arquivos_novos(
     )
     .map_err(|e| format!("gravar clickable.yaml: {e}"))?;
     let autor = params.app_id.rsplit('.').next().unwrap_or("voce");
-    // A loja exige "Nome <email>" (M12.1): o nome de exibição mais um
+    // A loja exige "Nome <email>": o nome de exibição mais um
     // e-mail provisório derivado do autor, como no golden de exemplo.
     let mantenedor = format!("{nome} <{autor}@example.com>");
-    // Hooks do Rodar (T42) e da loja (M11.2): o clickable 8 executa o
+    // Hooks do Rodar e da loja: o clickable 8 executa o
     // `Exec` do desktop com a raiz instalada como cwd; o qmlscene abre o
     // Main.qml do projeto. QtQuick 2.12 roda no Qt 5.12 (20.04) e no 5.15
     // (24.04); o 2.15 quebrava no 20.04 ("module is not installed").
@@ -652,12 +652,6 @@ fn validar_app_id(app_id: &str) -> Result<(), String> {
             "app id inválido (use nome.autor em minúsculas, sem espaços): {app_id}"
         ))
     }
-}
-
-/// Nome de exibição do perfil do canvas (`None` = desconhecido).
-#[must_use]
-pub fn nome_aparelho(aparelho: &str) -> Option<&'static str> {
-    crate::perfis::nome_aparelho(aparelho)
 }
 
 /// Avisa quando o aparelho não roda a versão do projeto (`None` = combina).
@@ -1066,7 +1060,7 @@ pub fn ler_chave_texto(caminho: &std::path::Path) -> Option<String> {
 mod tests {
     use super::*;
 
-    /// T28: a amostra abre com páginas, framework e sem home.
+    /// A amostra abre com páginas, framework e sem home.
     /// Trocar a versão do UT mexe só no valor do `framework`: a vírgula e
     /// as outras chaves ficam (o `framework` no meio é o caso comum).
     #[test]
@@ -1124,7 +1118,7 @@ mod tests {
         assert_eq!(projeto.home, None);
     }
 
-    /// M8.4: o seletor lista só subpastas, ordenadas; `~` e vazio partem do HOME.
+    /// O seletor lista só subpastas, ordenadas; `~` e vazio partem do HOME.
     #[test]
     fn pastas_lista_e_recusa() {
         let base = std::env::temp_dir().join("ustudio-t46-pastas");
@@ -1360,7 +1354,7 @@ mod tests {
         apagar_copias(&base);
     }
 
-    /// T28: pasta sem `clickable.yaml` recusa explicando.
+    /// Pasta sem `clickable.yaml` recusa explicando.
     #[test]
     fn sem_clickable_recusa() {
         let raiz = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../poc/canvas");
@@ -1368,7 +1362,7 @@ mod tests {
         assert!(erro.contains("clickable.yaml"), "explica o motivo: {erro}");
     }
 
-    /// T28: marcar e reler a inicial.
+    /// Marcar e reler a inicial.
     #[test]
     fn marcar_inicial_volta() {
         let base = std::env::temp_dir().join("ustudio-t28-home");
@@ -1382,7 +1376,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// T40: ignorar grava sem tocar no código e preserva a inicial.
+    /// Ignorar grava sem tocar no código e preserva a inicial.
     #[test]
     fn ignorar_preserva_home() {
         let base = std::env::temp_dir().join("ustudio-t40-ignorar");
@@ -1401,7 +1395,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// T2: criar escreve o projeto clicável e devolve ele aberto.
+    /// Criar escreve o projeto clicável e devolve ele aberto.
     #[test]
     fn criar_ok_volta_abrindo() {
         let base = std::env::temp_dir().join("ustudio-t2-criar");
@@ -1441,7 +1435,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// Rodar (T42): o app criado sai publicável e rodável — `builder`
+    /// Rodar: o app criado sai publicável e rodável — `builder`
     /// aceito pelo clickable 8, hooks com desktop/apparmor presentes,
     /// `Exec` via qmlscene, imports que o framework atende e zero avisos.
     #[test]
@@ -1469,7 +1463,7 @@ mod tests {
             base.join("roda.teste.apparmor").is_file(),
             "apparmor existe"
         );
-        // M12.1: o contrato do manifesto fica travado — `policy_version`
+        // O contrato do manifesto fica travado — `policy_version`
         // numeral (a loja recusa texto) e `maintainer` em "Nome <email>".
         let apparmor =
             std::fs::read_to_string(base.join("roda.teste.apparmor")).expect("apparmor legível");
@@ -1490,7 +1484,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// T2: `app_id` fora do `nome.autor` recusa explicando.
+    /// `app_id` fora do `nome.autor` recusa explicando.
     #[test]
     fn criar_app_id_invalido() {
         let base = std::env::temp_dir().join("ustudio-t2-appid");
@@ -1510,7 +1504,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// T2: pasta existente e cheia recusa; versão, tema e aparelho errados também.
+    /// Pasta existente e cheia recusa; versão, tema e aparelho errados também.
     #[test]
     fn criar_recusas() {
         let base = std::env::temp_dir().join("ustudio-t2-recusas");
@@ -1574,7 +1568,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// T2: aviso só quando o aparelho não roda a versão (mimir nunca avisa).
+    /// Aviso só quando o aparelho não roda a versão (mimir nunca avisa).
     /// Alvos canônicos em `dispositivos` (`doc/dispositivos.md`: fp5 mira
     /// 24.04 e 20.04; Volla 22/Quintus só 20.04).
     #[test]
@@ -1608,7 +1602,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M21.1: canvas.json salva e restaura posições; regravar igual não
+    /// Canvas.json salva e restaura posições; regravar igual não
     /// toca o arquivo; nome fora do formato recusa sem gravar.
     #[test]
     fn canvas_salva_e_restaura_posicoes() {
@@ -1658,7 +1652,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// M21.1: ausente ou corrompido cai na fila padrão (vazio), sem erro;
+    /// Ausente ou corrompido cai na fila padrão (vazio), sem erro;
     /// negativo ancora em zero.
     #[test]
     fn canvas_tolerante_e_ancorado() {
