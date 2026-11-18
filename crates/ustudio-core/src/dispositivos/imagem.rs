@@ -10,13 +10,12 @@ use std::path::PathBuf;
 pub fn url_imagem(canal: &str) -> Result<String, String> {
     const BASE: &str = "https://ci.ubports.com/job/ubuntu-touch-rootfs/job";
     const ARQ: &str = "lastSuccessfulBuild/artifact/ubuntu-touch-pdk-img-amd64.raw.xz";
-    match canal {
+    crate::versoes_ut::validar_canal(canal)?;
+    if canal == "noble" {
         // O `main` parou de gerar a imagem PDK; a estável 24.04-1.x gera.
-        "noble" => Ok(format!("{BASE}/ubports%252F24.04-1.x/{ARQ}")),
-        "focal" => Err("a UBports não publica mais a imagem PDK do 20.04 (focal) no CI: \
-                        use o 24.04"
-            .to_string()),
-        _ => Err(format!("canal desconhecido (noble|focal): {canal}")),
+        Ok(format!("{BASE}/ubports%252F24.04-1.x/{ARQ}"))
+    } else {
+        Err("a UBports não publica mais a imagem PDK do 20.04 (focal) no CI: use o 24.04".to_string())
     }
 }
 
@@ -307,9 +306,7 @@ pub(super) fn marcar_para_teste(pasta: &Path, ativa: bool) {
 /// Começa o download em segundo plano; devolve o canal (o estado sai em
 /// `<pasta do canal>/descarga.estado`). Chamar de novo é a nova tentativa.
 pub fn baixar_iniciar_em(imgs: &Path, canal: &str, url: &str) -> Result<String, String> {
-    if canal != "noble" && canal != "focal" {
-        return Err(format!("canal desconhecido (noble|focal): {canal}"));
-    }
+    crate::versoes_ut::validar_canal(canal)?;
     let destino = pasta_canal(imgs, canal).join("fonte.raw.xz");
     let url = url.to_string();
     let canal_id = canal.to_string();
@@ -379,8 +376,9 @@ pub fn baixar_iniciar_em(imgs: &Path, canal: &str, url: &str) -> Result<String, 
 /// Imagens baixadas (T4 Gerir imagens): `(canal, bytes)` de cada canal
 /// com a base pronta, na ordem noble, focal.
 pub fn imagens_em(imgs: &Path) -> Vec<(String, u64)> {
-    ["noble", "focal"]
+    crate::versoes_ut::VERSOES
         .iter()
+        .map(|v| v.canal)
         .filter(|c| imagem_pronta(imgs, c))
         .map(|c| {
             // Espaço de verdade no disco: a imagem raw é esparsa (25 GB aparentes, ~6 GB gravados).
@@ -388,7 +386,7 @@ pub fn imagens_em(imgs: &Path) -> Vec<(String, u64)> {
             let bytes = std::fs::read_dir(pasta_canal(imgs, c))
                 .map(|ls| ls.flatten().filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.blocks() * 512).sum())
                 .unwrap_or(0);
-            ((*c).to_string(), bytes)
+            (c.to_string(), bytes)
         })
         .collect()
 }
@@ -396,9 +394,7 @@ pub fn imagens_em(imgs: &Path) -> Vec<(String, u64)> {
 /// Recusa mexer na imagem que algum dispositivo usa: o disco dele (overlay)
 /// é a diferença sobre essa base.
 pub(super) fn imagem_livre(base: &Path, canal: &str) -> Result<(), String> {
-    if canal != "noble" && canal != "focal" {
-        return Err(format!("canal desconhecido (noble|focal): {canal}"));
-    }
+    crate::versoes_ut::validar_canal(canal)?;
     let usam: Vec<String> = listar_em(base).into_iter().filter(|d| d.canal == canal).map(|d| d.nome).collect();
     if usam.is_empty() {
         Ok(())
@@ -440,9 +436,7 @@ pub fn estado_descarga(imgs: &Path, canal: &str) -> String {
 /// Canal desconhecido, origem ausente ou cópia impossível.
 #[cfg(test)]
 pub fn instalar_imagem_em(imgs: &Path, canal: &str, origem: &Path) -> Result<PathBuf, String> {
-    if canal != "noble" && canal != "focal" {
-        return Err(format!("canal desconhecido (noble|focal): {canal}"));
-    }
+    crate::versoes_ut::validar_canal(canal)?;
     if !origem.is_file() {
         return Err(format!("imagem ausente: {}", origem.display()));
     }

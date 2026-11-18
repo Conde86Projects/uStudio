@@ -14,6 +14,7 @@ pub mod preparar;
 pub mod processos;
 pub mod sistema;
 pub mod traducao;
+pub mod versoes_ut;
 pub mod projeto;
 pub mod qml_source;
 #[cfg(test)]

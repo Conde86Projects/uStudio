@@ -254,9 +254,7 @@ pub fn criar_em(
 ) -> Result<Dispositivo, String> {
     validar_nome(nome)?;
     let _perfil = perfil(perfil_id).ok_or_else(|| format!("aparelho desconhecido: {perfil_id}"))?;
-    if canal != "noble" && canal != "focal" {
-        return Err(format!("canal desconhecido (noble|focal): {canal}"));
-    }
+    crate::versoes_ut::validar_canal(canal)?;
     let ram_mb = validar_ram_mb(ram_mb)?;
     let cpus = validar_cpus(cpus)?;
     let pasta = pasta_disp(base, nome);

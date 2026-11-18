@@ -1864,3 +1864,4 @@
 "ok: {}" = "ok: {}"
 "ok: {} apagado" = "ok: {} deleted"
 "ok: {} aberto" = "ok: {} opened"
+"a UBports não publica mais a imagem PDK do 20.04 (focal) no CI: use o 24.04" = "UBports no longer publishes the 20.04 (focal) PDK image on its CI: use 24.04"

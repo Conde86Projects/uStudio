@@ -265,11 +265,10 @@ fn criar_projeto(
     modelo: String,
 ) -> anyhow::Result<()> {
     use ustudio_core::projeto::{self, NovoProjeto};
-    let framework = match ut {
-        "24.04" => "ubuntu-touch-24.04-1.x",
-        "20.04" => "ubuntu-sdk-20.04.1",
-        outro => anyhow::bail!("versão do UT desconhecida (24.04|20.04): {outro}"),
+    let Some(versao) = ustudio_core::versoes_ut::da_curta(ut) else {
+        anyhow::bail!("versão do UT desconhecida (24.04|20.04): {ut}");
     };
+    let framework = versao.framework;
     // A pasta tem que ser absoluta para o núcleo; o atalho `.` e as relativas valem.
     let raiz = std::path::absolute(pasta).with_context(|| format!("pasta inválida: {}", pasta.display()))?;
     let base = raiz.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

@@ -1009,13 +1009,11 @@ impl ponte::Ponte {
         pasta: QString,
         modelo: QString,
     ) -> QString {
-        let framework = match String::from(&versao_ut).as_str() {
-            "24.04" => "ubuntu-touch-24.04-1.x",
-            "20.04" => "ubuntu-sdk-20.04.1",
-            outra => {
-                return QString::from(&format!("erro: versão do UT desconhecida: {outra}"));
-            }
+        let versao_ut = String::from(&versao_ut);
+        let Some(versao) = ustudio_core::versoes_ut::da_curta(&versao_ut) else {
+            return QString::from(&format!("erro: versão do UT desconhecida: {versao_ut}"));
         };
+        let framework = versao.framework;
         let pasta = match ustudio_core::sistema::expandir_til(&String::from(&pasta)) {
             Ok(p) => p.to_string_lossy().into_owned(),
             Err(e) => return QString::from(&format!("erro: {e}")),

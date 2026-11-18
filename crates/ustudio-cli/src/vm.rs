@@ -170,8 +170,7 @@ pub fn imagem(comando: Imagem) -> anyhow::Result<()> {
     match comando {
         Imagem::List => {
             let prontas = disp::imagens_em(&imgs);
-            for canal in ["noble", "focal"] {
-                let versao = if canal == "noble" { "24.04" } else { "20.04" };
+            for ustudio_core::versoes_ut::VersaoUt { canal, curta: versao, .. } in ustudio_core::versoes_ut::VERSOES {
                 match prontas.iter().find(|(c, _)| c == canal) {
                     Some((_, bytes)) => diz!("{canal} ({versao}): pronta ({:.1} GB)", *bytes as f64 / 1_073_741_824.0),
                     None => diz!("{canal} ({versao}): não baixada"),

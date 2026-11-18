@@ -80,10 +80,6 @@ pub fn empacotar_em(estado: &EstadoCanvas, bin: &str, arch: &str) -> Result<Stri
     crate::rodar::despachar(estado, bin, &comando_empacotar(bin, arch), &d)
 }
 
-/// Frameworks clickable aceitos pela fábrica de manifestos (M33.1):
-/// os mesmos que o assistente de Novo projeto oferece.
-const FRAMEWORKS_MANIFESTO: [&str; 2] = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"];
-
 /// Metadados do projeto para a fábrica de manifestos (M33.1): o
 /// essencial que o Ubuntu Touch exige no `manifest.json` + ganchos.
 /// Motor genérico do uStudio, sem vínculo com conteúdo (D1/D4).
@@ -151,7 +147,7 @@ fn validar_manifestos(meta: &MetadadosPacote) -> Result<(), String> {
             meta.mantenedor
         ));
     }
-    if !FRAMEWORKS_MANIFESTO.contains(&meta.framework.as_str()) {
+    if ustudio_core::versoes_ut::do_framework(&meta.framework).is_none() {
         return Err(format!("erro: versão do UT desconhecida: {}", meta.framework));
     }
     Ok(())

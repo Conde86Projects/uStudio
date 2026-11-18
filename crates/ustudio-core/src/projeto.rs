@@ -141,15 +141,11 @@ pub fn gravar_framework(raiz: &std::path::Path, framework: &str) -> Result<(), S
     alinhar_apparmor(raiz, framework)
 }
 
-/// `policy_version` que o clickable espera para o framework (tabela
-/// `default_framework_base_policy_mapping` do clickable 8.10).
+/// `policy_version` que o clickable espera para o framework (um framework fora da tabela
+/// usa a da versão mais antiga, como o `.apparmor` sempre usou).
 #[must_use]
 pub fn versao_politica(framework: &str) -> &'static str {
-    if framework == "ubuntu-touch-24.04-1.x" {
-        "2404.1"
-    } else {
-        "20.04"
-    }
+    crate::versoes_ut::do_framework(framework).unwrap_or(&crate::versoes_ut::VERSOES[1]).policy
 }
 
 /// Põe a `policy_version` do framework nos `.apparmor` da raiz; só o número
@@ -496,7 +492,7 @@ pub fn criar(raiz: &std::path::Path, params: &NovoProjeto) -> Result<Projeto, St
         return Err("nome do app inválido".to_string());
     }
     validar_app_id(&params.app_id)?;
-    if params.framework != "ubuntu-sdk-20.04.1" && params.framework != "ubuntu-touch-24.04-1.x" {
+    if crate::versoes_ut::do_framework(&params.framework).is_none() {
         return Err(format!("versão do UT desconhecida: {}", params.framework));
     }
     if params.tema != "Ambiance" && params.tema != "SuruDark" {
@@ -652,11 +648,8 @@ fn validar_app_id(app_id: &str) -> Result<(), String> {
 #[must_use]
 pub fn aviso_aparelho(aparelho: &str, framework: &str) -> Option<String> {
     let nome = crate::perfis::nome_aparelho(aparelho)?;
-    let versao = match framework {
-        "ubuntu-sdk-20.04.1" => "20.04",
-        "ubuntu-touch-24.04-1.x" => "24.04",
-        _ => framework,
-    };
+    // Framework fora da tabela: não há versão para comparar, então não há aviso.
+    let versao = crate::versoes_ut::do_framework(framework)?.curta;
     if crate::perfis::combina(aparelho, versao) {
         None
     } else {
@@ -1571,6 +1564,9 @@ mod tests {
         assert_eq!(aviso_aparelho("mimameid", "ubuntu-sdk-20.04.1"), None);
         assert_eq!(aviso_aparelho("mimir", "ubuntu-sdk-20.04.1"), None);
         assert_eq!(aviso_aparelho("mimir", "ubuntu-touch-24.04-1.x"), None);
+        // Framework que a tabela não conhece: não há versão para comparar, então não há aviso
+        // (antes o texto cru do framework virava "não roda essa versão do UT").
+        assert_eq!(aviso_aparelho("mimameid", "ubuntu-sdk-16.04"), None);
         let aviso =
             aviso_aparelho("mimameid", "ubuntu-touch-24.04-1.x").expect("volla é 20.04");
         assert!(aviso.contains("Volla Phone 22"), "{aviso}");

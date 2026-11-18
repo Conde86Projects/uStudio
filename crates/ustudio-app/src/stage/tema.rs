@@ -646,24 +646,18 @@ pub fn versao_ut_em(estado: &EstadoCanvas) -> String {
         .ok()
         .and_then(|raiz| crate::projeto::ler_framework(&raiz))
     {
-        Some(f) => match f.as_str() {
-            "ubuntu-touch-24.04-1.x" => "24.04".to_string(),
-            "ubuntu-sdk-20.04.1" => "20.04".to_string(),
-            _ => String::new(),
-        },
+        Some(f) => ustudio_core::versoes_ut::do_framework(&f).map_or_else(String::new, |v| v.curta.to_string()),
         None => String::new(),
     }
 }
 
 /// Troca a versão do UT gravando o `framework` no `manifest.json`.
 pub fn definir_versao_ut_em(estado: &mut EstadoCanvas, versao: &str) -> Result<(), String> {
-    let framework = match versao {
-        "24.04" => "ubuntu-touch-24.04-1.x",
-        "20.04" => "ubuntu-sdk-20.04.1",
-        _ => return Err(format!("versão do UT desconhecida: {versao}")),
+    let Some(v) = ustudio_core::versoes_ut::da_curta(versao) else {
+        return Err(format!("versão do UT desconhecida: {versao}"));
     };
     let raiz = raiz_projeto(estado)?;
-    crate::projeto::gravar_framework(&raiz, framework)
+    crate::projeto::gravar_framework(&raiz, v.framework)
 }
 
 /// Versão do UT pelo `PRONTO` (`""` sem sessão).
