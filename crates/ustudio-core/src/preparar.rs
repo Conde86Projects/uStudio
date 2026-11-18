@@ -491,7 +491,7 @@ const ESPERA_SSH_S: u64 = 240;
 
 fn ligar(p: &Pedido, base: &Path, imgs: &Path, ctx: &mut Contexto) -> Result<String, Falha> {
     let porta = disp::ssh_de(base, &p.nome).map_err(Falha::de)?;
-    let ligada = matches!(disp::estado_em(base, &p.nome), Ok((EstadoVm::Pronto | EstadoVm::Ligando | EstadoVm::Ocupado, _)));
+    let ligada = matches!(disp::estado_em(base, imgs, &p.nome), Ok((EstadoVm::Pronto | EstadoVm::Ligando | EstadoVm::Ocupado, _)));
     if ligada {
         ctx.log("a VM já estava ligada");
     } else {

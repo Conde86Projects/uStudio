@@ -6,6 +6,7 @@
 //! explícita, e os testes usam servidores Unix falsos e `qemu-img` falso no
 //! `PATH` — nenhum teste boota QEMU de verdade.
 
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 mod imagem;
@@ -52,7 +53,7 @@ pub const fn estado_nome(estado: Estado) -> &'static str {
 }
 
 /// Dispositivo registrado (`devices/<nome>/dispositivo.json`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Dispositivo {
     /// Nome no registro (`fp5`, único).
     pub nome: String,
@@ -68,25 +69,17 @@ pub struct Dispositivo {
     pub vnc: u32,
     /// Porta SSH no host.
     pub ssh: u32,
-    /// Vista da T5 (`false` = retrato, `true` = paisagem; o ⟳ alterna).
+    /// Vista da T5 (`false` = retrato, `true` = paisagem; o ⟳ alterna). Registro antigo sem o campo é retrato.
+    #[serde(default)]
     pub paisagem: bool,
 }
 
-/// Texto do `dispositivo.json` (o mesmo ao criar e ao girar).
-fn texto_dispositivo(d: &Dispositivo) -> String {
-    format!(
-        "{{\n    \"nome\": \"{nome}\",\n    \"perfil\": \"{perfil}\",\n    \"canal\": \"{canal}\",\n    \"ram_mb\": {ram},\n    \"cpus\": {cpus},\n    \"vnc\": {vnc},\n    \"ssh\": {ssh},\n    \"paisagem\": {paisagem}\n}}\n",
-        nome = d.nome,
-        perfil = d.perfil,
-        canal = d.canal,
-        ram = d.ram_mb,
-        cpus = d.cpus,
-        vnc = d.vnc,
-        ssh = d.ssh,
-        paisagem = d.paisagem,
-    )
+/// Grava o registro do dispositivo (troca atômica: um corte no meio não deixa o aparelho sumir da lista).
+fn gravar_registro(base: &Path, disp: &Dispositivo) -> Result<(), String> {
+    let texto = serde_json::to_string_pretty(disp).map_err(|e| format!("registro: {e}"))?;
+    crate::arquivo::gravar_atomico(&json_de(base, &disp.nome), &format!("{texto}\n"))
+        .map_err(|e| format!("gravar {}: {e}", disp.nome))
 }
-
 /// Base do registro (`~/.local/share/ustudio`, `doc/emulador.md` §2).
 pub fn pasta_base() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME")
@@ -98,6 +91,31 @@ pub fn pasta_base() -> Result<PathBuf, String> {
 /// Pasta do dispositivo.
 fn pasta_disp(base: &Path, nome: &str) -> PathBuf {
     base.join("devices").join(nome)
+}
+
+/// Disco de diferenças da VM (nasce no primeiro `ligar`; apagá-lo é "restaurar de fábrica").
+fn overlay_de(base: &Path, nome: &str) -> PathBuf {
+    pasta_disp(base, nome).join("disk.qcow2")
+}
+
+/// Onde se guarda o pid do QEMU em andamento.
+fn pid_arq_de(base: &Path, nome: &str) -> PathBuf {
+    pasta_disp(base, nome).join("qemu.pid")
+}
+
+/// O registro do dispositivo (`dispositivo.json`).
+fn json_de(base: &Path, nome: &str) -> PathBuf {
+    pasta_disp(base, nome).join("dispositivo.json")
+}
+
+/// O nome com que o QEMU se marca no `-name`: é como se acha o processo dele de novo.
+fn marca_de(nome: &str) -> String {
+    format!("ustudio-{nome}")
+}
+
+/// O dispositivo do registro, ou o erro padrão de "não existe".
+fn exigir_em(base: &Path, nome: &str) -> Result<Dispositivo, String> {
+    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))
 }
 
 /// Pasta das imagens (`images/<canal>/`).
@@ -142,26 +160,6 @@ fn sock_qmp(nome: &str) -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/tmp"));
     runtime.join(format!("ustudio-{nome}.qmp"))
-}
-
-/// Lê `"chave": valor` raso (uma chave por linha; número ou texto entre aspas).
-fn ler_campo(texto: &str, chave: &str) -> Option<String> {
-    let (_, depois) = texto.split_once(&format!("\"{chave}\""))?;
-    let (_, valor) = depois.split_once(':')?;
-    let valor = valor
-        .lines()
-        .next()
-        .unwrap_or("")
-        .trim()
-        .trim_end_matches([',', '}'])
-        .trim();
-    Some(
-        valor
-            .strip_prefix('"')
-            .and_then(|v| v.strip_suffix('"'))
-            .unwrap_or(valor)
-            .to_string(),
-    )
 }
 
 /// Nome válido no registro (minúsculas, dígitos e `-`).
@@ -275,26 +273,13 @@ pub fn criar_em(
         ssh,
         paisagem: false,
     };
-    std::fs::write(pasta.join("dispositivo.json"), texto_dispositivo(&disp))
-        .map_err(|e| format!("gravar {nome}: {e}"))?;
+    gravar_registro(base, &disp)?;
     Ok(disp)
 }
 
 /// Lê um dispositivo do registro (`None` = fora do registro).
 fn ler_em(base: &Path, nome: &str) -> Option<Dispositivo> {
-    let texto = std::fs::read_to_string(pasta_disp(base, nome).join("dispositivo.json")).ok()?;
-    let numero = |chave: &str| ler_campo(&texto, chave)?.parse().ok();
-    Some(Dispositivo {
-        nome: ler_campo(&texto, "nome")?,
-        perfil: ler_campo(&texto, "perfil")?,
-        canal: ler_campo(&texto, "canal")?,
-        ram_mb: numero("ram_mb")?,
-        cpus: numero("cpus")?,
-        vnc: numero("vnc")?,
-        ssh: numero("ssh")?,
-        // Registro antigo sem o campo: retrato (o M4 não girava).
-        paisagem: ler_campo(&texto, "paisagem").is_some_and(|v| v == "true"),
-    })
+    serde_json::from_str(&std::fs::read_to_string(json_de(base, nome)).ok()?).ok()
 }
 
 /// Orientação da vista da T5 (`true` = paisagem).
@@ -316,13 +301,9 @@ pub fn orientacao_em(base: &Path, nome: &str) -> Result<bool, String> {
 ///
 /// Fora do registro ou falha de disco.
 pub fn girar_em(base: &Path, nome: &str) -> Result<bool, String> {
-    let mut disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    let mut disp = exigir_em(base, nome)?;
     disp.paisagem = !disp.paisagem;
-    std::fs::write(
-        pasta_disp(base, nome).join("dispositivo.json"),
-        texto_dispositivo(&disp),
-    )
-    .map_err(|e| format!("girar {nome}: {e}"))?;
+    gravar_registro(base, &disp)?;
     Ok(disp.paisagem)
 }
 
@@ -510,7 +491,7 @@ pub fn listar_em(base: &Path) -> Vec<Dispositivo> {
 
 /// Porta SSH do dispositivo (`Err` fora do registro).
 pub fn ssh_de(base: &Path, nome: &str) -> Result<u16, String> {
-    let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    let disp = exigir_em(base, nome)?;
     Ok(disp.ssh as u16)
 }
 
@@ -520,7 +501,7 @@ pub fn ssh_de(base: &Path, nome: &str) -> Result<u16, String> {
 ///
 /// Fora do registro, ligado, ou falha de disco.
 pub fn apagar_em(base: &Path, nome: &str) -> Result<(), String> {
-    let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    let disp = exigir_em(base, nome)?;
     let _ = disp;
     if pid_vivo(base, nome).is_some() {
         return Err(format!("pare o {nome} antes de apagar"));
@@ -537,11 +518,11 @@ pub fn apagar_em(base: &Path, nome: &str) -> Result<(), String> {
 ///
 /// Fora do registro, ligado, ou falha de disco.
 pub fn fabrica_em(base: &Path, nome: &str) -> Result<(), String> {
-    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    exigir_em(base, nome)?;
     if pid_vivo(base, nome).is_some() {
         return Err(format!("pare o {nome} antes de restaurar"));
     }
-    let overlay = pasta_disp(base, nome).join("disk.qcow2");
+    let overlay = overlay_de(base, nome);
     if overlay.exists() {
         std::fs::remove_file(&overlay).map_err(|e| format!("apagar overlay: {e}"))?;
     }
@@ -569,7 +550,7 @@ fn vga_para(gpu: &str, tela: Option<(u32, u32)>) -> String {
 pub fn args_qemu(disp: &Dispositivo, overlay: &Path, sock: &Path, gpu: &str) -> Vec<String> {
     let mut args = vec![
         "-name".to_string(),
-        format!("ustudio-{}", disp.nome),
+        marca_de(&disp.nome),
         "-machine".to_string(),
         "q35".to_string(),
         "-accel".to_string(),
@@ -612,7 +593,7 @@ pub fn args_qemu(disp: &Dispositivo, overlay: &Path, sock: &Path, gpu: &str) -> 
 ///
 /// Sem imagem no canal, sem `qemu-img`, ou falha de disco.
 pub fn garantir_overlay(base: &Path, disp: &Dispositivo, imgs: &Path) -> Result<PathBuf, String> {
-    let overlay = pasta_disp(base, &disp.nome).join("disk.qcow2");
+    let overlay = overlay_de(base, &disp.nome);
     if overlay.is_file() {
         return Ok(overlay);
     }
@@ -665,8 +646,8 @@ fn procurar_pid(marca: &str) -> Option<u32> {
 /// PID do QEMU (`None` = sem processo vivo): valida o `qemu.pid` e, sem
 /// ele, varre o `/proc` (e grava o achado).
 fn pid_vivo(base: &Path, nome: &str) -> Option<u32> {
-    let marca = format!("ustudio-{nome}");
-    let pid_arq = pasta_disp(base, nome).join("qemu.pid");
+    let marca = marca_de(nome);
+    let pid_arq = pid_arq_de(base, nome);
     if let Ok(texto) = std::fs::read_to_string(&pid_arq) {
         if let Ok(pid) = texto.trim().parse() {
             if cmdline_tem(pid, &marca) {
@@ -708,7 +689,7 @@ const PRAZO_QMP: std::time::Duration = std::time::Duration::from_secs(5);
 /// eventos que o QEMU solta no meio (`STOP`, `POWERDOWN`…) são pulados: a
 /// resposta é a primeira linha com `return` ou `error`.
 pub fn qmp_comando(sock: &Path, comando: &str) -> Result<String, String> {
-    qmp_comando_com_prazo(sock, comando, PRAZO_QMP)
+    qmp_falar(sock, comando, PRAZO_QMP, TENTATIVAS_DE_CONEXAO)
 }
 
 /// [`qmp_comando`] com o prazo de leitura dado (o `savevm` grava a RAM inteira).
@@ -717,10 +698,23 @@ pub fn qmp_comando_com_prazo(
     comando: &str,
     prazo: std::time::Duration,
 ) -> Result<String, String> {
+    qmp_falar(sock, comando, prazo, TENTATIVAS_DE_CONEXAO)
+}
+
+/// Quantas vezes (100 ms entre elas) se tenta conectar: o socket do QEMU aparece um pouco depois do spawn.
+const TENTATIVAS_DE_CONEXAO: u32 = 10;
+
+/// Pergunta ao QMP sem esperar o socket aparecer: quem só quer saber o estado (e vai perguntar de
+/// novo daqui a pouco) não deve travar um segundo inteiro por dispositivo sem socket.
+fn qmp_agora(sock: &Path, comando: &str) -> Result<String, String> {
+    qmp_falar(sock, comando, PRAZO_QMP, 1)
+}
+
+fn qmp_falar(sock: &Path, comando: &str, prazo: std::time::Duration, tentativas: u32) -> Result<String, String> {
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::net::UnixStream;
     let mut tentativa: Option<UnixStream> = None;
-    for _ in 0..10 {
+    for _ in 0..tentativas {
         match UnixStream::connect(sock) {
             Ok(tubo) => {
                 tentativa = Some(tubo);
@@ -768,28 +762,27 @@ pub fn qmp_comando_com_prazo(
 }
 
 /// Estado real por sondagem (overlay, processo, QMP).
-pub fn estado_em(base: &Path, nome: &str) -> Result<(Estado, String), String> {
-    let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
-    let _ = disp;
-    if !pasta_disp(base, nome).join("disk.qcow2").is_file() {
-        return Ok((
-            Estado::SemImagem,
-            "sem imagem: instale a do canal".to_string(),
-        ));
+pub fn estado_em(base: &Path, imgs: &Path, nome: &str) -> Result<(Estado, String), String> {
+    let disp = exigir_em(base, nome)?;
+    // O disco de diferenças só nasce no primeiro `ligar` (e some no "restaurar de fábrica"):
+    // sem ele, o que importa é a imagem do canal estar baixada.
+    if !overlay_de(base, nome).is_file() {
+        return Ok(if imagem_pronta(imgs, &disp.canal) {
+            (Estado::Criado, "pronto para ligar".to_string())
+        } else {
+            (Estado::SemImagem, "sem imagem: instale a do canal".to_string())
+        });
     }
     if pid_vivo(base, nome).is_none() {
-        if pasta_disp(base, nome).join("qemu.pid").is_file() {
+        if pid_arq_de(base, nome).is_file() {
             return Ok((Estado::Desligado, "parado".to_string()));
         }
         return Ok((Estado::Criado, "pronto para ligar".to_string()));
     }
-    let sock = sock_qmp(nome);
-    match qmp_comando(&sock, r#"{"execute": "query-status"}"#) {
-        Ok(resposta) if resposta.contains("\"running\"") => {
-            Ok((Estado::Pronto, "ligado".to_string()))
-        }
-        Ok(_) => Ok((Estado::Ligando, "subindo".to_string())),
-        Err(_) => Ok((Estado::Ligando, "subindo".to_string())),
+    // Sem resposta do QMP (ainda subindo ou travado) também é "subindo": o estado não espera o socket.
+    match qmp_agora(&sock_qmp(nome), r#"{"execute": "query-status"}"#) {
+        Ok(resposta) if resposta.contains("\"running\"") => Ok((Estado::Pronto, "ligado".to_string())),
+        _ => Ok((Estado::Ligando, "subindo".to_string())),
     }
 }
 
@@ -800,12 +793,12 @@ pub fn estado_em(base: &Path, nome: &str) -> Result<(Estado, String), String> {
 ///
 /// Fora do registro, já ligado, sem imagem, sem QEMU, ou falha de spawn.
 pub fn ligar_em(base: &Path, nome: &str, gpu: &str, dir: &Path) -> Result<Estado, String> {
-    let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    let disp = exigir_em(base, nome)?;
     // Regra única em `validar_gpu`; a mensagem canônica (maiúscula) vale aqui
     // também — nenhum teste ou tela travava a minúscula antiga.
     validar_gpu(gpu)?;
     // `SemImagem` com a imagem no canal também liga: o disco de diferenças nasce no `garantir`.
-    match estado_em(base, nome)?.0 {
+    match estado_em(base, dir, nome)?.0 {
         Estado::Criado | Estado::Desligado | Estado::SemImagem => {}
         outro => return Err(format!("{} não liga de {}", nome, estado_nome(outro))),
     }
@@ -843,9 +836,9 @@ pub fn ligar_em(base: &Path, nome: &str, gpu: &str, dir: &Path) -> Result<Estado
         }
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
-    match procurar_pid(&format!("ustudio-{nome}")) {
+    match procurar_pid(&marca_de(nome)) {
         Some(pid) => {
-            let _ = std::fs::write(pasta.join("qemu.pid"), pid.to_string());
+            let _ = std::fs::write(pid_arq_de(base, nome), pid.to_string());
             Ok(Estado::Ligando)
         }
         None => {
@@ -853,7 +846,7 @@ pub fn ligar_em(base: &Path, nome: &str, gpu: &str, dir: &Path) -> Result<Estado
             // responder — uma varredura após 1 s fecha a janela de corrida
             // do `setsid -f`, e o grupo + socket caem antes do erro.
             std::thread::sleep(std::time::Duration::from_secs(1));
-            if let Some(pid) = procurar_pid(&format!("ustudio-{nome}")) {
+            if let Some(pid) = procurar_pid(&marca_de(nome)) {
                 matar_grupo(pid);
             }
             let _ = std::fs::remove_file(&sock);
@@ -871,7 +864,7 @@ pub fn ligar_em(base: &Path, nome: &str, gpu: &str, dir: &Path) -> Result<Estado
 ///
 /// Fora do registro ou já parado.
 pub fn parar_em(base: &Path, nome: &str) -> Result<Estado, String> {
-    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    exigir_em(base, nome)?;
     let pid = pid_vivo(base, nome).ok_or_else(|| format!("{nome} já está parado"))?;
     let sock = sock_qmp(nome);
     if sock.exists() {
@@ -887,8 +880,14 @@ pub fn parar_em(base: &Path, nome: &str) -> Result<Estado, String> {
     // Força no GRUPO: o QEMU sobe destacado, então só os dele
     // caem — filhos que o `kill` no líder deixava órfãos morrem juntos.
     matar_grupo(pid);
-    let _ = std::fs::remove_file(&sock);
-    Ok(Estado::Desligado)
+    for _ in 0..20 {
+        if pid_vivo(base, nome).is_none() {
+            let _ = std::fs::remove_file(&sock);
+            return Ok(Estado::Desligado);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    Err(format!("o {nome} não parou (processo {pid}): tente `kill -9 {pid}`"))
 }
 
 /// Desliga todos os ligados, em paralelo (T7 "Desligar VMs ao sair").
@@ -911,7 +910,7 @@ pub fn desligar_todos_em(base: &Path) -> Vec<String> {
 /// Salva a foto via QMP (só ligado).
 pub fn foto_em(base: &Path, nome: &str, rotulo: &str) -> Result<(), String> {
     valido_foto(rotulo)?;
-    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    exigir_em(base, nome)?;
     if pid_vivo(base, nome).is_none() {
         return Err(format!("{nome} está parado: ligue para fotografar"));
     }
@@ -927,7 +926,7 @@ pub fn foto_em(base: &Path, nome: &str, rotulo: &str) -> Result<(), String> {
     let texto = serde_json::from_str::<serde_json::Value>(&resposta)
         .ok()
         .and_then(|v| v.get("return")?.as_str().map(|s| s.trim().to_string()))
-        .unwrap_or_default();
+        .ok_or_else(|| format!("foto: resposta ilegível do QEMU: {resposta}"))?;
     if texto.starts_with("Error") {
         return Err(erro_da_foto(&texto));
     }
@@ -947,8 +946,8 @@ fn erro_da_foto(texto: &str) -> String {
 /// Fotos guardadas no disco do dispositivo (nomes, na ordem em que foram
 /// tiradas); sem disco ainda, nenhuma. `-U` lê mesmo com a VM ligada.
 pub fn fotos_em(base: &Path, nome: &str) -> Result<Vec<String>, String> {
-    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
-    let disco = pasta_disp(base, nome).join("disk.qcow2");
+    exigir_em(base, nome)?;
+    let disco = overlay_de(base, nome);
     if !disco.is_file() {
         return Ok(Vec::new());
     }
@@ -972,7 +971,7 @@ pub fn fotos_em(base: &Path, nome: &str) -> Result<Vec<String>, String> {
 /// não serve aqui: com a VM parada não há socket, então vai pelo `qemu-img`.
 pub fn voltar_em(base: &Path, nome: &str, rotulo: &str) -> Result<(), String> {
     valido_foto(rotulo)?;
-    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    exigir_em(base, nome)?;
     if pid_vivo(base, nome).is_some() {
         return Err(format!("pare o {nome} antes de restaurar a foto"));
     }
@@ -981,7 +980,7 @@ pub fn voltar_em(base: &Path, nome: &str, rotulo: &str) -> Result<(), String> {
     }
     let saida = std::process::Command::new("qemu-img")
         .args(["snapshot", "-a", rotulo])
-        .arg(pasta_disp(base, nome).join("disk.qcow2"))
+        .arg(overlay_de(base, nome))
         .output()
         .map_err(|_| "sem qemu-img: instale o qemu-utils".to_string())?;
     if saida.status.success() {
@@ -993,14 +992,13 @@ pub fn voltar_em(base: &Path, nome: &str, rotulo: &str) -> Result<(), String> {
 
 /// Troca RAM e CPUs (só parado: valem no próximo ligar).
 pub fn recursos_em(base: &Path, nome: &str, ram_mb: u32, cpus: u32) -> Result<(), String> {
-    let mut disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    let mut disp = exigir_em(base, nome)?;
     if pid_vivo(base, nome).is_some() {
         return Err(format!("pare o {nome} antes de mudar os recursos"));
     }
     disp.ram_mb = validar_ram_mb(ram_mb)?;
     disp.cpus = validar_cpus(cpus)?;
-    crate::arquivo::gravar_atomico(&pasta_disp(base, nome).join("dispositivo.json"), &texto_dispositivo(&disp))
-        .map_err(|e| format!("gravar {nome}: {e}"))
+    gravar_registro(base, &disp)
 }
 
 /// Visualizadores VNC conhecidos, na ordem de preferência, com os
@@ -1025,7 +1023,7 @@ pub fn comando_janela(vnc: u32, existe: impl Fn(&str) -> bool) -> Option<Vec<Str
 /// Abre a tela do dispositivo ligado num visualizador VNC do sistema, em
 /// janela própria (o QEMU sobe sem janela; a tela sai só pelo VNC).
 pub fn abrir_janela_em(base: &Path, nome: &str) -> Result<String, String> {
-    let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    let disp = exigir_em(base, nome)?;
     if pid_vivo(base, nome).is_none() {
         return Err(format!("ligue o {nome} para abrir a tela em outra janela"));
     }
@@ -1304,7 +1302,7 @@ pub fn girar_ppm(ppm: &[u8]) -> Result<Vec<u8>, String> {
 /// Fora do registro, parado, QMP mudo, a tela não saiu no arquivo, ou o PPM
 /// saiu ilegível com a vista girada.
 pub fn retrato_em(base: &Path, nome: &str) -> Result<PathBuf, String> {
-    let disp = ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    let disp = exigir_em(base, nome)?;
     if pid_vivo(base, nome).is_none() {
         return Err(format!("{nome} está parado: ligue para ver a tela"));
     }
@@ -1329,7 +1327,7 @@ pub fn retrato_em(base: &Path, nome: &str) -> Result<PathBuf, String> {
 ///
 /// Fora do registro, parado, ou QMP mudo.
 pub fn entrada_em(base: &Path, nome: &str, evento: &str) -> Result<(), String> {
-    ler_em(base, nome).ok_or_else(|| format!("fora do registro: {nome}"))?;
+    exigir_em(base, nome)?;
     if pid_vivo(base, nome).is_none() {
         return Err(format!("{nome} está parado: ligue para tocar"));
     }
@@ -2075,18 +2073,18 @@ mod testes {
         let base = base_temp("ustudio-t4-sonda");
         let _disp = disp_novo(&base, "sonda");
         assert_eq!(
-            estado_em(&base, "sonda").expect("estado").0,
+            estado_em(&base, &dir_imagens(&base, ""), "sonda").expect("estado").0,
             Estado::SemImagem
         );
-        std::fs::write(pasta_disp(&base, "sonda").join("disk.qcow2"), b"falso").expect("overlay");
-        assert_eq!(estado_em(&base, "sonda").expect("estado").0, Estado::Criado);
-        estado_em(&base, "fantasma").expect_err("fora do registro");
+        std::fs::write(overlay_de(&base, "sonda"), b"falso").expect("overlay");
+        assert_eq!(estado_em(&base, &dir_imagens(&base, ""), "sonda").expect("estado").0, Estado::Criado);
+        estado_em(&base, &dir_imagens(&base, ""), "fantasma").expect_err("fora do registro");
 
         let marca = "ustudio-sonda";
         let mut falso = proc_falso(marca);
         // Sem socket: processo vivo, QMP mudo = Ligando.
         assert_eq!(
-            estado_em(&base, "sonda").expect("estado").0,
+            estado_em(&base, &dir_imagens(&base, ""), "sonda").expect("estado").0,
             Estado::Ligando
         );
         // Com QMP `running`: Pronto.
@@ -2098,7 +2096,7 @@ mod testes {
                 br#"{"return": {}}"#.to_vec()
             }
         });
-        assert_eq!(estado_em(&base, "sonda").expect("estado").0, Estado::Pronto);
+        assert_eq!(estado_em(&base, &dir_imagens(&base, ""), "sonda").expect("estado").0, Estado::Pronto);
         junta.join().expect("servidor");
         let _ = falso.kill();
         let _ = falso.wait();
@@ -2192,7 +2190,7 @@ mod testes {
         let base = base_temp("ustudio-t4-fabrica");
         let disp = disp_novo(&base, "faca");
         let _ = disp;
-        std::fs::write(pasta_disp(&base, "faca").join("disk.qcow2"), b"falso").expect("overlay");
+        std::fs::write(overlay_de(&base, "faca"), b"falso").expect("overlay");
         let mut falso = proc_falso("ustudio-faca");
         fabrica_em(&base, "faca").expect_err("ligado recusa");
         let _ = falso.kill();
@@ -2200,7 +2198,7 @@ mod testes {
         // Sem o processo, o pid some do /proc: limpar o resto e restaurar.
         std::thread::sleep(std::time::Duration::from_millis(100));
         fabrica_em(&base, "faca").expect("restaura");
-        assert!(!pasta_disp(&base, "faca").join("disk.qcow2").exists());
+        assert!(!overlay_de(&base, "faca").exists());
         apagar_em(&base, "faca").expect("apaga parado");
         assert!(listar_em(&base).is_empty());
         let _ = std::fs::remove_dir_all(&base);
@@ -2222,7 +2220,7 @@ mod testes {
         assert!(erro.contains("Baixar imagem"), "{erro}");
         // `false --version` sai 1: sem QEMU, sem esperar 30 s.
         std::env::set_var("USTUDIO_QEMU", "/bin/false");
-        std::fs::write(pasta_disp(&base, "novo").join("disk.qcow2"), b"falso").expect("overlay");
+        std::fs::write(overlay_de(&base, "novo"), b"falso").expect("overlay");
         let erro = ligar_em(&base, "novo", "virgl", &dir_imagens(&base, "")).expect_err("sem qemu");
         assert!(erro.contains("qemu-system"), "{erro}");
         std::env::remove_var("USTUDIO_QEMU");
@@ -2504,7 +2502,7 @@ mod testes {
         assert!(!orientacao_em(&base, "giro").expect("lê retrato"));
         // Registro antigo, sem o campo `paisagem`: retrato, e gira normal.
         let antigo = "{\n    \"nome\": \"giro\",\n    \"perfil\": \"fp5\",\n    \"canal\": \"noble\",\n    \"ram_mb\": 3072,\n    \"cpus\": 4,\n    \"vnc\": 1,\n    \"ssh\": 22201\n}\n";
-        std::fs::write(pasta_disp(&base, "giro").join("dispositivo.json"), antigo).expect("antigo");
+        std::fs::write(json_de(&base, "giro"), antigo).expect("antigo");
         assert!(!orientacao_em(&base, "giro").expect("antigo é retrato"));
         assert!(girar_em(&base, "giro").expect("antigo gira"));
         girar_em(&base, "fantasma").expect_err("fora do registro");
@@ -2619,7 +2617,7 @@ mod testes {
     impl GuardaCadeia {
         fn limpar(&self) {
             if let Ok(pid) =
-                std::fs::read_to_string(pasta_disp(&self.base, &self.nome).join("qemu.pid"))
+                std::fs::read_to_string(pid_arq_de(&self.base, &self.nome))
             {
                 let _ = std::process::Command::new("kill")
                     .args(["-9", pid.trim()])
@@ -2649,7 +2647,7 @@ mod testes {
     fn cadeia_registro_corrompido_nao_panica() {
         let base = base_temp("ustudio-m64-corrompido");
         disp_novo(&base, "ruim");
-        std::fs::write(pasta_disp(&base, "ruim").join("dispositivo.json"), b"{lixo")
+        std::fs::write(json_de(&base, "ruim"), b"{lixo")
             .expect("corrompe");
         assert!(criar_em(&base, "ruim", "fp5", "noble", 2048, 2)
             .is_err_and(|e| e.contains("já existe")));
@@ -2668,7 +2666,7 @@ mod testes {
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp("ustudio-m64-cai");
         disp_novo(&base, "cai");
-        std::fs::write(pasta_disp(&base, "cai").join("disk.qcow2"), b"falso").expect("overlay");
+        std::fs::write(overlay_de(&base, "cai"), b"falso").expect("overlay");
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).expect("bin");
         crate::teste_util::executavel(&bin.join("qemu-system-x86_64"), "#!/bin/bash\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nexit 3\n");
@@ -2695,7 +2693,7 @@ mod testes {
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp("ustudio-m102-apagar");
         disp_novo(&base, "some");
-        std::fs::write(pasta_disp(&base, "some").join("disk.qcow2"), b"falso").expect("overlay");
+        std::fs::write(overlay_de(&base, "some"), b"falso").expect("overlay");
         let runtime_antigo = std::env::var_os("XDG_RUNTIME_DIR");
         std::env::set_var("XDG_RUNTIME_DIR", &base);
         let sock = sock_qmp("some");
@@ -2718,7 +2716,7 @@ mod testes {
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp("ustudio-m102-falha");
         disp_novo(&base, "falha");
-        std::fs::write(pasta_disp(&base, "falha").join("disk.qcow2"), b"falso").expect("overlay");
+        std::fs::write(overlay_de(&base, "falha"), b"falso").expect("overlay");
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).expect("bin");
         crate::teste_util::executavel(&bin.join("qemu-falso"), "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo falso; exit 0; fi\nfor a in \"$@\"; do\n  case \"$a\" in unix:*) p=${a#unix:}; touch \"${p%%,*}\";;\n  esac\ndone\nexit 3\n");
@@ -2764,7 +2762,7 @@ mod testes {
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp(&format!("ustudio-m102-tardio-{unico}"));
         disp_novo(&base, &disp);
-        std::fs::write(pasta_disp(&base, &disp).join("disk.qcow2"), b"falso").expect("overlay");
+        std::fs::write(overlay_de(&base, &disp), b"falso").expect("overlay");
         let marca = format!("ustudio-{disp}");
         std::fs::write(base.join("mark"), &marca).expect("marca");
         let bin = base.join("bin");
@@ -2873,7 +2871,7 @@ mod testes {
         }
         for volta in 0..3 {
             disp_novo(&base, &disp);
-            std::fs::write(pasta_disp(&base, &disp).join("disk.qcow2"), b"falso").expect("overlay");
+            std::fs::write(overlay_de(&base, &disp), b"falso").expect("overlay");
             let estado = super::ligar_em(&base, &disp, "software", &dir).expect("liga");
             assert_eq!(estado, super::Estado::Ligando, "volta {volta}");
             // O QMP cai entre o ligar e o parar (cenário real): sem socket,
@@ -2921,7 +2919,7 @@ mod testes {
             eprintln!("sem qemu-img: fotos não testadas");
             return;
         }
-        let disco = pasta_disp(&base, "fp5").join("disk.qcow2");
+        let disco = overlay_de(&base, "fp5");
         let img = |args: &[&str]| {
             let ok = std::process::Command::new("qemu-img").args(args).arg(&disco).status().expect("qemu-img").success();
             assert!(ok, "qemu-img {args:?}");
@@ -2955,26 +2953,10 @@ mod testes {
 
     /// T4 Gerir imagens: lista as baixadas com o tamanho; apagar e atualizar
     /// recusam a imagem que um dispositivo usa (o disco dele depende dela).
+    /// Alguém (outro programa, ou este mesmo) já baixa a imagem: a trava do arquivo o diz, e quem
+    /// chega depois só acompanha, sem abrir um segundo `curl`.
     #[test]
-    fn so_um_download_por_canal() {
-        let base = base_temp(&format!("ustudio-um-download-{}", std::process::id()));
-        let imgs = base.join("images");
-        let marca = super::pasta_canal(&imgs, "noble");
-        // Finge um download em andamento: a segunda chamada só acompanha, não inicia outro.
-        super::imagem::marcar_para_teste(&marca, true);
-        assert!(super::descarga_ativa(&imgs, "noble"));
-        let id = super::baixar_iniciar_em(&imgs, "noble", "file:///nao/existe").expect("acompanha");
-        assert_eq!(id, "noble");
-        assert_eq!(super::estado_descarga(&imgs, "noble"), "", "não reiniciou nem tocou no estado do outro");
-        super::imagem::marcar_para_teste(&marca, false);
-        assert!(!super::descarga_ativa(&imgs, "noble"));
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    /// Outro processo (a CLI com o app, ou o contrário) já baixa a imagem: a trava do arquivo
-    /// o diz, e quem chega depois só acompanha, sem abrir um segundo `curl`.
-    #[test]
-    fn download_de_outro_processo_tambem_so_acompanha() {
+    fn download_em_andamento_so_acompanha() {
         let base = base_temp(&format!("ustudio-trava-download-{}", std::process::id()));
         let imgs = base.join("images");
         std::fs::create_dir_all(imgs.join("noble")).expect("pasta");
@@ -3029,7 +3011,7 @@ mod testes {
         let base = base_temp(&format!("ustudio-t7-sair-{unico}"));
         disp_novo(&base, &ligado);
         disp_novo(&base, &parado);
-        std::fs::write(pasta_disp(&base, &ligado).join("disk.qcow2"), b"falso").expect("overlay");
+        std::fs::write(overlay_de(&base, &ligado), b"falso").expect("overlay");
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).expect("bin");
         // Falso que sai sozinho em 3 s, como um QEMU que atende o powerdown.
@@ -3067,7 +3049,7 @@ mod testes {
             .unwrap_or_else(|e| e.into_inner());
         let base = base_temp(&format!("ustudio-m102-teimoso-{unico}"));
         disp_novo(&base, &disp);
-        std::fs::write(pasta_disp(&base, &disp).join("disk.qcow2"), b"falso").expect("overlay");
+        std::fs::write(overlay_de(&base, &disp), b"falso").expect("overlay");
         let marca = format!("ustudio-{disp}");
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).expect("bin");
@@ -3177,7 +3159,7 @@ mod testes {
         let disp = criar_em(&base, &nome, "fp5", "noble", ram, cpus).expect("cria");
         assert_eq!((disp.ram_mb, disp.cpus), (2048, 2));
         // 3. Overlay pronto + QEMU falso (loga os args, dorme nomeado único).
-        std::fs::write(pasta_disp(&base, &nome).join("disk.qcow2"), b"falso").expect("overlay");
+        std::fs::write(overlay_de(&base, &nome), b"falso").expect("overlay");
         let bin = base.join("bin");
         std::fs::create_dir_all(&bin).expect("bin");
         let args_log = base.join("args.txt");
@@ -3234,7 +3216,7 @@ mod testes {
         assert!(linha.contains("virtio-vga,xres=1224,yres=2700"), "{linha}");
         assert!(!linha.contains("virtio-vga-gl"), "{linha}");
         // 5. T5 vê, toca, desliza e pinça pelo QMP.
-        assert_eq!(estado_em(&base, &nome).expect("estado").0, Estado::Pronto);
+        assert_eq!(estado_em(&base, &dir_imagens(&base, ""), &nome).expect("estado").0, Estado::Pronto);
         let destino = retrato_em(&base, &nome).expect("retrato");
         assert_eq!(std::fs::read(&destino).expect("lê"), ppm);
         let evento = toque_json("fp5", 0.1, 0.1, true, false).expect("toque");

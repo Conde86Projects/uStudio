@@ -307,7 +307,7 @@ pub fn dispositivo(comando: Dispositivo) -> anyhow::Result<()> {
                 diz!("nenhum dispositivo (crie um: ustudio device create <nome>)");
             }
             for d in todos {
-                let estado = disp::estado_em(&base, &d.nome).map_or_else(|e| format!("erro: {e}"), |(e, _)| estado_nome(e).to_string());
+                let estado = disp::estado_em(&base, &imgs, &d.nome).map_or_else(|e| format!("erro: {e}"), |(e, _)| estado_nome(e).to_string());
                 diz!("{}  {}  {}  {} MB  {} CPUs  ssh {}  {estado}", d.nome, d.perfil, d.canal, d.ram_mb, d.cpus, d.ssh);
             }
         }
@@ -330,7 +330,7 @@ pub fn dispositivo(comando: Dispositivo) -> anyhow::Result<()> {
             diz!("{nome}: {}", estado_nome(estado));
         }
         Dispositivo::Status { nome } => {
-            let (estado, detalhe) = disp::estado_em(&base, &nome).map_err(erro)?;
+            let (estado, detalhe) = disp::estado_em(&base, &imgs, &nome).map_err(erro)?;
             diz!("{nome}: {} ({detalhe})", estado_nome(estado));
         }
         Dispositivo::Reset { nome } => {
