@@ -319,11 +319,11 @@ fn diagnosticar(clickable: &str, pasta: &str) -> anyhow::Result<()> {
         println!("{linha}");
     }
     match ambiente::resumo(&itens) {
-        "critico" => {
+        ambiente::Estado::Critico => {
             diz!("falta algo que bloqueia o uStudio (✖ acima)");
             std::process::exit(1)
         }
-        "aviso" => diz!("ok, com avisos (⚠ acima): o Designer funciona"),
+        ambiente::Estado::Aviso => diz!("ok, com avisos (⚠ acima): o Designer funciona"),
         _ => diz!("ok: ambiente pronto"),
     }
     Ok(())

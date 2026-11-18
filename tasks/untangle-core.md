@@ -37,7 +37,7 @@ Extras escolhidos: **comentários** e **testes**. Comportamento tem que ficar ig
 - [x] 5 dispositivos: segurança e donos dos arquivos
 - [x] 6 dividir `dispositivos.rs`
 - [x] 7 dividir `projeto.rs`
-- [ ] 8 `ambiente` e `preparar`
+- [x] 8 `ambiente` e `preparar`
 - [ ] 9 catálogo e `qml_source`
 - [ ] 10 testes
 - [ ] 11 nova varredura por subagentes até não sobrar nada

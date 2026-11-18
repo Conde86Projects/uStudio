@@ -192,14 +192,24 @@ impl Contexto<'_> {
 
     /// Mexe em outra etapa pelo id (o download também conclui a descompressão).
     pub fn marcar(&mut self, id: &str, situacao: Situacao, detalhe: &str, progresso: Option<u8>) {
-        if let Some(e) = self.estado.etapas.iter_mut().find(|e| e.id == id) {
+        let achou = self.estado.etapas.iter_mut().find(|e| e.id == id).map(|e| {
             e.situacao = situacao;
             e.detalhe = detalhe.to_string();
             e.progresso = progresso;
-        }
+        });
+        debug_assert!(achou.is_some()); // id fora da lista de passos: erro de quem monta os passos
         (self.relatar)(self.estado);
     }
 }
+
+/// Os ids dos passos, na ordem em que rodam.
+pub const PASSO_COMPUTADOR: &str = "computador";
+pub const PASSO_IMAGEM: &str = "imagem";
+pub const PASSO_DESCOMPRIMIR: &str = "descomprimir";
+pub const PASSO_ACESSO: &str = "acesso";
+pub const PASSO_DISPOSITIVO: &str = "dispositivo";
+pub const PASSO_LIGAR: &str = "ligar";
+pub const PASSO_INSTALAR: &str = "instalar";
 
 /// Um passo: id, título e o que faz (devolve o detalhe final ou a falha).
 pub type Passo<'a> = (&'static str, &'static str, Box<dyn FnMut(&mut Contexto) -> Result<String, Falha> + 'a>);
@@ -366,21 +376,13 @@ const PROGRAMAS: [(&str, &str, &str); 6] = [
     ("debugfs", "e2fsprogs", "gravar a chave na imagem"),
 ];
 
-/// Espaço que o assistente pede livre para baixar: 3,4 GB do `.xz` mais ~6 GB gravados
-/// da imagem (o raw tem 25 GB aparentes, mas é esparso) e uma folga.
-const GB_PARA_BAIXAR: u64 = 12;
-/// Espaço mínimo quando a imagem já está pronta (o disco de diferenças cresce com o uso).
-const GB_COM_IMAGEM: u64 = 3;
-
 fn conferir(p: &Pedido, imgs: &Path, ctx: &mut Contexto) -> Result<String, Falha> {
     let precisa_baixar = !disp::imagem_pronta(imgs, &p.canal);
     let pasta = imgs.to_string_lossy().to_string();
-    let fatos = crate::ambiente::coletar("clickable", &pasta);
-    for item in crate::ambiente::verificar(&fatos).iter().filter(|i| matches!(i.id, "kvm" | "qemu")) {
+    for item in crate::ambiente::verificar_vm() {
         ctx.log(&format!("{}: {}", item.rotulo, item.detalhe));
         if item.estado == crate::ambiente::Estado::Critico {
-            let correcao = if item.comando.is_empty() { KVM_CORRECAO.to_string() } else { item.comando.clone() };
-            return Err(Falha { detalhe: format!("{}: {}", item.rotulo, item.detalhe), correcao });
+            return Err(Falha { detalhe: format!("{}: {}", item.rotulo, item.detalhe), correcao: item.comando });
         }
     }
     for (programa, pacote, para) in PROGRAMAS {
@@ -394,7 +396,7 @@ fn conferir(p: &Pedido, imgs: &Path, ctx: &mut Contexto) -> Result<String, Falha
         }
     }
     let livre = crate::ambiente::disco_gb(&pasta);
-    let precisa = if precisa_baixar { GB_PARA_BAIXAR } else { GB_COM_IMAGEM };
+    let precisa = if precisa_baixar { crate::ambiente::DISCO_PARA_BAIXAR_GB } else { crate::ambiente::DISCO_COM_IMAGEM_GB };
     ctx.log(&format!("espaço livre: {livre} GB (precisa de {precisa} GB)"));
     if livre < precisa {
         return Err(Falha {
@@ -423,10 +425,10 @@ fn baixar(p: &Pedido, imgs: &Path, ctx: &mut Contexto) -> Result<String, Falha> 
         Descarga::Descomprimindo(pct) => {
             if !feito_o_download {
                 feito_o_download = true;
-                ctx.marcar("imagem", Situacao::Ok, "download concluído", None);
+                ctx.marcar(PASSO_IMAGEM, Situacao::Ok, "download concluído", None);
                 ctx.log("download concluído; descomprimindo");
             }
-            ctx.marcar("descomprimir", Situacao::Rodando, "descomprimindo (a imagem ocupa uns 6 GB no disco)", Some(*pct));
+            ctx.marcar(PASSO_DESCOMPRIMIR, Situacao::Rodando, "descomprimindo (a imagem ocupa uns 6 GB no disco)", Some(*pct));
         }
         Descarga::Falhou(aviso) => {
             ctx.log(aviso);
@@ -436,7 +438,7 @@ fn baixar(p: &Pedido, imgs: &Path, ctx: &mut Contexto) -> Result<String, Falha> 
     });
     match resultado {
         Ok(msg) => {
-            ctx.marcar("descomprimir", Situacao::Ok, &msg, None);
+            ctx.marcar(PASSO_DESCOMPRIMIR, Situacao::Ok, &msg, None);
             Ok("download concluído".to_string())
         }
         Err(erro) => Err(Falha::de(format!("baixar a imagem: {erro}"))),
@@ -533,13 +535,13 @@ fn conferir_instalacao(p: &Pedido, base: &Path, ssh: &str, ctx: &mut Contexto) -
 /// Os passos de preparar um dispositivo, na ordem.
 pub fn passos_do_dispositivo<'a>(p: &'a Pedido, base: &'a Path, imgs: &'a Path) -> Vec<Passo<'a>> {
     vec![
-        ("computador", "Conferir o computador", Box::new(move |c| conferir(p, imgs, c))),
-        ("imagem", "Baixar a imagem do Ubuntu Touch", Box::new(move |c| baixar(p, imgs, c))),
-        ("descomprimir", "Descomprimir a imagem", Box::new(move |c| pronta(p, imgs, c))),
-        ("acesso", "Autorizar o acesso (chave e sudo)", Box::new(move |c| autorizar(p, base, imgs, c))),
-        ("dispositivo", "Criar o dispositivo", Box::new(move |c| criar(p, base, c))),
-        ("ligar", "Ligar e esperar a VM", Box::new(move |c| ligar(p, base, imgs, c))),
-        ("instalar", "Conferir a instalação de apps", Box::new(move |c| conferir_instalacao(p, base, "ssh", c))),
+        (PASSO_COMPUTADOR, "Conferir o computador", Box::new(move |c| conferir(p, imgs, c))),
+        (PASSO_IMAGEM, "Baixar a imagem do Ubuntu Touch", Box::new(move |c| baixar(p, imgs, c))),
+        (PASSO_DESCOMPRIMIR, "Descomprimir a imagem", Box::new(move |c| pronta(p, imgs, c))),
+        (PASSO_ACESSO, "Autorizar o acesso (chave e sudo)", Box::new(move |c| autorizar(p, base, imgs, c))),
+        (PASSO_DISPOSITIVO, "Criar o dispositivo", Box::new(move |c| criar(p, base, c))),
+        (PASSO_LIGAR, "Ligar e esperar a VM", Box::new(move |c| ligar(p, base, imgs, c))),
+        (PASSO_INSTALAR, "Conferir a instalação de apps", Box::new(move |c| conferir_instalacao(p, base, "ssh", c))),
     ]
 }
 

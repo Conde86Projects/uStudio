@@ -17,6 +17,18 @@ pub enum Estado {
     Critico,
 }
 
+impl Estado {
+    /// A palavra que a ponte e os testes usam (`ok`, `aviso`, `critico`).
+    #[must_use]
+    pub const fn palavra(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Aviso => "aviso",
+            Self::Critico => "critico",
+        }
+    }
+}
+
 /// Um item da lista (`"id|rotulo|estado|detalhe|comando"`, um por linha).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
@@ -30,6 +42,16 @@ pub struct Item {
     pub detalhe: String,
     /// Comando que resolve (`""` quando não há o que rodar).
     pub comando: String,
+}
+
+impl Item {
+    fn ok(id: &'static str, rotulo: &'static str, detalhe: impl Into<String>) -> Self {
+        Self { id, rotulo, estado: Estado::Ok, detalhe: detalhe.into(), comando: String::new() }
+    }
+
+    fn falha(id: &'static str, rotulo: &'static str, estado: Estado, detalhe: impl Into<String>, comando: &str) -> Self {
+        Self { id, rotulo, estado, detalhe: detalhe.into(), comando: comando.to_string() }
+    }
 }
 
 /// Fatos coletados do sistema (a ponte coleta; os testes injetam).
@@ -62,6 +84,13 @@ pub const QEMU_MINIMO: (u32, u32) = (9, 0);
 
 /// Disco mínimo em GB (mesma regra do `poc/env-check.sh`).
 pub const DISCO_MINIMO_GB: u64 = 8;
+
+/// Espaço que o assistente pede livre para baixar: 3,4 GB do `.xz` mais ~6 GB gravados
+/// da imagem (o raw tem 25 GB aparentes, mas é esparso) e uma folga.
+pub const DISCO_PARA_BAIXAR_GB: u64 = 12;
+
+/// Espaço mínimo quando a imagem já está pronta (o disco de diferenças cresce com o uso).
+pub const DISCO_COM_IMAGEM_GB: u64 = 3;
 
 /// Extrai a primeira versão `X.Y[.Z]` do texto (`None` sem número).
 pub fn versao_de(saida: &str) -> Option<(u32, u32, u32)> {
@@ -121,40 +150,12 @@ pub fn verificar(fatos: &Fatos) -> Vec<Item> {
             "sudo apt install git",
             Estado::Aviso,
         ),
-        if fatos.kvm {
-            Item {
-                id: "kvm",
-                rotulo: "/dev/kvm acessível",
-                estado: Estado::Ok,
-                detalhe: "leitura e escrita ok".to_string(),
-                comando: String::new(),
-            }
-        } else {
-            Item {
-                id: "kvm",
-                rotulo: "/dev/kvm acessível",
-                estado: Estado::Critico,
-                detalhe: "sem leitura/escrita em /dev/kvm".to_string(),
-                comando: "sudo usermod -aG kvm $USER".to_string(),
-            }
-        },
-        item_qemu(fatos),
+        item_kvm(fatos.kvm),
+        item_qemu(&fatos.qemu, fatos.qemu_bin),
         if fatos.docker {
-            Item {
-                id: "docker",
-                rotulo: "Docker",
-                estado: Estado::Ok,
-                detalhe: "daemon respondendo".to_string(),
-                comando: String::new(),
-            }
+            Item::ok("docker", "Docker", "daemon respondendo")
         } else {
-            Item {
-                id: "docker",
-                rotulo: "Docker",
-                estado: Estado::Aviso,
-                detalhe: "daemon inacessível ou fora do grupo docker".to_string(),
-                comando: "sudo usermod -aG docker $USER".to_string(),
-            }
+            Item::falha("docker", "Docker", Estado::Aviso, "daemon inacessível ou fora do grupo docker", "sudo usermod -aG docker $USER")
         },
         item_binario(
             "clickable",
@@ -165,57 +166,30 @@ pub fn verificar(fatos: &Fatos) -> Vec<Item> {
             Estado::Aviso,
         ),
         match &fatos.lomiri {
-            Some(v) => Item {
-                id: "lomiri",
-                rotulo: "Qt 5.15 + Lomiri no host",
-                estado: Estado::Ok,
-                detalhe: v.clone(),
-                comando: String::new(),
-            },
-            None => Item {
-                id: "lomiri",
-                rotulo: "Qt 5.15 + Lomiri no host",
-                estado: Estado::Critico,
-                detalhe: "pacotes ausentes".to_string(),
-                comando: "sudo apt install libqt5qml5 qml-module-lomiri-components".to_string(),
-            },
+            Some(v) => Item::ok("lomiri", "Qt 5.15 + Lomiri no host", v.clone()),
+            None => Item::falha(
+                "lomiri",
+                "Qt 5.15 + Lomiri no host",
+                Estado::Critico,
+                "pacotes ausentes",
+                &format!("sudo apt install {PACOTE_QT} {PACOTE_LOMIRI}"),
+            ),
         },
         if fatos.disco_gb >= DISCO_MINIMO_GB {
-            Item {
-                id: "disco",
-                rotulo: "Espaço em disco",
-                estado: Estado::Ok,
-                detalhe: format!("{} GB livres", fatos.disco_gb),
-                comando: String::new(),
-            }
+            Item::ok("disco", "Espaço em disco", format!("{} GB livres", fatos.disco_gb))
         } else {
-            Item {
-                id: "disco",
-                rotulo: "Espaço em disco",
-                estado: Estado::Critico,
-                detalhe: format!(
-                    "{} GB livres (precisa {DISCO_MINIMO_GB} GB)",
-                    fatos.disco_gb
-                ),
-                comando: String::new(),
-            }
+            Item::falha(
+                "disco",
+                "Espaço em disco",
+                Estado::Critico,
+                format!("{} GB livres (precisa {DISCO_MINIMO_GB} GB)", fatos.disco_gb),
+                "",
+            )
         },
         if fatos.ssh {
-            Item {
-                id: "ssh",
-                rotulo: "SSH para o emulador",
-                estado: Estado::Ok,
-                detalhe: "o uStudio cria a própria chave (não mexe no seu ~/.ssh)".to_string(),
-                comando: String::new(),
-            }
+            Item::ok("ssh", "SSH para o emulador", "o uStudio cria a própria chave (não mexe no seu ~/.ssh)")
         } else {
-            Item {
-                id: "ssh",
-                rotulo: "SSH para o emulador",
-                estado: Estado::Aviso,
-                detalhe: "faltam ssh ou ssh-keygen (para falar com a VM)".to_string(),
-                comando: "sudo apt install openssh-client".to_string(),
-            }
+            Item::falha("ssh", "SSH para o emulador", Estado::Aviso, "faltam ssh ou ssh-keygen (para falar com a VM)", "sudo apt install openssh-client")
         },
     ]
 }
@@ -230,43 +204,35 @@ fn item_binario(
     falta: Estado,
 ) -> Item {
     match saida {
-        Some(v) => Item {
-            id,
-            rotulo,
-            estado: Estado::Ok,
-            detalhe: v.clone(),
-            comando: String::new(),
-        },
-        None => Item {
-            id,
-            rotulo,
-            estado: falta,
-            detalhe: detalhe_falta.to_string(),
-            comando: comando.to_string(),
-        },
+        Some(v) => Item::ok(id, rotulo, v.clone()),
+        None => Item::falha(id, rotulo, falta, detalhe_falta, comando),
     }
 }
 
+/// Item do `/dev/kvm`.
+fn item_kvm(acessivel: bool) -> Item {
+    if acessivel {
+        Item::ok("kvm", "/dev/kvm acessível", "leitura e escrita ok")
+    } else {
+        Item::falha("kvm", "/dev/kvm acessível", Estado::Critico, "sem leitura/escrita em /dev/kvm", "sudo usermod -aG kvm $USER")
+    }
+}
+
+/// Só o que a VM exige (KVM e QEMU), sem gastar as outras sondas: é o que o assistente confere.
+#[must_use]
+pub fn verificar_vm() -> Vec<Item> {
+    let (qemu_bin, qemu) = achar_qemu();
+    vec![item_kvm(kvm_acessivel()), item_qemu(&qemu, qemu_bin)]
+}
+
 /// Item do QEMU: ausente ou abaixo do mínimo é crítico e cita o mínimo.
-fn item_qemu(fatos: &Fatos) -> Item {
+fn item_qemu(qemu: &Option<String>, qemu_bin: &str) -> Item {
     const ROTULO: &str = "QEMU ≥ 9.0";
-    let ausente = |detalhe: String| Item {
-        id: "qemu",
-        rotulo: ROTULO,
-        estado: Estado::Critico,
-        detalhe,
-        comando: "sudo apt install qemu-system-x86".to_string(),
-    };
-    match &fatos.qemu {
-        None => ausente(format!("{} não encontrado", bin_qemu(fatos.qemu_bin))),
+    let ausente = |detalhe: String| Item::falha("qemu", ROTULO, Estado::Critico, detalhe, "sudo apt install qemu-system-x86");
+    match qemu {
+        None => ausente(format!("{} não encontrado", bin_qemu(qemu_bin))),
         Some(saida) => match versao_de(saida) {
-            Some((maior, menor, _)) if (maior, menor) >= QEMU_MINIMO => Item {
-                id: "qemu",
-                rotulo: ROTULO,
-                estado: Estado::Ok,
-                detalhe: format!("{saida} ({})", fatos.qemu_bin),
-                comando: String::new(),
-            },
+            Some((maior, menor, _)) if (maior, menor) >= QEMU_MINIMO => Item::ok("qemu", ROTULO, format!("{saida} ({qemu_bin})")),
             Some((maior, menor, micro)) => ausente(format!(
                 "versão {maior}.{menor}.{micro} (precisa ≥ {}.{})",
                 QEMU_MINIMO.0, QEMU_MINIMO.1
@@ -285,28 +251,12 @@ fn bin_qemu(qemu_bin: &str) -> &str {
     }
 }
 
-pub fn resumo(itens: &[Item]) -> &'static str {
-    let mut pior = Estado::Ok;
-    for item in itens {
-        pior = match (pior, item.estado) {
-            (_, Estado::Critico) | (Estado::Critico, _) => Estado::Critico,
-            (_, Estado::Aviso) | (Estado::Aviso, _) => Estado::Aviso,
-            _ => Estado::Ok,
-        };
-    }
-    match pior {
-        Estado::Critico => "critico",
-        Estado::Aviso => "aviso",
-        Estado::Ok => "ok",
-    }
-}
-
-fn palavra(estado: Estado) -> &'static str {
-    match estado {
-        Estado::Ok => "ok",
-        Estado::Aviso => "aviso",
-        Estado::Critico => "critico",
-    }
+pub fn resumo(itens: &[Item]) -> Estado {
+    itens.iter().map(|i| i.estado).fold(Estado::Ok, |pior, e| match (pior, e) {
+        (Estado::Critico, _) | (_, Estado::Critico) => Estado::Critico,
+        (Estado::Aviso, _) | (_, Estado::Aviso) => Estado::Aviso,
+        _ => Estado::Ok,
+    })
 }
 
 /// Serializa para a ponte (`"id|rotulo|estado|detalhe|comando"`, um por linha).
@@ -318,7 +268,7 @@ pub fn para_linhas(itens: &[Item]) -> String {
                 "{}|{}|{}|{}|{}",
                 i.id,
                 i.rotulo,
-                palavra(i.estado),
+                i.estado.palavra(),
                 sem_barra(&i.detalhe),
                 sem_barra(&i.comando)
             )
@@ -663,7 +613,7 @@ mod tests {
         let kvm = itens.iter().find(|i| i.id == "kvm").expect("kvm");
         assert_eq!(kvm.estado, Estado::Critico);
         assert!(kvm.comando.contains("kvm"), "comando: {}", kvm.comando);
-        assert_eq!(resumo(&itens), "critico");
+        assert_eq!(resumo(&itens), Estado::Critico);
     }
 
     /// O item de SSH não manda criar chave em `~/.ssh`: o uStudio tem a própria; só pede os programas.
@@ -683,12 +633,12 @@ mod tests {
     /// Resumo é o pior estado: ok, aviso ou critico.
     #[test]
     fn resumo_pior_estado() {
-        assert_eq!(resumo(&verificar(&fatos_bons())), "ok");
+        assert_eq!(resumo(&verificar(&fatos_bons())), Estado::Ok);
         let mut f = fatos_bons();
         f.ssh = false;
-        assert_eq!(resumo(&verificar(&f)), "aviso");
+        assert_eq!(resumo(&verificar(&f)), Estado::Aviso);
         f.kvm = false;
-        assert_eq!(resumo(&verificar(&f)), "critico");
+        assert_eq!(resumo(&verificar(&f)), Estado::Critico);
     }
 
     /// Protocolo da ponte, um campo por coluna, estado em palavra.
