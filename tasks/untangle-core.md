@@ -40,4 +40,10 @@ Extras escolhidos: **comentários** e **testes**. Comportamento tem que ficar ig
 - [x] 8 `ambiente` e `preparar`
 - [x] 9 catálogo e `qml_source`
 - [x] 10 testes
-- [ ] 11 nova varredura por subagentes até não sobrar nada
+- [x] 11 nova varredura por subagentes até não sobrar nada
+
+## Deixado de propósito (varredura final)
+- Constantes soltas (`manifest.json`, `base.raw`, `qemu.log`, `phablet@…`) e `qmp_falar` com tentativas: baixo risco, sem bug; ficam.
+- Ciclo `document`/`mod`/`edit` do `qml_source` (`ObjectRef`/`Error`): só reexport, não muda por razões diferentes.
+- Telemetria lê o registro de processos; o canal "focal" sem URL do CI: especial real do UBports.
+- Testes que dão `return` sem a ferramenta (`ssh-keygen`, `debugfs`, QEMU): a ausência é do ambiente, não do código.
