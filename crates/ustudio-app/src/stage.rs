@@ -1569,7 +1569,7 @@ pub fn inserir_em(
     // M14.2: tipo fora do framework do projeto recusa; sem manifesto
     // na raiz, o portão fica aberto.
     if let Some(raiz) = estado.origem.parent() {
-        if let Some(fw) = crate::projeto::ler_chave_texto(&raiz.join("manifest.json")) {
+        if let Some(fw) = crate::projeto::ler_framework(raiz) {
             if !cat.suportado_em(componente, &fw) {
                 return Err(format!("{componente} não roda em {fw}"));
             }
