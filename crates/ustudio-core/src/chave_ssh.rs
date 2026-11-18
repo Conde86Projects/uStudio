@@ -68,8 +68,7 @@ mod testes {
     /// já autorizadas passariam a recusar a chave); sumir a privada gera outra.
     #[test]
     fn garantir_chave_nao_troca_a_chave_por_perder_a_publica() {
-        if !crate::sistema::tem_bin("ssh-keygen") {
-            eprintln!("sem ssh-keygen: teste pulado");
+        if !crate::sistema::tem_bin("ssh-keygen") && crate::teste_util::pular_sem("ssh-keygen") {
             return;
         }
         let _trava = crate::sistema::TRAVA_DE_AMBIENTE.lock().unwrap_or_else(|e| e.into_inner());

@@ -326,7 +326,11 @@ pub fn baixar_iniciar_em(imgs: &Path, canal: &str, url: &str) -> Result<String, 
         Ok((Err(std::fs::TryLockError::WouldBlock), _)) => return Ok(canal.to_string()),
         Ok((Err(_), _)) | Err(_) => None,
     };
-    gravar_estado(&imgs_base, &canal_id, "0|iniciando…");
+    gravar_estado(
+        &imgs_base,
+        &canal_id,
+        if trava.is_some() { "0|iniciando…" } else { "0|iniciando… (sem trava de arquivo: não baixe a mesma imagem em dois programas)" },
+    );
     std::thread::spawn(move || {
         let _trava = trava;
         let fundo = |p: u8, b: u64| {

@@ -1868,4 +1868,5 @@
 "não consegui ler {} na imagem: {}" = "could not read {} in the image: {}"
 "o {} não parou (processo {}): tente `kill -9 {}`" = "{} did not stop (process {}): try `kill -9 {}`"
 "foto: resposta ilegível do QEMU: {}" = "snapshot: unreadable answer from QEMU: {}"
-"designer.json ilegível (conserte ou apague): {}" = "designer.json is unreadable (fix or delete it): {}"
+"{} ilegível (conserte ou apague): {}" = "{} is unreadable (fix or delete it): {}"
+"0|iniciando… (sem trava de arquivo: não baixe a mesma imagem em dois programas)" = "0|starting… (no file lock: do not download the same image in two programs)"

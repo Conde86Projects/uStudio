@@ -253,7 +253,7 @@ mod testes {
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).expect("pasta");
         let Some(raw) = disco_falso(&base) else {
-            eprintln!("sem mke2fs/debugfs: teste pulado");
+            crate::teste_util::pular_sem("mke2fs/debugfs");
             let _ = std::fs::remove_dir_all(&base);
             return;
         };
@@ -318,7 +318,7 @@ mod testes {
     #[test]
     fn imagem_ilegivel_nao_vira_arquivo_vazio() {
         let Ok(debugfs) = debugfs() else {
-            eprintln!("sem debugfs: teste pulado");
+            crate::teste_util::pular_sem("debugfs");
             return;
         };
         let lixo = std::env::temp_dir().join(format!("ustudio-lixo-{}.raw", std::process::id()));

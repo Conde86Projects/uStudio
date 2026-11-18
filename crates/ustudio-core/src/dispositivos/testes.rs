@@ -787,6 +787,59 @@ fn foto_usa_o_monitor_humano_e_acusa_erro() {
     let _ = std::fs::remove_file(sock);
 }
 
+/// Resposta do QEMU que não é texto (`{"return": {}}`) não vira "foto salva": é erro.
+#[test]
+fn foto_com_resposta_ilegivel_falha() {
+    let base = base_temp("ustudio-foto-ilegivel");
+    let _disp = disp_novo(&base, "fotoruim");
+    let mut falso = proc_falso("ustudio-fotoruim");
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let sock = sock_qmp("fotoruim");
+    let junta = servidor_qmp_unico(sock.clone(), 1, |_| br#"{"return": {}}"#.to_vec());
+    let r = foto_em(&base, "fotoruim", "antes");
+    junta.join().expect("servidor");
+    let erro = r.expect_err("resposta sem texto");
+    assert!(erro.contains("ilegível"), "{erro}");
+    let _ = falso.kill();
+    let _ = falso.wait();
+    let _ = std::fs::remove_dir_all(&base);
+    let _ = std::fs::remove_file(sock);
+}
+
+/// Parar confere: se um processo com a marca continua vivo depois do kill (aqui, um segundo, noutro
+/// grupo), é erro, não "Desligado".
+#[test]
+fn parar_acusa_processo_que_nao_morre() {
+    let base = base_temp("ustudio-parar-teimoso");
+    let _disp = disp_novo(&base, "teimoso");
+    let marca = marca_de("teimoso");
+    // A marca não pode aparecer inteira na linha do `bash` (que está no grupo do teste), senão
+    // `procurar_pid` o acharia e o kill no grupo derrubaria o próprio teste.
+    let script = format!(
+        "m={}; setsid bash -c \"exec -a ${{m}}{} sleep 30\" & setsid bash -c \"exec -a ${{m}}{} sleep 30\" & wait",
+        &marca[..8],
+        &marca[8..],
+        &marca[8..]
+    );
+    let mut pai = std::process::Command::new("bash").args(["-c", &script]).spawn().expect("dois processos");
+    for _ in 0..50 {
+        if pid_vivo(&base, "teimoso").is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let erro = parar_em(&base, "teimoso").expect_err("o outro continua vivo");
+    assert!(erro.contains("não parou"), "{erro}");
+    let _ = pai.kill();
+    let _ = pai.wait();
+    while let Some(pid) = procurar_pid(&marca) {
+        matar_grupo(pid);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// Todo comando QMP que o app manda existe no QEMU de verdade (o servidor
 /// falso aceita qualquer nome e deixou passar o `savevm`). Sem QEMU, pula.
 #[test]
@@ -797,6 +850,7 @@ fn comandos_qmp_do_app_existem_no_qemu_real() {
         .output()
         .is_ok_and(|o| o.status.success());
     if !tem {
+        crate::teste_util::pular_sem("qemu-system-x86_64");
         return;
     }
     let destino = std::env::temp_dir().join("ustudio-qmp-real.ppm");

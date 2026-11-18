@@ -33,7 +33,8 @@ impl Designer {
     /// O arquivo existe mas não é um JSON do formato: quem grava em cima apagaria o que o usuário tinha.
     pub(super) fn ler(raiz: &Path) -> Result<Self, String> {
         let mut d: Self = match std::fs::read_to_string(Self::caminho(raiz)) {
-            Ok(texto) => serde_json::from_str(&texto).map_err(|e| format!("designer.json ilegível (conserte ou apague): {e}"))?,
+            Ok(texto) => serde_json::from_str(&texto)
+                .map_err(|e| format!("{} ilegível (conserte ou apague): {e}", Self::caminho(raiz).display()))?,
             Err(_) => Self::default(),
         };
         d.fechados.retain(|pagina, _| pagina_canvas_valida(pagina));

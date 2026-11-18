@@ -359,7 +359,7 @@ mod testes {
                     if c.is_dir() {
                         pilha.push(c);
                     } else if c.extension().is_some_and(|x| x == "rs")
-                        && !c.file_name().is_some_and(|n| n == "tests.rs" || n == "testes.rs")
+                        && !c.file_name().is_some_and(|n| n == "tests.rs" || n == "testes.rs" || n == "teste_util.rs")
                     {
                         arquivos.push(c);
                     }

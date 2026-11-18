@@ -8,6 +8,17 @@ use std::io::Write;
 /// processo; se outra thread de teste abre um programa nesse instante, o
 /// filho herda o arquivo aberto e o Linux recusa executá-lo ("Text file
 /// busy"). Gravando por outro processo, este nunca segura o arquivo.
+/// Teste que precisa de uma ferramenta do sistema: sem ela, avisa e pula. Com `USTUDIO_EXIGIR_FERRAMENTAS=1`
+/// (no CI) a falta vira falha, para um teste verde nunca esconder que não rodou.
+pub fn pular_sem(ferramenta: &str) -> bool {
+    eprintln!("sem {ferramenta}: teste pulado");
+    assert!(
+        std::env::var_os("USTUDIO_EXIGIR_FERRAMENTAS").is_none(),
+        "sem {ferramenta}, e o ambiente exige as ferramentas"
+    );
+    true
+}
+
 pub fn executavel(caminho: &std::path::Path, texto: &str) {
     let mut sh = std::process::Command::new("sh")
         .arg("-c")
