@@ -48,6 +48,23 @@ pub mod ponte_disp {
         #[qinvokable]
         fn baixar_estado(self: Pin<&mut Self>, canal: QString) -> QString;
 
+        /// Assistente "Preparar dispositivo": começa em segundo plano (`"ok"` ou
+        /// `"erro: …"`; só um por vez).
+        #[qinvokable]
+        fn preparar_iniciar(
+            self: Pin<&mut Self>,
+            nome: QString,
+            perfil: QString,
+            canal: QString,
+            ram_mb: QString,
+            cpus: QString,
+            gpu: QString,
+        ) -> QString;
+
+        /// Estado do assistente (`etapa|…`, `log|…`, `fim|…`; vazio se nunca rodou).
+        #[qinvokable]
+        fn preparar_estado(self: Pin<&mut Self>) -> QString;
+
         /// Gerir imagens (T4): `listar` (`"canal|bytes"` por linha),
         /// `apagar` ou `atualizar` o canal (`"ok|…"` ou `"erro: …"`).
         #[qinvokable]

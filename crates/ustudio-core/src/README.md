@@ -38,6 +38,15 @@ Motor do uStudio: edição mínima de QML, catálogo de componentes, verificador
 - [qml_source/style_rules.rs:verificar_com_destaques](qml_source/style_rules.rs) — como `verificar`, pulando `cor-fixa` nos slots destacados
 - [destacar.rs:Registro](destacar.rs) — `{arquivo, chave, propriedade, ligacao, literal}` do override explícito
 - [destacar.rs:ler / salvar / definir / reverter / por_slot / confere](destacar.rs) — ciclo de vida do sidecar `ustudio.destacar.json` (tmp+rename, versão ignorada quando incompatível)
+- [ambiente.rs:coletar / verificar / resumo](ambiente.rs) — verificação do computador (`ustudio doctor` e a tela Ambiente)
+- [dispositivos.rs:criar_em / ligar_em / parar_em / fotos / args_qemu](dispositivos.rs) — registro, ciclo de vida e linha do QEMU (a tela Dispositivos e `ustudio device`); [dispositivos/imagem.rs](dispositivos/imagem.rs): download e preparo da imagem (`ustudio image`)
+- [traducao.rs:msg_em / tr_em / idioma_do_ambiente](traducao.rs) — o dicionário português → inglês (`traducoes/en.toml`) e o casamento de frases com `{}`; o app e a CLI usam o mesmo
+- [preparar.rs:preparar / executar_passos / Estado](preparar.rs) — o assistente "Preparar dispositivo" (`ustudio device setup` e a tela T4.2)
+- [dispositivos/acesso.rs:garantir_chave / autorizar_imagem_em](dispositivos/acesso.rs) — chave SSH do uStudio e `sudo` sem senha gravados na imagem com o `debugfs`
+- [convidado.rs:log_convidado_em / executar_no_convidado / instalar_click_em](convidado.rs) — SSH para o convidado (`ustudio install|launch|logs`)
+- [processos.rs:iniciar / concluir_em / listar_em](processos.rs) — registro de processos do Console
+- [perfis.rs:PERFIS / perfil / combina](perfis.rs) — aparelhos de fábrica (tela, RAM, versões do UT)
+- [projeto.rs:criar / abrir / importar](projeto.rs) — projeto clickable (`ustudio new` e o assistente de Novo projeto)
 
 ## Invariants
 - O motor nunca recusa propriedade desconhecida (regra "+ propriedade aceita qualquer nome" em [catalog.rs:Catalogo](catalog.rs)); quem filtra ofertas é o painel.
@@ -49,7 +58,7 @@ Motor do uStudio: edição mínima de QML, catálogo de componentes, verificador
 
 ## Side Effects
 - Leitura de disco: `Catalogo::carregar` lê `catalog/<Tipo>.toml`; `loja::verificar` lê `manifest.json` e arquivos referenciados pelos hooks; `destacar::ler` lê o sidecar do projeto.
-- Escrita em disco: só `destacar::salvar` (tmp+rename); sem rede, sem spawn de processo (o `parse` recebe `text` já lido; quem grava é o chamador).
+- Escrita em disco: só `destacar::salvar` (tmp+rename); `projeto::criar` escreve a pasta do projeto novo. Sem rede. Só `ambiente::coletar` roda programas do computador (`rustc`, `git`, `qemu-system-*`, `docker info`, o clickable) e só para ler a versão; `dispositivos` liga o QEMU, `convidado` roda o `ssh` e `dispositivos/imagem` baixa com o `curl`; o `parse` recebe `text` já lido e quem grava é o chamador.
 
 ## Verification
 - Run: `cargo test`

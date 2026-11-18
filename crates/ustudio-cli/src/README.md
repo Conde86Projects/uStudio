@@ -1,7 +1,7 @@
 # ustudio-cli/src
 
 ## Overview
-CLI `ustudio`: tudo que o núcleo faz ganha um comando aqui antes do botão. `main.rs` é o único fonte: `inspect` imprime a árvore do `.qml`, `check` roda o verificador da loja e `edit` aplica um `EditOp` com patch mínimo e grava o arquivo.
+CLI `ustudio`: tudo que o núcleo faz ganha um comando aqui antes do botão. `main.rs` é o único fonte: `inspect` imprime a árvore do `.qml`, `check` roda o verificador da loja, `device setup` roda o assistente (`ustudio_core::preparar`: etapas com barra, correção e log), `image authorize` grava a chave e o sudo na imagem (`ustudio_core::dispositivos::acesso`), Idioma: a CLI fala o do ambiente (`LC_ALL`, `LC_MESSAGES`, `LANG`; português ou inglês, o resto cai em inglês), na ajuda (`--help`), nas mensagens e nos erros; as frases nascem em português e passam pelo dicionário `ustudio-core/traducoes/en.toml` (`ustudio_core::traducao`), o mesmo do app. `image`, `device`, `install`, `launch`, `logs`, `build` e `run` (em `vm.rs`) dirigem o emulador e o app com o mesmo código do app (`ustudio_core::dispositivos` e `convidado`; a CLI lê a configuração do app para `gpu`, `pasta_imagens`, `ram_padrao` e `cpus_padrao`), `new` cria um projeto (o mesmo `projeto::criar` do assistente de Novo projeto, hoje em `ustudio_core::projeto`), `doctor` confere o computador (a mesma verificação da tela Ambiente, que mora em `ustudio_core::ambiente`; sai com 1 se algo crítico faltar) e `edit` aplica um `EditOp` com patch mínimo e grava o arquivo.
 
 ## Interface
 - [main.rs:Cli](main.rs) — `struct Cli { comando: Comando }`
@@ -30,7 +30,7 @@ CLI `ustudio`: tudo que o núcleo faz ganha um comando aqui antes do botão. `ma
 ## Side Effects
 - Leitura de disco: `.qml` alvo, `catalog/<componente>.toml`, `manifest.json` e vizinhos (via `loja::verificar`).
 - Escrita em disco: `edit` reescreve o `.qml` com o texto do patch.
-- Stdout: árvore (`inspect`), `arquivo:linha` (`edit`), avisos (`check`); stderr: aviso de prop fora do catálogo.
+- Stdout: árvore (`inspect`), `arquivo:linha` (`edit`), avisos (`check`), um ✔/⚠/✖ por item (`doctor`); stderr: aviso de prop fora do catálogo.
 
 ## Verification
 - Run: `cargo test`

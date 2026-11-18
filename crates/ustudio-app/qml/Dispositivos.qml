@@ -81,7 +81,7 @@ Rectangle {
     function lerImagens() {
         var r = ponte.imagens ? ponte.imagens("listar", "") : "ok|";
         imagens = r.indexOf("ok|") !== 0 || r === "ok|" ? []
-            : r.slice(3).split("\n").map(function (l) { var p = l.split("|"); return { canal: p[0], bytes: Number(p[1]) }; });
+            : r.slice(3).split("\n").map(function (l) { var p = l.split("|"); return { canal: p[0], bytes: Number(p[1]), usada: p[2] !== "0" }; });
     }
     function nomeCanal(c) { return c === "noble" ? "24.04 noble" : (c === "focal" ? "20.04 focal" : c); }
     function tamanho(b) {
@@ -147,6 +147,7 @@ Rectangle {
             receberOperacoes();
             return;
         }
+        if (pedido === "apagar") canalApagado = canalDe(pedidoNome);
         if (pedido === "restaurar" || pedido === "apagar") r = ponte[pedido](pedidoNome);
         else r = ponte.menu("recursos", pedidoNome, campoRam.text + "|" + campoCpus.text);
         print("DISPOSITIVO: " + pedido + " " + r);
@@ -160,7 +161,29 @@ Rectangle {
                              apagar: Idioma.tr("%1 apagado.").arg(pedidoNome) })[pedido];
         atualizar();
         lerImagens();
+        // Apagou o último dispositivo que usava uma imagem: oferece liberar o espaço dela.
+        // Só a imagem do dispositivo que acabou de sair (não qualquer outra parada no disco).
+        if (pedido === "apagar") {
+            for (var i = 0; i < imagens.length; i++) {
+                if (imagens[i].canal === canalApagado && !imagens[i].usada) {
+                    sobra = imagens[i];
+                    liberando.visible = true;
+                    break;
+                }
+            }
+        }
     }
+    property string canalApagado: ""
+    // A imagem (canal) que um dispositivo da lista usa: o 4º campo de "nome|aparelho|estado|canal|detalhe".
+    function canalDe(nome) {
+        for (var i = 0; i < linhas.length; i++) {
+            var p = linhas[i].split("|");
+            if (p[0] === nome) return p[3] || "";
+        }
+        return "";
+    }
+    // A imagem que ficou sem dispositivo (a pergunta "Apagar a imagem também?").
+    property var sobra: ({ canal: "", bytes: 0 })
 
     // Ligar e parar demoram (QEMU, desligar o convidado): rodam no fundo e a
     // janela segue viva. `operacoes` guarda o que espera resposta.
@@ -295,21 +318,30 @@ Rectangle {
                     font.pixelSize: estilo.tamanhoTitulo
                     font.bold: true
                 }
-                BotaoPlano {
+                Row {
                     anchors {
                         right: parent.right
                         verticalCenter: parent.verticalCenter
                     }
-                    text: Idioma.tr("+ Criar dispositivo")
-                    primario: true
-                    onClicked: { erro = ""; criando.visible = true; }
+                    spacing: 8
+                    BotaoPlano {
+                        objectName: "prepararTudo"
+                        text: Idioma.tr("Preparar tudo")
+                        primario: linhas.length === 0
+                        onClicked: preparo.abrir()
+                    }
+                    BotaoPlano {
+                        text: Idioma.tr("+ Criar dispositivo")
+                        primario: linhas.length > 0
+                        onClicked: { erro = ""; criando.visible = true; }
+                    }
                 }
             }
 
             Text {
                 visible: linhas.length === 0
                 width: parent.width
-                text: Idioma.tr("Nenhum dispositivo ainda. Crie o primeiro para rodar o app num Ubuntu Touch virtual.")
+                text: Idioma.tr("Nenhum dispositivo ainda. Use \"Preparar tudo\": ele confere o computador, baixa a imagem e liga o primeiro Ubuntu Touch virtual, mostrando cada passo.")
                 color: estilo.textoSecundario
                 wrapMode: Text.Wrap
             }
@@ -688,6 +720,53 @@ Rectangle {
     }
 
     // Gerir imagens (T4): atualizar (baixa de novo) ou apagar cada uma.
+    // Para os testes de interface alcançarem o assistente.
+    property alias preparoItem: preparo
+
+    // Depois de apagar o último dispositivo de uma imagem: o espaço (de 6 a 30 GB) só volta se ela sair.
+    Dialogo {
+        id: liberando
+        objectName: "liberando"
+        anchors.fill: parent
+        titulo: Idioma.tr("Liberar espaço no disco?")
+        largura: 480
+        onPedeFechar: visible = false
+
+        Text {
+            width: parent.width
+            text: Idioma.tr("O dispositivo foi apagado do disco. A imagem do Ubuntu Touch %1 continua guardada e ocupa %2, mas nenhum dispositivo a usa.").arg(disp.nomeCanal(disp.sobra.canal)).arg(disp.tamanho(disp.sobra.bytes))
+            color: estilo.texto
+            wrapMode: Text.Wrap
+        }
+        Text {
+            width: parent.width
+            text: Idioma.tr("Apagar a imagem também libera esse espaço. Se precisar de um emulador de novo, o uStudio baixa a imagem outra vez.")
+            color: estilo.textoSecundario
+            wrapMode: Text.Wrap
+        }
+        acoes: [
+            BotaoPlano {
+                objectName: "manterImagem"
+                text: Idioma.tr("Manter a imagem")
+                onClicked: liberando.visible = false
+            },
+            BotaoPlano {
+                objectName: "apagarImagemSobra"
+                primario: true
+                text: Idioma.tr("Apagar a imagem também")
+                onClicked: { liberando.visible = false; disp.imagem("apagar", disp.sobra.canal); }
+            }
+        ]
+    }
+
+    Preparo {
+        id: preparo
+        anchors.fill: parent
+        ponte: disp.ponte
+        camada: disp.camada
+        onTerminou: disp.atualizar()
+    }
+
     Dialogo {
         id: gerindo
         objectName: "gerindo"

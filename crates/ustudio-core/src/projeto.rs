@@ -657,20 +657,20 @@ fn validar_app_id(app_id: &str) -> Result<(), String> {
 /// Nome de exibição do perfil do canvas (`None` = desconhecido).
 #[must_use]
 pub fn nome_aparelho(aparelho: &str) -> Option<&'static str> {
-    crate::dispositivos::nome_aparelho(aparelho)
+    crate::perfis::nome_aparelho(aparelho)
 }
 
 /// Avisa quando o aparelho não roda a versão do projeto (`None` = combina).
 /// Tabela canônica em `dispositivos` (o `mimir` está "a confirmar" e combina).
 #[must_use]
 pub fn aviso_aparelho(aparelho: &str, framework: &str) -> Option<String> {
-    let nome = crate::dispositivos::nome_aparelho(aparelho)?;
+    let nome = crate::perfis::nome_aparelho(aparelho)?;
     let versao = match framework {
         "ubuntu-sdk-20.04.1" => "20.04",
         "ubuntu-touch-24.04-1.x" => "24.04",
         _ => framework,
     };
-    if crate::dispositivos::combina(aparelho, versao) {
+    if crate::perfis::combina(aparelho, versao) {
         None
     } else {
         Some(format!("{nome} não roda essa versão do UT"))
@@ -815,7 +815,7 @@ pub fn importar(raiz: &std::path::Path) -> Result<usize, String> {
         // O `.js` só tem caminhos a acertar (`Qt.createComponent("…")`).
         let e_qml = caminho.extension().is_some_and(|x| x == "qml");
         if e_qml {
-            ustudio_core::qml_source::parse(caminho, &texto)
+            crate::qml_source::parse(caminho, &texto)
                 .map_err(|e| format!("parse {}: {e}", relativo(caminho, &qml)))?;
         }
         let mut novo = trocar_caminhos(&texto, |p| {
@@ -1036,7 +1036,7 @@ fn trocar_caminhos(texto: &str, troca: impl Fn(&str) -> Option<String>) -> Strin
 }
 
 /// `.qml` da pasta (só o arquivo, ordenado); pasta ausente = vazio.
-pub(crate) fn listar_qml(dir: &std::path::Path) -> Vec<String> {
+pub fn listar_qml(dir: &std::path::Path) -> Vec<String> {
     let Ok(entradas) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -1051,7 +1051,7 @@ pub(crate) fn listar_qml(dir: &std::path::Path) -> Vec<String> {
 
 /// Valor texto da chave de cima do JSON: `home` no `designer.json`, `framework`
 /// no manifesto. JSON quebrado ou valor que não é texto: `None`.
-pub(crate) fn ler_chave_texto(caminho: &std::path::Path) -> Option<String> {
+pub fn ler_chave_texto(caminho: &std::path::Path) -> Option<String> {
     let chave = if caminho.ends_with("designer.json") {
         "home"
     } else {
@@ -1484,7 +1484,7 @@ mod tests {
             "{manifesto}"
         );
         assert!(
-            ustudio_core::loja::verificar(&base).is_empty(),
+            crate::loja::verificar(&base).is_empty(),
             "criado já publica"
         );
         let _ = std::fs::remove_dir_all(&base);

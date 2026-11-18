@@ -3,7 +3,7 @@
 use std::process::Command;
 
 fn check(pasta: &std::path::Path) -> (Option<i32>, String) {
-    let saida = Command::new(env!("CARGO_BIN_EXE_ustudio"))
+    let saida = Command::new(env!("CARGO_BIN_EXE_ustudio")).env_remove("LC_ALL").env_remove("LC_MESSAGES").env("LANG", "pt_BR.UTF-8")
         .arg("check")
         .arg(pasta)
         .output()
@@ -34,7 +34,7 @@ fn edit_grava_sem_deixar_temporario() {
     std::fs::create_dir_all(&dir).expect("pasta");
     let arq = dir.join("A.qml");
     std::fs::write(&arq, "import QtQuick 2.15\n\nItem {\n    id: a\n    width: 10\n}\n").expect("qml");
-    let saida = Command::new(env!("CARGO_BIN_EXE_ustudio"))
+    let saida = Command::new(env!("CARGO_BIN_EXE_ustudio")).env_remove("LC_ALL").env_remove("LC_MESSAGES").env("LANG", "pt_BR.UTF-8")
         .args(["edit"])
         .arg(&arq)
         .args(["set-prop", "a", "width", "20"])
@@ -56,7 +56,7 @@ fn insert_acha_o_catalogo_fora_do_cwd() {
     let arq = dir.join("A.qml");
     std::fs::write(&arq, "import QtQuick 2.15\n\nItem {\n    id: a\n}\n").expect("qml");
     let catalogo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalog");
-    let saida = Command::new(env!("CARGO_BIN_EXE_ustudio"))
+    let saida = Command::new(env!("CARGO_BIN_EXE_ustudio")).env_remove("LC_ALL").env_remove("LC_MESSAGES").env("LANG", "pt_BR.UTF-8")
         .current_dir(&dir)
         .env("USTUDIO_CATALOGO", &catalogo)
         .args(["edit", "A.qml", "insert", "a", "--component", "Button", "--index", "0"])

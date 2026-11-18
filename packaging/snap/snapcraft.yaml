@@ -5,7 +5,7 @@
 name: ustudio
 title: uStudio
 base: core24
-version: '0.3.1'
+version: '0.4.0'
 summary: Estúdio de apps para Ubuntu Touch
 description: |
   Designer visual que edita o QML de verdade, emulador com o Lomiri numa VM

@@ -45,8 +45,8 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - [ponte_cons.rs:PonteConsoleRust](ponte_cons.rs) — `ler`, `ler_empacotar`, `pedir` / `resultado` (SSH, reexecutar e shell em segundo plano), `ir_para`, `processos_*`, `shell_historico`
 - [ponte_disp.rs:PonteDispositivosRust](ponte_disp.rs) — ponte do painel Dispositivos
 - [ponte_inicio.rs:PonteInicioRust](ponte_inicio.rs) — `recentes`, `esquecer`, `lixeira`, `miniatura`, `escolher_pasta`
-- [ambiente.rs:verificar](ambiente.rs) — checagens do host (`Fatos -> Vec<Item>`)
-- [ambiente.rs:QEMU_MINIMO / DISCO_MINIMO_GB](ambiente.rs) — `(9, 0)` / `8`
+- [ambiente.rs:verificar](../../ustudio-core/src/ambiente.rs) — checagens do host (`Fatos -> Vec<Item>`)
+- [ambiente.rs:QEMU_MINIMO / DISCO_MINIMO_GB](../../ustudio-core/src/ambiente.rs) — `(9, 0)` / `8`
 - [configuracao.rs:Configuracao](configuracao.rs) — `carregar_em`, `definir`, `valor_da`, `ram_cpus`
 - [configuracao.rs:FAIXA_RAM_MB / FAIXA_CPUS / FAIXA_COLUNA / GPUS](configuracao.rs) — `1024..=16384` / `1..=16` / `200..=900` / `virgl, software`
 - [dispositivos.rs:Dispositivo](dispositivos.rs) — `listar_em`, `ligar_em`, `parar_em`, `args_qemu`, `apagar_em`
@@ -56,7 +56,7 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - [rodar.rs:rodar_em / checar_tudo](rodar.rs) — roda o app no emulador
 - [console.rs:ler_cauda / executar_no_convidado](console.rs) — cauda de log e shell no convidado
 - [processos.rs:listar_em / reexecutar_com_teto](processos.rs) — registro de processos com teto
-- [projeto.rs:criar / abrir / marcar_inicial](projeto.rs) — criação/abertura (`MODELOS`, `PAGINA_INICIAL`); `ler_framework`/`gravar_framework` (versão do UT) e `ler_fechados`/`gravar_fechados` (recolhidos da Árvore) no `.ustudio/designer.json`
+- [projeto.rs:criar / abrir / marcar_inicial](../../ustudio-core/src/projeto.rs) — criação/abertura (`MODELOS`, `PAGINA_INICIAL`); `ler_framework`/`gravar_framework` (versão do UT) e `ler_fechados`/`gravar_fechados` (recolhidos da Árvore) no `.ustudio/designer.json`
 - [recentes.rs:tocar_em / remover_em / MAXIMO](recentes.rs) — recentes (teto 10)
 - [notificacoes.rs:Centro](notificacoes.rs) — `notificar`, `dispensar`, `linhas` (teto 200)
 - [observar.rs:verificar / Veredito](observar.rs) — observador de mudanças externas
@@ -68,7 +68,7 @@ Designer uStudio (binário `ustudio-app`): staging do canvas em `/tmp`, sessão 
 - Desfazer atravessa arquivos em ordem global; edição nova zera o refazer ([sessao.rs:SessaoEdicao](sessao.rs)).
 - Staging é por processo (`ustudio-<pid>`, `v<N>`); `USTUDIO_STAGING` isola instâncias e pastas de PIDs mortos são limpas ([stage.rs:pasta_privada](stage.rs)).
 - Limites: `TETO_PASSOS = 200` ([stage.rs:TETO_PASSOS](stage.rs)), `TETO_HISTORICO = 200` ([notificacoes.rs:TETO_HISTORICO](notificacoes.rs)), `TETO_LEITURA = 500` ([console.rs:TETO_LEITURA](console.rs)), recentes `MAXIMO = 10` ([recentes.rs:MAXIMO](recentes.rs)); RAM/CPUs validados contra `FAIXA_RAM_MB`/`FAIXA_CPUS` ([configuracao.rs:FAIXA_RAM_MB](configuracao.rs)).
-- QEMU mínimo `(9, 0)` e disco mínimo 8 GB ([ambiente.rs:QEMU_MINIMO](ambiente.rs)); `transicao` rege `Estado` × `Evento` dos dispositivos ([dispositivos.rs:transicao](dispositivos.rs)).
+- QEMU mínimo `(9, 0)` e disco mínimo 8 GB ([ambiente.rs:QEMU_MINIMO](../../ustudio-core/src/ambiente.rs)); `transicao` rege `Estado` × `Evento` dos dispositivos ([dispositivos.rs:transicao](dispositivos.rs)).
 - Erros de E/S e edição viram `Result<_, String>`/`ErroSessao::Disco`, nunca pânico no caminho do usuário.
 
 ## Side Effects

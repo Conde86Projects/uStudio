@@ -140,24 +140,27 @@ cargo test --workspace --features vm -- --ignored   # integração com VM real
 
 ## 6. CLI `ustudio` (contrato)
 
-> Hoje a CLI tem `inspect`, `check` e `edit`. `doctor` roda na tela Ambiente do app; `new` ainda não existe.
+> A CLI tem tudo o que está abaixo (0.4.0) e fala português ou inglês conforme o idioma do ambiente (`LANG`), com o mesmo dicionário do app. A lógica mora no `ustudio-core` (`ambiente`, `projeto`, `perfis`, `dispositivos`, `convidado`, `processos`) e é a mesma que o app usa; a CLI só lê a configuração do app (`~/.config/ustudio/config.toml`: `gpu`, `pasta_imagens`, `ram_padrao`, `cpus_padrao`), chama e imprime. Diferenças do contrato original: `install` também abre o app; `device start` não tem `--headless` porque a VM sobe sempre sem janela (`device open` mostra a tela); `device snapshot` leva o nome da foto, e há `device snapshots` e `device restore`.
 
 ```bash
-ustudio doctor
-ustudio new <pasta> --ut 24.04                # cria projeto clickable a partir do modelo
+ustudio doctor [--clickable PROG] [--pasta PASTA]   # confere o computador; código 1 se algo crítico faltar
+ustudio new <pasta> [--ut 24.04|20.04] [--nome N] [--app-id nome.autor] [--tema T] [--aparelho A] [--modelo M]
 ustudio inspect <arquivo.qml>                 # imprime a árvore: id · Tipo · linha
 ustudio edit <arquivo.qml> set-prop <id|caminho> color 'theme.palette.normal.positive'
 ustudio edit <arquivo.qml> insert <id-do-pai> --index 2 --component Button
 ustudio edit <arquivo.qml> move|delete|rename …
 ustudio check <pasta>                         # Verificador de padrões (sai com código 1 se houver aviso)
-ustudio build <pasta>                         # clickable build --arch all
-ustudio image list | pull <canal>
-ustudio device create <nome> --profile fp5
-ustudio device start|stop|reset|snapshot <nome> [--headless]
-ustudio install <nome> <app.click>
+ustudio build <pasta> [--clickable PROG]      # clickable build --arch all; imprime o .click
+ustudio image list | pull <noble|focal> | delete <noble|focal> | authorize <noble|focal>   # authorize: chave do uStudio + sudo sem senha na imagem
+ustudio device setup [nome] [--profile fp5] [--canal noble] [--gpu software] [--log]   # o assistente completo, passo a passo
+ustudio device list | create <nome> [--profile fp5] [--canal noble] [--ram MB] [--cpus N]
+ustudio device start|stop|status|reset <nome>
+ustudio device delete <nome> [--imagem]       # apaga; se a imagem ficou sem uso, diz o peso e como liberar (--imagem apaga junto)
+ustudio device snapshot <nome> <foto> | snapshots <nome> | restore <nome> <foto> | open <nome>
+ustudio install <nome> <app.click>            # instala e abre
 ustudio launch <nome> <app-id>
-ustudio logs <nome> [<app-id>] --follow
-ustudio run <nome> <pasta|app.click>         # build + install + launch + logs (sem etapa de geração)
+ustudio logs <nome> [<app-id>] [-n 200] [--follow]
+ustudio run <nome> <pasta|app.click> [--espera 180]   # build (se for pasta) + install + launch + log
 ```
 
 ## 7. Estrutura de pastas

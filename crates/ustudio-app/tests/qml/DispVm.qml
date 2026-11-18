@@ -12,10 +12,13 @@ Item {
         id: ponteFalsa
         property string proximoEstado: ""
         property string lista: ""
+        // 1 = algum dispositivo usa a imagem; 0 = ficou sem dono (oferece apagar).
+        property string imagemUsada: "1"
+        function apagar(n) { chamadas = chamadas.concat(["apagar " + n]); lista = ""; return "ok|" + n; }
         property var chamadas: []
         function listar() { return lista; }
         function imagens(acao, canal) {
-            if (acao === "listar") return "ok|noble|2147483648";
+            if (acao === "listar") return "ok|noble|2147483648|" + imagemUsada + "\nfocal|1073741824|0";
             chamadas = chamadas.concat(["imagens " + acao + " " + canal]);
             return "ok|" + canal;
         }
@@ -24,6 +27,19 @@ Item {
             if (acao === "fotos") return "ok|antes\ndepois";
             chamadas = chamadas.concat(["menu " + acao + " " + nome + " " + valor]);
             return "ok|" + valor;
+        }
+        // Assistente "Preparar dispositivo": estados em sequência, um por consulta.
+        property var roteiroPreparo: []
+        property int passoPreparo: 0
+        function preparar_iniciar(n, p, c, r, u, g) {
+            chamadas = chamadas.concat(["preparar " + n + " " + p + " " + c + " " + g]);
+            passoPreparo = 0;
+            return "ok";
+        }
+        function preparar_estado() {
+            var i = Math.min(passoPreparo, roteiroPreparo.length - 1);
+            passoPreparo++;
+            return i < 0 ? "" : roteiroPreparo[i];
         }
         function baixar_imagem(c) { return "ok|" + c; }
         function baixar_estado(c) { return proximoEstado; }
@@ -57,7 +73,7 @@ Item {
     }
     // Um dispositivo parado na lista (menu ⋮ e Gerir imagens).
     function preparar() {
-        ponteFalsa.lista = "fp5|Fairphone 5|Desligado|";
+        ponteFalsa.lista = "fp5|Fairphone 5|Desligado|noble|";
         disp.visible = true;
         disp.atualizar();
     }
@@ -66,6 +82,13 @@ Item {
         disp.operar("parar", "fp5");
         return camadaFalsa.mensagem;
     }
+    // Assistente: abre, começa e mostra o que a ponte devolve em cada passo.
+    function roteiro(passos) { ponteFalsa.roteiroPreparo = passos; }
+    function abrirPreparo() { disp.visible = true; preparoDe().abrir(); }
+    function preparoDe() { return disp.preparoItem; }
+    function comecarPreparo() { disp.preparoItem.comecar(); }
+    function sobraCanal() { return disp.sobra.canal; }
+    function imagemSemDono(sim) { ponteFalsa.imagemUsada = sim ? "0" : "1"; }
     function mensagem() { return camadaFalsa.mensagem; }
     function chamadas() { return ponteFalsa.chamadas.join(","); }
     function verErro() {

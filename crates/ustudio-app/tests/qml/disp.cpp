@@ -95,7 +95,7 @@ int main(int argc, char **argv) {
     QMetaObject::invokeMethod(raiz, "preparar");
     QTest::qWait(50);
     QQuickItem *linha = achar(view.contentItem(), "linhaImagens");
-    relatar("linha-imagens", linha ? linha->property("text").toString() : "", "Imagens baixadas: 24.04 noble 2.0 GB");
+    relatar("linha-imagens", linha ? linha->property("text").toString() : "", "Imagens baixadas: 24.04 noble 2.0 GB · 20.04 focal 1.0 GB");
     auto chamadas = [&]() {
         QVariant v;
         QMetaObject::invokeMethod(raiz, "chamadas", Q_RETURN_ARG(QVariant, v));
@@ -136,6 +136,68 @@ int main(int argc, char **argv) {
     QTest::qWait(400);
     QMetaObject::invokeMethod(raiz, "mensagem", Q_RETURN_ARG(QVariant, m));
     relatar("parar-pronto", m.toString(), "ok|Desligado");
+    // Apagar o último dispositivo da imagem oferece liberar o espaço dela.
+    if (QObject *gerindo = raiz->findChild<QObject *>("gerindo")) gerindo->setProperty("visible", false);
+    QMetaObject::invokeMethod(raiz, "preparar");
+    QMetaObject::invokeMethod(raiz, "imagemSemDono", Q_ARG(QVariant, true));
+    QTest::qWait(50);
+    clicar(view, "menu:fp5");
+    clicar(view, "Apagar dispositivo…");
+    clicar(view, "confirmarPedido");
+    QObject *liberando = raiz->findChild<QObject *>("liberando");
+    relatar("apagar-oferece-liberar", liberando && liberando->property("visible").toBool() ? "sim" : "nao", "sim");
+    // Há também a `focal` parada no disco, sem dono: a pergunta é sobre a `noble`, a do dispositivo apagado.
+    QVariant canalOfertado;
+    QMetaObject::invokeMethod(raiz, "sobraCanal", Q_RETURN_ARG(QVariant, canalOfertado));
+    relatar("liberar-so-a-imagem-do-dispositivo", canalOfertado.toString(), "noble");
+    QQuickItem *manter = achar(view.contentItem(), "manterImagem");
+    QQuickItem *apagarSobra = achar(view.contentItem(), "apagarImagemSobra");
+    relatar("liberar-tem-os-dois-botoes", manter && apagarSobra ? "sim" : "nao", "sim");
+    clicar(view, "apagarImagemSobra");
+    relatar("liberar-apaga-a-imagem", chamadas(), "imagens apagar noble");
+    // Imagem que outro dispositivo usa: nenhuma pergunta.
+    QMetaObject::invokeMethod(raiz, "preparar");
+    QMetaObject::invokeMethod(raiz, "imagemSemDono", Q_ARG(QVariant, false));
+    QTest::qWait(50);
+    clicar(view, "menu:fp5");
+    clicar(view, "Apagar dispositivo…");
+    clicar(view, "confirmarPedido");
+    relatar("imagem-em-uso-nao-pergunta", liberando && liberando->property("visible").toBool() ? "sim" : "nao", "nao");
+    // Assistente "Preparar dispositivo": a lista de etapas, a barra, a correção e o terminal.
+    const QString rodando =
+        "etapa|computador|Conferir o computador|ok||KVM e QEMU ok, 61 GB livres|\n"
+        "etapa|imagem|Baixar a imagem do Ubuntu Touch|rodando|43|baixando 1427 MB de ~3.400 MB|\n"
+        "etapa|acesso|Autorizar o acesso (chave e sudo)|pendente|||\n"
+        "log|espaço livre: 61 GB\nlog|baixando";
+    const QString falhou =
+        "etapa|computador|Conferir o computador|ok||KVM e QEMU ok|\n"
+        "etapa|acesso|Autorizar o acesso (chave e sudo)|erro||a imagem noble é usada por vm1|ustudio device reset vm1\n"
+        "etapa|ligar|Ligar e esperar a VM|pendente|||\n"
+        "log|chave pronta\nlog|ERRO: a imagem noble é usada por vm1\nfim|erro";
+    QMetaObject::invokeMethod(raiz, "roteiro", Q_ARG(QVariant, QVariant(QStringList{rodando, falhou})));
+    // O diálogo "Imagens baixadas" dos testes anteriores segue aberto por cima: fecha.
+    if (QObject *gerindo = raiz->findChild<QObject *>("gerindo")) gerindo->setProperty("visible", false);
+    QMetaObject::invokeMethod(raiz, "abrirPreparo");
+    QTest::qWait(30);
+    relatar("botao-preparar-tudo", achar(view.contentItem(), "prepararTudo") ? "tem" : "falta", "tem");
+    clicar(view, "preparoComecar");
+    QVariant todas;
+    QMetaObject::invokeMethod(raiz, "chamadas", Q_RETURN_ARG(QVariant, todas));
+    relatar("preparo-pede-ao-nucleo", todas.toString().split(',').last(), "preparar emulador fp5 noble software");
+    QQuickItem *etapaImagem = achar(view.contentItem(), "etapa:imagem");
+    relatar("preparo-etapa-rodando", etapaImagem ? etapaImagem->property("text").toString() : "", "Baixar a imagem do Ubuntu Touch");
+    QQuickItem *barra = achar(view.contentItem(), "barra:imagem");
+    relatar("preparo-barra-43", barra ? QString::number(barra->property("value").toInt()) : "sem barra", "43");
+    QQuickItem *terminal = achar(view.contentItem(), "terminalTitulo");
+    relatar("preparo-terminal-minimizado", terminal ? terminal->property("text").toString() : "", "▸ Terminal   baixando");
+    QTest::qWait(600);
+    relatar("preparo-correcao-com-copiar", achar(view.contentItem(), "copiarCorrecao:acesso") ? "tem" : "falta", "tem");
+    QQuickItem *tentar = achar(view.contentItem(), "preparoComecar");
+    relatar("preparo-tentar-de-novo", tentar ? tentar->property("text").toString() : "", "Tentar de novo");
+    relatar("preparo-sem-barra-no-fim", achar(view.contentItem(), "barra:imagem") ? "tem" : "sem", "sem");
+    clicar(view, "terminalTitulo");
+    QQuickItem *log = achar(view.contentItem(), "terminalLog");
+    relatar("preparo-terminal-aberto", log ? log->property("text").toString() : "", "chave pronta\nERRO: a imagem noble é usada por vm1");
     relatar("sem-avisos", avisos.isEmpty() ? QString("ok") : avisos.join(" | "), "ok");
     return reprovado ? 1 : 0;
 }

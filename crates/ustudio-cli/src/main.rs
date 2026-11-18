@@ -1,7 +1,21 @@
 //! CLI `ustudio`: tudo que o núcleo faz ganha um comando aqui antes do botão.
 
+/// `println!` que traduz: a mensagem nasce em português e sai no idioma do ambiente.
+macro_rules! diz {
+    () => { println!() };
+    ($($a:tt)*) => { println!("{}", crate::idioma::t(&format!($($a)*))) };
+}
+
+/// `eprintln!` que traduz (o mesmo de [`diz`]).
+macro_rules! avisa {
+    ($($a:tt)*) => { eprintln!("{}", crate::idioma::t(&format!($($a)*))) };
+}
+
+mod idioma;
+mod vm;
+
 use anyhow::Context;
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::path::{Path, PathBuf};
 use ustudio_core::catalog::Catalogo;
 use ustudio_core::qml_source::{self, EditOp, ObjectId, ObjectRef, QmlDocument};
@@ -25,6 +39,97 @@ enum Comando {
     Check {
         /// Pasta do projeto clickable.
         pasta: PathBuf,
+    },
+    /// Cria um projeto novo (clickable, pronto para abrir no uStudio).
+    New {
+        /// Pasta do projeto (nova ou vazia).
+        pasta: PathBuf,
+        /// Versão do Ubuntu Touch: `24.04` ou `20.04`.
+        #[arg(long, default_value = "24.04")]
+        ut: String,
+        /// Nome do app (padrão: o nome da pasta).
+        #[arg(long)]
+        nome: Option<String>,
+        /// `nome.autor` em minúsculas (padrão: o nome da pasta + seu usuário).
+        #[arg(long)]
+        app_id: Option<String>,
+        /// `Ambiance` ou `SuruDark`.
+        #[arg(long, default_value = "Ambiance")]
+        tema: String,
+        /// Aparelho do canvas (`fp5`, `fp4`, `billie2`, `mimameid`, `algiz`, `mimir`).
+        #[arg(long, default_value = "fp5")]
+        aparelho: String,
+        /// Página de partida: `vazio`, `login`, `lista` ou `abas`.
+        #[arg(long, default_value = "vazio")]
+        modelo: String,
+    },
+    /// Imagens do emulador (baixar e listar).
+    Image {
+        #[command(subcommand)]
+        comando: vm::Imagem,
+    },
+    /// Dispositivos do emulador (criar, ligar, parar, fotos…).
+    Device {
+        #[command(subcommand)]
+        comando: vm::Dispositivo,
+    },
+    /// Instala um `.click` no dispositivo ligado e abre o app.
+    Install {
+        /// Nome do dispositivo.
+        nome: String,
+        /// Arquivo `.click`.
+        click: PathBuf,
+    },
+    /// Abre um app já instalado no dispositivo.
+    Launch {
+        /// Nome do dispositivo.
+        nome: String,
+        /// App-id (`pacote_app_versão`).
+        app_id: String,
+    },
+    /// Mostra o log do dispositivo (`journalctl --user`), com `--follow` para acompanhar.
+    Logs {
+        /// Nome do dispositivo.
+        nome: String,
+        /// Só as linhas que citam este app-id.
+        app_id: Option<String>,
+        /// Quantas linhas ler (1 a 500).
+        #[arg(short = 'n', long, default_value_t = 200)]
+        linhas: usize,
+        /// Fica acompanhando (Ctrl-C para sair).
+        #[arg(short = 'f', long)]
+        follow: bool,
+    },
+    /// Compila o app com o clickable (`clickable build --arch all`).
+    Build {
+        /// Pasta do projeto clickable.
+        pasta: PathBuf,
+        /// Programa do clickable.
+        #[arg(long, default_value = "clickable")]
+        clickable: String,
+    },
+    /// Compila (se for pasta), instala no dispositivo, abre o app e mostra o log.
+    Run {
+        /// Nome do dispositivo (já ligado: `ustudio device start`).
+        nome: String,
+        /// Pasta do projeto ou arquivo `.click`.
+        alvo: PathBuf,
+        /// Programa do clickable.
+        #[arg(long, default_value = "clickable")]
+        clickable: String,
+        /// Segundos para esperar o dispositivo responder por SSH.
+        #[arg(long, default_value_t = 180)]
+        espera: u64,
+    },
+    /// Confere o computador (Rust, git, KVM, QEMU, Docker, clickable, Qt/Lomiri, disco, SSH).
+    /// Sai com código 1 se algo crítico faltar.
+    Doctor {
+        /// Programa do clickable (como no `config.toml` do app).
+        #[arg(long, default_value = "clickable")]
+        clickable: String,
+        /// Pasta dos projetos, onde se mede o espaço livre.
+        #[arg(long, default_value = "~/uStudio")]
+        pasta: String,
     },
     /// Edita um `.qml` com patch mínimo (T3: propriedade; T4+: objeto).
     Edit {
@@ -111,26 +216,131 @@ enum Operacao {
     },
 }
 
-fn main() -> anyhow::Result<()> {
-    let cli = Cli::parse();
+fn main() {
+    let cmd = idioma::traduzir_ajuda(Cli::command());
+    let cli = match Cli::from_arg_matches(&cmd.get_matches()) {
+        Ok(cli) => cli,
+        Err(e) => e.exit(),
+    };
+    if let Err(e) = executar(cli) {
+        // Cada elo da cadeia de causas traduzido à parte (o último costuma ser texto do sistema).
+        let partes: Vec<String> = e.chain().map(|c| idioma::t(&c.to_string())).collect();
+        eprintln!("Error: {}", partes.join(": "));
+        std::process::exit(1);
+    }
+}
+
+fn executar(cli: Cli) -> anyhow::Result<()> {
     match cli.comando {
         Comando::Inspect { arquivo } => inspecionar(&arquivo),
         Comando::Edit { arquivo, operacao } => editar(&arquivo, operacao),
         Comando::Check { pasta } => verificar_loja(&pasta),
+        Comando::New { pasta, ut, nome, app_id, tema, aparelho, modelo } => {
+            criar_projeto(&pasta, &ut, nome, app_id, tema, aparelho, modelo)
+        }
+        Comando::Image { comando } => vm::imagem(comando),
+        Comando::Device { comando } => vm::dispositivo(comando),
+        Comando::Install { nome, click } => vm::instalar(&nome, &click),
+        Comando::Launch { nome, app_id } => vm::abrir(&nome, &app_id),
+        Comando::Logs { nome, app_id, linhas, follow } => vm::logs(&nome, app_id.as_deref(), linhas, follow),
+        Comando::Build { pasta, clickable } => vm::compilar(&pasta, &clickable).map(|_| ()),
+        Comando::Run { nome, alvo, clickable, espera } => vm::rodar(&nome, &alvo, &clickable, espera),
+        Comando::Doctor { clickable, pasta } => diagnosticar(&clickable, &pasta),
     }
+}
+
+/// Minúsculas, letras e números: o que o `app-id` aceita como parte.
+fn so_letras_e_numeros(texto: &str) -> String {
+    texto.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect()
+}
+
+/// `ustudio new <pasta>`: cria o projeto e diz o que fazer em seguida.
+fn criar_projeto(
+    pasta: &Path,
+    ut: &str,
+    nome: Option<String>,
+    app_id: Option<String>,
+    tema: String,
+    aparelho: String,
+    modelo: String,
+) -> anyhow::Result<()> {
+    use ustudio_core::projeto::{self, NovoProjeto};
+    let framework = match ut {
+        "24.04" => "ubuntu-touch-24.04-1.x",
+        "20.04" => "ubuntu-sdk-20.04.1",
+        outro => anyhow::bail!("versão do UT desconhecida (24.04|20.04): {outro}"),
+    };
+    // A pasta tem que ser absoluta para o núcleo; o atalho `.` e as relativas valem.
+    let raiz = std::path::absolute(pasta).with_context(|| format!("pasta inválida: {}", pasta.display()))?;
+    let base = raiz.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let app_id = app_id.unwrap_or_else(|| {
+        let autor = std::env::var("USER").map(|u| so_letras_e_numeros(&u)).unwrap_or_default();
+        format!("{}.{}", so_letras_e_numeros(&base), if autor.is_empty() { "dev" } else { &autor })
+    });
+    let params = NovoProjeto {
+        nome: nome.unwrap_or(base),
+        app_id,
+        framework: framework.to_string(),
+        tema,
+        aparelho,
+        modelo,
+    };
+    projeto::criar(&raiz, &params).map_err(anyhow::Error::msg)?;
+    diz!("ok: projeto criado em {} (app-id {})", raiz.display(), params.app_id);
+    if let Some(aviso) = projeto::aviso_aparelho(&params.aparelho, &params.framework) {
+        diz!("aviso: {aviso}");
+    }
+    diz!("próximo passo: ustudio-app {}", raiz.display());
+    Ok(())
+}
+
+/// Uma linha por item: `✔|⚠|✖ rótulo (detalhe)` e, se houver, `→ comando que resolve`.
+fn linhas_do_doctor(itens: &[ustudio_core::ambiente::Item], traduz: &dyn Fn(&str) -> String) -> Vec<String> {
+    use ustudio_core::ambiente::Estado;
+    let mut linhas = Vec::new();
+    for i in itens {
+        let marca = match i.estado {
+            Estado::Ok => "✔",
+            Estado::Aviso => "⚠",
+            Estado::Critico => "✖",
+        };
+        linhas.push(format!("{marca} {} ({})", traduz(i.rotulo), traduz(&i.detalhe)));
+        if i.estado != Estado::Ok && !i.comando.is_empty() {
+            linhas.push(format!("    → {}", i.comando));
+        }
+    }
+    linhas
+}
+
+/// `ustudio doctor`: confere o computador; código 1 quando algo crítico falta.
+fn diagnosticar(clickable: &str, pasta: &str) -> anyhow::Result<()> {
+    use ustudio_core::ambiente;
+    let itens = ambiente::verificar(&ambiente::coletar(clickable, pasta));
+    for linha in linhas_do_doctor(&itens, &idioma::t) {
+        println!("{linha}");
+    }
+    match ambiente::resumo(&itens) {
+        "critico" => {
+            diz!("falta algo que bloqueia o uStudio (✖ acima)");
+            std::process::exit(1)
+        }
+        "aviso" => diz!("ok, com avisos (⚠ acima): o Designer funciona"),
+        _ => diz!("ok: ambiente pronto"),
+    }
+    Ok(())
 }
 
 /// `ustudio check <pasta>`: um aviso por linha (`arquivo:linha: regra: msg`).
 fn verificar_loja(pasta: &Path) -> anyhow::Result<()> {
     let avisos = ustudio_core::loja::verificar(pasta);
     for aviso in &avisos {
-        println!(
+        diz!(
             "{}:{}: {}: {}",
             aviso.arquivo, aviso.linha, aviso.regra, aviso.mensagem
         );
     }
     if avisos.is_empty() {
-        println!("ok: projeto pronto para a OpenStore");
+        diz!("ok: projeto pronto para a OpenStore");
         return Ok(());
     }
     // Código 1 com aviso: scripts e CI (`ustudio check . && enviar`) param.
@@ -233,7 +443,7 @@ fn avisar_prop_fora_do_catalogo(doc: &QmlDocument, obj: &ObjectRef, nome: &str) 
         return;
     };
     if !cat.propriedades_de(&tipo).iter().any(|p| p == nome) {
-        eprintln!("aviso: {tipo} não declara {nome} no catálogo; gravando como digitado");
+        avisa!("aviso: {tipo} não declara {nome} no catálogo; gravando como digitado");
     }
 }
 
@@ -276,12 +486,12 @@ fn imprimir(doc: &QmlDocument, id: ObjectId, nivel: usize) {
     let linha = doc.linha(objeto.span.start);
     // Sem id: mostra o tipo marcado, como na Árvore do Designer.
     match &objeto.id {
-        Some(nome) => println!(
+        Some(nome) => diz!(
             "{recuo}{nome} · {} · {}:{linha}",
             objeto.type_name,
             doc.path.display()
         ),
-        None => println!(
+        None => diz!(
             "{recuo}{} (sem id) · {} · {}:{linha}",
             objeto.type_name,
             objeto.type_name,
@@ -290,5 +500,47 @@ fn imprimir(doc: &QmlDocument, id: ObjectId, nivel: usize) {
     }
     for filho in &objeto.children {
         imprimir(doc, *filho, nivel + 1);
+    }
+}
+
+#[cfg(test)]
+mod testes_doctor {
+    use super::linhas_do_doctor;
+    use ustudio_core::ambiente::{Estado, Item};
+
+    fn item(estado: Estado, comando: &str) -> Item {
+        Item { id: "kvm", rotulo: "KVM", estado, detalhe: "sem acesso".to_string(), comando: comando.to_string() }
+    }
+
+    /// Cada item vira uma linha com a marca certa; o comando que resolve só
+    /// aparece quando algo falha e há o que rodar.
+    #[test]
+    fn doctor_marca_cada_estado_e_mostra_o_comando_so_se_falha() {
+        let itens = [item(Estado::Ok, "x"), item(Estado::Aviso, "sudo a"), item(Estado::Critico, ""), item(Estado::Critico, "sudo b")];
+        assert_eq!(
+            linhas_do_doctor(&itens, &|t| t.to_string()),
+            [
+                "✔ KVM (sem acesso)",
+                "⚠ KVM (sem acesso)",
+                "    → sudo a",
+                "✖ KVM (sem acesso)",
+                "✖ KVM (sem acesso)",
+                "    → sudo b",
+            ]
+        );
+    }
+}
+
+#[cfg(test)]
+mod testes_idioma {
+    use super::*;
+
+    /// Toda frase de ajuda (`--help`) da CLI tem tradução para o inglês: quem usa a CLI em
+    /// inglês não pode ver comando novo em português.
+    #[test]
+    fn toda_ajuda_da_cli_tem_traducao() {
+        let dic = ustudio_core::traducao::dicionario_en();
+        let sem: Vec<String> = idioma::textos_de_ajuda(&Cli::command()).into_iter().filter(|t| !dic.contains_key(t.as_str())).collect();
+        assert!(sem.is_empty(), "{} frases de ajuda sem tradução em traducoes/en.toml:\n{}", sem.len(), sem.join("\n"));
     }
 }

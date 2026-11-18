@@ -32,7 +32,7 @@ textos **do seu app**: o que você digita nas peças (como "Entrar") e o
 código QML que o uStudio escreve no projeto.
 
 **Para quem traduz.** As traduções ficam em
-`crates/ustudio-app/traducoes/en.toml` (texto em português = texto em
+`crates/ustudio-core/traducoes/en.toml` (texto em português = texto em
 inglês). Frases com partes que mudam usam `%1` na interface e `{}` nas
 mensagens do núcleo (ex.: `"pasta não encontrada: {}"`). Testes reprovam
 qualquer texto da interface ou mensagem do núcleo sem tradução.

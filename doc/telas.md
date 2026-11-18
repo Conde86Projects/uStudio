@@ -463,7 +463,7 @@ O botão `⚠ Avisos` da barra superior abre a gaveta à direita; o número ao l
 
 ```
 ┌──┬──────────────────────────────────────────────────────────────────────┐
-│  │ Dispositivos                                   [+ Criar dispositivo] │
+│  │ Dispositivos                    [Preparar tudo] [+ Criar dispositivo] │
 │  │ ┌──────────────────────────────────────────────────────────────────┐ │
 │  │ │ ● fp5      Fairphone 5      pronto        [■ Parar] [⤢ Ver]  ⋮│ │
 │  │ │ ○ volla22  Volla Phone 22   desligado     [▶ Ligar]          ⋮│ │
@@ -474,13 +474,14 @@ O botão `⚠ Avisos` da barra superior abre a gaveta à direita; o número ao l
 
 | Elemento | O que faz | Leva para |
 |---|---|---|
+| Preparar tudo | O caminho fácil: confere o computador, baixa a imagem, autoriza o acesso, cria e liga a VM, passo a passo (o mesmo de `ustudio device setup`) | T4.2 |
 | + Criar dispositivo | Assistente | T4.1 |
 | ▶ Ligar | `ustudio device start`, em segundo plano | T5 (abre quando ficar Pronto) + T6 |
 | ■ Parar | Desligamento limpo via QMP (`system_powerdown`), com força após um timeout; roda em segundo plano (a janela segue viva enquanto o convidado desliga) | — |
 | ⋮ Salvar foto / Voltar a uma foto | Também em segundo plano: salvar grava a RAM inteira (até 2 min) e a janela segue viva; o aviso com o resultado chega no fim | — |
 | ⤢ Ver | Mostra a tela do dispositivo | T5 |
-| ⋮ | **Editar recursos…** (RAM e CPUs, já preenchidos; com ele parado, valem no próximo ligar). **Salvar foto…** (só ligado; nome com letras, números, `-` e `_`). **Voltar a uma foto…** (só parado; escolhe na lista e confirma; o disco volta a como estava, pelo `qemu-img snapshot -a`). **Restaurar de fábrica…** e **Apagar dispositivo…** (só parado; os dois pedem confirmação) | — |
-| Imagens baixadas · Gerir | A linha mostra as imagens e o tamanho. Gerir lista cada uma com **Atualizar** (baixa de novo a versão atual) e **Apagar** (pede um segundo clique). Uma imagem que algum dispositivo usa não sai nem atualiza: o disco dele depende dela | — |
+| ⋮ | **Editar recursos…** (RAM e CPUs, já preenchidos; com ele parado, valem no próximo ligar). **Salvar foto…** (só ligado; nome com letras, números, `-` e `_`). **Voltar a uma foto…** (só parado; escolhe na lista e confirma; o disco volta a como estava, pelo `qemu-img snapshot -a`). **Restaurar de fábrica…** e **Apagar dispositivo…** (só parado; os dois pedem confirmação). Se esse era o último dispositivo que usava a imagem do Ubuntu Touch, abre **"Liberar espaço no disco?"**: diz quanto a imagem ocupa de verdade (de 6 a 30 GB) e oferece **Apagar a imagem também** ou **Manter a imagem**; se outro dispositivo ainda a usa, não pergunta (em inglês: "Free up disk space?") | — |
+| Imagens baixadas · Gerir | A linha mostra as imagens e o espaço que ocupam de verdade no disco (a imagem é um arquivo esparso: 25 GB aparentes, ~6 GB gravados). O arquivo `.xz` baixado é apagado depois de descomprimir. Gerir lista cada uma com **Atualizar** (baixa de novo a versão atual) e **Apagar** (pede um segundo clique). Uma imagem que algum dispositivo usa não sai nem atualiza: o disco dele depende dela | — |
 
 **Chega-se aqui por:** barra lateral 📱 · ▶ Rodar sem nenhum dispositivo (oferece criar um).
 
@@ -493,6 +494,28 @@ O botão `⚠ Avisos` da barra superior abre a gaveta à direita; o número ao l
 | 3. Recursos | Nome, RAM, CPUs, "ligar ao terminar" | T4 (ou T5 se "ligar ao terminar") |
 
 ---
+
+## T4.2 Preparar tudo
+
+**Para que serve:** levar quem está começando do zero a uma VM ligada e pronta para instalar apps, sem saber de KVM, SSH ou imagem. É o botão **Preparar tudo** de T4 (e `ustudio device setup`, que faz o mesmo no terminal).
+
+Uma lista de etapas, cada uma com ✔/✖/… , o detalhe do que está acontecendo e, onde mede, uma **barra de progresso**:
+
+| # | Etapa | O que confere ou faz |
+|---|---|---|
+| 1 | Conferir o computador | KVM e QEMU, os programas que o assistente usa (`curl`, `unxz`, `qemu-img`, `ssh`, `ssh-keygen`, `debugfs`) e o espaço livre (12 GB para baixar a imagem, 3 GB se ela já estiver pronta; mede o disco da pasta das imagens, mesmo que ela ainda não exista) |
+| 2 | Baixar a imagem do Ubuntu Touch | 3,4 GB, com MB baixados e barra. Se o servidor ficar lento, espera 15 s e retoma de onde parou, até 5 vezes; um download por imagem de cada vez (um segundo pedido só acompanha o que já roda); se o disco encher e o download morrer sem aviso, o assistente percebe e diz isso em vez de esperar para sempre |
+| 3 | Descomprimir a imagem | barra; a imagem ocupa uns 6 GB no disco (25 GB aparentes: o arquivo é esparso) |
+| 4 | Autorizar o acesso | cria uma chave SSH **só do uStudio** (`~/.config/ustudio/ssh/`, não mexe no seu `~/.ssh`) e a grava na imagem junto com o `sudo` sem senha do usuário `phablet` (ver [emulador.md](emulador.md)) |
+| 5 | Criar o dispositivo | nome, aparelho, RAM e CPUs; se já existe, segue |
+| 6 | Ligar e esperar a VM | liga com a GPU Software (aceita fotos) e espera o SSH responder |
+| 7 | Conferir a instalação de apps | `sudo` sem senha e `click` na VM; avisa se o Lomiri não abre nessa imagem |
+
+Quando uma etapa falha, o assistente **para**, mostra o motivo em vermelho e **"Para consertar:"** com o comando (botão **Copiar**). As etapas seguintes ficam pendentes; **Tentar de novo** retoma de onde parou (o que já está pronto é pulado).
+
+**Terminal minimizado:** embaixo, uma linha com a última mensagem do log; clicar abre o log inteiro (cada passo, o que foi conferido, o erro cru) e **Copiar log** põe tudo na área de transferência, para pedir ajuda.
+
+**Regras de segurança:** a imagem só é alterada (etapa 4) se nenhum dispositivo tiver disco de diferenças ou estiver ligado com ela: o erro cita quais e o comando `ustudio device reset <nome>` (que apaga os dados da VM dele).
 
 ## T5. Emulador
 

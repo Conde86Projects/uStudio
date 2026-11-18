@@ -109,7 +109,7 @@ Portuguese system. To pick one yourself (even if your system is in another
 language): ⚙ Settings › Language, then click **Reopen now**. The whole
 interface and its messages are translated; only your app's own texts stay
 as you typed them. Translations live in
-`crates/ustudio-app/traducoes/en.toml` (Portuguese text = English text):
+`crates/ustudio-core/traducoes/en.toml` (Portuguese text = English text):
 fixes are welcome as issues or merge requests.
 
 ## 3. Report a problem

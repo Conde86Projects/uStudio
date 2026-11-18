@@ -2248,11 +2248,12 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
                 let nome = crate::dispositivos::nome_aparelho(&d.perfil).unwrap_or(d.perfil.as_str());
                 match crate::dispositivos::estado_em(&base, &d.nome) {
                     Ok((estado, detalhe)) => format!(
-                        "{}|{nome}|{}|{detalhe}",
+                        "{}|{nome}|{}|{}|{detalhe}",
                         d.nome,
-                        crate::dispositivos::estado_nome(estado)
+                        crate::dispositivos::estado_nome(estado),
+                        d.canal
                     ),
-                    Err(e) => format!("{}|{nome}|Erro|{e}", d.nome),
+                    Err(e) => format!("{}|{nome}|Erro|{}|{e}", d.nome, d.canal),
                 }
             })
             .collect();
@@ -2431,7 +2432,11 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
         let r = match String::from(&acao).as_str() {
             "listar" => Ok(crate::dispositivos::imagens_em(&imgs)
                 .iter()
-                .map(|(c, b)| format!("{c}|{b}"))
+                .map(|(c, b)| {
+                    // Terceiro campo: 1 se algum dispositivo usa a imagem (então não se oferece apagar).
+                    let usada = u8::from(!crate::dispositivos::dispositivos_da_imagem(&base, c).is_empty());
+                    format!("{c}|{b}|{usada}")
+                })
                 .collect::<Vec<_>>()
                 .join("\n")),
             "apagar" => crate::dispositivos::apagar_imagem_em(&base, &imgs, &canal).map(|()| canal),
@@ -2443,6 +2448,38 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             Ok(t) => format!("ok|{t}"),
             Err(e) => format!("erro: {e}"),
         })
+    }
+
+    /// Começa o assistente "Preparar dispositivo" (`"ok"` ou `"erro: …"`).
+    pub fn preparar_iniciar(
+        self: Pin<&mut Self>,
+        nome: QString,
+        perfil: QString,
+        canal: QString,
+        ram_mb: QString,
+        cpus: QString,
+        gpu: QString,
+    ) -> QString {
+        let cfg = crate::configuracao::carregar().unwrap_or_default();
+        let pedido = crate::preparar::Pedido {
+            nome: String::from(&nome),
+            perfil: String::from(&perfil),
+            canal: String::from(&canal),
+            ram_mb: String::from(&ram_mb).trim().parse().unwrap_or(cfg.ram_padrao),
+            cpus: String::from(&cpus).trim().parse().unwrap_or(cfg.cpus_padrao),
+            gpu: String::from(&gpu),
+            pasta_imagens: cfg.pasta_imagens,
+        };
+        if crate::preparar::iniciar_em_fundo(pedido) {
+            QString::from("ok")
+        } else {
+            QString::from("erro: o assistente já está rodando")
+        }
+    }
+
+    /// Estado do assistente (`etapa|…`, `log|…`, `fim|…`).
+    pub fn preparar_estado(self: Pin<&mut Self>) -> QString {
+        QString::from(&crate::preparar::estado_em_fundo())
     }
 
     /// Estado do download (`"pct|detalhe"`, `"ok|…"`, `"erro: …"` ou `""`).

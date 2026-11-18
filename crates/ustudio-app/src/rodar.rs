@@ -141,15 +141,7 @@ pub(crate) fn aspas_sh(texto: &str) -> String {
     format!("'{}'", texto.replace('\'', "'\\''"))
 }
 
-/// O programa existe (caminho direto ou no `PATH`)?
-pub(crate) fn tem_bin(bin: &str) -> bool {
-    if bin.contains('/') {
-        return Path::new(bin).is_file();
-    }
-    std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).any(|d| d.join(bin).is_file()))
-        .unwrap_or(false)
-}
+pub(crate) use ustudio_core::processos::tem_bin;
 
 /// Espera curta para falha imediata (2 s em fatias de 100 ms).
 const ESPERA_FALHA: u32 = 20;

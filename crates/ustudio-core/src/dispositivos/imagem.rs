@@ -238,7 +238,9 @@ pub fn descomprimir_xz_em(
         let _ = std::fs::remove_file(&parcial);
         format!("descomprimir: publicar final ({e})")
     })?;
-    let gb = std::fs::metadata(destino).map(|m| m.len()).unwrap_or(0) as f64 / 1_073_741_824.0;
+    // Espaço de verdade no disco (o raw é esparso), o mesmo que a lista de imagens mostra.
+    use std::os::unix::fs::MetadataExt;
+    let gb = std::fs::metadata(destino).map(|m| m.blocks() * 512).unwrap_or(0) as f64 / 1_073_741_824.0;
     Ok(format!("pronta ({gb:.1} GB)"))
 }
 
@@ -260,6 +262,48 @@ pub(super) fn gravar_estado(imgs: &Path, canal: &str, linha: &str) {
     let _ = std::fs::rename(&tmp, &alvo);
 }
 
+/// Downloads em andamento (um por pasta de canal): a thread sai da lista ao acabar.
+static DESCARGAS: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Tira o download da lista ao fim da thread, até se ela entrar em pânico.
+struct SaiDaLista(PathBuf);
+
+impl Drop for SaiDaLista {
+    fn drop(&mut self) {
+        if let Ok(mut lista) = DESCARGAS.lock() {
+            lista.retain(|p| *p != self.0);
+        }
+    }
+}
+
+/// Alguém está baixando este canal? Este processo (a lista em memória) ou outro programa
+/// (a trava do arquivo `descarga.lock`, que cai sozinha se ele morrer). Quem espera o fim lê o
+/// estado gravado em disco; se ninguém baixa mais e o estado não é final (o disco encheu e nem
+/// o erro coube no arquivo), ninguém mais vai atualizá-lo.
+#[must_use]
+pub fn descarga_ativa(imgs: &Path, canal: &str) -> bool {
+    let pasta = pasta_canal(imgs, canal);
+    if DESCARGAS.lock().is_ok_and(|l| l.contains(&pasta)) {
+        return true;
+    }
+    // Sem `create`: se o arquivo nunca existiu, ninguém baixou. Conseguir a trava aqui prova que
+    // ninguém a segura, e ela volta ao fechar o arquivo, no fim da expressão.
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(pasta.join("descarga.lock"))
+        .is_ok_and(|f| matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock)))
+}
+
+/// Só os testes: põe ou tira a marca de download em andamento.
+#[cfg(test)]
+pub(super) fn marcar_para_teste(pasta: &Path, ativa: bool) {
+    let mut lista = DESCARGAS.lock().expect("trava");
+    lista.retain(|p| p != pasta);
+    if ativa {
+        lista.push(pasta.to_path_buf());
+    }
+}
+
 /// Começa o download em segundo plano; devolve o canal (o estado sai em
 /// `<pasta do canal>/descarga.estado`). Chamar de novo é a nova tentativa.
 pub fn baixar_iniciar_em(imgs: &Path, canal: &str, url: &str) -> Result<String, String> {
@@ -270,8 +314,35 @@ pub fn baixar_iniciar_em(imgs: &Path, canal: &str, url: &str) -> Result<String, 
     let url = url.to_string();
     let canal_id = canal.to_string();
     let imgs_base = imgs.to_path_buf();
+    // Um download por canal: dois `curl` no mesmo arquivo o corrompem. Quem chega com um já
+    // rodando só acompanha o estado dele. Checar e registrar numa trava só evita a corrida.
+    let marca = pasta_canal(imgs, canal);
+    if let Ok(mut lista) = DESCARGAS.lock() {
+        if lista.contains(&marca) {
+            return Ok(canal.to_string());
+        }
+        lista.push(marca.clone());
+    }
+    // Entre processos (a CLI e o app) a lista em memória não vale: a trava do arquivo vale. Quem
+    // não consegue só acompanha o estado do outro. A trava cai sozinha quando o processo morre.
+    let _ = std::fs::create_dir_all(pasta_canal(imgs, canal));
+    let trava = std::fs::OpenOptions::new().create(true).write(true).truncate(false).open(pasta_canal(imgs, canal).join("descarga.lock"));
+    // Só "ocupada" quer dizer que outro programa baixa. Outro erro (um disco de rede sem
+    // trava, por exemplo) segue sem trava, como quando o arquivo nem abre.
+    let trava = match trava.map(|f| (f.try_lock(), f)) {
+        Ok((Ok(()), f)) => Some(f),
+        Ok((Err(std::fs::TryLockError::WouldBlock), _)) => {
+            if let Ok(mut lista) = DESCARGAS.lock() {
+                lista.retain(|p| *p != marca);
+            }
+            return Ok(canal.to_string());
+        }
+        Ok((Err(_), _)) | Err(_) => None,
+    };
     gravar_estado(&imgs_base, &canal_id, "0|iniciando…");
     std::thread::spawn(move || {
+        let _sai = SaiDaLista(marca);
+        let _trava = trava;
         let fundo = |p: u8, b: u64| {
             gravar_estado(&imgs_base, &canal_id, &format!("{p}|{} MB", b / 1_048_576));
         };
@@ -285,7 +356,11 @@ pub fn baixar_iniciar_em(imgs: &Path, canal: &str, url: &str) -> Result<String, 
                         gravar_estado(&imgs_base, &canal_id, &format!("{p}|descomprimindo…"));
                     };
                     match descomprimir_xz(&destino, &final_raw, &mut fase2) {
-                        Ok(msg) => gravar_estado(&imgs_base, &canal_id, &format!("ok|{msg}")),
+                        Ok(msg) => {
+                            // O `.xz` (3,4 GB) só servia para baixar e descomprimir; guardado, é espaço perdido.
+                            let _ = std::fs::remove_file(&destino);
+                            gravar_estado(&imgs_base, &canal_id, &format!("ok|{msg}"));
+                        }
                         Err(e) => gravar_estado(&imgs_base, &canal_id, &format!("erro: {e}")),
                     }
                 }
@@ -308,8 +383,10 @@ pub fn imagens_em(imgs: &Path) -> Vec<(String, u64)> {
         .iter()
         .filter(|c| imagem_pronta(imgs, c))
         .map(|c| {
+            // Espaço de verdade no disco: a imagem raw é esparsa (25 GB aparentes, ~6 GB gravados).
+            use std::os::unix::fs::MetadataExt;
             let bytes = std::fs::read_dir(pasta_canal(imgs, c))
-                .map(|ls| ls.flatten().filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum())
+                .map(|ls| ls.flatten().filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.blocks() * 512).sum())
                 .unwrap_or(0);
             ((*c).to_string(), bytes)
         })
@@ -328,6 +405,11 @@ pub(super) fn imagem_livre(base: &Path, canal: &str) -> Result<(), String> {
     } else {
         Err(format!("a imagem {canal} é usada por {}: apague esses dispositivos antes", usam.join(", ")))
     }
+}
+
+/// Os dispositivos que usam a imagem do canal (vazio = ninguém: dá para apagá-la).
+pub fn dispositivos_da_imagem(base: &Path, canal: &str) -> Vec<String> {
+    listar_em(base).into_iter().filter(|d| d.canal == canal).map(|d| d.nome).collect()
 }
 
 /// Apaga a imagem do canal (a pasta inteira, com o estado do download).

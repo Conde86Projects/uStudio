@@ -67,11 +67,22 @@ qemu-system-x86_64 \
   -qmp unix:/run/user/1000/ustudio/fp5.qmp,server=on,wait=off
 ```
 
+### Acesso ao convidado (0.4.0)
+
+A imagem PDK não tem senha para o usuário `phablet` (o `root` é bloqueado e a conta nasce no boot), não tem `pkcon` e só instala app como `root`. Por isso o assistente **Preparar tudo** (`ustudio device setup`, ou só `ustudio image authorize <canal>`) grava dentro da imagem, com o `debugfs` do `e2fsprogs` e sem `root` no computador:
+
+- a chave pública do uStudio em `/home/phablet/.ssh/authorized_keys` (a privada fica em `~/.config/ustudio/ssh/id_ed25519`, e o `ssh` a usa com `-i`);
+- `phablet ALL=(ALL) NOPASSWD:ALL` em `/etc/sudoers.d/ustudio`, que deixa o instalador rodar `sudo click install`. A VM só escuta em `127.0.0.1` e é descartável.
+
+A gravação só acontece com a imagem sem uso (nenhum dispositivo com disco de diferenças ou ligado), porque mexer na imagem por baixo de um disco de diferenças o estragaria. O ADB (porta 5555) não serve: o daemon da imagem exige confirmar a chave na tela da VM, que não existe sem o Lomiri.
+
+**Fotos** (`savevm`) não funcionam com a GPU VirGL (o QEMU não guarda o estado dela: "virgl is not yet migratable"); o assistente liga com a GPU Software.
+
 ### Instalar, abrir e ver logs
 
 | Operação | No convidado (via SSH, usuário `phablet`) |
 |---|---|
-| Instalar | `click install --user=phablet --allow-unauthenticated /tmp/app.click` (`pkcon` não existe na imagem; provado no M0) |
+| Instalar | `sudo -n click install --user=phablet --allow-unauthenticated --force-missing-framework /tmp/app.click` quando não há `pkcon` (o caso da imagem PDK; o `sudo` sem senha vem do assistente); com `pkcon`, `pkcon install-local`. Provado de verdade na 0.4.0 com o app uDecibel |
 | Abrir | `lomiri-app-launch <appid>` (existe; exige sessão do phablet com user bus — sem Lomiri visível, não abre) |
 | Fechar | `lomiri-app-stop <appid>` (existe; mesma exigência de sessão) |
 | Logs | `journalctl --user -f` na sessão; sem sessão: stderr da execução + negações AppArmor no `dmesg` |

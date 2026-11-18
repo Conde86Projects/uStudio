@@ -1,43 +1,47 @@
 # Manifesto de lançamento — uStudio
 
-Artefato: `dist/ustudio_0.3.1_amd64.deb` (gerado por
-`bash packaging/deb/montar.sh`, modo Release otimizado). Décima primeira versão
-para testadores (tag `v0.3.1`): Diálogo e Folha inferior no Mapa, barra lateral
-com um painel por vez e o snap com os ícones do tema.
+Artefato: `dist/ustudio_0.4.0_amd64.deb` (gerado por
+`bash packaging/deb/montar.sh`, modo Release otimizado). Décima segunda versão
+para testadores (tag `v0.4.0`): CLI completa, assistente "Preparar tudo" e
+liberar espaço no disco.
 
-- **Mapa:** soltar a alça de um botão no vazio também oferece "Diálogo aqui" e
-  "Folha inferior aqui" (o objeto nasce oculto na raiz da página e o botão passa
-  a abri-lo); cada Diálogo e Folha aparece no nó como um chip tracejado.
-- **Barra lateral:** Páginas, Árvore e Componentes, um painel por vez, com a
-  escolha guardada (`painel_esquerdo`).
-- **Snap:** ícones do Lomiri dentro do pacote (`hicolor` próprio), `testar.sh`
-  confere que não há aviso de ícone. `ustudio_0.3.1_amd64.snap` (SHA256
-  `382da3ccc2d6e8f3350863cce072e3e3d6a3bd26209061352fdf00b854526db0`), `classic`,
-  base `core24`; o pedido do classic na Snap Store segue pendente. Ver
+- **CLI completa:** `new`, `doctor`, `build`, `image` (`list`, `pull`, `delete`,
+  `authorize`), `device` (`setup`, `list`, `create`, `start`, `stop`, `status`,
+  `reset`, `delete`, `snapshot`, `snapshots`, `restore`, `open`), `install`,
+  `launch`, `logs` e `run`; em português ou inglês conforme o `LANG`.
+- **Preparar tudo:** botão em Dispositivos e `ustudio device setup`: 7 etapas
+  com barra de progresso, a correção de cada falha e um terminal minimizado.
+- **Acesso à VM:** chave SSH só do uStudio e `sudo` sem senha gravados na imagem
+  com o `debugfs`; `install` e `run` provados numa VM real.
+- **Espaço:** pergunta ao apagar o último dispositivo de uma imagem, `.xz`
+  apagado depois de descomprimir, tamanho real em disco (~6 GB, não 25 GB).
+- **Robustez:** download com novas tentativas, um por imagem (também entre o app
+  e o terminal), disco cheio detectado, erros do SSH separados.
+- **Snap:** `ustudio_0.4.0_amd64.snap` (SHA256
+  `81ac7e588f7524de0ab4e17e6bb37a9aa1143b875de4f461ed1bdcbe5aa36642`),
+  `classic`, base `core24`; passa no `testar.sh` (Wayland, X11, ícones) e a CLI
+  roda pelo snap (`ustudio`). O pedido do classic aguarda a Snap Store. Ver
   `packaging/snap/README.md`.
-- **Issues #13 e #14:** `poc/env-check.sh` confere `cargo` e o import real do
-  Lomiri; README com a lista de pacotes.
-- **Auditoria:** atalho circular em `qml/`, resposta vazia em segundo plano,
-  Rodar sem `HOME` e o chip do Mapa pelo nome inteiro.
 
-- Versão: 0.3.1 (app == cli, travado pelo `montar.sh`)
-- SHA256: 529501720a9efd5cdfe2d68e824ba1bec9678bcf763852c9dca2bf3bbfbde437
+- Versão: 0.4.0 (app == cli, travado pelo `montar.sh`)
+- SHA256: bf03db5fda4af8ff95a249cd067a40aa996a519d7f8ed9bdfa9a3fa14deb0f31
 - Arquitetura: amd64
 - Instala em: Ubuntu 24.04 ou mais novo (`libc6 >= 2.39`); o `apt` traz
   o Qt 5.15 e o Lomiri.
 - Catálogo das peças: `/usr/share/ustudio/catalog` (50 `.toml`).
 
-## Testes (657 verdes, 0 falhas)
+## Testes (697 verdes, 0 falhas)
 
-- ustudio-app (bin): 539
-- ustudio-core (lib): 102
+- ustudio-app (bin): 427
+- ustudio-core (lib): 239
 - ustudio-consulta (lib): 5
-- ustudio-cli (integração): 3
+- ustudio-cli (unidade): 5
+- ustudio-cli (integração): 3 + 1 + 6 + 2 + 1 (check, doctor, emulador, idioma, new)
 - consulta, destacar e pacote (integração): 2 + 3 + 3
 
 ## Portões
 
-- `cargo test --workspace -- --test-threads=1`: 657 passed, 0 failed.
+- `cargo test --workspace -- --test-threads=1`: 697 passed, 0 failed.
 - `cargo clippy --workspace --all-targets -- -D warnings`: limpo.
 - 21 suítes de interface (`crates/ustudio-app/tests/qml/testar*.sh`): verdes.
 - `bash packaging/deb/testar.sh`: PASS controle, conteudo (com o

@@ -20,8 +20,8 @@ pelo Desfazer; nada de arquivo paralelo. As setas do mapa continuam
 | Versão | Tema | Itens |
 |---|---|---|
 | **0.3.0** | Layout fácil, mapa que se edita, snap | §1 Layout · §3 Mapa editável (navegar e nova página) · §5 Snap beta · §6 Correções · §7 Limpeza |
-| 0.3.1 | Barra lateral e linhas de diálogo | §2 trilho lateral reorganizado · §3 passo 5 (diálogo e folha inferior) |
-| 0.4.0 | CLI completa | mover VM, imagem e processos do `ustudio-app` para o `ustudio-core` e expor `doctor`, `device`, `image`, `run`, `new` ([arquitetura.md §6](../doc/arquitetura.md)) |
+| 0.3.1 (feita) | Barra lateral e linhas de diálogo | §2 trilho lateral reorganizado · §3 passo 5 (diálogo e folha inferior) |
+| 0.4.0 (feita) | CLI completa | mover VM, imagem e processos do `ustudio-app` para o `ustudio-core` e expor `doctor`, `device`, `image`, `run`, `new` ([arquitetura.md §6](../doc/arquitetura.md)) |
 
 A CLI completa saiu da 0.3.0 de propósito: ela ajuda quem usa terminal e CI, e
 o que mais ajuda quem está começando é o Designer ficar fácil.

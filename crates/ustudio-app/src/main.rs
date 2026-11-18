@@ -3,7 +3,9 @@
 //! T27: abre a amostra no canvas. Abrir projeto chega na T28; os modos de
 //! teste por ambiente (`USTUDIO_TEST_*`) ficam no POC.
 
-pub mod ambiente;
+// A verificação do ambiente mora no núcleo (a CLI `ustudio doctor` usa a mesma).
+pub use ustudio_core::ambiente;
+pub use ustudio_core::preparar;
 // O criar_projeto da ponte leva um parâmetro por campo do formulário.
 #[allow(clippy::too_many_arguments)]
 pub mod bridge;
@@ -24,8 +26,8 @@ mod ponte_inicio;
 mod ponte_conf;
 mod ponte_cons;
 mod ponte_disp;
-pub mod processos;
-pub mod projeto;
+pub use ustudio_core::processos;
+pub use ustudio_core::projeto;
 mod rodar;
 mod empacotar;
 mod sessao;

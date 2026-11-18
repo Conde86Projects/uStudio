@@ -18,6 +18,7 @@ fn main() {
             .qml_file("qml/Storyboard.qml")
             .qml_file("qml/NovoProjeto.qml")
             .qml_file("qml/Dispositivos.qml")
+            .qml_file("qml/Preparo.qml")
             .qml_file("qml/Emulador.qml")
             .qml_file("qml/Console.qml")
             .qml_file("qml/Configuracoes.qml")

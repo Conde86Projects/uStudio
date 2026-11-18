@@ -107,52 +107,8 @@ pub fn caminho() -> Result<PathBuf, String> {
     Ok(home.join(".config/ustudio/config.toml"))
 }
 
-/// Faixas canônicas de RAM (MB) e CPUs — fonte única (M6.1). Valores vigentes
-/// desde o M5; cada mensagem foi preservada byte a byte para não quebrar goldens.
-pub const FAIXA_RAM_MB: std::ops::RangeInclusive<u32> = 1024..=16384;
-/// Faixa canônica de CPUs — fonte única (M6.1); vale o mesmo que diz a
-/// `FAIXA_RAM_MB` sobre valores vigentes e mensagens preservadas.
-pub const FAIXA_CPUS: std::ops::RangeInclusive<u32> = 1..=16;
-
-/// RAM em MB dentro da faixa (`Err` em português, mesma mensagem do `criar_em`).
-pub fn validar_ram_mb(ram: u32) -> Result<u32, String> {
-    if FAIXA_RAM_MB.contains(&ram) {
-        Ok(ram)
-    } else {
-        Err(format!(
-            "RAM inválida ({}–{} MB): {ram}",
-            FAIXA_RAM_MB.start(),
-            FAIXA_RAM_MB.end()
-        ))
-    }
-}
-
-/// CPUs dentro da faixa (`Err` em português, mesma mensagem do `criar_em`).
-pub fn validar_cpus(cpus: u32) -> Result<u32, String> {
-    if FAIXA_CPUS.contains(&cpus) {
-        Ok(cpus)
-    } else {
-        Err(format!(
-            "CPUs inválidas ({}–{}): {cpus}",
-            FAIXA_CPUS.start(),
-            FAIXA_CPUS.end()
-        ))
-    }
-}
-
-/// GPUs conhecidas — fonte única (M6.2). As mensagens de cada chamador foram
-/// preservadas byte a byte; a lista aparece uma vez e cada mensagem a cita
-/// via `join` em vez de repetir literais.
-pub const GPUS: &[&str] = &["virgl", "software"];
-
-/// GPU conhecida (`Err` em português, mesma mensagem do `definir`).
-pub fn validar_gpu(valor: &str) -> Result<(), String> {
-    if GPUS.contains(&valor) {
-        Ok(())
-    } else {
-        Err(format!("GPU desconhecida ({}): {valor}", GPUS.join("|")))
-    }
-}
+// Faixas e validadores da VM: fonte única no núcleo (`ustudio_core::dispositivos`).
+pub use ustudio_core::dispositivos::{validar_cpus, validar_gpu, validar_ram_mb, FAIXA_CPUS, FAIXA_RAM_MB, GPUS};
 
 /// RAM/CPUs para criar: vazio (ou só branco) cai no padrão da config;
 /// número vale nas faixas do `criar_em`; o resto explica sem chutar.

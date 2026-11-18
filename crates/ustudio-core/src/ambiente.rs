@@ -53,7 +53,7 @@ pub struct Fatos {
     pub lomiri: Option<String>,
     /// GB livres no disco.
     pub disco_gb: u64,
-    /// Alguma chave padrão em `~/.ssh`.
+    /// `ssh` e `ssh-keygen` instalados (a chave é do próprio uStudio).
     pub ssh: bool,
 }
 
@@ -215,18 +215,18 @@ pub fn verificar(fatos: &Fatos) -> Vec<Item> {
         if fatos.ssh {
             Item {
                 id: "ssh",
-                rotulo: "Chave SSH",
+                rotulo: "SSH para o emulador",
                 estado: Estado::Ok,
-                detalhe: "chave padrão encontrada".to_string(),
+                detalhe: "o uStudio cria a própria chave (não mexe no seu ~/.ssh)".to_string(),
                 comando: String::new(),
             }
         } else {
             Item {
                 id: "ssh",
-                rotulo: "Chave SSH",
+                rotulo: "SSH para o emulador",
                 estado: Estado::Aviso,
-                detalhe: "sem chave em ~/.ssh (só para SSH no convidado)".to_string(),
-                comando: "ssh-keygen -t ed25519".to_string(),
+                detalhe: "faltam ssh ou ssh-keygen (para falar com a VM)".to_string(),
+                comando: "sudo apt install openssh-client".to_string(),
             }
         },
     ]
@@ -359,7 +359,7 @@ pub fn coletar(clickable_bin: &str, pasta_projetos: &str) -> Fatos {
         clickable: versao_de_bin(clickable_bin),
         lomiri: lomiri_host(),
         disco_gb: disco_gb(pasta_projetos),
-        ssh: tem_chave_ssh(),
+        ssh: tem_ssh(),
     }
 }
 
@@ -481,12 +481,22 @@ fn pacote_versao(pacote: &str) -> Option<String> {
     }
 }
 
-/// GB livres no disco (`0` quando não dá para medir).
-fn disco_gb(pasta_projetos: &str) -> u64 {
-    let mut pasta = expandir(pasta_projetos);
-    if !std::path::Path::new(&pasta).exists() {
-        pasta = expandir("~");
+/// A pasta mais próxima que existe (a própria, ou a primeira acima dela): é o disco dela que se mede.
+/// Pasta que ainda vai ser criada, como a das imagens num outro disco, fica no disco do pai.
+fn pasta_existente(caminho: &str) -> String {
+    let mut p = std::path::Path::new(caminho);
+    while !p.exists() {
+        match p.parent() {
+            Some(pai) if !pai.as_os_str().is_empty() => p = pai,
+            _ => return expandir("~"),
+        }
     }
+    p.to_string_lossy().into_owned()
+}
+
+/// GB livres no disco (`0` quando não dá para medir).
+pub fn disco_gb(pasta_projetos: &str) -> u64 {
+    let pasta = pasta_existente(&expandir(pasta_projetos));
     let saida = std::process::Command::new("df")
         .args(["-BG", "--output=avail", &pasta])
         .output();
@@ -507,20 +517,10 @@ fn disco_gb(pasta_projetos: &str) -> u64 {
         .unwrap_or(0)
 }
 
-/// Alguma chave padrão em `~/.ssh`.
-fn tem_chave_ssh() -> bool {
-    const CHAVES: &[&str] = &[
-        "id_ed25519",
-        "id_ed25519.pub",
-        "id_rsa",
-        "id_rsa.pub",
-        "id_ecdsa",
-        "id_ecdsa.pub",
-    ];
-    let base = expandir("~/.ssh");
-    CHAVES
-        .iter()
-        .any(|c| std::path::Path::new(&base).join(c).is_file())
+/// `ssh` e `ssh-keygen` no computador: o uStudio cria a própria chave para falar com a VM
+/// (não precisa de chave nenhuma em `~/.ssh`).
+fn tem_ssh() -> bool {
+    crate::processos::tem_bin("ssh") && crate::processos::tem_bin("ssh-keygen")
 }
 
 #[cfg(test)]
@@ -675,6 +675,20 @@ mod tests {
         assert_eq!(resumo(&itens), "critico");
     }
 
+    /// O item de SSH não manda criar chave em `~/.ssh`: o uStudio tem a própria; só pede os programas.
+    #[test]
+    fn ssh_pede_os_programas_e_nao_uma_chave() {
+        let ok = verificar(&fatos_bons());
+        let item = ok.iter().find(|i| i.id == "ssh").expect("item");
+        assert!(item.detalhe.contains("própria chave") && item.comando.is_empty(), "{item:?}");
+        let mut f = fatos_bons();
+        f.ssh = false;
+        let ruim = verificar(&f);
+        let item = ruim.iter().find(|i| i.id == "ssh").expect("item");
+        assert_eq!(item.comando, "sudo apt install openssh-client");
+        assert!(!item.comando.contains("ssh-keygen -t"), "não manda criar chave");
+    }
+
     /// Resumo é o pior estado: ok, aviso ou critico.
     #[test]
     fn resumo_pior_estado() {
@@ -706,6 +720,16 @@ mod tests {
     }
 
     /// Disco no limite passa; abaixo é crítico.
+    #[test]
+    fn pasta_existente_sobe_ate_o_que_existe() {
+        let tmp = std::env::temp_dir();
+        let fundo = tmp.join("ustudio-nao-existe").join("a").join("b");
+        assert_eq!(pasta_existente(&fundo.to_string_lossy()), tmp.to_string_lossy());
+        assert_eq!(pasta_existente(&tmp.to_string_lossy()), tmp.to_string_lossy());
+        // Sem nada que exista no caminho, mede a casa (`~`).
+        assert_eq!(pasta_existente("sem/raiz/nenhuma"), expandir("~"));
+    }
+
     #[test]
     fn disco_no_limite() {
         let mut f = fatos_bons();

@@ -3,14 +3,15 @@ Version: @VERSION@
 Architecture: amd64
 Maintainer: uStudio <https://github.com/Conde86Projects/uStudio>
 Depends: @DEPS@
-Recommends: qemu-system-x86, docker.io
+Recommends: qemu-system-x86, qemu-utils, docker.io, e2fsprogs, openssh-client, curl, xz-utils
 Section: devel
 Priority: optional
 Homepage: https://github.com/Conde86Projects/uStudio
 Description: Estúdio de apps para Ubuntu Touch
  Designer visual que edita o QML de verdade, emulador com o Lomiri
  numa VM e console de comandos e logs. O binário `ustudio-app` abre
- o Designer; o `ustudio` é a CLI (`inspect`, `check`, `edit`).
+ o Designer; o `ustudio` é a CLI (`new`, `doctor`, `check`, `edit`, `image`, `device`,
+ `install`, `logs`, `build`, `run`).
  .
  Para ▶ Rodar é preciso o clickable (via pip: `pip install clickable-ut`);
  AppImage é o fallback documentado se o .deb não servir.
