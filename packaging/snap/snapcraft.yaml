@@ -6,11 +6,12 @@ name: ustudio
 title: uStudio
 base: core24
 version: '0.3.1'
-summary: Estúdio de apps para Ubuntu Touch
+summary: Studio for creating Ubuntu Touch apps
 description: |
-  Designer visual que edita o QML de verdade, emulador com o Lomiri numa VM
-  e console de comandos e logs. Precisa do computador do usuário (KVM, QEMU,
-  Docker e clickable), por isso usa confinamento classic.
+  Visual designer that edits the real QML source, an emulator that runs
+  Lomiri in a virtual machine, and a console for commands and logs. It needs
+  the user's own computer (KVM, QEMU, Docker and clickable), so it uses
+  classic confinement.
 grade: devel
 confinement: classic
 platforms:
