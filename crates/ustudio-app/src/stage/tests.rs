@@ -3940,6 +3940,8 @@ fn novo_alerta_vem_com_mensagem_e_botao_ok_que_fecha() {
     let mapa = super::mapa_em(&estado).expect("mapa");
     let linha = mapa.lines().find(|l| l.starts_with("ovl|LoginPage.qml|dialog1|Dialog|")).expect("chip");
     assert!(linha.contains("vazio · onClicked") && linha.contains("|us:LoginPage.qml#"), "{linha}");
+    // Os botões de dentro do diálogo ganham linha no mapa (têm a própria alça).
+    assert!(mapa.contains("ovlbtn|LoginPage.qml|dialog1|us:LoginPage.qml#") && mapa.contains("|Button"), "{mapa}");
     // Dois alertas não repetem o id do OK.
     let simples = chave_de(&estado, "simples");
     assert_eq!(super::novo_overlay_ligado_em(&mut estado, &simples, "clicked", "Alert").expect("2º"), "dialog2");

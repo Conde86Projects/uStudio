@@ -3137,6 +3137,21 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
                 })
                 .collect();
             linhas.push(format!("ovl|{pagina}|{id}|{}|{}|us:{pagina}#{n}", obj.type_name, quem.join(", ").replace('|', "/")));
+            // Botões de dentro dele: o diálogo é escondido e fora da miniatura, então
+            // o mapa dá a eles uma alça própria ao lado do chip.
+            let mut dentro = Vec::new();
+            let mut pilha = obj.children.clone();
+            while let Some(f) = pilha.pop() {
+                let o = doc.objeto(f);
+                if matches!(o.type_name.as_str(), "Button" | "ListItem" | "ComboButton" | "Switch" | "CheckBox") {
+                    dentro.push(f);
+                }
+                pilha.extend(o.children.iter().copied());
+            }
+            dentro.sort_unstable();
+            for f in dentro {
+                linhas.push(format!("ovlbtn|{pagina}|{id}|us:{pagina}#{f}|{}", doc.objeto(f).type_name));
+            }
         }
     }
     Ok(linhas.join("\n"))

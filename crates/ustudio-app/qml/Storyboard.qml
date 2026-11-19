@@ -361,7 +361,12 @@ Item {
                 als.push({ tipo: p[1], texto: p[2] });
             } else if (p[0] === "ovl") {
                 if (!(p[1] in ovs)) ovs[p[1]] = [];
-                ovs[p[1]].push({ id: p[2], tipo: p[3], quem: p[4], chave: p[5] });
+                ovs[p[1]].push({ id: p[2], tipo: p[3], quem: p[4], chave: p[5], botoes: [] });
+            } else if (p[0] === "ovlbtn") {
+                if (p[1] in ovs) {
+                    for (var o = 0; o < ovs[p[1]].length; o++)
+                        if (ovs[p[1]][o].id === p[2]) ovs[p[1]][o].botoes.push({ chave: p[3], tipo: p[4] });
+                }
             } else if (p[0] === "var") {
                 if (!(p[1] in vs)) vs[p[1]] = [];
                 vs[p[1]].push({ nome: p[2], tipo: p[3], inicial: p[4] });
@@ -637,29 +642,78 @@ Item {
                         // Diálogos e folhas da página: tracejado, com quem os abre.
                         Repeater {
                             model: modelData.ovls
-                            delegate: Rectangle {
-                                objectName: "overlay:" + nomeNo + ":" + modelData.id
-                                width: Math.min(rotuloOvl.implicitWidth + 12, 164)
-                                height: 20
-                                radius: 4
-                                color: "transparent"
-                                border.color: estilo.acento
-                                Text {
-                                    id: rotuloOvl
-                                    anchors.centerIn: parent
-                                    width: parent.width - 8
-                                    elide: Text.ElideRight
-                                    text: (modelData.tipo === "BottomEdge" ? "⌄ " : "▭ ") + modelData.id
-                                          + (modelData.quem !== "" ? " ← " + modelData.quem.split(" · ")[0] : "")
-                                    color: estilo.texto
-                                    font.pixelSize: estilo.tamanhoMiudo
+                            delegate: Row {
+                                id: linhaOvl
+                                property var ovl: modelData
+                                spacing: 4
+                                Rectangle {
+                                    objectName: "overlay:" + nomeNo + ":" + modelData.id
+                                    width: Math.min(rotuloOvl.implicitWidth + 12, 164)
+                                    height: 20
+                                    radius: 4
+                                    color: "transparent"
+                                    border.color: estilo.acento
+                                    Text {
+                                        id: rotuloOvl
+                                        anchors.centerIn: parent
+                                        width: parent.width - 8
+                                        elide: Text.ElideRight
+                                        text: (modelData.tipo === "BottomEdge" ? "⌄ " : "▭ ") + modelData.id
+                                              + (modelData.quem !== "" ? " ← " + modelData.quem.split(" · ")[0] : "")
+                                        color: estilo.texto
+                                        font.pixelSize: estilo.tamanhoMiudo
+                                    }
+                                    // Seleciona o diálogo/folha no canvas (título, texto e botões no painel).
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            if (janela) janela.modo = "canvas";
+                                            camada.selecionar(modelData.chave);
+                                        }
+                                    }
                                 }
-                                // Seleciona o diálogo/folha no canvas (título, texto e botões no painel).
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        if (janela) janela.modo = "canvas";
-                                        camada.selecionar(modelData.chave);
+
+                                // Botões de dentro do diálogo/folha: o popup está escondido (fora da
+                                // miniatura), então cada um tem a própria alça aqui.
+                                Repeater {
+                                    model: linhaOvl.ovl.botoes
+                                    delegate: Rectangle {
+                                        objectName: "ovlbtn:" + modelData.chave
+                                        readonly property bool ligada: mapa.temSeta(modelData.chave)
+                                        readonly property string nomeBotao: ponte ? ponte.descrever(modelData.chave).split(" · ")[0] : ""
+                                        width: rotuloBtn.implicitWidth + 30
+                                        height: 20
+                                        radius: 4
+                                        color: "transparent"
+                                        border.color: estilo.linha
+                                        Text {
+                                            id: rotuloBtn
+                                            x: 6
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: parent.nomeBotao
+                                            color: estilo.textoSecundario
+                                            font.pixelSize: estilo.tamanhoMiudo
+                                        }
+                                        Rectangle {
+                                            objectName: "alca:" + modelData.chave
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: parent.width - width - 4
+                                            width: 12
+                                            height: 12
+                                            radius: 6
+                                            color: parent.ligada ? estilo.acento : estilo.cartao
+                                            border.color: estilo.acento
+                                            border.width: 2
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                anchors.margins: -5
+                                                preventStealing: true
+                                                cursorShape: Qt.CrossCursor
+                                                onPressed: mapa.iniciarArrasto(modelData.chave, mapToItem(conteudo, mouse.x, mouse.y), modelData.tipo)
+                                                onPositionChanged: if (pressed) mapa.moverArrasto(mapToItem(conteudo, mouse.x, mouse.y))
+                                                onReleased: mapa.soltarArrasto(mapToItem(conteudo, mouse.x, mouse.y))
+                                            }
+                                        }
                                     }
                                 }
                             }
