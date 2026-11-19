@@ -785,6 +785,7 @@ Item {
             // Soltou no vazio: oferece criar a página.
             Rectangle {
                 id: menuNovo
+                z: 100   // na frente dos alertas e das setas (que vêm depois no código)
                 objectName: "menuNovaPagina"
                 property real px: 0
                 property real py: 0
@@ -878,6 +879,7 @@ Item {
             // Soltou a alça num chip: as ações possíveis.
             Rectangle {
                 id: menuVar
+                z: 100   // na frente dos alertas e das setas (que vêm depois no código)
                 objectName: "menuAcoesVariavel"
                 property string chave: ""
                 property string variavel: ""
@@ -918,6 +920,7 @@ Item {
             // Criar variável (o + do nó).
             Rectangle {
                 id: formVar
+                z: 100   // na frente dos alertas e das setas (que vêm depois no código)
                 objectName: "formVariavel"
                 property real px: 0
                 property real py: 0
