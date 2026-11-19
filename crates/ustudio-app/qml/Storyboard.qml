@@ -224,6 +224,7 @@ Item {
         menuVar.visible = false;
         chaveNova = "";
         tipoForm = "bool";
+        seletorTipo.aberto = false;
         campoNomeVar.text = "";
         formVar.px = Math.min(p.x, Math.max(0, conteudo.width - formVar.width));
         formVar.py = p.y;
@@ -581,7 +582,7 @@ Item {
                         anchors.leftMargin: 6
                         text: Idioma.tr("%1 itens").arg(modelData.itens) + (modelData.voltar ? " · ↩" : "")
                         color: estilo.textoSecundario
-                        font.pointSize: estilo.tamanhoMiudo
+                        font.pixelSize: estilo.tamanhoMiudo
                     }
                     // Variáveis da página: soltar a alça de uma peça aqui liga os dois.
                     Flow {
@@ -628,7 +629,7 @@ Item {
                                     elide: Text.ElideRight
                                     text: modelData.nome + " · " + modelData.tipo
                                     color: estilo.texto
-                                    font.pointSize: estilo.tamanhoMiudo
+                                    font.pixelSize: estilo.tamanhoMiudo
                                 }
                             }
                         }
@@ -650,7 +651,7 @@ Item {
                                     text: (modelData.tipo === "BottomEdge" ? "⌄ " : "▭ ") + modelData.id
                                           + (modelData.quem !== "" ? " ← " + modelData.quem.split(" · ")[0] : "")
                                     color: estilo.texto
-                                    font.pointSize: estilo.tamanhoMiudo
+                                    font.pixelSize: estilo.tamanhoMiudo
                                 }
                             }
                         }
@@ -875,24 +876,62 @@ Item {
                     }
                     Row {
                         spacing: 4
-                        Repeater {
-                            model: ["bool", "int", "real", "string"]
-                            delegate: Rectangle {
-                                objectName: "tipoVariavel:" + modelData
-                                width: 44
-                                height: 20
-                                radius: 4
-                                color: mapa.tipoForm === modelData ? estilo.selecao : estilo.cartao
-                                border.color: mapa.tipoForm === modelData ? estilo.acento : estilo.linha
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: modelData
-                                    color: estilo.texto
-                                    font.pointSize: estilo.tamanhoMiudo
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: mapa.tipoForm = modelData
+                        // Tipo: lista que abre ao clicar (mostra o escolhido).
+                        Rectangle {
+                            id: seletorTipo
+                            objectName: "seletorTipoVariavel"
+                            property bool aberto: false
+                            width: 110
+                            height: 20
+                            radius: 4
+                            color: estilo.campo
+                            border.color: aberto ? estilo.acento : estilo.linha
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: 8
+                                text: mapa.tipoForm
+                                color: estilo.texto
+                                font.pixelSize: estilo.tamanhoMiudo
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                text: seletorTipo.aberto ? "▴" : "▾"
+                                color: estilo.textoSecundario
+                                font.pixelSize: estilo.tamanhoMiudo
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: seletorTipo.aberto = !seletorTipo.aberto
+                            }
+                            Column {
+                                visible: seletorTipo.aberto
+                                y: parent.height + 2
+                                z: 10
+                                Repeater {
+                                    model: ["bool", "int", "real", "string"]
+                                    delegate: Rectangle {
+                                        objectName: "tipoVariavel:" + modelData
+                                        width: seletorTipo.width
+                                        height: 22
+                                        color: mapa.tipoForm === modelData ? estilo.selecao : estilo.cartao
+                                        border.color: estilo.linha
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: 8
+                                            text: modelData
+                                            color: estilo.texto
+                                            font.pixelSize: estilo.tamanhoMiudo
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            onClicked: {
+                                                mapa.tipoForm = modelData;
+                                                seletorTipo.aberto = false;
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
