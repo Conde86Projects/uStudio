@@ -28,22 +28,14 @@ pub struct Registro {
     pub literal: String,
 }
 
-/// Caminho do sidecar para a raiz do projeto.
 pub fn caminho(raiz: &Path) -> PathBuf {
     raiz.join(ARQUIVO)
 }
 
-/// Chave canônica para (`arquivo`, índice do objeto).
-pub fn chave_para(arquivo: &str, objeto: usize) -> String {
-    format!("us:{arquivo}#{objeto}")
-}
-
-/// Verdadeiro quando o registro cobre exatamente este slot.
 pub fn confere(registro: &Registro, arquivo: &str, chave: &str, propriedade: &str) -> bool {
     registro.arquivo == arquivo && registro.chave == chave && registro.propriedade == propriedade
 }
 
-/// Registro que cobre o slot, se houver.
 pub fn por_slot<'a>(
     registros: &'a [Registro],
     arquivo: &str,
@@ -98,8 +90,7 @@ pub fn ler(raiz: &Path) -> Vec<Registro> {
         .unwrap_or_default()
 }
 
-/// Grava a lista inteira de uma vez (tmp+rename na mesma pasta; queda de
-/// energia ou disco cheio no meio deixa o original intacto).
+/// Grava a lista inteira de uma vez, sem cortar o arquivo se a gravação falhar no meio.
 pub fn salvar(raiz: &Path, registros: &[Registro]) -> Result<(), String> {
     let valor = serde_json::json!({
         "version": VERSAO,
@@ -107,22 +98,9 @@ pub fn salvar(raiz: &Path, registros: &[Registro]) -> Result<(), String> {
     });
     let texto = serde_json::to_string_pretty(&valor).map_err(|e| format!("json: {e}"))?;
     let arquivo = caminho(raiz);
-    let nome = arquivo
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let temporario = arquivo.with_file_name(format!(".{nome}.ustudio-tmp"));
-    let resultado = std::fs::write(&temporario, &texto)
-        .and_then(|()| std::fs::File::open(&temporario)?.sync_all())
-        .and_then(|()| std::fs::rename(&temporario, &arquivo));
-    if let Err(e) = resultado {
-        let _ = std::fs::remove_file(&temporario);
-        return Err(format!("gravar sidecar: {e}"));
-    }
-    Ok(())
+    crate::arquivo::gravar_atomico(&arquivo, &texto).map_err(|e| format!("gravar sidecar: {e}"))
 }
 
-/// Insere ou substitui o registro do slot.
 pub fn definir(raiz: &Path, registro: Registro) -> Result<(), String> {
     let mut registros = ler(raiz);
     if let Some(atual) = registros.iter_mut().find(|r| {
@@ -137,7 +115,6 @@ pub fn definir(raiz: &Path, registro: Registro) -> Result<(), String> {
     salvar(raiz, &registros)
 }
 
-/// Remove o registro do slot; devolve `true` quando algo saiu.
 pub fn reverter(
     raiz: &Path,
     arquivo: &str,

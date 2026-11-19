@@ -12739,10 +12739,10 @@ fn arvore_fechados_preserva_home_e_ignorar() {
     crate::projeto::marcar_inicial(&raiz, "LoginPage.qml").expect("home");
     crate::projeto::ignorar(&raiz, "us:LoginPage.qml#1:cor-fixa").expect("ignora");
     super::arvore_gravar_em(&mut estado, "form").expect("grava");
-    let t = std::fs::read_to_string(raiz.join(".ustudio/designer.json")).unwrap();
-    assert!(t.contains("\"home\": \"LoginPage.qml\""), "{t}");
-    assert!(t.contains("us:LoginPage.qml#1:cor-fixa"), "{t}");
-    assert!(t.contains("\"LoginPage.qml\": [\"form\"]"), "{t}");
+    let t: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(raiz.join(".ustudio/designer.json")).unwrap()).unwrap();
+    assert_eq!(t["home"], "LoginPage.qml");
+    assert_eq!(t["ignorar"], serde_json::json!(["us:LoginPage.qml#1:cor-fixa"]));
+    assert_eq!(t["fechados"]["LoginPage.qml"], serde_json::json!(["form"]));
 }
 
 /// Propriedades próprias do componente na instância (item 1, rodada 2):

@@ -160,7 +160,7 @@ fn preservacao_no_corpus() {
                     }
                 }
                 2 if !doc.objects.is_empty() => {
-                    // T25: cria propriedade nova (nome ausente no objeto).
+                    // Cria propriedade nova (nome ausente no objeto).
                     let id = rng.abaixo(doc.objects.len());
                     let alvo = id_para_ref(&doc, id);
                     EditOp::SetProperty {

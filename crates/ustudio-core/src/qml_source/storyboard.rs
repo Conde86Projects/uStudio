@@ -1,4 +1,4 @@
-//! Storyboard (T43): grafo de navegação lido dos handlers.
+//! Storyboard: grafo de navegação lido dos handlers.
 //!
 //! Só leitura: cada página vira um nó, cada `pageStack.push("X.qml")` vira
 //! uma seta e o `pop()` vira um distintivo de voltar. Alertas: destino
@@ -163,7 +163,7 @@ mod tests {
     const B: &str = "import QtQuick 2.12\n\nPage {\n    Button {\n        id: ruim\n        onClicked: { pageStack.push(Qt.resolvedUrl(\"Fantasma.qml\")) }\n    }\n}\n";
     const C: &str = "import QtQuick 2.12\n\nPage {\n    id: sozinha\n}\n";
 
-    /// T43: setas, voltar, quebrado, inalcançável e sem saída.
+    /// Setas, voltar, quebrado, inalcançável e sem saída.
     #[test]
     fn mapa_com_setas_e_alertas() {
         let mapa = montar(

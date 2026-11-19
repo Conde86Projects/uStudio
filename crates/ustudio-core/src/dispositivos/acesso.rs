@@ -1,5 +1,5 @@
-//! Acesso ao convidado: a chave SSH do uStudio e a gravação dela, junto com o
-//! `sudo` sem senha do usuário `phablet`, dentro da imagem do emulador.
+//! Acesso ao convidado: a gravação da chave SSH do uStudio, junto com o `sudo` sem senha do
+//! usuário `phablet`, dentro da imagem do emulador (a chave em si é de [`crate::chave_ssh`]).
 //!
 //! A imagem do PDK não tem senha para o `phablet` (o `root` é bloqueado e a
 //! conta nasce no boot), não tem `pkcon` e só aceita instalar app com
@@ -8,7 +8,8 @@
 //! cena. É a imagem de desenvolvimento de quem usa o uStudio, escutando só em
 //! `127.0.0.1`.
 
-use super::*;
+use super::{imagem::*, registro::*, vm::*};
+use std::path::{Path, PathBuf};
 
 /// Dono do `/home/phablet` na imagem (uid e gid do usuário `phablet`).
 const PHABLET: u32 = 32011;
@@ -20,61 +21,6 @@ pub struct Gravacao {
     pub alterou: bool,
     /// Frase para a lista de etapas.
     pub detalhe: String,
-}
-
-/// Pasta da chave (`<config do uStudio>/ssh`).
-pub fn pasta_ssh() -> Result<PathBuf, String> {
-    Ok(crate::processos::pasta_config()?.join("ssh"))
-}
-
-/// A chave privada do uStudio, se já existe (o `ssh` a usa com `-i`).
-pub fn chave_privada() -> Option<PathBuf> {
-    let chave = pasta_ssh().ok()?.join("id_ed25519");
-    chave.is_file().then_some(chave)
-}
-
-/// Cria a chave do uStudio se faltar e devolve a parte pública (uma linha).
-///
-/// # Erros
-///
-/// Sem `ssh-keygen` ou pasta impossível.
-pub fn garantir_chave() -> Result<String, String> {
-    use std::os::unix::fs::DirBuilderExt;
-    let pasta = pasta_ssh()?;
-    let privada = pasta.join("id_ed25519");
-    let publica = pasta.join("id_ed25519.pub");
-    // Só a parte pública sumiu: ela se refaz da privada. Gerar outra par tornaria inúteis
-    // todas as imagens já autorizadas com a chave de antes.
-    if privada.is_file() && !publica.is_file() {
-        let saida = std::process::Command::new("ssh-keygen")
-            .arg("-y")
-            .arg("-f")
-            .arg(&privada)
-            .output()
-            .map_err(|e| format!("sem ssh-keygen ({e}): instale o openssh-client"))?;
-        if !saida.status.success() {
-            return Err(format!("ssh-keygen falhou: {}", String::from_utf8_lossy(&saida.stderr).trim()));
-        }
-        std::fs::write(&publica, &saida.stdout).map_err(|e| format!("gravar a chave pública: {e}"))?;
-    }
-    if !privada.is_file() {
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&pasta)
-            .map_err(|e| format!("criar {}: {e}", pasta.display()))?;
-        let _ = std::fs::remove_file(&publica);
-        let saida = std::process::Command::new("ssh-keygen")
-            .args(["-q", "-t", "ed25519", "-N", "", "-C", "ustudio", "-f"])
-            .arg(&privada)
-            .output()
-            .map_err(|e| format!("sem ssh-keygen ({e}): instale o openssh-client"))?;
-        if !saida.status.success() {
-            return Err(format!("ssh-keygen falhou: {}", String::from_utf8_lossy(&saida.stderr).trim()));
-        }
-    }
-    let texto = std::fs::read_to_string(&publica).map_err(|e| format!("ler a chave pública: {e}"))?;
-    Ok(texto.trim().to_string())
 }
 
 /// Onde a partição do sistema começa, em bytes: a maior partição Linux (`0x83`)
@@ -105,31 +51,37 @@ pub fn particao_raiz(raw: &Path) -> Result<u64, String> {
         .ok_or_else(|| "a imagem não tem partição Linux".to_string())
 }
 
-/// O `debugfs` (fica em `/usr/sbin`, que o `PATH` de usuário nem sempre tem).
+/// O `debugfs`, com a mensagem de como instalar quando falta.
 fn debugfs() -> Result<PathBuf, String> {
-    ["debugfs", "/usr/sbin/debugfs", "/sbin/debugfs"]
-        .iter()
-        .find(|c| crate::processos::tem_bin(c))
-        .map(PathBuf::from)
-        .ok_or_else(|| "sem debugfs: instale o e2fsprogs (sudo apt install e2fsprogs)".to_string())
+    crate::sistema::achar_debugfs().ok_or_else(|| "sem debugfs: instale o e2fsprogs (sudo apt install e2fsprogs)".to_string())
 }
 
-/// Lê um arquivo de dentro da imagem (vazio se não existe).
-fn ler_na_imagem(debugfs: &Path, imagem: &str, caminho: &str) -> String {
-    std::process::Command::new(debugfs)
+/// Lê um arquivo de dentro da imagem (vazio se ele não existe lá).
+///
+/// # Erros
+///
+/// O `debugfs` não rodou ou não conseguiu abrir a imagem. Isso importa: tomar o erro por "arquivo
+/// vazio" faria a gravação seguinte apagar as chaves que já estavam na imagem.
+fn ler_na_imagem(debugfs: &Path, imagem: &str, caminho: &str) -> Result<String, String> {
+    let saida = std::process::Command::new(debugfs)
         .args(["-R", &format!("cat {caminho}"), imagem])
         .output()
-        .map(|s| String::from_utf8_lossy(&s.stdout).into_owned())
-        .unwrap_or_default()
+        .map_err(|e| format!("debugfs: {e}"))?;
+    // Em stderr vem sempre a faixa do programa ("debugfs 1.47.4 (…)"); "não achei o arquivo" é normal.
+    let erro = String::from_utf8_lossy(&saida.stderr);
+    let problema: Vec<&str> = erro.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("debugfs ") && !l.contains("File not found")).collect();
+    if saida.stdout.is_empty() && !problema.is_empty() {
+        return Err(format!("não consegui ler {caminho} na imagem: {}", problema.join("; ")));
+    }
+    Ok(String::from_utf8_lossy(&saida.stdout).into_owned())
 }
-
 /// Dispositivos do canal que já têm disco de diferenças ou estão ligados:
 /// mexer na imagem por baixo deles estragaria o disco.
 fn dispositivos_em_uso(base: &Path, canal: &str) -> Vec<String> {
     listar_em(base)
         .into_iter()
         .filter(|d| d.canal == canal)
-        .filter(|d| pasta_disp(base, &d.nome).join("disk.qcow2").exists() || pid_vivo(base, &d.nome).is_some())
+        .filter(|d| overlay_de(base, &d.nome).exists() || pid_vivo(base, &d.nome).is_some())
         .map(|d| d.nome)
         .collect()
 }
@@ -138,7 +90,7 @@ fn dispositivos_em_uso(base: &Path, canal: &str) -> Vec<String> {
 /// todos, e outro usuário poderia trocar a chave ou o `sudoers` entre a gravação e a leitura.
 fn pasta_temporaria() -> Result<PathBuf, String> {
     use std::os::unix::fs::DirBuilderExt;
-    let pasta = crate::processos::pasta_config()?.join("tmp").join(format!("gravar-{}", std::process::id()));
+    let pasta = crate::sistema::pasta_config()?.join("tmp").join(format!("gravar-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&pasta);
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&pasta).map_err(|e| format!("pasta temporária: {e}"))?;
     Ok(pasta)
@@ -183,8 +135,8 @@ pub fn autorizar_imagem_em(base: &Path, imgs: &Path, canal: &str, publica: &str)
     }
     let debugfs = debugfs()?;
     let imagem = format!("{}?offset={}", raw.display(), particao_raiz(&raw)?);
-    let chaves = ler_na_imagem(&debugfs, &imagem, "/home/phablet/.ssh/authorized_keys");
-    let sudo_ok = ler_na_imagem(&debugfs, &imagem, "/etc/sudoers.d/ustudio") == SUDOERS;
+    let chaves = ler_na_imagem(&debugfs, &imagem, "/home/phablet/.ssh/authorized_keys")?;
+    let sudo_ok = ler_na_imagem(&debugfs, &imagem, "/etc/sudoers.d/ustudio")? == SUDOERS;
     if sudo_ok && chaves.lines().any(|l| l.trim() == publica) {
         return Ok(Gravacao { alterou: false, detalhe: "a imagem já estava autorizada".to_string() });
     }
@@ -201,8 +153,8 @@ pub fn autorizar_imagem_em(base: &Path, imgs: &Path, canal: &str, publica: &str)
     let resultado = gravar(&debugfs, &imagem, &tmp, &novas.join("\n"));
     let _ = std::fs::remove_dir_all(&tmp);
     resultado?;
-    let depois = ler_na_imagem(&debugfs, &imagem, "/home/phablet/.ssh/authorized_keys");
-    if !depois.lines().any(|l| l.trim() == publica) || ler_na_imagem(&debugfs, &imagem, "/etc/sudoers.d/ustudio") != SUDOERS {
+    let depois = ler_na_imagem(&debugfs, &imagem, "/home/phablet/.ssh/authorized_keys")?;
+    if !depois.lines().any(|l| l.trim() == publica) || ler_na_imagem(&debugfs, &imagem, "/etc/sudoers.d/ustudio")? != SUDOERS {
         return Err("gravei na imagem, mas a conferência não achou a chave: a imagem pode estar danificada, baixe de novo".to_string());
     }
     Ok(Gravacao { alterou: true, detalhe: "chave do uStudio e sudo sem senha gravados na imagem".to_string() })
@@ -248,7 +200,7 @@ mod testes {
     /// `mke2fs`/`debugfs` no computador, o teste não tem como rodar.
     fn disco_falso(base: &Path) -> Option<PathBuf> {
         for bin in ["mke2fs", "/sbin/mke2fs", "/usr/sbin/mke2fs"] {
-            if crate::processos::tem_bin(bin) && debugfs().is_ok() {
+            if crate::sistema::tem_bin(bin) && debugfs().is_ok() {
                 let arvore = base.join("arvore");
                 std::fs::create_dir_all(arvore.join("home/phablet")).ok()?;
                 std::fs::create_dir_all(arvore.join("etc/sudoers.d")).ok()?;
@@ -286,7 +238,7 @@ mod testes {
 
     fn lido(raw: &Path, caminho: &str) -> String {
         let imagem = format!("{}?offset={}", raw.display(), particao_raiz(raw).expect("partição"));
-        ler_na_imagem(&debugfs().expect("debugfs"), &imagem, caminho)
+        ler_na_imagem(&debugfs().expect("debugfs"), &imagem, caminho).expect("lê")
     }
 
     /// Grava a chave e o sudo, não repete, preserva chave que já havia e
@@ -294,15 +246,14 @@ mod testes {
     #[test]
     fn autoriza_a_imagem_sem_repetir_e_sem_estragar_disco_em_uso() {
         // Os temporários vão para a configuração do uStudio: desvia para não sujar a do usuário.
-        let _trava = crate::processos::BLOQUEIO_CONFIG.lock().unwrap_or_else(|e| e.into_inner());
+        let _trava = crate::sistema::TRAVA_DE_AMBIENTE.lock().unwrap_or_else(|e| e.into_inner());
         let config = std::env::temp_dir().join(format!("ustudio-acesso-cfg-{}", std::process::id()));
-        let _volta = PastaDesviada(std::env::var_os("USTUDIO_CONFIG_DIR"));
-        std::env::set_var("USTUDIO_CONFIG_DIR", &config);
+        let _volta = crate::teste_util::PastaDesviada::para(&config);
         let base = std::env::temp_dir().join(format!("ustudio-acesso-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).expect("pasta");
         let Some(raw) = disco_falso(&base) else {
-            eprintln!("sem mke2fs/debugfs: teste pulado");
+            crate::teste_util::pular_sem("mke2fs/debugfs");
             let _ = std::fs::remove_dir_all(&base);
             return;
         };
@@ -325,7 +276,7 @@ mod testes {
 
         // Dispositivo com disco de diferenças: recusa e diz quais.
         criar_em(&base, "vm1", "fp5", "noble", 2048, 2).expect("cria");
-        std::fs::write(pasta_disp(&base, "vm1").join("disk.qcow2"), b"x").expect("overlay");
+        std::fs::write(overlay_de(&base, "vm1"), b"x").expect("overlay");
         let e = autorizar_imagem_em(&base, &imgs, "noble", "ssh-ed25519 AAAAnova nova@pc").expect_err("em uso");
         assert!(e.contains("vm1") && e.contains("device reset"), "{e}");
 
@@ -339,59 +290,18 @@ mod testes {
         let _ = std::fs::remove_dir_all(&config);
     }
 
-    /// Desvia a pasta de configuração para o teste e a devolve ao fim, até em pânico.
-    struct PastaDesviada(Option<std::ffi::OsString>);
-
-    impl Drop for PastaDesviada {
-        fn drop(&mut self) {
-            match &self.0 {
-                Some(v) => std::env::set_var("USTUDIO_CONFIG_DIR", v),
-                None => std::env::remove_var("USTUDIO_CONFIG_DIR"),
-            }
-        }
-    }
-
     /// Os temporários da gravação ficam numa pasta só do dono dentro da configuração do uStudio,
     /// nunca no `/tmp` de todos (outro usuário poderia trocar a chave ou o `sudoers`).
     #[test]
     fn temporarios_ficam_numa_pasta_so_do_dono() {
         use std::os::unix::fs::PermissionsExt;
-        let _trava = crate::processos::BLOQUEIO_CONFIG.lock().unwrap_or_else(|e| e.into_inner());
+        let _trava = crate::sistema::TRAVA_DE_AMBIENTE.lock().unwrap_or_else(|e| e.into_inner());
         let config = std::env::temp_dir().join(format!("ustudio-tmp-cfg-{}", std::process::id()));
-        let _volta = PastaDesviada(std::env::var_os("USTUDIO_CONFIG_DIR"));
-        std::env::set_var("USTUDIO_CONFIG_DIR", &config);
+        let _volta = crate::teste_util::PastaDesviada::para(&config);
         let pasta = pasta_temporaria().expect("cria");
         assert!(pasta.starts_with(&config), "{}", pasta.display());
         assert_eq!(std::fs::metadata(&pasta).expect("existe").permissions().mode() & 0o777, 0o700);
         let _ = std::fs::remove_dir_all(&config);
-    }
-
-    /// A chave do uStudio nasce uma vez; sumir só a parte pública não a troca (senão as imagens
-    /// já autorizadas passariam a recusar a chave); sumir a privada gera outra.
-    #[test]
-    fn garantir_chave_nao_troca_a_chave_por_perder_a_publica() {
-        if !crate::processos::tem_bin("ssh-keygen") {
-            eprintln!("sem ssh-keygen: teste pulado");
-            return;
-        }
-        let _trava = crate::processos::BLOQUEIO_CONFIG.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("ustudio-chave-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let _volta = PastaDesviada(std::env::var_os("USTUDIO_CONFIG_DIR"));
-        std::env::set_var("USTUDIO_CONFIG_DIR", &dir);
-
-        let primeira = garantir_chave().expect("cria");
-        assert!(primeira.starts_with("ssh-ed25519 "), "{primeira}");
-        assert_eq!(garantir_chave().expect("de novo"), primeira, "não troca a chave que já existe");
-        assert!(chave_privada().is_some());
-
-        std::fs::remove_file(dir.join("ssh/id_ed25519.pub")).expect("some a pública");
-        assert_eq!(garantir_chave().expect("recupera"), primeira, "a pública se refaz da privada");
-
-        std::fs::remove_file(dir.join("ssh/id_ed25519")).expect("some a privada");
-        let outra = garantir_chave().expect("gera outra");
-        assert_ne!(outra, primeira, "sem a privada não há o que recuperar");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// O erro de imagem em uso e a leitura dos nomes saem do mesmo código: mudar a frase não
@@ -401,6 +311,22 @@ mod testes {
         let msg = mensagem_em_uso("noble", &["vm1".to_string(), "vm2".to_string()]);
         assert_eq!(nomes_em_uso(&msg), ["vm1", "vm2"]);
         assert!(nomes_em_uso("sem debugfs: instale o e2fsprogs").is_empty());
+    }
+
+    /// Falha do `debugfs` (imagem ilegível) é erro; "arquivo não existe" é só vazio. Tomar uma
+    /// pela outra faria a gravação seguinte regravar `authorized_keys` só com a chave do uStudio.
+    #[test]
+    fn imagem_ilegivel_nao_vira_arquivo_vazio() {
+        let Ok(debugfs) = debugfs() else {
+            crate::teste_util::pular_sem("debugfs");
+            return;
+        };
+        let lixo = std::env::temp_dir().join(format!("ustudio-lixo-{}.raw", std::process::id()));
+        std::fs::write(&lixo, vec![0u8; 8192]).expect("lixo");
+        let imagem = format!("{}?offset=0", lixo.display());
+        let e = ler_na_imagem(&debugfs, &imagem, "/home/phablet/.ssh/authorized_keys").expect_err("não é um ext4");
+        assert!(e.contains("não consegui ler"), "{e}");
+        let _ = std::fs::remove_file(&lixo);
     }
 
     /// A tabela de partições escolhe a maior partição Linux e recusa o que não é MBR.

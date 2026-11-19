@@ -16,7 +16,6 @@ pub struct Historico {
 }
 
 impl Historico {
-    /// Começa com o texto lido do disco.
     #[must_use]
     pub fn novo(texto_inicial: String) -> Self {
         Self {
@@ -26,7 +25,6 @@ impl Historico {
         }
     }
 
-    /// Texto atual.
     #[must_use]
     pub fn atual(&self) -> &str {
         &self.atual
@@ -61,7 +59,6 @@ impl Historico {
         (self.anteriores.len(), self.posteriores.len())
     }
 
-    /// Volta um passo; `None` quando não há o que desfazer.
     pub fn desfazer(&mut self) -> Option<String> {
         let anterior = self.anteriores.pop()?;
         let atual = std::mem::replace(&mut self.atual, anterior);
@@ -69,22 +66,11 @@ impl Historico {
         Some(self.atual.clone())
     }
 
-    /// Anda um passo para frente; `None` quando não há o que refazer.
     pub fn refazer(&mut self) -> Option<String> {
         let proximo = self.posteriores.pop()?;
         let atual = std::mem::replace(&mut self.atual, proximo);
         self.anteriores.push(atual);
         Some(self.atual.clone())
-    }
-
-    /// Volta ao texto inicial.
-    pub fn desfazer_tudo(&mut self) -> String {
-        if let Some(primeiro) = self.anteriores.first().cloned() {
-            self.anteriores.clear();
-            self.posteriores.clear();
-            self.atual = primeiro;
-        }
-        self.atual.clone()
     }
 
     /// Junta o último passo ao anterior (digitação em pausas vira um gesto
@@ -112,9 +98,9 @@ mod tests {
     use crate::qml_source::parse;
     use std::path::Path;
 
-    /// 20 edições aleatórias + desfazer tudo = original byte a byte.
+    /// 20 edições aleatórias e, desfazendo passo a passo, o original byte a byte.
     #[test]
-    fn vinte_edicoes_e_desfazer_tudo() {
+    fn vinte_edicoes_e_desfazer_ate_o_original() {
         let texto = "import Lomiri.Components 1.3\n\nPage {\n    id: pagina\n    Column {\n        id: coluna\n        Button {\n            id: b1\n            text: i18n.tr(\"Um\")\n        }\n        Button {\n            id: b2\n            text: i18n.tr(\"Dois\")\n        }\n        TextField {\n            id: campo\n            placeholderText: i18n.tr(\"Texto\")\n        }\n    }\n}\n";
         let mut rng = Rng(20261022);
         let mut hist = Historico::novo(texto.to_string());
@@ -131,10 +117,15 @@ mod tests {
             }
         }
         assert_eq!(aplicadas, 20, "20 edições aplicadas");
-        assert_eq!(hist.desfazer_tudo(), texto, "volta ao original");
+        let mut passos = 0;
+        while hist.desfazer().is_some() {
+            passos += 1;
+        }
+        assert_eq!(passos, 20, "um passo por edição");
+        assert_eq!(hist.atual(), texto, "volta ao original");
     }
 
-    /// T37: `substituir` troca tudo, empilha e desfaz.
+    /// `substituir` troca tudo, empilha e desfaz.
     #[test]
     fn substituir_troca_e_desfaz() {
         let texto = "import QtQuick 2.15\n\nItem {\n}\n";

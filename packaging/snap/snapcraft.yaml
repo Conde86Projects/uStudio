@@ -26,8 +26,11 @@ apps:
     environment:
       # Só o loader usa isto (na partida): o app o tira do ambiente ao abrir
       # (main.rs), para não vazar para os programas do computador do usuário.
+      # Precisa mesmo com o RPATH dos executáveis (ver `dados`): os plugins do Qt
+      # e do Mesa têm RUNPATH próprio e, sem isto, caem nas bibliotecas do
+      # sistema (libsystemd mais nova que a libc do core24 e o OpenGL não abre).
       # Os módulos QML e os plugins do Qt vêm do usr/bin/qt.conf.
-      LD_LIBRARY_PATH: $SNAP/usr/lib/x86_64-linux-gnu:$SNAP/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH
+      LD_LIBRARY_PATH: $SNAP/usr/lib/x86_64-linux-gnu:$SNAP/lib/x86_64-linux-gnu:/snap/core24/current/usr/lib/x86_64-linux-gnu:/snap/core24/current/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH
       # Só ícones (ver `dados`): o Qt do snap não tem o tema de plataforma do
       # GNOME e usa só o hicolor.
       XDG_DATA_DIRS: $SNAP/usr/share/ustudio-icons:/usr/local/share:/usr/share
@@ -49,6 +52,7 @@ parts:
       - pkg-config
       - qtbase5-dev
       - qtdeclarative5-dev
+      - patchelf
     stage-packages:
       - libqt5core5t64
       - libqt5gui5t64
@@ -101,5 +105,15 @@ parts:
       # As setas dos campos (toolkit_chevron-*) estão numa pasta que o hicolor não
       # lista: vão junto das ações (os nomes não se repetem).
       cp usr/share/icons/suru/toolkit/scalable/*.svg $ICONES/scalable/actions/ 2>/dev/null || true
+      # Classic: o executável roda no sistema do usuário, que pode não ser Ubuntu 24.04. Só os
+      # NOSSOS executáveis (nunca as bibliotecas: o `enable-patchelf` do snapcraft quebra o
+      # Mesa) usam o loader e a libc do core24 e procuram as bibliotecas no snap e na base.
+      # `--force-rpath` (DT_RPATH) vale também para o que eles carregam com dlopen (plugins do
+      # Qt, drivers do Mesa).
+      for exe in usr/bin/ustudio-app usr/bin/ustudio; do
+        patchelf --set-interpreter /snap/core24/current/lib64/ld-linux-x86-64.so.2 \
+          --force-rpath --set-rpath '$ORIGIN/../lib/x86_64-linux-gnu:$ORIGIN/../../lib/x86_64-linux-gnu:/snap/core24/current/usr/lib/x86_64-linux-gnu:/snap/core24/current/lib/x86_64-linux-gnu' \
+          $exe
+      done
       mkdir -p usr/bin
       printf '[Paths]\nPrefix = ..\nArchData = lib/x86_64-linux-gnu/qt5\nLibraries = lib/x86_64-linux-gnu\nPlugins = lib/x86_64-linux-gnu/qt5/plugins\nImports = lib/x86_64-linux-gnu/qt5/imports\nQml2Imports = lib/x86_64-linux-gnu/qt5/qml\n' > usr/bin/qt.conf

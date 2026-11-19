@@ -6,6 +6,11 @@ use std::path::Path;
 
 pub use ustudio_core::dispositivos::*;
 
+/// A pasta das imagens que as Configurações do app escolheram (`""` = a padrão do registro).
+pub fn imagens_da_config(base: &Path) -> std::path::PathBuf {
+    dir_imagens(base, &crate::configuracao::carregar().unwrap_or_default().pasta_imagens)
+}
+
 /// Liga a sonda de telemetria medindo também a pasta do staging do app.
 pub fn sonda_iniciar(intervalo_ms: u64) -> std::io::Result<()> {
     ustudio_core::dispositivos::sonda_iniciar(intervalo_ms, crate::stage::destino())

@@ -40,6 +40,13 @@ Store, o registro do nome e o pedido do `classic`.
   `snapcraft release … edge` funciona (`resource-not-ready`).
 - **Não usar `enable-patchelf`**: ele corrompe o que o Mesa lê ao percorrer as
   bibliotecas carregadas (`dl_iterate_phdr`) e o app trava ao criar o OpenGL.
+- **Patchelf só nos nossos executáveis** (`ustudio-app` e `ustudio`, na parte `dados`):
+  interpretador `/snap/core24/current/lib64/ld-linux-x86-64.so.2` e `--force-rpath`
+  para o snap e o core24. É o que o revisor da Store pede para classic (o programa
+  roda no sistema do usuário, que pode ter outra libc). O RPATH sozinho **não basta**:
+  os plugins do Qt e do Mesa têm RUNPATH próprio, caem no cache de bibliotecas do
+  sistema e a `libsystemd` do usuário (mais nova) quebra na libc do core24; com o
+  `LD_LIBRARY_PATH` abaixo as três plataformas abrem (testado em 2026-11-18).
 - `qtwayland5` nos pacotes, para abrir em Wayland.
 - **Ícones**: o Qt do snap não tem o tema de plataforma do GNOME (`libqgtk3`) e usa
   só o `hicolor`, onde faltam ícones do Suru como `edit-clear` (o Lomiri mostra

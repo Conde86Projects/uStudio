@@ -141,7 +141,7 @@ pub(crate) fn aspas_sh(texto: &str) -> String {
     format!("'{}'", texto.replace('\'', "'\\''"))
 }
 
-pub(crate) use ustudio_core::processos::tem_bin;
+pub(crate) use ustudio_core::sistema::tem_bin;
 
 /// Espera curta para falha imediata (2 s em fatias de 100 ms).
 const ESPERA_FALHA: u32 = 20;
@@ -381,7 +381,7 @@ mod tests {
         Option<std::ffi::OsString>,
         std::sync::MutexGuard<'static, ()>,
     ) {
-        let guarda = crate::processos::BLOQUEIO_CONFIG
+        let guarda = ustudio_core::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let base =
@@ -519,7 +519,7 @@ mod tests {
         // Sem o cadeado, um gerador vizinho ocupa o pid global e a recusa
         // vira "já rodando": determinismo exige a vez, como nos geradores.
         // `into_inner`: vizinho quebrado não envenena este.
-        let _cadeado = crate::processos::BLOQUEIO_CONFIG
+        let _cadeado = ustudio_core::sistema::TRAVA_DE_AMBIENTE
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let origem = copia_amostra("sem-bin");

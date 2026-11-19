@@ -52,7 +52,7 @@ pub struct QmlObject {
     /// Bytes do bloco inteiro (`Button { … }`), do tipo ao `}` final.
     pub span: Range<usize>,
     /// Trecho do membro que introduziu o objeto: a definição direta ou o
-    /// binding inteiro (`header: PageHeader { … }`); para apagar (T4).
+    /// binding inteiro (`header: PageHeader { … }`); para apagar.
     pub member_span: Range<usize>,
     /// Propriedades (`color: …`), sem o `id:` (que vira [`QmlObject::id`]).
     pub props: Vec<Property>,

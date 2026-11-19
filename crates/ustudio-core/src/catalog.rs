@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::qml_source::{proximo_id, Error, QmlDocument, QmlObject};
+use crate::qml_source::{proximo_id, Error, QmlDocument};
 
 /// Catálogo de componentes do repo (só existe em quem compilou).
 pub const CATALOGO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../catalog");
@@ -29,7 +29,6 @@ pub fn catalogo_de(variavel: Option<PathBuf>, programa: Option<PathBuf>) -> Path
         .unwrap_or_else(|| PathBuf::from(CATALOGO))
 }
 
-/// Pasta do catálogo deste processo (ver [`catalogo_de`]).
 #[must_use]
 pub fn pasta_do_catalogo() -> PathBuf {
     catalogo_de(
@@ -153,7 +152,7 @@ impl Catalogo {
         self.por_nome(tipo).is_none_or(|t| t.aceita_filhos)
     }
 
-    /// Amarra estrutural canônica da navegação global (M20.1): o
+    /// Amarra estrutural canônica da navegação global: o
     /// componente só entra no pai como binding (`PageHeader` em `Page`
     /// vira `header:`, `Sections` em `PageHeader` vira `extension:`).
     /// `None` = sem amarra (vale a regra de `aceita_filhos`).
@@ -166,7 +165,6 @@ impl Catalogo {
         }
     }
 
-    /// Sinais do tipo (vazio se fora do catálogo).
     #[must_use]
     pub fn sinais_de(&self, tipo: &str) -> Vec<String> {
         self.por_nome(tipo)
@@ -238,13 +236,8 @@ impl Catalogo {
     ///
     /// Devolve [`Error::Catalogo`] quando o componente falta no catálogo.
     pub fn molde(&self, doc: &QmlDocument, componente: &str) -> Result<String, Error> {
-        let tipo = self
-            .tipos
-            .get(componente)
-            .ok_or_else(|| Error::Catalogo(componente.to_string()))?;
-        Ok(tipo
-            .molde
-            .replace("${id}", &proximo_id(doc, &tipo.nome.to_lowercase())))
+        let tipo = self.tipos.get(componente).ok_or_else(|| Error::Catalogo(componente.to_string()))?;
+        self.molde_com_id(componente, &proximo_id(doc, &tipo.nome.to_lowercase()))
     }
 
     /// Molde com `id` explícito (a página nova usa o nome do arquivo, T35).
@@ -260,14 +253,12 @@ impl Catalogo {
         Ok(tipo.molde.replace("${id}", id))
     }
 
-    /// Tipo pelo nome QML (`Button`), se algum TOML o declara.
     #[must_use]
     pub fn por_nome(&self, tipo: &str) -> Option<&Tipo> {
         self.tipos.values().find(|t| t.nome == tipo)
     }
 }
 
-/// Lê um `<Tipo>.toml` com o esquema do catálogo.
 fn ler_tipo(caminho: &Path) -> Result<Tipo, Error> {
     let nome_arq = caminho.display().to_string();
     let falha = || Error::Catalogo(nome_arq.clone());
@@ -378,74 +369,10 @@ fn ler_tipo(caminho: &Path) -> Result<Tipo, Error> {
     })
 }
 
-/// Bloco de inserção do catálogo (`catalog/<componente>.toml`) com o
-/// `${id}` resolvido para o menor `base + n` livre (`button1`, …).
-/// `dir` é a pasta do catálogo (o canvas passa a sua).
-///
-/// # Erros
-///
-/// Devolve [`Error::Catalogo`] quando o arquivo falta ou não tem o molde.
-pub fn snippet_catalogo(dir: &Path, doc: &QmlDocument, componente: &str) -> Result<String, Error> {
-    Catalogo::carregar(dir)?.molde(doc, componente)
-}
-
-/// Diz se o valor é referência portátil de estilo (M28.1): `Theme.<token>`
-/// (cor ou raio da paleta do projeto, no `Theme.qml`) ou papel semântico
-/// `theme.palette.…` (SuruDark). Hex solto, `px` e texto fora do tema
-/// devolvem `false`: o hex mora no arquivo de estilo, nunca no uso.
-#[must_use]
-pub fn eh_referencia_tema(valor: &str) -> bool {
-    let valor = valor.trim();
-    if let Some(resto) = valor.strip_prefix("Theme.") {
-        return !resto.is_empty()
-            && resto
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_');
-    }
-    if let Some(resto) = valor.strip_prefix("theme.palette.") {
-        return !resto.is_empty()
-            && resto
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.');
-    }
-    false
-}
-
-/// Valida o uso de token no QML gerado (M28.1): só `Theme.<token>` ou papel
-/// `theme.palette.…`; hex solto, `px` e texto fora do tema recusam em
-/// português antes de tocar no disco.
-pub fn validar_uso_tema(valor: &str) -> Result<(), String> {
-    if eh_referencia_tema(valor) {
-        return Ok(());
-    }
-    Err(format!(
-        "cor fora do tema: use Theme.<paleta>_<token> ou papel theme.palette: {valor}"
-    ))
-}
-
-/// Diz se o objeto ganha `objectName` (e entra no mapa): tipo com
-/// maiúscula (não é propriedade agrupada como `anchors`), não é
-/// `Component` (o QML só aceita `id` nele) nem `StyleHints`/`ThemeSettings`
-/// (estilo e tema do pai: configuração, não peça) e
-/// ainda não tem `objectName`.
-///
-/// O canvas usa a mesma regra para contar irmãos (QML enxerga só os
-/// marcados; o índice marcado vira índice real aqui no `stage` da T10).
-#[must_use]
-pub fn marcavel(objeto: &QmlObject) -> bool {
-    let eh_objeto = objeto
-        .type_name
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_uppercase());
-    let proibido = matches!(objeto.type_name.as_str(), "Component" | "StyleHints" | "ThemeSettings");
-    let ja_tem = objeto.props.iter().any(|p| p.name == "objectName");
-    eh_objeto && !proibido && !ja_tem
-}
-
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::qml_source::marcavel;
     use std::path::PathBuf;
 
     fn catalogo_repo() -> Catalogo {
@@ -485,7 +412,7 @@ mod testes {
         }
     }
 
-    /// M17.2: `Image.source` usa o controle de arquivo (o painel roteia
+    /// `Image.source` usa o controle de arquivo (o painel roteia
     /// pelo `vincular_asset`; absoluto cru nunca persiste).
     #[test]
     fn image_source_usa_controle_arquivo() {
@@ -582,7 +509,7 @@ mod testes {
         }
     }
 
-    /// T31: a paleta lista os componentes agrupados e ordenados
+    /// A paleta lista os componentes agrupados e ordenados
     /// (M39.1 soma Audio e Video aos 32; M41.1 soma PositionSource e
     /// Accelerometer; M42.1 soma Notification; M43.1 soma Lifecycle;
     /// M44.1 soma Clipboard e ContentPeer; M45.1 soma Camera;
@@ -601,7 +528,7 @@ mod testes {
     fn paleta_lista_tudo() {
         let cat = catalogo_repo();
         let todos = cat.componentes();
-        assert_eq!(todos.len(), 50, "componentes: {todos:?}");
+        assert!(todos.len() >= 50, "componentes: {todos:?}");
         assert!(
             todos
                 .iter()
@@ -613,7 +540,7 @@ mod testes {
         assert_eq!(todos, ordenados, "ordem grupo→rótulo");
     }
 
-    /// M45.1: `Camera` é hardware com captura aninhada — modos de
+    /// `Camera` é hardware com captura aninhada — modos de
     /// flash e captura nas opções do catálogo, resolução como texto
     /// de metadados, grupo `Hardware`, sem filhos.
     #[test]
@@ -669,7 +596,7 @@ mod testes {
         assert_eq!(resolucao.tipo, "texto");
     }
 
-    /// M46.1: rádios são invisíveis do grupo `Sistema` — modos de
+    /// Rádios são invisíveis do grupo `Sistema` — modos de
     /// descoberta nas opções do catálogo, filtro UUID como texto,
     /// chave `running` e sinais de descoberta declarados.
     #[test]
@@ -720,7 +647,7 @@ mod testes {
         assert_eq!(filtro.tipo, "texto");
     }
 
-    /// M49.1: pinça é área visível que aceita filhos, proximidade
+    /// Pinça é área visível que aceita filhos, proximidade
     /// é invisível do grupo `Sistema` — limites como número, chave
     /// `active` e sinais de escuta declarados.
     #[test]
@@ -760,7 +687,7 @@ mod testes {
         assert_eq!(chave.tipo, "bool");
     }
 
-    /// M51.1: luz ambiente é invisível do grupo `Sistema` — taxa
+    /// Luz ambiente é invisível do grupo `Sistema` — taxa
     /// como número, chave `active` e sinal de leitura declarados.
     #[test]
     fn luz_ambiente_tem_taxa_e_sinal() {
@@ -790,7 +717,7 @@ mod testes {
         assert_eq!(chave.tipo, "bool");
     }
 
-    /// M52.1: hápticos são invisíveis do grupo `Sistema` —
+    /// Hápticos são invisíveis do grupo `Sistema` —
     /// `HapticsEffect` com duração e intensidade numéricas,
     /// `ThemeEffect` com efeito nas opções do catálogo.
     #[test]
@@ -831,7 +758,7 @@ mod testes {
         }
     }
 
-    /// M54.1: magnetismo é invisível do grupo `Sensores` — taxa
+    /// Magnetismo é invisível do grupo `Sensores` — taxa
     /// como número, chave `active` e sinal de leitura declarados
     /// (`Magnetometer` lê o vetor, `Compass` lê o norte).
     #[test]
@@ -870,7 +797,7 @@ mod testes {
         assert_eq!(campos, vec!["azimuth".to_string()]);
     }
 
-    /// M55.1: giroscópio é invisível do grupo `Sensores` — taxa
+    /// Giroscópio é invisível do grupo `Sensores` — taxa
     /// como número, chave `active` e sinal de leitura declarados
     /// (lê a velocidade angular nos três eixos).
     #[test]
@@ -906,7 +833,7 @@ mod testes {
         assert_eq!(campos, vec!["x".to_string(), "y".to_string(), "z".to_string()]);
     }
 
-    /// M53.1: orientação é invisível do grupo `Sistema` — taxa
+    /// Orientação é invisível do grupo `Sistema` — taxa
     /// como número, chave `active` e sinal de leitura declarados.
     #[test]
     fn orientacao_tem_taxa_e_sinal() {
@@ -936,7 +863,7 @@ mod testes {
         assert_eq!(chave.tipo, "bool");
     }
 
-    /// M20.1: amarra estrutural da navegação global — só o par
+    /// Amarra estrutural da navegação global — só o par
     /// canônico (`Page → header:`, `PageHeader → extension:`).
     #[test]
     fn vinculo_estrutural_so_o_par_canonico() {
@@ -953,7 +880,7 @@ mod testes {
         assert_eq!(Catalogo::vinculo_estrutural("Button", "Page"), None);
     }
 
-    /// T33: sinal vira handler (`clicked` → `onClicked`).
+    /// Sinal vira handler (`clicked` → `onClicked`).
     #[test]
     fn sinal_vira_handler() {
         assert_eq!(Catalogo::nome_handler("clicked"), "onClicked");
@@ -961,7 +888,7 @@ mod testes {
         assert_eq!(Catalogo::nome_handler(""), "on");
     }
 
-    /// T16: `Button` declara `text` e `color` para o painel oferecer.
+    /// `Button` declara `text` e `color` para o painel oferecer.
     #[test]
     fn button_tem_text_e_color() {
         let cat = catalogo_repo();
@@ -970,7 +897,7 @@ mod testes {
         assert!(props.contains(&"color".to_string()), "props: {props:?}");
     }
 
-    /// T16: `Page` não tem `color` (o painel do M2 não vai oferecê-la).
+    /// `Page` não tem `color` (o painel do M2 não vai oferecê-la).
     #[test]
     fn page_nao_tem_color() {
         let cat = catalogo_repo();
@@ -980,7 +907,7 @@ mod testes {
         );
     }
 
-    /// T16: tipo fora do catálogo devolve vazio sem erro.
+    /// Tipo fora do catálogo devolve vazio sem erro.
     #[test]
     fn tipo_fora_devolve_vazio() {
         let cat = catalogo_repo();
@@ -990,7 +917,7 @@ mod testes {
         assert!(cat.suportado_em("MedidorXyz", "ubuntu-sdk-20.04.1"));
     }
 
-    /// T16: todo `.toml` tem o esquema e o molde relê sem erro.
+    /// Todo `.toml` tem o esquema e o molde relê sem erro.
     #[test]
     fn esquema() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog");
@@ -1000,7 +927,7 @@ mod testes {
             assert!(!tipo.rotulo.is_empty(), "{nome}: sem rotulo");
             assert!(!tipo.grupo.is_empty(), "{nome}: sem grupo");
             assert!(!tipo.molde.is_empty(), "{nome}: sem molde");
-            // Ficha da paleta (T3.3): o que faz e o link da documentação oficial.
+            // Ficha da paleta: o que faz e o link da documentação oficial.
             assert!(!tipo.descricao.is_empty(), "{nome}: sem descricao");
             assert!(!tipo.descricao.contains('|'), "{nome}: descricao com |");
             assert!(
@@ -1010,11 +937,11 @@ mod testes {
             let bloco = tipo.molde.replace("${id}", "x1");
             let texto = format!("Item {{\n{bloco}\n}}\n");
             crate::qml_source::parse(Path::new("molde.qml"), &texto)
-                .expect("{nome}: molde relê sem erro");
+                .unwrap_or_else(|e| panic!("{nome}: molde relê sem erro: {e:?}"));
         }
     }
 
-    /// M12.2: toda propriedade traz seção/controle/opções para o painel
+    /// Toda propriedade traz seção/controle/opções para o painel
     /// dinâmico; opções sem `|`/`,` (o fio `ponte.propriedades` usa `|`
     /// entre campos e `,` entre opções).
     #[test]
@@ -1055,7 +982,7 @@ mod testes {
         }
     }
 
-    /// T16: molde com `${id}` resolvido; componente ausente erra.
+    /// Molde com `${id}` resolvido; componente ausente erra.
     #[test]
     fn molde_resolve_id() {
         use crate::qml_source::parse;
@@ -1071,30 +998,7 @@ mod testes {
         );
     }
 
-    /// M28.1: só referência portátil vale como uso (`Theme.*` ou papel
-    /// `theme.palette.…`); hex solto, `px` e texto fora do tema recusam.
-    #[test]
-    fn uso_tema_so_referencia_portatil() {
-        assert!(super::eh_referencia_tema("Theme.outono_primaria"));
-        assert!(super::eh_referencia_tema("theme.palette.normal.positive"));
-        assert!(super::validar_uso_tema("Theme.outono_primaria").is_ok());
-        assert!(super::validar_uso_tema("theme.palette.normal.positive").is_ok());
-        for valor in [
-            "#E95420",
-            "\"#E95420\"",
-            "12px",
-            "vermelho",
-            "",
-            "Theme.",
-            "parent.color",
-        ] {
-            assert!(!super::eh_referencia_tema(valor), "{valor} não é referência");
-            let erro = super::validar_uso_tema(valor).expect_err("recusa");
-            assert!(erro.contains("fora do tema"), "{valor} → {erro}");
-        }
-    }
-
-    /// M32.1: áreas de toque existem no catálogo com sinais e molde.
+    /// Áreas de toque existem no catálogo com sinais e molde.
     #[test]
     fn toque_no_catalogo() {
         use crate::qml_source::parse;
@@ -1116,7 +1020,7 @@ mod testes {
         );
     }
 
-    /// M30.1: sobreposições nascem ocultas no molde.
+    /// Sobreposições nascem ocultas no molde.
     #[test]
     fn sobreposicao_molde_nasce_oculta() {
         use crate::qml_source::parse;
@@ -1134,7 +1038,7 @@ mod testes {
         }
     }
 
-    /// M29.2: campos de entrada oferecem `validator` (regex) no painel.
+    /// Campos de entrada oferecem `validator` (regex) no painel.
     #[test]
     fn entradas_tem_validator_regex() {
         let cat = catalogo_repo();

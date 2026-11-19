@@ -170,8 +170,7 @@ pub fn imagem(comando: Imagem) -> anyhow::Result<()> {
     match comando {
         Imagem::List => {
             let prontas = disp::imagens_em(&imgs);
-            for canal in ["noble", "focal"] {
-                let versao = if canal == "noble" { "24.04" } else { "20.04" };
+            for ustudio_core::versoes_ut::VersaoUt { canal, curta: versao, .. } in ustudio_core::versoes_ut::VERSOES {
                 match prontas.iter().find(|(c, _)| c == canal) {
                     Some((_, bytes)) => diz!("{canal} ({versao}): pronta ({:.1} GB)", *bytes as f64 / 1_073_741_824.0),
                     None => diz!("{canal} ({versao}): não baixada"),
@@ -206,7 +205,7 @@ pub fn imagem(comando: Imagem) -> anyhow::Result<()> {
         }
         Imagem::Authorize { canal } => {
             let (base, imgs) = pastas()?;
-            let publica = acesso::garantir_chave().map_err(anyhow::Error::msg)?;
+            let publica = ustudio_core::chave_ssh::garantir_chave().map_err(anyhow::Error::msg)?;
             let g = acesso::autorizar_imagem_em(&base, &imgs, &canal, &publica).map_err(anyhow::Error::msg)?;
             diz!("ok: {}", g.detalhe);
             Ok(())
@@ -308,7 +307,7 @@ pub fn dispositivo(comando: Dispositivo) -> anyhow::Result<()> {
                 diz!("nenhum dispositivo (crie um: ustudio device create <nome>)");
             }
             for d in todos {
-                let estado = disp::estado_em(&base, &d.nome).map_or_else(|e| format!("erro: {e}"), |(e, _)| estado_nome(e).to_string());
+                let estado = disp::estado_em(&base, &imgs, &d.nome).map_or_else(|e| format!("erro: {e}"), |(e, _)| estado_nome(e).to_string());
                 diz!("{}  {}  {}  {} MB  {} CPUs  ssh {}  {estado}", d.nome, d.perfil, d.canal, d.ram_mb, d.cpus, d.ssh);
             }
         }
@@ -331,7 +330,7 @@ pub fn dispositivo(comando: Dispositivo) -> anyhow::Result<()> {
             diz!("{nome}: {}", estado_nome(estado));
         }
         Dispositivo::Status { nome } => {
-            let (estado, detalhe) = disp::estado_em(&base, &nome).map_err(erro)?;
+            let (estado, detalhe) = disp::estado_em(&base, &imgs, &nome).map_err(erro)?;
             diz!("{nome}: {} ({detalhe})", estado_nome(estado));
         }
         Dispositivo::Reset { nome } => {

@@ -1,4 +1,4 @@
-//! Cópia instrumentada para o canvas (T8): cada objeto ganha um
+//! Cópia instrumentada para o canvas: cada objeto ganha um
 //! `objectName: "us:<arquivo>#<n>"` como primeira declaração do corpo,
 //! com `n` = o índice do objeto em pré-ordem ([`QmlDocument::objects`]).
 //!
@@ -25,7 +25,7 @@
 //! mostra o local da declaração, não a instância); itens sobrepostos
 //! resolvem pelo primeiro filho que contém o ponto, sem garantia de `z`.
 
-use crate::qml_source::document::{Error, QmlDocument};
+use crate::qml_source::document::{Error, QmlDocument, QmlObject};
 
 /// Um objeto instrumentado: a entrada do mapa chave → rótulo.
 #[derive(Debug, PartialEq)]
@@ -62,14 +62,31 @@ pub fn rotulo(item: &ItemInstrumentado) -> String {
     format!("{} · {} · {}:{}", quem, item.tipo, item.arquivo, item.linha)
 }
 
-/// Instrumenta o documento: injeta o `objectName` e devolve texto + mapa.
+/// Diz se o objeto ganha `objectName` (e entra no mapa): tipo com
+/// maiúscula (não é propriedade agrupada como `anchors`), não é
+/// `Component` (o QML só aceita `id` nele) nem `StyleHints`/`ThemeSettings`
+/// (estilo e tema do pai: configuração, não peça) e
+/// ainda não tem `objectName`.
 ///
-/// # Erros
-///
-/// Devolve [`Error::TrechoInvalido`] se a abertura do corpo não for achada
-/// (não acontece com documento lido pelo `parse`: o `{` sempre segue o tipo).
-pub fn instrumentar(doc: &QmlDocument, arquivo: &str) -> Result<Instrumentado, Error> {
-    instrumentar_com_dica(doc, arquivo, None)
+/// O canvas usa a mesma regra para contar irmãos (QML enxerga só os
+/// marcados; o índice marcado vira índice real aqui no `stage` da T10).
+#[must_use]
+pub fn marcavel(objeto: &QmlObject) -> bool {
+    let eh_objeto = objeto
+        .type_name
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_uppercase());
+    let proibido = matches!(objeto.type_name.as_str(), "Component" | "StyleHints" | "ThemeSettings");
+    let ja_tem = objeto.props.iter().any(|p| p.name == "objectName");
+    eh_objeto && !proibido && !ja_tem
+}
+
+/// A chave de um objeto (`us:Pagina.qml#3`): vai no `objectName` do código instrumentado e é como a
+/// seleção, os destaques e o Verificador falam do mesmo objeto.
+#[must_use]
+pub fn chave_do_objeto(arquivo: &str, indice: usize) -> String {
+    format!("us:{arquivo}#{indice}")
 }
 
 /// Contêineres que, vazios, têm tamanho 0 × 0 e não dão onde soltar.
@@ -91,7 +108,7 @@ pub fn instrumentar_com_dica(
     let mut insercoes: Vec<(usize, String)> = Vec::new();
     let mut itens = Vec::new();
     for (n, objeto) in doc.objects.iter().enumerate() {
-        if !crate::catalog::marcavel(objeto) {
+        if !marcavel(objeto) {
             continue;
         }
         let apos_tipo = doc
@@ -101,13 +118,10 @@ pub fn instrumentar_com_dica(
         let abre = abertura_corpo(apos_tipo)
             .map(|i| objeto.span.start + i + 1)
             .ok_or(Error::TrechoInvalido)?;
-        let unidade = if objeto.indent.contains('\t') {
-            "\t"
-        } else {
-            "    "
-        };
+        let unidade = super::parse::unidade_recuo(&objeto.indent);
+        let chave = chave_do_objeto(arquivo, n);
         let mut pedaco = format!(
-            "\n{}{unidade}objectName: \"us:{arquivo}#{n}\";",
+            "\n{}{unidade}objectName: \"{chave}\";",
             objeto.indent
         );
         let tem_tamanho = objeto.props.iter().any(|p| matches!(p.name.as_str(), "width" | "height" | "anchors.fill"));
@@ -128,7 +142,7 @@ pub fn instrumentar_com_dica(
         }
         insercoes.push((abre, pedaco));
         itens.push(ItemInstrumentado {
-            chave: format!("us:{arquivo}#{n}"),
+            chave,
             id: objeto.id.clone(),
             tipo: objeto.type_name.clone(),
             arquivo: arquivo.to_string(),
@@ -203,7 +217,7 @@ mod tests {
     fn golden(caso_nome: &str, arquivo: &str, itens_esperados: usize) -> Instrumentado {
         let (caminho, antes, depois_esperado) = caso(caso_nome);
         let doc = parse(&caminho, &antes).expect("antes.qml parseia");
-        let inst = instrumentar(&doc, arquivo).expect("instrumenta");
+        let inst = instrumentar_com_dica(&doc, arquivo, None).expect("instrumenta");
         assert_eq!(
             inst.texto, depois_esperado,
             "{caso_nome}: depois byte a byte"
@@ -323,7 +337,7 @@ mod tests {
         assert!(com.texto.contains("text: \"solte aqui\""), "{}", com.texto);
         assert_eq!(com.itens.len(), 6, "a caixa não entra no mapa");
         parse(std::path::Path::new("a.qml"), &com.texto).expect("a cópia relê sem erro");
-        let sem = instrumentar(&doc, "a.qml").expect("instrumenta");
+        let sem = instrumentar_com_dica(&doc, "a.qml", None).expect("instrumenta");
         assert!(!sem.texto.contains("us-vazio"), "sem dica, nada de caixa");
     }
 }

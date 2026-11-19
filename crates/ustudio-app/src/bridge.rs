@@ -1009,20 +1009,15 @@ impl ponte::Ponte {
         pasta: QString,
         modelo: QString,
     ) -> QString {
-        let framework = match String::from(&versao_ut).as_str() {
-            "24.04" => "ubuntu-touch-24.04-1.x",
-            "20.04" => "ubuntu-sdk-20.04.1",
-            outra => {
-                return QString::from(&format!("erro: versão do UT desconhecida: {outra}"));
-            }
+        let versao_ut = String::from(&versao_ut);
+        let Some(versao) = ustudio_core::versoes_ut::da_curta(&versao_ut) else {
+            return QString::from(&format!("erro: versão do UT desconhecida: {versao_ut}"));
         };
-        let mut pasta = String::from(&pasta);
-        if let Some(dentro) = pasta.strip_prefix("~/") {
-            let Some(home) = std::env::var_os("HOME") else {
-                return QString::from("erro: sem HOME para expandir ~/");
-            };
-            pasta = format!("{}/{dentro}", std::path::Path::new(&home).display());
-        }
+        let framework = versao.framework;
+        let pasta = match ustudio_core::sistema::expandir_til(&String::from(&pasta)) {
+            Ok(p) => p.to_string_lossy().into_owned(),
+            Err(e) => return QString::from(&format!("erro: {e}")),
+        };
         let params = crate::projeto::NovoProjeto {
             nome: String::from(&nome),
             app_id: String::from(&app_id),
@@ -2242,11 +2237,12 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             Ok(base) => base,
             Err(e) => return QString::from(&format!("erro: {e}")),
         };
+        let imgs = crate::dispositivos::imagens_da_config(&base);
         let linhas: Vec<String> = crate::dispositivos::listar_em(&base)
             .iter()
             .map(|d| {
                 let nome = crate::dispositivos::nome_aparelho(&d.perfil).unwrap_or(d.perfil.as_str());
-                match crate::dispositivos::estado_em(&base, &d.nome) {
+                match crate::dispositivos::estado_em(&base, &imgs, &d.nome) {
                     Ok((estado, detalhe)) => format!(
                         "{}|{nome}|{}|{}|{detalhe}",
                         d.nome,
@@ -2325,8 +2321,7 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             Ok(base) => base,
             Err(e) => return QString::from(&format!("erro: {e}")),
         };
-        let cfg = crate::configuracao::carregar().unwrap_or_default();
-        let imgs = crate::dispositivos::dir_imagens(&base, &cfg.pasta_imagens);
+        let imgs = crate::dispositivos::imagens_da_config(&base);
         let canal = String::from(&canal);
         let url = match crate::dispositivos::url_imagem(&canal) {
             Ok(url) => url,
@@ -2426,8 +2421,7 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             Ok(base) => base,
             Err(e) => return QString::from(&format!("erro: {e}")),
         };
-        let cfg = crate::configuracao::carregar().unwrap_or_default();
-        let imgs = crate::dispositivos::dir_imagens(&base, &cfg.pasta_imagens);
+        let imgs = crate::dispositivos::imagens_da_config(&base);
         let canal = String::from(&canal);
         let r = match String::from(&acao).as_str() {
             "listar" => Ok(crate::dispositivos::imagens_em(&imgs)
@@ -2488,8 +2482,7 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             Ok(base) => base,
             Err(e) => return QString::from(&format!("erro: {e}")),
         };
-        let cfg = crate::configuracao::carregar().unwrap_or_default();
-        let imgs = crate::dispositivos::dir_imagens(&base, &cfg.pasta_imagens);
+        let imgs = crate::dispositivos::imagens_da_config(&base);
         QString::from(&crate::dispositivos::estado_descarga(
             &imgs,
             &String::from(&canal),
@@ -2522,7 +2515,7 @@ impl crate::ponte_disp::ponte_disp::PonteDispositivos {
             Ok(base) => base,
             Err(e) => return QString::from(&format!("erro: {e}")),
         };
-        match crate::dispositivos::estado_em(&base, &String::from(&nome)) {
+        match crate::dispositivos::estado_em(&base, &crate::dispositivos::imagens_da_config(&base), &String::from(&nome)) {
             Ok((estado, detalhe)) => QString::from(&format!(
                 "{}|{detalhe}",
                 crate::dispositivos::estado_nome(estado)

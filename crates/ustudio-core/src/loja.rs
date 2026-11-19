@@ -1,4 +1,4 @@
-//! Verificador da loja (M8.5): regras de empacotamento da OpenStore.
+//! Verificador da loja: regras de empacotamento da OpenStore.
 //!
 //! Valida o projeto clickable na pasta (`manifest.json`, apparmor, desktop
 //! e ícone) antes da publicação: app-id no formato reverso `nome.autor`,
@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 /// Aviso do Verificador da loja sobre o projeto.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AvisoLoja {
-    /// Caminho relativo à raiz do projeto (`manifest.json`).
     pub arquivo: String,
     /// Linha 1-based do trecho (1 quando a chave nem existe).
     pub linha: u32,
@@ -83,7 +82,6 @@ pub fn nome_valido(nome: &str) -> bool {
     tem_ponto && nome.contains('.')
 }
 
-/// Linha 1-based da chave `"chave"` no texto (1 quando ausente).
 fn linha_de(texto: &str, chave: &str) -> u32 {
     let alvo = format!("\"{chave}\"");
     for (i, linha) in texto.lines().enumerate() {
@@ -94,7 +92,6 @@ fn linha_de(texto: &str, chave: &str) -> u32 {
     1
 }
 
-/// Caminho relativo à raiz (`manifest.json`, com `/`).
 fn relativo(raiz: &Path, caminho: &Path) -> String {
     caminho
         .strip_prefix(raiz)
@@ -103,21 +100,10 @@ fn relativo(raiz: &Path, caminho: &Path) -> String {
         .replace('\\', "/")
 }
 
-/// Garante o `PathBuf` da raiz (aceita `~` como o Abrir…).
 fn normalizar(raiz: &Path) -> PathBuf {
-    let texto = raiz.to_string_lossy();
-    if texto == "~" {
-        let casa = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-        return PathBuf::from(casa);
-    }
-    if let Some(resto) = texto.strip_prefix("~/") {
-        let casa = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-        return PathBuf::from(casa).join(resto);
-    }
-    raiz.to_path_buf()
+    crate::sistema::expandir_til(&raiz.to_string_lossy()).unwrap_or_else(|_| raiz.to_path_buf())
 }
 
-/// Regra `loja-nome`: app-id no reverso `nome.autor`.
 fn avisa_nome(valor: &serde_json::Value, texto: &str, avisos: &mut Vec<AvisoLoja>) {
     match valor.get("name").and_then(|v| v.as_str()) {
         Some(nome) if nome_valido(nome) => {}
@@ -140,7 +126,6 @@ fn avisa_nome(valor: &serde_json::Value, texto: &str, avisos: &mut Vec<AvisoLoja
     }
 }
 
-/// Regra `loja-metadados`: chaves obrigatórias com exemplo.
 fn avisa_metadados(valor: &serde_json::Value, texto: &str, avisos: &mut Vec<AvisoLoja>) {
     const CHAVES: &[(&str, &str)] = &[
         ("title", "Amostra"),
@@ -474,7 +459,7 @@ mod tests {
         confere("completo");
     }
 
-    /// M11.2: o app de exemplo passa com zero avisos (trava explícita do
+    /// O app de exemplo passa com zero avisos (trava explícita do
     /// manifesto de publicação: ninguém "conserta" o golden aceitando aviso).
     #[test]
     fn exemplo_publicavel_sem_avisos() {
