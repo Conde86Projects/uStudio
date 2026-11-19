@@ -12228,10 +12228,11 @@ fn cor_de_fundo_do_campo_de_texto() {
     assert!(t.contains("StyleHints {") && t.contains("backgroundColor: theme.palette.normal.positive"), "{t}");
     assert!(!t.contains("StyleHints.backgroundColor"), "{t}");
     assert_eq!(linha(&estado), ("papel".into(), "theme.palette.normal.positive".into()));
-    super::definir_em(&mut estado, &chave, "StyleHints.backgroundColor", "\"#ffcc00\"").expect("troca");
+    // Papel do tema (não literal): troca dentro do mesmo StyleHints, sem mexer na cor do texto.
+    super::definir_em(&mut estado, &chave, "StyleHints.backgroundColor", "theme.palette.normal.negative").expect("troca");
     let t = std::fs::read_to_string(&arq).unwrap();
     assert_eq!(t.matches("StyleHints {").count(), 1, "{t}");
-    assert!(t.contains("backgroundColor: \"#ffcc00\""), "{t}");
+    assert!(t.contains("backgroundColor: theme.palette.normal.negative"), "{t}");
     super::remover_em(&mut estado, &chave, "StyleHints.backgroundColor").expect("volta");
     assert_eq!(std::fs::read_to_string(&arq).unwrap(), antes);
 }
@@ -12469,6 +12470,42 @@ fn cor_do_texto_pinta_a_ajuda() {
     super::definir_em(&mut estado, &chave, "color", "\"#000000\"").expect("preto de novo");
     let t = std::fs::read_to_string(&arq).unwrap();
     assert!(t.contains("normal.baseText: \"#888888\""), "{t}");
+}
+
+/// Fundo novo no Campo/Área de texto: o texto nunca some. No tema escuro o
+/// texto padrão é branco, então um fundo branco o escondia (senha, e-mail…).
+#[test]
+fn fundo_do_campo_nunca_esconde_o_texto() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("fundo-legivel"));
+    let chave = estado.todos.iter().find(|i| i.id.as_deref() == Some("emailField")).unwrap().chave.clone();
+    let arq = estado.origem.join("pages/LoginPage.qml");
+    const FUNDO: &str = "StyleHints.backgroundColor";
+    // Sem cor de texto: fundo branco grava texto preto.
+    super::definir_em(&mut estado, &chave, FUNDO, "\"#ffffff\"").expect("fundo branco");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(t.contains("color: \"#000000\""), "texto preto sobre branco: {t}");
+    // Fundo escuro com o texto preto agora ilegível: vira branco.
+    super::definir_em(&mut estado, &chave, FUNDO, "\"#101010\"").expect("fundo escuro");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(t.contains("color: \"#ffffff\""), "texto branco sobre escuro: {t}");
+    // Cor que já contrasta não é mexida.
+    super::definir_em(&mut estado, &chave, "color", "\"#ffcc00\"").expect("amarelo");
+    super::definir_em(&mut estado, &chave, FUNDO, "\"#202020\"").expect("fundo escuro 2");
+    let t = std::fs::read_to_string(&arq).unwrap();
+    assert!(t.contains("color: \"#ffcc00\""), "{t}");
+}
+
+#[test]
+fn contraste_do_texto_sobre_o_fundo() {
+    assert_eq!(super::cor_que_legibiliza("\"#ffffff\"", None), Some("#000000"));
+    assert_eq!(super::cor_que_legibiliza("\"#000000\"", None), Some("#ffffff"));
+    assert_eq!(super::cor_que_legibiliza("\"#ffffff\"", Some("\"#ffffff\"")), Some("#000000"));
+    assert_eq!(super::cor_que_legibiliza("\"#ffffff\"", Some("\"#222222\"")), None);
+    // Fundo ou texto que não são literais (ou têm alfa) ficam como estão.
+    assert_eq!(super::cor_que_legibiliza("theme.palette.normal.background", None), None);
+    assert_eq!(super::cor_que_legibiliza("\"#ffffff80\"", None), None);
+    assert_eq!(super::cor_que_legibiliza("\"#ffffff\"", Some("theme.palette.normal.baseText")), None);
 }
 
 /// Erro de leitura do tema nunca vira nome de tema: vira ausente (`""`),

@@ -2211,12 +2211,55 @@ pub fn definir_em(
     if ajuda_segue {
         gravar_tema_em(estado, chave, COR_AJUDA, Some(texto))?;
     }
+    // Fundo novo num Campo/Área de texto: o texto nunca some. Sem cor de texto
+    // (o tema escuro pinta de branco) ou com uma ilegível sobre o fundo, grava
+    // preto ou branco, o que contrastar mais. Só vale para fundo literal.
+    if nome == "StyleHints.backgroundColor" && matches!(tipo_objeto.as_str(), "TextField" | "TextArea") {
+        let atual = doc.objeto(obj).props.iter().find(|p| p.name == "color").map(|p| p.text.trim().to_string());
+        if let Some(nova) = cor_que_legibiliza(texto, atual.as_deref()) {
+            definir_em(estado, chave, "color", &format!("\"{nova}\""))?;
+        }
+    }
     let rotulo = estado
         .mapa
         .get(chave)
         .cloned()
         .ok_or("definido sumiu do mapa")?;
     Ok((chave.to_string(), rotulo))
+}
+
+/// Luminância relativa (WCAG) de `#RRGGBB`, com ou sem aspas; `None` se não
+/// for literal. shortcut: `#RRGGBBAA` ignorado (não se sabe sobre o que o
+/// fundo transparente é pintado), tratar quando houver fundo com alfa.
+fn luminancia_hex(texto: &str) -> Option<f64> {
+    let limpo = sem_aspas(texto);
+    let corpo = limpo.trim().strip_prefix('#')?;
+    if corpo.len() != 6 || !corpo.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let canal = |i: usize| {
+        let v = f64::from(u8::from_str_radix(&corpo[i..i + 2], 16).ok()?) / 255.0;
+        Some(if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) })
+    };
+    Some(0.2126 * canal(0)? + 0.7152 * canal(2)? + 0.0722 * canal(4)?)
+}
+
+fn contraste(a: f64, b: f64) -> f64 {
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// Cor de texto a gravar para o texto continuar legível sobre `fundo`
+/// (`"#000000"` ou `"#ffffff"`), ou `None` quando não é preciso mexer: o
+/// fundo não é literal, ou a cor atual já contrasta (≥ 3:1) ou é uma
+/// expressão (não dá para saber o valor).
+fn cor_que_legibiliza(fundo: &str, atual: Option<&str>) -> Option<&'static str> {
+    let lum_fundo = luminancia_hex(fundo)?;
+    if let Some(atual) = atual {
+        if luminancia_hex(atual).is_none_or(|lum| contraste(lum_fundo, lum) >= 3.0) {
+            return None;
+        }
+    }
+    Some(if contraste(lum_fundo, 0.0) >= contraste(lum_fundo, 1.0) { "#000000" } else { "#ffffff" })
 }
 
 /// Define pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
