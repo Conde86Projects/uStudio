@@ -191,10 +191,11 @@ pub fn nova_pagina_ligada_em(estado: &mut EstadoCanvas, chave: &str, sinal: &str
     ligado.map(|_| arquivo)
 }
 
-/// Cria um Diálogo ou uma Folha inferior (`Dialog` | `BottomEdge`) na raiz da
-/// página do botão e liga o botão a ele (`dialog1.open()` ou
-/// `bottomedge1.commit()`). Devolve o `id` do objeto novo. Se ligar falha, o
-/// objeto inserido é desfeito.
+/// Cria um Diálogo, um Alerta ou uma Folha inferior (`Dialog` | `Alert` |
+/// `BottomEdge`) na raiz da página do botão e liga o botão a ele
+/// (`dialog1.open()` ou `bottomedge1.commit()`). Devolve o `id` do objeto novo.
+/// O Alerta é um `Dialog` já com mensagem e um botão OK que o fecha. Se algo
+/// falha, o que foi inserido é desfeito.
 pub fn novo_overlay_ligado_em(
     estado: &mut EstadoCanvas,
     chave: &str,
@@ -202,31 +203,68 @@ pub fn novo_overlay_ligado_em(
     tipo: &str,
 ) -> Result<String, String> {
     travado(estado)?;
-    if !matches!(tipo, "Dialog" | "BottomEdge") {
-        return Err(format!("tipo desconhecido (Dialog|BottomEdge): {tipo}"));
+    if !matches!(tipo, "Dialog" | "Alert" | "BottomEdge") {
+        return Err(format!("tipo desconhecido (Dialog|Alert|BottomEdge): {tipo}"));
     }
+    let tipo_qml = if tipo == "BottomEdge" { "BottomEdge" } else { "Dialog" };
     // A raiz da página é sempre o objeto 0 do mesmo arquivo (`us:Arq.qml#0`).
     let raiz = chave
         .rsplit_once('#')
         .map(|(arquivo, _)| format!("{arquivo}#0"))
         .ok_or_else(|| "chave inválida".to_string())?;
-    let (nova, _) = inserir_em(estado, &raiz, usize::MAX, tipo)?;
+    let (nova, _) = inserir_em(estado, &raiz, usize::MAX, tipo_qml)?;
     let id = estado
         .alvos
         .get(&nova)
         .and_then(|a| a.id.clone())
         .ok_or_else(|| "peça nova sem id".to_string())?;
-    let ligado = if tipo == "Dialog" {
-        dialogo_acao_em(estado, chave, sinal, &id, "open").map(|_| ())
+    let mut passos = 1;
+    let pronto = if tipo == "Alert" {
+        completar_alerta(estado, chave, &id).map(|()| passos += 1)
     } else {
-        completar_handler(estado, chave, sinal, format!("{id}.commit()")).map(|_| ())
+        Ok(())
     };
+    let ligado = pronto.and_then(|()| {
+        if tipo_qml == "Dialog" {
+            dialogo_acao_em(estado, chave, sinal, &id, "open").map(|_| ())
+        } else {
+            completar_handler(estado, chave, sinal, format!("{id}.commit()")).map(|_| ())
+        }
+    });
     if let Err(e) = ligado {
-        let _ = estado.sessao.desfazer();
+        for _ in 0..passos {
+            let _ = estado.sessao.desfazer();
+        }
         reestagiar(estado)?;
         return Err(e);
     }
     Ok(id)
+}
+
+/// Põe no `Dialog` recém-criado a mensagem e um botão OK que o fecha: o
+/// Alerta. Um passo só (grava o arquivo inteiro).
+fn completar_alerta(estado: &mut EstadoCanvas, chave: &str, id: &str) -> Result<(), String> {
+    let (alvo, doc, _) = alvo_por_chave(estado, chave)?;
+    let dialogo = doc.por_id(id).ok_or_else(|| format!("diálogo ausente: {id}"))?;
+    let o = doc.objeto(dialogo);
+    let recuo = o.indent.clone();
+    let p = passo_de(&recuo);
+    // O `}` que fecha o bloco abre a última linha: os filhos entram antes dela.
+    let fim = o.span.end - 1;
+    let inicio_chave = fim - recuo.len();
+    if doc.text.get(inicio_chave..fim) != Some(recuo.as_str()) || !doc.text[..inicio_chave].ends_with('\n') {
+        return Err("diálogo escrito à mão: edite no código".to_string());
+    }
+    let ok = format!("{id}Ok");
+    if doc.por_id(&ok).is_some() {
+        return Err(format!("já existe um objeto com id {ok}"));
+    }
+    let bloco = format!(
+        "{recuo}{p}text: i18n.tr(\"Mensagem\")\n{recuo}{p}Button {{\n{recuo}{p}{p}id: {ok}\n{recuo}{p}{p}text: i18n.tr(\"OK\")\n{recuo}{p}{p}onClicked: {id}.close()\n{recuo}{p}}}\n"
+    );
+    let mut novo = doc.text.clone();
+    novo.insert_str(inicio_chave, &bloco);
+    registrar(estado, &alvo.caminho, &novo)
 }
 
 /// Liga pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).

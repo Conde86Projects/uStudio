@@ -3919,6 +3919,37 @@ fn novo_overlay_ligado_cria_dialogo_e_folha_e_o_botao_abre() {
     assert_eq!(std::fs::read_to_string(&arq).expect("lê3"), antes, "byte a byte");
 }
 
+/// O Alerta é um Diálogo já pronto: mensagem e um botão OK que o fecha; o botão
+/// de origem o abre. O chip do mapa leva a chave do diálogo (para selecionar) e
+/// o Desfazer devolve o arquivo byte a byte.
+#[test]
+fn novo_alerta_vem_com_mensagem_e_botao_ok_que_fecha() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_do_mapa("rotas-alerta");
+    let arq = origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).expect("lê");
+    let vazio = chave_de(&estado, "vazio");
+    let id = super::novo_overlay_ligado_em(&mut estado, &vazio, "clicked", "Alert").expect("alerta");
+    assert_eq!(id, "dialog1");
+    let texto = std::fs::read_to_string(&arq).expect("lê2");
+    assert!(texto.contains("Dialog {"), "{texto}");
+    assert!(texto.contains("text: i18n.tr(\"Mensagem\")"), "{texto}");
+    assert!(texto.contains("id: dialog1Ok"), "{texto}");
+    assert!(texto.contains("onClicked: dialog1.close()"), "o OK fecha: {texto}");
+    assert!(texto.contains("dialog1.open()"), "o botão abre: {texto}");
+    let mapa = super::mapa_em(&estado).expect("mapa");
+    let linha = mapa.lines().find(|l| l.starts_with("ovl|LoginPage.qml|dialog1|Dialog|")).expect("chip");
+    assert!(linha.contains("vazio · onClicked") && linha.contains("|us:LoginPage.qml#"), "{linha}");
+    // Dois alertas não repetem o id do OK.
+    let simples = chave_de(&estado, "simples");
+    assert_eq!(super::novo_overlay_ligado_em(&mut estado, &simples, "clicked", "Alert").expect("2º"), "dialog2");
+    assert!(std::fs::read_to_string(&arq).unwrap().contains("id: dialog2Ok"));
+    for _ in 0..6 {
+        super::desfazer_em(&mut estado).expect("desfaz");
+    }
+    assert_eq!(std::fs::read_to_string(&arq).expect("lê3"), antes, "byte a byte");
+}
+
 /// Renomear é tudo ou nada: se o passo final (o `rename` do arquivo) falha, as
 /// referências já reescritas voltam byte a byte, e texto que não parseia
 /// recusa antes de gravar qualquer arquivo.

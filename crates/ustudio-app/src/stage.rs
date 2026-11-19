@@ -3124,7 +3124,7 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
     }
     // Diálogos e folhas da página, com quem os abre (`dialog1.open()`).
     for (pagina, doc) in &paginas {
-        for obj in &doc.objects {
+        for (n, obj) in doc.objects.iter().enumerate() {
             let (Some(id), "Dialog" | "Popover" | "BottomEdge") = (obj.id.as_deref(), obj.type_name.as_str()) else {
                 continue;
             };
@@ -3136,7 +3136,7 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
                     o.handlers.iter().filter(|h| chama_overlay(&h.code, id)).map(move |h| format!("{dono} · {}", h.signal))
                 })
                 .collect();
-            linhas.push(format!("ovl|{pagina}|{id}|{}|{}", obj.type_name, quem.join(", ").replace('|', "/")));
+            linhas.push(format!("ovl|{pagina}|{id}|{}|{}|us:{pagina}#{n}", obj.type_name, quem.join(", ").replace('|', "/")));
         }
     }
     Ok(linhas.join("\n"))

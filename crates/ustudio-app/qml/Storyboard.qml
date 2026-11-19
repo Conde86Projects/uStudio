@@ -277,7 +277,8 @@ Item {
         }
         var id = r.slice(3);
         avisar(tipo === "Dialog" ? Idioma.tr("Diálogo %1 criado; o botão o abre.").arg(id)
-                                 : Idioma.tr("Folha inferior %1 criada; o botão a abre.").arg(id));
+             : tipo === "Alert" ? Idioma.tr("Alerta %1 criado; o botão o abre e o OK o fecha.").arg(id)
+                                : Idioma.tr("Folha inferior %1 criada; o botão a abre.").arg(id));
         if (visible) recarregar();
     }
 
@@ -360,7 +361,7 @@ Item {
                 als.push({ tipo: p[1], texto: p[2] });
             } else if (p[0] === "ovl") {
                 if (!(p[1] in ovs)) ovs[p[1]] = [];
-                ovs[p[1]].push({ id: p[2], tipo: p[3], quem: p[4] });
+                ovs[p[1]].push({ id: p[2], tipo: p[3], quem: p[4], chave: p[5] });
             } else if (p[0] === "var") {
                 if (!(p[1] in vs)) vs[p[1]] = [];
                 vs[p[1]].push({ nome: p[2], tipo: p[3], inicial: p[4] });
@@ -653,6 +654,14 @@ Item {
                                     color: estilo.texto
                                     font.pixelSize: estilo.tamanhoMiudo
                                 }
+                                // Seleciona o diálogo/folha no canvas (título, texto e botões no painel).
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        if (janela) janela.modo = "canvas";
+                                        camada.selecionar(modelData.chave);
+                                    }
+                                }
                             }
                         }
                     }
@@ -729,7 +738,7 @@ Item {
                 x: px
                 y: py
                 width: 190
-                height: 124
+                height: 155
                 radius: 6
                 color: estilo.cartao
                 border.color: estilo.acento
@@ -763,6 +772,21 @@ Item {
                             objectName: "dialogoAqui"
                             anchors.fill: parent
                             onClicked: mapa.novoOverlay("Dialog")
+                        }
+                    }
+                    Item {
+                        width: parent.width
+                        height: 31
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: 10
+                            text: Idioma.tr("Alerta aqui")
+                            color: estilo.texto
+                        }
+                        MouseArea {
+                            objectName: "alertaAqui"
+                            anchors.fill: parent
+                            onClicked: mapa.novoOverlay("Alert")
                         }
                     }
                     Item {
