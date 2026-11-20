@@ -342,6 +342,10 @@ pub mod ponte {
         #[qinvokable]
         fn criar_variavel(self: Pin<&mut Self>, pagina: QString, nome: QString, tipo: QString) -> QString;
 
+        /// Mapa editável: tira a declaração da variável (`"ok|nome"`); recusa se ainda é usada.
+        #[qinvokable]
+        fn remover_variavel(self: Pin<&mut Self>, pagina: QString, nome: QString) -> QString;
+
         /// Mapa editável: liga a peça à variável da página dela (`acao`:
         /// alternar, verdadeiro, falso, somar, subtrair, zerar, limpar, valor):
         /// `"ok|chave|rotulo"`.
@@ -1555,6 +1559,15 @@ impl ponte::Ponte {
     /// Mapa editável: cria a variável na raiz da página (`"ok|nome"`).
     pub fn criar_variavel(mut self: Pin<&mut Self>, pagina: QString, nome: QString, tipo: QString) -> QString {
         let r = crate::stage::criar_variavel(&String::from(&pagina), &String::from(&nome), &String::from(&tipo));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Mapa editável: tira a variável da página (`"ok|nome"`).
+    pub fn remover_variavel(mut self: Pin<&mut Self>, pagina: QString, nome: QString) -> QString {
+        let r = crate::stage::remover_variavel(&String::from(&pagina), &String::from(&nome));
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }

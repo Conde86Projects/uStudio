@@ -151,6 +151,31 @@ pub fn ligar_variavel_em(
     completar_handler(estado, chave, sinal, codigo)
 }
 
+/// Tira a declaração `property <tipo> <nome>` da raiz da página. Recusa se a
+/// página ainda usa o nome (o código ficaria quebrado): o aviso diz a linha.
+pub fn remover_variavel_em(estado: &mut EstadoCanvas, pagina: &str, nome: &str) -> Result<(), String> {
+    travado(estado)?;
+    let arquivo = normalizar_pagina(pagina)?;
+    let caminho = estado.origem.join("pages").join(&arquivo);
+    let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler {arquivo}: {e}"))?;
+    let palavras = |l: &str| l.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).map(str::to_string).collect::<Vec<_>>();
+    let decl = |l: &str| {
+        let t = palavras(l);
+        t.len() >= 3 && t[0] == "property" && TIPOS.contains(&t[1].as_str()) && t[2] == nome
+    };
+    let n_decl = texto.lines().position(decl).ok_or_else(|| format!("{nome} não é uma variável declarada em {arquivo}"))?;
+    if let Some((n, _)) = texto.lines().enumerate().find(|(n, l)| *n != n_decl && palavras(l).iter().any(|w| w == nome)) {
+        return Err(format!("{nome} ainda é usada em {arquivo}:{}: tire o uso antes", n + 1));
+    }
+    let novo: String = texto.split_inclusive('\n').enumerate().filter(|(n, _)| *n != n_decl).map(|(_, l)| l).collect();
+    registrar(estado, &caminho, &novo)
+}
+
+/// Tira a variável pelo `PRONTO` (`"ok|nome"` ou `"erro: …"`).
+pub fn remover_variavel(pagina: &str, nome: &str) -> String {
+    com_estado(|e| remover_variavel_em(e, pagina, nome).map(|()| nome.to_string()))
+}
+
 /// Cria a variável pelo `PRONTO` (`"ok|…"` ou `"erro: …"`).
 pub fn criar_variavel(pagina: &str, nome: &str, tipo: &str) -> String {
     com_estado(|e| criar_variavel_em(e, pagina, nome, tipo).map(|()| nome.to_string()))

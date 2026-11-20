@@ -13182,3 +13182,19 @@ fn catalogo_instalado_ao_lado_do_programa() {
     assert_eq!(super::catalogo_de(None, None), PathBuf::from(super::CATALOGO));
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn remover_variavel_tira_a_declaracao_recusa_se_em_uso_e_desfaz() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_de_variaveis("vars-remover");
+    let arq = origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).expect("lê");
+    super::criar_variavel_em(&mut estado, "LoginPage.qml", "teste_var", "bool").expect("cria");
+    super::remover_variavel_em(&mut estado, "LoginPage.qml", "teste_var").expect("remove");
+    assert_eq!(std::fs::read_to_string(&arq).expect("lê"), antes, "volta ao original");
+    assert!(super::remover_variavel_em(&mut estado, "LoginPage.qml", "teste_var").is_err(), "não existe mais");
+    super::criar_variavel_em(&mut estado, "LoginPage.qml", "teste_var", "bool").expect("cria");
+    super::remover_variavel_em(&mut estado, "LoginPage.qml", "teste_var").expect("remove");
+    super::desfazer_em(&mut estado).expect("desfaz");
+    assert!(std::fs::read_to_string(&arq).expect("lê").contains("property bool teste_var"), "desfazer devolve");
+}

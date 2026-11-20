@@ -1202,6 +1202,8 @@ Window {
                             camada: camada
                             lista: lista
                             janela: janela
+                            onPedirDesfazer: funcoes.desfazer()
+                            onPedirRefazer: funcoes.refazer()
                         }
                     }
 

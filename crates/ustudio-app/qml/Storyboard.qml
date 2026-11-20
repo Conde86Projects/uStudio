@@ -243,6 +243,21 @@ Item {
         if (visible) recarregar();
     }
 
+    // Tira a variável da página (o uStudio recusa se o código ainda a usa).
+    function removerVar(pagina, nome) {
+        var r = ponte.remover_variavel(pagina, nome);
+        if (r.indexOf("ok|") !== 0) {
+            avisar(Idioma.msg(r));
+            return;
+        }
+        avisar(Idioma.tr("Variável %1 tirada da página %2 (Desfazer volta).").arg(nome).arg(pagina));
+        if (visible) recarregar();
+    }
+
+    // Os botões Desfazer/Refazer da barra de cima, aqui ao alcance do Mapa.
+    signal pedirDesfazer()
+    signal pedirRefazer()
+
     function ligar(chave, pagina) {
         var r = ponte.ligar_pagina(chave, "clicked", pagina);
         if (r.indexOf("ok|") !== 0) {
@@ -409,6 +424,28 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: estilo.fundoCanvas
+    }
+
+    Row {
+        z: 50
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 8
+        spacing: 6
+        Rectangle {
+            objectName: "mapaDesfazer"
+            width: 84; height: 24; radius: 4
+            color: estilo.cartao; border.color: estilo.linha
+            Text { anchors.centerIn: parent; text: Idioma.tr("↶ Desfazer"); color: estilo.texto; font.pixelSize: estilo.tamanhoMiudo + 1 }
+            MouseArea { anchors.fill: parent; onClicked: mapa.pedirDesfazer() }
+        }
+        Rectangle {
+            objectName: "mapaRefazer"
+            width: 76; height: 24; radius: 4
+            color: estilo.cartao; border.color: estilo.linha
+            Text { anchors.centerIn: parent; text: Idioma.tr("↷ Refazer"); color: estilo.texto; font.pixelSize: estilo.tamanhoMiudo + 1 }
+            MouseArea { anchors.fill: parent; onClicked: mapa.pedirRefazer() }
+        }
     }
 
     Flickable {
@@ -623,19 +660,33 @@ Item {
                                 property string pagina: nomeNo
                                 property string nomeVar: modelData.nome
                                 property string tipoVar: modelData.tipo
-                                width: Math.min(rotuloChip.implicitWidth + 12, 160)
+                                width: Math.min(rotuloChip.implicitWidth + 12, 160) + 14
                                 height: 20
                                 radius: 4
                                 color: estilo.cartao
                                 border.color: estilo.linha
                                 Text {
                                     id: rotuloChip
-                                    anchors.centerIn: parent
-                                    width: parent.width - 8
+                                    x: 6
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 24
                                     elide: Text.ElideRight
                                     text: modelData.nome + " · " + modelData.tipo
                                     color: estilo.texto
                                     font.pixelSize: estilo.tamanhoMiudo
+                                }
+                                Text {
+                                    objectName: "tirarVar:" + nomeNo + ":" + modelData.nome
+                                    x: parent.width - 14
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "×"
+                                    color: estilo.textoSecundario
+                                    font.pixelSize: estilo.tamanhoMiudo + 3
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -4
+                                        onClicked: mapa.removerVar(nomeNo, modelData.nome)
+                                    }
                                 }
                             }
                         }
