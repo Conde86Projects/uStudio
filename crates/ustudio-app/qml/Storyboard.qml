@@ -779,9 +779,11 @@ Item {
                 delegate: Button {
                     property var de: noPorNome(modelData.de)
                     property var para: noPorNome(modelData.para)
-                    visible: de !== null && para !== null && modelData.de !== modelData.para
+                    readonly property bool laco: modelData.de === modelData.para
+                    visible: de !== null && para !== null
                     x: (de.x + para.x) / 2 + largNo / 2 - 80
-                    y: (de.y + para.y + altNo()) / 2 - 12
+                    // Laço próprio (botão que navega para a própria página): rótulo logo abaixo do arco.
+                    y: laco ? de.y + altNo() + 28 : (de.y + para.y + altNo()) / 2 - 12
                     width: 160
                     height: 24
                     text: modelData.texto
