@@ -1,30 +1,26 @@
 # Manifesto de lançamento — uStudio
 
-Artefato: `dist/ustudio_0.4.0_amd64.deb` (gerado por
-`bash packaging/deb/montar.sh`, modo Release otimizado). Décima segunda versão
-para testadores (tag `v0.4.0`): CLI completa, assistente "Preparar tudo" e
-liberar espaço no disco.
+Artefato: `dist/ustudio_0.4.1_amd64.deb` (gerado por
+`bash packaging/deb/montar.sh`, modo Release otimizado). Décima terceira versão
+para testadores (tag `v0.4.1`): Mapa mais fácil de usar e diálogos desenhados no
+Canvas. As notas completas (português e inglês) estão em `packaging/notas-v0.4.1.md`.
 
-- **CLI completa:** `new`, `doctor`, `build`, `image` (`list`, `pull`, `delete`,
-  `authorize`), `device` (`setup`, `list`, `create`, `start`, `stop`, `status`,
-  `reset`, `delete`, `snapshot`, `snapshots`, `restore`, `open`), `install`,
-  `launch`, `logs` e `run`; em português ou inglês conforme o `LANG`.
-- **Preparar tudo:** botão em Dispositivos e `ustudio device setup`: 7 etapas
-  com barra de progresso, a correção de cada falha e um terminal minimizado.
-- **Acesso à VM:** chave SSH só do uStudio e `sudo` sem senha gravados na imagem
-  com o `debugfs`; `install` e `run` provados numa VM real.
-- **Espaço:** pergunta ao apagar o último dispositivo de uma imagem, `.xz`
-  apagado depois de descomprimir, tamanho real em disco (~6 GB, não 25 GB).
-- **Robustez:** download com novas tentativas, um por imagem (também entre o app
-  e o terminal), disco cheio detectado, erros do SSH separados.
-- **Snap:** `ustudio_0.4.0_amd64.snap` (SHA256
-  `828f96667491610f89492fef4a1ba681fa7b308f73d30b6c482650b996f1da6e`),
-  `classic`, base `core24`; passa no `testar.sh` (Wayland, X11, ícones) e a CLI
-  roda pelo snap (`ustudio`). O pedido do classic aguarda a Snap Store. Ver
-  `packaging/snap/README.md`.
+- **Diálogo no Canvas:** o chip do diálogo no Mapa abre a página com o diálogo
+  aberto e desenhado; a moldura cerca a caixa e dá para soltar peças dentro.
+- **Mapa:** tipos de variável com nomes amigáveis, clique no chip para escolher
+  botão e ação, × e botão direito para remover, Desfazer/Refazer dentro do Mapa,
+  "Alerta aqui" e mini-chips com alça para os botões do diálogo.
+- **Correções:** × da seta, contraste do texto do campo, caixas do Mapa atrás
+  dos alertas, laço de página para ela mesma.
+- **Snap:** `ustudio_0.4.1_amd64.snap` (SHA256
+  `8c8ebda13f48ee4747208bf0860612e36be94a504fdd0639d16d64b5d4feaac2`),
+  `classic`, base `core24`, `grade: stable`; passa no `testar.sh` (tela virtual,
+  Wayland, X11, ícones, filhos sem `LD_LIBRARY_PATH`). **Fora da Snap Store**
+  (o `classic` foi recusado por falta de notoriedade em 2026-11-20): instala do
+  arquivo, `sudo snap install --dangerous --classic`. Ver `packaging/snap/README.md`.
 
-- Versão: 0.4.0 (app == cli, travado pelo `montar.sh`)
-- SHA256: bf03db5fda4af8ff95a249cd067a40aa996a519d7f8ed9bdfa9a3fa14deb0f31
+- Versão: 0.4.1 (app == cli, travado pelo `montar.sh`)
+- SHA256: 3405ad6f09ee16515134377cd0623543592825fa4ec149ba57a80b37a85d7f46
 - Arquitetura: amd64
 - Instala em: Ubuntu 24.04 ou mais novo (`libc6 >= 2.39`); o `apt` traz
   o Qt 5.15 e o Lomiri.
