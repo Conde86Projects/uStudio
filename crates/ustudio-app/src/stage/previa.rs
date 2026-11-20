@@ -1,7 +1,7 @@
 //! Prévia do `Dialog` no Canvas: o diálogo é um popup escondido (fora da
 //! página), então a cópia de staging troca o `Dialog` escolhido por um
-//! `DialogoVivo` (caixa com fundo escurecido, título, texto e as peças de
-//! dentro) que fica visível e selecionável. O arquivo do projeto não muda.
+//! `DialogoVivo` (uma `Column` com título, texto e as peças de dentro, sobre
+//! fundo escurecido) que fica visível, selecionável e aceita peças soltas. O arquivo do projeto não muda.
 use super::*;
 
 /// `(arquivo, id)` do diálogo aberto no Canvas (id e não índice: as chaves
@@ -11,8 +11,11 @@ static ABERTO: Mutex<Option<(String, String)>> = Mutex::new(None);
 const DIALOGO_VIVO: &str = r##"import QtQuick 2.12
 import Lomiri.Components 1.3
 
-// Só existe no staging do Canvas: imita o Dialog aberto.
-Item {
+// Só existe no staging do Canvas: imita o Dialog aberto. A raiz é a própria
+// caixa (uma Column): a moldura de seleção cerca o diálogo e as peças soltas
+// nele entram na coluna, como no aparelho. O fundo escurecido e a placa ficam
+// na página (parent trocado), fora da coluna.
+Column {
     id: raiz
     property string title: ""
     property string text: ""
@@ -25,38 +28,35 @@ Item {
     function close() {}
     function show() {}
     function hide() {}
-    default property alias conteudo: coluna.data
-    anchors.fill: parent
-    z: 1000
-    Rectangle { anchors.fill: parent; color: "#99000000" }
+    anchors.centerIn: parent
+    width: Math.min(parent.width - units.gu(8), units.gu(32))
+    spacing: units.gu(1)
+    z: 1001
+    Rectangle { parent: raiz.parent; anchors.fill: parent; color: "#99000000"; z: 999 }
     Rectangle {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - units.gu(4), units.gu(40))
-        height: coluna.height + units.gu(4)
+        parent: raiz.parent
+        x: raiz.x - units.gu(2)
+        y: raiz.y - units.gu(2)
+        width: raiz.width + units.gu(4)
+        height: raiz.height + units.gu(4)
         radius: units.gu(1)
         color: theme.palette.normal.overlay
-        Column {
-            id: coluna
-            x: units.gu(2)
-            y: units.gu(2)
-            width: parent.width - units.gu(4)
-            spacing: units.gu(1)
-            Label {
-                visible: raiz.title !== ""
-                width: parent.width
-                text: raiz.title
-                fontSize: "large"
-                wrapMode: Text.WordWrap
-                horizontalAlignment: Text.AlignHCenter
-            }
-            Label {
-                visible: raiz.text !== ""
-                width: parent.width
-                text: raiz.text
-                wrapMode: Text.WordWrap
-                horizontalAlignment: Text.AlignHCenter
-            }
-        }
+        z: 1000
+    }
+    Label {
+        visible: raiz.title !== ""
+        width: parent.width
+        text: raiz.title
+        fontSize: "large"
+        wrapMode: Text.WordWrap
+        horizontalAlignment: Text.AlignHCenter
+    }
+    Label {
+        visible: raiz.text !== ""
+        width: parent.width
+        text: raiz.text
+        wrapMode: Text.WordWrap
+        horizontalAlignment: Text.AlignHCenter
     }
 }
 "##;

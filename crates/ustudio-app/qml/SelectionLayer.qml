@@ -183,8 +183,9 @@ MouseArea {
     }
 
     function ehContem(tipo) {
+        // Dialog: na prévia do Canvas ele é uma coluna (peças soltas entram nele).
         return tipo === "Column" || tipo === "ColumnLayout"
-            || tipo === "Row" || tipo === "RowLayout";
+            || tipo === "Row" || tipo === "RowLayout" || tipo === "Dialog";
     }
 
     function horizontalDe(pai) {
