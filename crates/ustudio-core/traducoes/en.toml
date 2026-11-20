@@ -1885,3 +1885,8 @@
 "A página %1 não tem botão para ligar a %2." = "Page %1 has no button to link to %2."
 "Remover a variável %1" = "Remove variable %1"
 "Tirar a navegação para %1" = "Remove navigation to %1"
+
+"gravar DialogoVivo: {}" = "write DialogoVivo: {}"
+"objeto desconhecido: {}" = "unknown object: {}"
+"não é um Dialog: {}" = "not a Dialog: {}"
+"diálogo sem id: dê um id a ele" = "dialog without an id: give it one"

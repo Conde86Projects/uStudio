@@ -940,9 +940,18 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<u64, String> {
             .to_string_lossy()
             .into_owned();
         let na_chave = if dono.get(&nome) == Some(&caminho) { nome.as_str() } else { relativo.as_str() };
+        let com_previa = previa::texto_com_previa(caminho, &nome, &texto);
+        let texto = com_previa.clone().unwrap_or(texto);
         let doc = parse(caminho, &texto).map_err(|e| format!("parse {nome}: {e}"))?;
-        let inst = instrumentar_com_dica(&doc, na_chave, Some(&crate::localidade::tr("solte aqui")))
+        let mut inst = instrumentar_com_dica(&doc, na_chave, Some(&crate::localidade::tr("solte aqui")))
             .map_err(|e| format!("instrumentar {nome}: {e}"))?;
+        if com_previa.is_some() {
+            // Para o resto do uStudio o objeto continua sendo o Dialog.
+            for item in inst.itens.iter_mut().filter(|i| i.tipo == "DialogoVivo") {
+                item.tipo = "Dialog".to_string();
+            }
+            previa::gravar_componente(caminho.parent().ok_or("página sem pasta")?)?;
+        }
         std::fs::write(caminho, &inst.texto).map_err(|e| format!("gravar {nome}: {e}"))?;
         for item in inst.itens {
             if mapa.contains_key(&item.chave) {
@@ -1793,6 +1802,7 @@ mod codigo;
 mod dados;
 mod midia;
 mod paginas;
+mod previa;
 mod painel;
 mod rotas;
 mod tema;
@@ -1802,6 +1812,7 @@ pub use codigo::*;
 pub use dados::*;
 pub use midia::*;
 pub use paginas::*;
+pub use previa::*;
 pub use painel::*;
 pub use rotas::*;
 pub use tema::*;

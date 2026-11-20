@@ -787,6 +787,8 @@ Item {
                                     MouseArea {
                                         anchors.fill: parent
                                         onClicked: {
+                                            // O Dialog aparece aberto no Canvas (só na cópia de staging).
+                                            if (modelData.tipo === "Dialog" && ponte) ponte.abrir_dialogo(modelData.chave);
                                             if (janela) janela.modo = "canvas";
                                             camada.selecionar(modelData.chave);
                                         }

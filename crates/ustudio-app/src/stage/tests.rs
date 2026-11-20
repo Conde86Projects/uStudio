@@ -13198,3 +13198,24 @@ fn remover_variavel_tira_a_declaracao_recusa_se_em_uso_e_desfaz() {
     super::desfazer_em(&mut estado).expect("desfaz");
     assert!(std::fs::read_to_string(&arq).expect("lê").contains("property bool teste_var"), "desfazer devolve");
 }
+
+#[test]
+fn previa_do_dialogo_so_existe_no_staging() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_do_mapa("previa-dialogo");
+    let arq = origem.join("pages/LoginPage.qml");
+    let vazio = chave_de(&estado, "vazio");
+    super::novo_overlay_ligado_em(&mut estado, &vazio, "clicked", "Alert").expect("alerta");
+    let projeto = std::fs::read_to_string(&arq).expect("lê");
+    let chave = estado.todos.iter().find(|i| i.id.as_deref() == Some("dialog1")).expect("dialog1").chave.clone();
+    let staged = |e: &EstadoCanvas| std::path::Path::new(super::destino()).join(format!("v{}/qml/pages", e.versao));
+    assert!(!std::fs::read_to_string(staged(&estado).join("LoginPage.qml")).unwrap().contains("DialogoVivo"));
+    assert_eq!(super::abrir_dialogo_em(&mut estado, &chave).expect("abre"), "dialog1");
+    let dentro = std::fs::read_to_string(staged(&estado).join("LoginPage.qml")).expect("staged");
+    assert!(dentro.contains("DialogoVivo {") && !dentro.contains("visible: false;\n"), "{dentro}");
+    assert!(staged(&estado).join("DialogoVivo.qml").is_file());
+    assert_eq!(estado.alvos[&chave].tipo, "Dialog", "o resto do uStudio vê o Dialog");
+    assert_eq!(std::fs::read_to_string(&arq).expect("lê"), projeto, "o projeto não muda");
+    super::fechar_dialogo_em(&mut estado).expect("fecha");
+    assert!(!std::fs::read_to_string(staged(&estado).join("LoginPage.qml")).unwrap().contains("DialogoVivo {"));
+}

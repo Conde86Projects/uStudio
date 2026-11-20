@@ -102,6 +102,8 @@ Window {
 
     // Modo do centro: `canvas` edita, `teste` só usa (T41).
     property string modo: "canvas"
+    // Sair do Canvas fecha a prévia do diálogo (Mapa, Teste…): ela só vale para editar.
+    onModoChanged: if (modo !== "canvas") ponte.fechar_dialogo()
 
     // Aparelho da moldura do canvas (`livre` = sem moldura, área toda).
     property string aparelhoCanvas: "fp5"

@@ -342,6 +342,14 @@ pub mod ponte {
         #[qinvokable]
         fn criar_variavel(self: Pin<&mut Self>, pagina: QString, nome: QString, tipo: QString) -> QString;
 
+        /// Canvas: mostra o `Dialog` aberto (prévia só no staging): `"ok|id"`.
+        #[qinvokable]
+        fn abrir_dialogo(self: Pin<&mut Self>, chave: QString) -> QString;
+
+        /// Canvas: fecha a prévia do diálogo.
+        #[qinvokable]
+        fn fechar_dialogo(self: Pin<&mut Self>) -> QString;
+
         /// Mapa editável: tira a declaração da variável (`"ok|nome"`); recusa se ainda é usada.
         #[qinvokable]
         fn remover_variavel(self: Pin<&mut Self>, pagina: QString, nome: QString) -> QString;
@@ -1559,6 +1567,24 @@ impl ponte::Ponte {
     /// Mapa editável: cria a variável na raiz da página (`"ok|nome"`).
     pub fn criar_variavel(mut self: Pin<&mut Self>, pagina: QString, nome: QString, tipo: QString) -> QString {
         let r = crate::stage::criar_variavel(&String::from(&pagina), &String::from(&nome), &String::from(&tipo));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Canvas: abre a prévia do diálogo (`"ok|id"`).
+    pub fn abrir_dialogo(mut self: Pin<&mut Self>, chave: QString) -> QString {
+        let r = crate::stage::abrir_dialogo(&String::from(&chave));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Canvas: fecha a prévia do diálogo.
+    pub fn fechar_dialogo(mut self: Pin<&mut Self>) -> QString {
+        let r = crate::stage::fechar_dialogo();
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }

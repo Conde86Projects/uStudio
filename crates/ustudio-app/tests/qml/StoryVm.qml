@@ -26,6 +26,9 @@ Item {
         function ligar_pagina(c, s, p) { chamadas = chamadas.concat(["ligar|" + c + "|" + s + "|" + p]); return "ok|" + c + "|r"; }
         function desligar_pagina(c, s, p) { chamadas = chamadas.concat(["desligar|" + c + "|" + s + "|" + p]); return "ok|" + c + "|r"; }
         function criar_variavel(p, n, t) { chamadas = chamadas.concat(["criar|" + p + "|" + n + "|" + t]); return "ok|" + n; }
+        function abrir_dialogo(c) { chamadas = chamadas.concat(["abrirdialogo|" + c]); return "ok|dialog1"; }
+        function fechar_dialogo() { return "ok|"; }
+        function remover_variavel(p, n) { chamadas = chamadas.concat(["removervar|" + p + "|" + n]); return "ok|" + n; }
         function ligar_variavel(c, s, v, a) { chamadas = chamadas.concat(["variavel|" + c + "|" + s + "|" + v + "|" + a]); return "ok|" + c + "|r"; }
         function novo_overlay_ligado(c, s, t) { chamadas = chamadas.concat(["overlay|" + c + "|" + s + "|" + t]); return "ok|" + (t === "Dialog" ? "dialog1" : "bottomedge1"); }
         function nova_pagina_ligada(c, s) { chamadas = chamadas.concat(["nova|" + c + "|" + s]); return "ok|NovaPagina.qml"; }
