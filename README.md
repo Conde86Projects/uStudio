@@ -15,7 +15,7 @@ Repositories: `gitlab.com/Conde86Projects/ustudio` (**public** mirror) and
 Download the latest `.deb` from the
 [releases](https://gitlab.com/Conde86Projects/ustudio/-/releases) and
 install it with `sudo apt install ./ustudio_<version>_amd64.deb` (Ubuntu
-24.04 or newer). What to try and how to report problems:
+24.04 or newer). The release also has a `.snap` (classic, not on the Snap Store): `sudo snap install --dangerous --classic ustudio_<version>_amd64.snap`. What to try and how to report problems:
 [doc/testar.md](doc/testar.md#testing-ustudio-test-build).
 
 ## Screens
