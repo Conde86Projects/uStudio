@@ -146,6 +146,10 @@ pub fn baixar_em(
         }
     }
     let bytes = std::fs::metadata(destino).map(|m| m.len()).unwrap_or(0);
+    // Arquivo cortado (rede caiu sem erro do curl): melhor avisar já do que a VM não subir.
+    if let Some(t) = total.filter(|t| *t != bytes) {
+        return Err(format!("baixar: veio {bytes} de {t} bytes: baixe de novo"));
+    }
     relatar(pct(bytes, total.or(Some(bytes))), bytes);
     Ok(bytes)
 }

@@ -303,7 +303,13 @@ fn baixar_http_com_total() {
             .stderr(std::process::Stdio::null())
             .status();
     });
-    std::thread::sleep(std::time::Duration::from_millis(800));
+    // Espera o servidor aceitar conexão (até 10 s) em vez de um sono fixo: sob carga 800 ms não bastava.
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(("127.0.0.1", porta)).is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
     let url = format!("http://127.0.0.1:{porta}/a.bin");
     assert!(super::tamanho_remoto(&url).is_some_and(|t| t == 100_000));
     let destino = base.join("b.bin");

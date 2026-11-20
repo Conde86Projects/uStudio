@@ -13219,3 +13219,21 @@ fn previa_do_dialogo_so_existe_no_staging() {
     super::fechar_dialogo_em(&mut estado).expect("fecha");
     assert!(!std::fs::read_to_string(staged(&estado).join("LoginPage.qml")).unwrap().contains("DialogoVivo {"));
 }
+
+#[test]
+fn remover_variavel_recusa_se_em_uso_ou_em_varias_linhas() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_de_variaveis("vars-remover-recusa");
+    let arq = origem.join("pages/LoginPage.qml");
+    super::criar_variavel_em(&mut estado, "LoginPage.qml", "teste_var", "bool").expect("cria");
+    let com_uso = std::fs::read_to_string(&arq).expect("lê").replacen("}\n", "    onVisibleChanged: teste_var = !teste_var\n}\n", 1);
+    std::fs::write(&arq, &com_uso).expect("grava");
+    let erro = super::remover_variavel_em(&mut estado, "LoginPage.qml", "teste_var").expect_err("em uso");
+    assert!(erro.contains("ainda é usada"), "{erro}");
+    assert_eq!(std::fs::read_to_string(&arq).expect("lê"), com_uso, "recusar não grava");
+    // Declaração em duas linhas: recusa em vez de deixar o resto solto.
+    let duas = com_uso.replace("    onVisibleChanged: teste_var = !teste_var\n", "").replace("property bool teste_var: false", "property bool teste_var: false ||\n        false");
+    std::fs::write(&arq, &duas).expect("grava2");
+    let erro = super::remover_variavel_em(&mut estado, "LoginPage.qml", "teste_var").expect_err("várias linhas");
+    assert!(erro.contains("mais de uma linha"), "{erro}");
+}

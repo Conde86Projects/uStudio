@@ -47,6 +47,7 @@ Store, o registro do nome e o pedido do `classic`.
   os plugins do Qt e do Mesa têm RUNPATH próprio, caem no cache de bibliotecas do
   sistema e a `libsystemd` do usuário (mais nova) quebra na libc do core24; com o
   `LD_LIBRARY_PATH` abaixo as três plataformas abrem (testado em 2026-11-18).
+- **`grade: stable`**: com `devel` a Store só aceita edge e beta. **`LD_LIBRARY_PATH`** termina em `${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}` (com `:$VAR` solto, variável vazia vira item vazio = pasta atual na busca de bibliotecas).
 - `qtwayland5` nos pacotes, para abrir em Wayland.
 - **Ícones**: o Qt do snap não tem o tema de plataforma do GNOME (`libqgtk3`) e usa
   só o `hicolor`, onde faltam ícones do Suru como `edit-clear` (o Lomiri mostra

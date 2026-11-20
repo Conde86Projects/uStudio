@@ -1890,3 +1890,5 @@
 "objeto desconhecido: {}" = "unknown object: {}"
 "não é um Dialog: {}" = "not a Dialog: {}"
 "diálogo sem id: dê um id a ele" = "dialog without an id: give it one"
+"{} é declarada em mais de uma linha em {}:{}: apague no código" = "{} is declared over more than one line in {}:{}: remove it in the code"
+"baixar: veio {} de {} bytes: baixe de novo" = "download: got {} of {} bytes: download again"

@@ -85,6 +85,14 @@ pub(super) fn gravar_componente(pasta: &Path) -> Result<(), String> {
     std::fs::write(pasta.join("DialogoVivo.qml"), DIALOGO_VIVO).map_err(|e| format!("gravar DialogoVivo: {e}"))
 }
 
+/// Esquece a prévia (outro projeto ou falha ao montar): sem isso o mesmo
+/// arquivo e id de outro projeto abririam já com o diálogo na tela.
+pub(super) fn limpar() {
+    if let Ok(mut a) = ABERTO.lock() {
+        *a = None;
+    }
+}
+
 /// Abre o diálogo no Canvas (`"ok|id"`).
 pub fn abrir_dialogo_em(estado: &mut EstadoCanvas, chave: &str) -> Result<String, String> {
     let alvo = estado.alvos.get(chave).ok_or_else(|| format!("objeto desconhecido: {chave}"))?;
@@ -94,7 +102,10 @@ pub fn abrir_dialogo_em(estado: &mut EstadoCanvas, chave: &str) -> Result<String
     let id = alvo.id.clone().ok_or("diálogo sem id: dê um id a ele")?;
     let arquivo = nome_arquivo(&alvo.caminho)?;
     *ABERTO.lock().map_err(|e| e.to_string())? = Some((arquivo, id.clone()));
-    reestagiar(estado)?;
+    if let Err(e) = reestagiar(estado) {
+        limpar();
+        return Err(e);
+    }
     Ok(id)
 }
 

@@ -279,6 +279,7 @@ pub struct TemposBoot {
 /// Devolve os tempos do boot frio (a trava de orçamento do M10.3 lê daqui).
 pub fn preparar(origem: &Path, pagina: &str) -> Result<TemposBoot, String> {
     let inicio = std::time::Instant::now();
+    previa::limpar();
     let pasta = Path::new(destino());
     if pasta.exists() {
         std::fs::remove_dir_all(pasta).map_err(|e| format!("limpar {}: {e}", pasta.display()))?;
@@ -364,6 +365,7 @@ pub fn trocar_origem(origem: &std::path::Path, pagina: &str) -> Result<(), Strin
     // Valida o destino antes de aposentar o foco (nada muda em erro).
     let antes = hash_fontes(origem)?;
     if estado.origem != origem {
+        previa::limpar();
         if arquivo()
             .lock()
             .map_err(|_| "ponte ocupada")?

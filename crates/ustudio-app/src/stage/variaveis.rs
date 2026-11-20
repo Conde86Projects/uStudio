@@ -167,6 +167,11 @@ pub fn remover_variavel_em(estado: &mut EstadoCanvas, pagina: &str, nome: &str) 
     if let Some((n, _)) = texto.lines().enumerate().find(|(n, l)| *n != n_decl && palavras(l).iter().any(|w| w == nome)) {
         return Err(format!("{nome} ainda é usada em {arquivo}:{}: tire o uso antes", n + 1));
     }
+    // Declaração que continua na linha de baixo (`: "a" +`, `({`…): tirar só a primeira deixaria resto.
+    let linha = texto.lines().nth(n_decl).unwrap_or("").trim_end();
+    if linha.ends_with(['+', '-', '*', '/', '(', '{', '[', ',', '?', ':', '&', '|']) {
+        return Err(format!("{nome} é declarada em mais de uma linha em {arquivo}:{}: apague no código", n_decl + 1));
+    }
     let novo: String = texto.split_inclusive('\n').enumerate().filter(|(n, _)| *n != n_decl).map(|(_, l)| l).collect();
     registrar(estado, &caminho, &novo)
 }

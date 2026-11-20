@@ -193,6 +193,10 @@ impl Catalogo {
     /// Nome do handler QML do sinal (`clicked` → `onClicked`, T33).
     #[must_use]
     pub fn nome_handler(sinal: &str) -> String {
+        // Já é o nome do handler (`onClicked`): não vira `onOnClicked`.
+        if sinal.strip_prefix("on").and_then(|r| r.chars().next()).is_some_and(char::is_uppercase) {
+            return sinal.to_string();
+        }
         let mut letra = sinal.chars();
         match letra.next() {
             Some(inicial) => {
@@ -886,6 +890,8 @@ mod testes {
         assert_eq!(Catalogo::nome_handler("clicked"), "onClicked");
         assert_eq!(Catalogo::nome_handler("pressed"), "onPressed");
         assert_eq!(Catalogo::nome_handler(""), "on");
+        assert_eq!(Catalogo::nome_handler("onClicked"), "onClicked", "já é handler");
+        assert_eq!(Catalogo::nome_handler("online"), "onOnline", "só o prefixo on + maiúscula conta");
     }
 
     /// `Button` declara `text` e `color` para o painel oferecer.
