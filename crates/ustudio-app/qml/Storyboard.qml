@@ -357,7 +357,10 @@ Item {
     // Tira a navegação da seta (o rótulo é `id · onSinal`).
     function desligar(seta) {
         var partes = seta.texto.split(" · ");
-        var sinal = partes.length > 1 ? partes[partes.length - 1] : "onClicked";
+        var nomeSinal = partes.length > 1 ? partes[partes.length - 1] : "onClicked";
+        // A ponte pede o sinal (`clicked`), não o handler (`onClicked`).
+        var sinal = nomeSinal.indexOf("on") === 0 && nomeSinal.length > 2
+            ? nomeSinal.charAt(2).toLowerCase() + nomeSinal.slice(3) : nomeSinal;
         var r = ponte.desligar_pagina(seta.chave, sinal, seta.para);
         if (r.indexOf("ok|") !== 0) {
             avisar(Idioma.msg(r));
@@ -789,8 +792,9 @@ Item {
                                         onClicked: {
                                             // O Dialog aparece aberto no Canvas (só na cópia de staging).
                                             if (modelData.tipo === "Dialog" && ponte) ponte.abrir_dialogo(modelData.chave);
-                                            if (janela) janela.modo = "canvas";
-                                            camada.selecionar(modelData.chave);
+                                            // O diálogo mora na página do nó: abre essa página e seleciona ele depois que ela carregar.
+                                            mapa.abrirPagina(nomeNo);
+                                            camada.pendente = modelData.chave;
                                         }
                                     }
                                 }

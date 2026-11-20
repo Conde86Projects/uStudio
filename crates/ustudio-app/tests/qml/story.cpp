@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
     // 2e: um clique na alça, sem arrastar, não faz nada.
     relatar("sem-arrasto", chamar(raiz, "soltarSemMover").toString(), "0|");
     // 2f: o × da seta tira o push do código.
-    relatar("tirar", chamar(raiz, "tirarSeta").toString(), "desligar|us:A.qml#1|onClicked|B.qml");
+    relatar("tirar", chamar(raiz, "tirarSeta").toString(), "desligar|us:A.qml#1|clicked|B.qml");
     // Diálogos e folhas da página aparecem como chips tracejados no nó.
     relatar("overlay-no-mapa", chamar(raiz, "temOverlay").toString(), "true|true|false");
     // 2f2: soltar no vazio também cria Diálogo e Folha inferior ligados ao botão.
