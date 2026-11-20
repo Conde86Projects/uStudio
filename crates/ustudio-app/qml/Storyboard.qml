@@ -173,6 +173,56 @@ Item {
         return arq[arq.length - 1];
     }
 
+    // Nome do tipo para quem não programa (o valor gravado no código continua bool/int/real/string).
+    function nomeTipo(t) {
+        return t === "bool" ? Idioma.tr("Sim/Não") : t === "int" ? Idioma.tr("Número inteiro")
+             : t === "real" ? Idioma.tr("Número com vírgula") : t === "string" ? Idioma.tr("Texto") : t;
+    }
+
+    // Clique no chip: lista os botões da página; escolher um mostra as ações da variável.
+    function abrirBotoes(chip, p) {
+        var lista = [];
+        for (var i = 0; i < nos.length; i++) {
+            if (nos[i].nome !== chip.pagina) continue;
+            var a = no_alcas(nos[i].nome);
+            for (var k = 0; k < a.length; k++) lista.push({ chave: a[k].chave, tipo: a[k].tipo });
+            for (var o = 0; o < nos[i].ovls.length; o++)
+                for (var b = 0; b < nos[i].ovls[o].botoes.length; b++)
+                    lista.push({ chave: nos[i].ovls[o].botoes[b].chave, tipo: nos[i].ovls[o].botoes[b].tipo });
+        }
+        if (lista.length === 0) {
+            avisar(Idioma.tr("A página %1 não tem botão para ligar a %2.").arg(chip.pagina).arg(chip.nomeVar));
+            return;
+        }
+        var itens = [];
+        for (var j = 0; j < lista.length; j++) {
+            var nomeBtn = ponte.descrever(lista[j].chave).split(" · ")[0];
+            itens.push({ texto: Idioma.tr("Ao tocar em %1…").arg(nomeBtn), acao: "btn:" + j });
+        }
+        menuVar.botoes = lista;
+        menuVar.chip = chip;
+        abrirMenu(itens, p);
+    }
+
+    // Alças (botões) já medidas da miniatura de uma página.
+    function no_alcas(nome) { return alcasPorNo[nome] || []; }
+    property var alcasPorNo: ({})
+
+    // Menu pequeno genérico (lista de `{ texto, acao }`) no ponto `p`.
+    function abrirMenu(itens, p) {
+        menuVar.acoes = itens;
+        menuVar.px = Math.min(p.x, Math.max(0, conteudo.width - menuVar.width));
+        menuVar.py = p.y;
+        menuVar.visible = true;
+    }
+
+    // Botão direito: só Remover.
+    function menuRemover(p, texto, fazer) {
+        menuVar.botoes = [];
+        menuVar.aoRemover = fazer;
+        abrirMenu([{ texto: texto, acao: "remover" }], p);
+    }
+
     // As ações que cabem naquela peça e naquele tipo de variável.
     function acoesDa(tipoPeca, tipoVar) {
         var checavel = tipoPeca === "Switch" || tipoPeca === "CheckBox";
@@ -205,8 +255,15 @@ Item {
     }
 
     function aplicarAcao(acao) {
-        var chave = menuVar.chave, variavel = menuVar.variavel;
         menuVar.visible = false;
+        if (acao === "remover") { if (menuVar.aoRemover) menuVar.aoRemover(); return; }
+        if (acao.indexOf("btn:") === 0) {
+            var b = menuVar.botoes[parseInt(acao.slice(4))];
+            var c = menuVar.chip;
+            oferecerAcoes(b.chave, b.tipo, c, c.mapToItem(conteudo, 0, c.height + 2));
+            return;
+        }
+        var chave = menuVar.chave, variavel = menuVar.variavel;
         var r = ponte.ligar_variavel(chave, "clicked", variavel, acao);
         if (r.indexOf("ok|") !== 0) {
             avisar(Idioma.msg(r));
@@ -574,6 +631,7 @@ Item {
                                 var saida = [];
                                 mapa.coletarAlcas(carrega.item, miniatura, saida);
                                 no.alcas = saida;
+                                var cp = mapa.alcasPorNo; cp[nomeNo] = saida; mapa.alcasPorNo = cp;
                             }
                         }
                         Rectangle {
@@ -660,6 +718,17 @@ Item {
                                 property string pagina: nomeNo
                                 property string nomeVar: modelData.nome
                                 property string tipoVar: modelData.tipo
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onClicked: {
+                                        var p = mapToItem(conteudo, mouse.x, mouse.y);
+                                        if (mouse.button === Qt.RightButton)
+                                            mapa.menuRemover(p, Idioma.tr("Remover a variável %1").arg(nomeVar), function () { mapa.removerVar(nomeNo, nomeVar); });
+                                        else
+                                            mapa.abrirBotoes(parent, p);
+                                    }
+                                }
                                 width: Math.min(rotuloChip.implicitWidth + 12, 160) + 14
                                 height: 20
                                 radius: 4
@@ -671,7 +740,7 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: parent.width - 24
                                     elide: Text.ElideRight
-                                    text: modelData.nome + " · " + modelData.tipo
+                                    text: modelData.nome + " · " + mapa.nomeTipo(modelData.tipo)
                                     color: estilo.texto
                                     font.pixelSize: estilo.tamanhoMiudo
                                 }
@@ -792,6 +861,14 @@ Item {
                         print("MAPA: seleciona " + modelData.chave);
                         if (janela) janela.modo = "canvas";
                         camada.selecionar(modelData.chave);
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        onClicked: {
+                            var p = mapToItem(conteudo, mouse.x, mouse.y);
+                            mapa.menuRemover(p, Idioma.tr("Tirar a navegação para %1").arg(modelData.para), function () { mapa.desligar(modelData); });
+                        }
                     }
                     // Tira a navegação do código.
                     Rectangle {
@@ -937,6 +1014,9 @@ Item {
                 property string chave: ""
                 property string variavel: ""
                 property var acoes: []
+                property var botoes: []
+                property var chip: null
+                property var aoRemover: null
                 property real px: 0
                 property real py: 0
                 visible: false
@@ -1023,7 +1103,7 @@ Item {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 x: 8
-                                text: mapa.tipoForm
+                                text: mapa.nomeTipo(mapa.tipoForm)
                                 color: estilo.texto
                                 font.pixelSize: estilo.tamanhoMiudo
                             }
@@ -1054,7 +1134,7 @@ Item {
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
                                             x: 8
-                                            text: modelData
+                                            text: mapa.nomeTipo(modelData)
                                             color: estilo.texto
                                             font.pixelSize: estilo.tamanhoMiudo
                                         }
