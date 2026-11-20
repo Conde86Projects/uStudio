@@ -11,16 +11,17 @@ Canvas. As notas completas (português e inglês) estão em `packaging/notas-v0.
   botão e ação, × e botão direito para remover, Desfazer/Refazer dentro do Mapa,
   "Alerta aqui" e mini-chips com alça para os botões do diálogo.
 - **Correções:** × da seta, contraste do texto do campo, caixas do Mapa atrás
-  dos alertas, laço de página para ela mesma.
+  dos alertas, laço de página para ela mesma, texto de ajuda de um campo
+  que ficava branco quando outro campo da página recebia cor.
 - **Snap:** `ustudio_0.4.1_amd64.snap` (SHA256
-  `8c8ebda13f48ee4747208bf0860612e36be94a504fdd0639d16d64b5d4feaac2`),
+  `cc25ebc8ed7b87414bd7d2830f7fc4ed33fdfe1225f1a41c83f3e3681bcc1d91`),
   `classic`, base `core24`, `grade: stable`; passa no `testar.sh` (tela virtual,
   Wayland, X11, ícones, filhos sem `LD_LIBRARY_PATH`). **Fora da Snap Store**
   (o `classic` foi recusado por falta de notoriedade em 2026-11-20): instala do
   arquivo, `sudo snap install --dangerous --classic`. Ver `packaging/snap/README.md`.
 
 - Versão: 0.4.1 (app == cli, travado pelo `montar.sh`)
-- SHA256: 3405ad6f09ee16515134377cd0623543592825fa4ec149ba57a80b37a85d7f46
+- SHA256: e9b4c3677c9150e1cd86ab0036421aaf7607c9f6728e56560908933ed69b19a4
 - Arquitetura: amd64
 - Instala em: Ubuntu 24.04 ou mais novo (`libc6 >= 2.39`); o `apt` traz
   o Qt 5.15 e o Lomiri.

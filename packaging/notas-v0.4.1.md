@@ -22,7 +22,9 @@
 - **Correções:** o × da seta nunca achava o handler do botão (pedia `onClicked`
   em vez de `clicked`); campo de texto com fundo claro escondia o texto (agora a
   cor da letra acompanha o contraste); caixas e menus do Mapa ficavam atrás dos
-  alertas.
+  alertas; o texto de ajuda de um campo ficava branco (invisível em fundo branco)
+  quando outro campo da mesma página recebia cor de ajuda (o nome do tema agora
+  vai explícito).
 - **Downloads:** a imagem do emulador baixada com tamanho diferente do anunciado
   é recusada na hora.
 - **Snap:** o executável usa o loader e as bibliotecas do core24 (patchelf só
@@ -50,7 +52,9 @@
   shows its label and ×.
 - **Fixes:** the arrow × never found the button handler (it sent `onClicked`
   instead of `clicked`); a text field with a light background hid its text (the
-  letter colour now follows the contrast); Map boxes and menus sat behind alerts.
+  letter colour now follows the contrast); Map boxes and menus sat behind alerts; a field's help
+  text turned white (invisible on a white background) when another field of the
+  same page got a help colour (the theme name is now explicit).
 - **Downloads:** an emulator image whose size differs from the announced one is
   rejected right away.
 - **Snap:** the executables use the core24 loader and libraries (patchelf only on
