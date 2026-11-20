@@ -979,6 +979,9 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<u64, String> {
 
     // Tema base do projeto (vazio = padrão do Lomiri, Ambiance).
     let base = base_ver_em(estado).unwrap_or_default();
+    if let Ok(mut t) = TEMA_BASE.lock() {
+        *t = base.clone();
+    }
     gerar_host(&versao_dir, &pagina, &base)?;
     estado.versao = versao;
     // Só a atual e a anterior (que o canvas pode estar soltando): a pasta
@@ -1851,6 +1854,16 @@ fn vincular_fonte(
     formatar_valor(categoria, texto)
 }
 
+/// Tema do app (`Ambiance` ou `SuruDark`) visto pela última montagem do staging.
+/// O `ThemeSettings` de uma peça leva o nome explícito dele: com
+/// `name: parentTheme.name`, duas peças com paleta na mesma página fazem a
+/// primeira perder a cor (visto no Lomiri 24.04 do snap).
+static TEMA_BASE: Mutex<String> = Mutex::new(String::new());
+
+fn tema_do_app() -> String {
+    TEMA_BASE.lock().ok().map(|t| t.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| "Ambiance".to_string())
+}
+
 /// Linha do painel que troca a cor do texto de ajuda: o Lomiri a pinta
 /// pela paleta do tema (`normal.baseText`), sem propriedade própria.
 const COR_AJUDA: &str = "theme.palette.normal.baseText";
@@ -1873,7 +1886,9 @@ fn tema_da_peca(doc: &QmlDocument, obj: usize) -> (Option<usize>, Option<String>
         .iter()
         .find(|p| p.name == "name")
         .filter(|p| p.text.trim() != "parentTheme.name")
-        .and_then(|p| sem_aspas(&p.text).rsplit('.').next().map(str::to_string));
+        .and_then(|p| sem_aspas(&p.text).rsplit('.').next().map(str::to_string))
+        // O nome do tema do app escrito por nós não é escolha da peça: segue o app.
+        .filter(|t| *t != tema_do_app());
     let ajuda = ligado(ajustes, "Palette", "palette:").and_then(|paleta| {
         doc.objeto(paleta)
             .props
@@ -1922,9 +1937,7 @@ fn gravar_tema_em(
         (_, Some(cor)) => {
             let recuo = format!("{}{}", doc.objeto(obj).indent, passo_de(&doc.objeto(obj).indent));
             let p = passo_de(&recuo);
-            let nome_tema = tema
-                .as_ref()
-                .map_or("parentTheme.name".to_string(), |t| format!("\"Lomiri.Components.Themes.{t}\""));
+            let nome_tema = format!("\"Lomiri.Components.Themes.{}\"", tema.clone().unwrap_or_else(tema_do_app));
             EditOp::SetProperty {
                 obj: doc.referencia(obj),
                 name: "theme".to_string(),
@@ -1939,16 +1952,16 @@ fn gravar_tema_em(
     let import = ajuda
         .as_ref()
         .and_then(|_| edicao_import(&doc.text, "import Lomiri.Components.Themes 1.3"));
-    match import {
-        Some((pos, _, linha)) => {
-            let mut novo = ustudio_core::qml_source::apply(&doc, &op)
-                .and_then(|p| p.aplicar(&doc.text))
-                .map_err(|e| format!("tema: {e}"))?;
-            novo.insert_str(pos, &linha);
-            registrar(estado, &alvo.caminho, &novo)?;
-        }
-        None => aplicar_e_gravar(estado, &alvo, &doc, &op)?,
+    let mut novo = ustudio_core::qml_source::apply(&doc, &op)
+        .and_then(|p| p.aplicar(&doc.text))
+        .map_err(|e| format!("tema: {e}"))?;
+    // As outras peças da página ainda com `parentTheme.name` (de versões
+    // antigas) passam ao nome explícito no mesmo passo do Desfazer.
+    novo = novo.replace("name: parentTheme.name", &format!("name: \"Lomiri.Components.Themes.{}\"", tema_do_app()));
+    if let Some((pos, _, linha)) = import {
+        novo.insert_str(pos, &linha);
     }
+    registrar(estado, &alvo.caminho, &novo)?;
     let rotulo = estado.mapa.get(chave).cloned().ok_or("objeto sumiu do mapa")?;
     Ok((chave.to_string(), rotulo))
 }

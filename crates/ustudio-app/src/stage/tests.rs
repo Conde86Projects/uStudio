@@ -12372,7 +12372,7 @@ fn cor_do_texto_de_ajuda() {
     const AJUDA: &str = "theme.palette.normal.baseText";
     super::definir_em(&mut estado, &chave, AJUDA, "\"#000000\"").expect("cor de ajuda");
     let t = std::fs::read_to_string(&arq).unwrap();
-    assert!(t.contains("name: parentTheme.name"), "{t}");
+    assert!(t.contains("name: \"Lomiri.Components.Themes.") && !t.contains("parentTheme"), "nome explícito: {t}");
     assert!(t.contains("normal.baseText: \"#000000\""), "{t}");
     assert_eq!(t.matches("import Lomiri.Components.Themes 1.3").count(), 1, "o Palette precisa do import: {t}");
     assert_eq!(ler(&estado, AJUDA), ("literal".into(), "#000000".into()));
@@ -12386,7 +12386,8 @@ fn cor_do_texto_de_ajuda() {
     // ↺ do tema: volta a seguir o app, a cor fica.
     super::remover_em(&mut estado, &chave, "theme").expect("tira o tema");
     let t = std::fs::read_to_string(&arq).unwrap();
-    assert!(t.contains("name: parentTheme.name") && t.contains("#000000"), "{t}");
+    assert!(!t.contains("parentTheme") && t.contains("Themes.") && t.contains("#000000"), "{t}");
+    assert_eq!(ler(&estado, "theme"), (String::new(), String::new()), "o tema do app não conta como escolha");
     // ↺ da cor: some o ThemeSettings; o import fica (inofensivo, e outra
     // peça da página pode usar).
     super::remover_em(&mut estado, &chave, AJUDA).expect("tira a cor");
@@ -13236,4 +13237,37 @@ fn remover_variavel_recusa_se_em_uso_ou_em_varias_linhas() {
     std::fs::write(&arq, &duas).expect("grava2");
     let erro = super::remover_variavel_em(&mut estado, "LoginPage.qml", "teste_var").expect_err("várias linhas");
     assert!(erro.contains("mais de uma linha"), "{erro}");
+}
+
+/// Dois campos com fundo e cor de letra: o texto de ajuda de nenhum some. No
+/// Lomiri do snap, `name: parentTheme.name` em duas peças da mesma página fazia
+/// a primeira perder a cor de ajuda (branca em fundo branco): o nome do tema vai
+/// explícito, e o `parentTheme.name` de arquivo antigo é trocado junto.
+#[test]
+fn dois_campos_mantem_a_cor_de_ajuda_de_ambos() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("dois-campos-ajuda");
+    let campo = |id: &str, extra: &str| format!("        TextField {{\n            id: {id}\n            placeholderText: \"x\"\n{extra}        }}\n");
+    let antigo = "            theme: ThemeSettings {\n                name: parentTheme.name\n                palette: Palette {\n                    normal.baseText: \"#000000\"\n                }\n            }\n";
+    std::fs::write(
+        origem.join("pages/LoginPage.qml"),
+        format!(
+            "import QtQuick 2.12\nimport Lomiri.Components 1.3\nimport Lomiri.Components.Themes 1.3\n\nPage {{\n    id: loginPage\n    Column {{\n{}{}    }}\n}}\n",
+            campo("emailField", &format!("            color: \"#000000\"\n{antigo}")),
+            campo("senhaField", "")
+        ),
+    )
+    .expect("página");
+    let mut estado = estado_local(origem.clone());
+    // O email já tinha cor e tema (arquivo antigo); mexe-se só na senha, como o usuário fez.
+    let c = chave_de(&estado, "senhaField");
+    super::definir_em(&mut estado, &c, "StyleHints.backgroundColor", "\"#ffffff\"").expect("fundo");
+    let c = chave_de(&estado, "senhaField");
+    super::definir_em(&mut estado, &c, "color", "\"#000000\"").expect("cor");
+    let t = std::fs::read_to_string(origem.join("pages/LoginPage.qml")).expect("lê");
+    assert!(!t.contains("parentTheme"), "nenhum nome pelo pai: {t}");
+    assert_eq!(t.matches("normal.baseText: \"#000000\"").count(), 2, "os dois campos com a cor de ajuda: {t}");
+    let nomes: Vec<&str> = t.lines().filter(|l| l.trim_start().starts_with("name: \"Lomiri.Components.Themes.")).collect();
+    assert_eq!(nomes.len(), 2, "{t}");
+    assert_eq!(nomes[0].trim(), nomes[1].trim(), "mesmo tema nos dois: {t}");
 }
