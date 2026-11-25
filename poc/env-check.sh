@@ -40,13 +40,13 @@ if [ "$QML_OK" = 1 ]; then ok "Qt 5.15 + Lomiri no host" "$(dpkg-query -W -f='${
 #  o `-qt5` e o QT_SELECT=5 resolvem.)
 QMLSCENE=$(command -v qmlscene-qt5 || command -v qmlscene || true)
 if [ -z "$QMLSCENE" ]; then
-  fail "qmlscene" "não encontrado (sudo apt install qtdeclarative5-dev-tools)"
+  fail "qmlscene" "não encontrado (sudo apt install qmlscene qtdeclarative5-dev-tools)"
 else
   SONDA=$(mktemp --suffix=.qml)
   printf 'import QtQuick 2.12\nimport Lomiri.Components 1.3\nItem { Timer { running: true; interval: 200; onTriggered: Qt.quit() } }\n' > "$SONDA"
   SAIDA_Q=$(QT_SELECT=5 QT_QPA_PLATFORM=offscreen timeout 20 "$QMLSCENE" "$SONDA" 2>&1); RC=$?
   rm -f "$SONDA"
-  if [ $RC -eq 0 ] && ! echo "$SAIDA_Q" | grep -qiE "not installed|could not find|module .* is not"; then ok "QML importa Lomiri.Components" "$QMLSCENE"; else fail "QML importa Lomiri.Components" "$(echo "$SAIDA_Q" | head -n1) — instale qml-module-lomiri-components e use o Qt 5 (QT_SELECT=5)"; fi
+  if [ $RC -eq 0 ] && ! echo "$SAIDA_Q" | grep -qiE "not installed|could not find|module .* is not"; then ok "QML importa Lomiri.Components" "$QMLSCENE"; else fail "QML importa Lomiri.Components" "$(echo "$SAIDA_Q" | head -n1) — instale qml-module-lomiri-components e qmlscene (o aviso 'could not exec qmlscene' é só o pacote que falta) e use o Qt 5 (QT_SELECT=5)"; fi
 fi
 # qmake do Qt 5 (o cxx-qt compila contra ele; o Lomiri só existe para Qt 5)
 QV5=$(QT_SELECT=5 qmake -query QT_VERSION 2>/dev/null || true)

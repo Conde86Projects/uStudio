@@ -44,7 +44,7 @@ On Ubuntu / Debian (Lomiri only exists for Qt 5, so everything is the Qt 5 flavo
 
 ```bash
 sudo apt install build-essential pkg-config git cargo rustc \
-  qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools qtquickcontrols2-5-dev \
+  qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools qtquickcontrols2-5-dev qmlscene \
   qml-module-lomiri-components qml-module-qtquick-controls2 qml-module-qtquick-layouts \
   qml-module-qtquick-window2 qml-module-qtquick-localstorage
 ```
