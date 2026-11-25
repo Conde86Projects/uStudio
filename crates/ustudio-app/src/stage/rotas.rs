@@ -260,7 +260,7 @@ fn completar_alerta(estado: &mut EstadoCanvas, chave: &str, id: &str) -> Result<
         return Err(format!("já existe um objeto com id {ok}"));
     }
     let bloco = format!(
-        "{recuo}{p}text: i18n.tr(\"Mensagem\")\n{recuo}{p}Button {{\n{recuo}{p}{p}id: {ok}\n{recuo}{p}{p}text: i18n.tr(\"OK\")\n{recuo}{p}{p}onClicked: {id}.close()\n{recuo}{p}}}\n"
+        "{recuo}{p}Label {{\n{recuo}{p}{p}text: i18n.tr(\"Mensagem\")\n{recuo}{p}{p}horizontalAlignment: Text.AlignHCenter\n{recuo}{p}{p}wrapMode: Text.Wrap\n{recuo}{p}}}\n{recuo}{p}Button {{\n{recuo}{p}{p}id: {ok}\n{recuo}{p}{p}text: i18n.tr(\"OK\")\n{recuo}{p}{p}onClicked: {id}.close()\n{recuo}{p}}}\n"
     );
     let mut novo = doc.text.clone();
     novo.insert_str(inicio_chave, &bloco);

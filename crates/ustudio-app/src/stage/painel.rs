@@ -362,6 +362,12 @@ pub(super) fn painel_do_objeto(
                 linha.atual = lido;
             }
         }
+        if linha.nome == "alinharFilhos" {
+            if let Some(modo) = super::linha::modo_da_linha(doc, obj) {
+                linha.forma = "opcao".to_string();
+                linha.atual = modo.to_string();
+            }
+        }
         if linha.nome == "theme" || linha.nome == COR_AJUDA {
             // Os dois moram no `theme: ThemeSettings { … }` (um filho).
             let (_, tema, ajuda) = tema_da_peca(doc, obj);

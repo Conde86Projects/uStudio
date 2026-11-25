@@ -1806,6 +1806,7 @@ mod geradores;
 mod codigo;
 mod dados;
 mod midia;
+mod linha;
 mod paginas;
 mod previa;
 mod painel;
@@ -1816,6 +1817,7 @@ mod variaveis;
 pub use codigo::*;
 pub use dados::*;
 pub use midia::*;
+pub use linha::alinhar_linha_em;
 pub use paginas::*;
 pub use previa::*;
 pub use painel::*;
@@ -1988,6 +1990,9 @@ pub fn definir_em(
 ) -> Result<(String, String), String> {
     use ustudio_core::catalog::Catalogo;
     use ustudio_core::qml_source::EditOp;
+    if nome == "alinharFilhos" {
+        return alinhar_linha_em(estado, chave, texto.trim());
+    }
     if nome == "theme" || nome == COR_AJUDA {
         return gravar_tema_em(estado, chave, nome, Some(texto));
     }
@@ -2395,6 +2400,9 @@ pub fn remover_em(
     nome: &str,
 ) -> Result<(String, String), String> {
     use ustudio_core::qml_source::EditOp;
+    if nome == "alinharFilhos" {
+        return alinhar_linha_em(estado, chave, "Esquerda");
+    }
     if nome == "theme" || nome == COR_AJUDA {
         return gravar_tema_em(estado, chave, nome, None);
     }

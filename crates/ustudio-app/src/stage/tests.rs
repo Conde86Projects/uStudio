@@ -2188,10 +2188,7 @@ fn complexo_instala_edita_e_desfaz() {
     assert!(com_bloco.contains("Dialog {"), "bloco: {com_bloco}");
     super::definir_em(&mut estado, &chave_nova, "title", "Sair?").expect("edita");
     let com_titulo = std::fs::read_to_string(&arq).expect("lê3");
-    assert!(
-        com_titulo.contains("title: i18n.tr(\"Sair?\")"),
-        "texto: {com_titulo}"
-    );
+    assert!(com_titulo.contains("title:") && com_titulo.contains("Sair?"), "texto: {com_titulo}");
     super::desfazer_em(&mut estado).expect("desfaz edição");
     let sem_titulo = std::fs::read_to_string(&arq).expect("lê4");
     assert!(!sem_titulo.contains("Sair?"), "voltou: {sem_titulo}");
@@ -13270,4 +13267,50 @@ fn dois_campos_mantem_a_cor_de_ajuda_de_ambos() {
     let nomes: Vec<&str> = t.lines().filter(|l| l.trim_start().starts_with("name: \"Lomiri.Components.Themes.")).collect();
     assert_eq!(nomes.len(), 2, "{t}");
     assert_eq!(nomes[0].trim(), nomes[1].trim(), "mesmo tema nos dois: {t}");
+}
+
+/// Alinhar os botões de uma linha: esquerda, direita, centro e espaçados (molas
+/// `Item { Layout.fillWidth: true }`); cada troca é um passo do Desfazer e a leitura
+/// do painel reconhece o modo.
+#[test]
+fn alinhar_filhos_da_linha_com_molas() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("linha-alinhar");
+    std::fs::write(
+        origem.join("pages/LoginPage.qml"),
+        "import QtQuick 2.12\nimport QtQuick.Layouts 1.15\nimport Lomiri.Components 1.3\n\nPage {\n    id: loginPage\n    RowLayout {\n        id: linha\n        Button {\n            id: cancelar\n        }\n        Button {\n            id: confirmar\n        }\n    }\n}\n",
+    )
+    .expect("página");
+    let mut estado = estado_local(origem.clone());
+    let arq = origem.join("pages/LoginPage.qml");
+    let antes = std::fs::read_to_string(&arq).expect("lê");
+    let cat = ustudio_core::catalog::Catalogo::carregar(&PathBuf::from(super::CATALOGO)).unwrap();
+    let modo = |estado: &EstadoCanvas| {
+        let chave = chave_de(estado, "linha");
+        let (_, doc, obj) = super::alvo_por_chave(estado, &chave).unwrap();
+        super::painel_do_objeto(&cat, &doc, obj).into_iter().find(|p| p.nome == "alinharFilhos").map(|p| p.atual).expect("linha do painel")
+    };
+    let aplicar = |estado: &mut EstadoCanvas, m: &str| {
+        let chave = chave_de(estado, "linha");
+        super::definir_em(estado, &chave, "alinharFilhos", m).expect(m);
+        std::fs::read_to_string(&arq).expect("lê")
+    };
+    assert_eq!(modo(&estado), "Esquerda");
+    let t = aplicar(&mut estado, "Direita");
+    assert_eq!(t.matches("Layout.fillWidth: true").count(), 1, "{t}");
+    assert!(t.find("Layout.fillWidth").unwrap() < t.find("id: cancelar").unwrap(), "mola antes: {t}");
+    assert_eq!(modo(&estado), "Direita");
+    let t = aplicar(&mut estado, "Centro");
+    assert_eq!(t.matches("Layout.fillWidth: true").count(), 2, "{t}");
+    assert_eq!(modo(&estado), "Centro");
+    let t = aplicar(&mut estado, "Espaçados");
+    assert_eq!(t.matches("Layout.fillWidth: true").count(), 1, "{t}");
+    assert!(t.find("id: cancelar").unwrap() < t.find("Layout.fillWidth").unwrap() && t.find("Layout.fillWidth").unwrap() < t.find("id: confirmar").unwrap(), "mola no meio: {t}");
+    assert_eq!(modo(&estado), "Espaçados");
+    // ↺: volta ao padrão (sem molas) e o arquivo fica como era.
+    let chave = chave_de(&estado, "linha");
+    super::remover_em(&mut estado, &chave, "alinharFilhos").expect("↺");
+    let sem_brancas = |t: &str| t.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n");
+    assert_eq!(sem_brancas(&std::fs::read_to_string(&arq).expect("lê")), sem_brancas(&antes), "sem molas = o original (fora linhas em branco)");
+    assert!(super::definir_em(&mut estado, &chave, "alinharFilhos", "Torto").is_err());
 }

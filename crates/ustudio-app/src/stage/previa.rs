@@ -11,10 +11,11 @@ static ABERTO: Mutex<Option<(String, String)>> = Mutex::new(None);
 const DIALOGO_VIVO: &str = r##"import QtQuick 2.12
 import Lomiri.Components 1.3
 
-// Só existe no staging do Canvas: imita o Dialog aberto. A raiz é a própria
-// caixa (uma Column): a moldura de seleção cerca o diálogo e as peças soltas
-// nele entram na coluna, como no aparelho. O fundo escurecido e a placa ficam
-// na página (parent trocado), fora da coluna.
+// Só existe no staging do Canvas: imita o Dialog aberto do Lomiri (caixa de 38 gu,
+// 4 gu de margem, 2 gu entre as peças, peças esticadas na largura). A raiz é a
+// própria coluna de conteúdo: a moldura de seleção cerca o diálogo e as peças
+// soltas nele entram na coluna. O fundo escurecido e a placa ficam na página
+// (parent trocado), fora da coluna.
 Column {
     id: raiz
     property string title: ""
@@ -22,41 +23,68 @@ Column {
     property bool modal: true
     property var caller: null
     property var dismissArea: null
+    property real edgeMargins: units.gu(2)
     signal opened()
     signal closed()
     function open() {}
     function close() {}
     function show() {}
     function hide() {}
+    // Peças do usuário (as nossas não têm objectName).
+    property int pecas: 0
+    function esticar() {
+        var n = 0;
+        for (var i = 0; i < children.length; i++) {
+            var f = children[i];
+            if (f.objectName && f.objectName.indexOf("us:") === 0) {
+                n++;
+                f.width = raiz.width;
+            }
+        }
+        pecas = n;
+    }
+    onChildrenChanged: esticar()
+    onWidthChanged: esticar()
+    Component.onCompleted: esticar()
     anchors.centerIn: parent
-    width: Math.min(parent.width - units.gu(8), units.gu(32))
-    spacing: units.gu(1)
+    width: Math.min(units.gu(38), parent.width) - units.gu(8)
+    spacing: units.gu(2)
     z: 1001
     Rectangle { parent: raiz.parent; anchors.fill: parent; color: "#99000000"; z: 999 }
     Rectangle {
         parent: raiz.parent
-        x: raiz.x - units.gu(2)
-        y: raiz.y - units.gu(2)
-        width: raiz.width + units.gu(4)
-        height: raiz.height + units.gu(4)
+        x: raiz.x - units.gu(4)
+        y: raiz.y - units.gu(4)
+        width: raiz.width + units.gu(8)
+        height: raiz.height + units.gu(8)
         radius: units.gu(1)
-        color: theme.palette.normal.overlay
+        color: theme.palette.normal.background
         z: 1000
     }
     Label {
         visible: raiz.title !== ""
         width: parent.width
         text: raiz.title
-        fontSize: "large"
-        wrapMode: Text.WordWrap
+        textSize: Label.Large
+        wrapMode: Text.Wrap
         horizontalAlignment: Text.AlignHCenter
     }
     Label {
         visible: raiz.text !== ""
         width: parent.width
         text: raiz.text
-        wrapMode: Text.WordWrap
+        wrapMode: Text.Wrap
         horizontalAlignment: Text.AlignHCenter
+    }
+    Label {
+        // Diálogo vazio: mostra onde soltar (some com a primeira peça).
+        visible: raiz.title === "" && raiz.text === "" && raiz.pecas === 0
+        width: parent.width
+        height: units.gu(8)
+        text: i18n.tr("solte aqui")
+        color: "#2f9e8f"
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
     }
 }
 "##;

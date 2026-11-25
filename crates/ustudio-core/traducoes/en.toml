@@ -1892,3 +1892,13 @@
 "diálogo sem id: dê um id a ele" = "dialog without an id: give it one"
 "{} é declarada em mais de uma linha em {}:{}: apague no código" = "{} is declared over more than one line in {}:{}: remove it in the code"
 "baixar: veio {} de {} bytes: baixe de novo" = "download: got {} of {} bytes: download again"
+
+"Alinhar os filhos" = "Align the children"
+"Espaçados" = "Spaced out"
+"alinhar vale para Linha flexível (RowLayout)" = "aligning works on a Flexible row (RowLayout)"
+"alinhamento inválido (Esquerda|Centro|Direita|Espaçados): {}" = "invalid alignment (Left|Center|Right|Spaced out): {}"
+"a linha precisa de um id: dê um id a ela" = "the row needs an id: give it one"
+"a linha sumiu" = "the row is gone"
+"a linha sumiu do mapa" = "the row is gone from the map"
+"inserir mola falhou" = "inserting the spacer failed"
+"alinhar: {}" = "align: {}"

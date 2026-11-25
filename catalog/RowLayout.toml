@@ -20,3 +20,12 @@ tipo = "medida"
 secao = "Layout"
 controle = "medida"
 padrao = "5"
+
+[[propriedades]]
+nome = "alinharFilhos"
+rotulo = "Alinhar os filhos"
+tipo = "nome"
+secao = "Layout"
+controle = "lista"
+opcoes = ["Esquerda", "Centro", "Direita", "Espaçados"]
+padrao = "Esquerda"

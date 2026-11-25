@@ -11,7 +11,12 @@ insert = '''
 Dialog {
     id: ${id}
     visible: false
-    title: i18n.tr("Título")
+    Label {
+        text: i18n.tr("Título")
+        textSize: Label.Large
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+    }
 }
 '''
 

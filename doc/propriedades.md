@@ -391,6 +391,9 @@ Herda de: RowLayout (QtQuick.Layouts 1.15) → Item. Aceita filhos: sim. Mesma i
 | Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
 |---|---|---|---|---|---|---|
 | Layout | Espaçamento | `spacing` | medida | medida |  | 5 |
+| Layout | Alinhar os filhos | `alinharFilhos` (virtual) | nome | lista | Esquerda, Centro, Direita, Espaçados | Esquerda |
+
+**Alinhar os filhos** não é uma propriedade do QML: o uStudio escreve peças `Item { Layout.fillWidth: true }` (molas) na linha — **Direita**: uma antes dos filhos; **Centro**: uma antes e uma depois; **Espaçados**: uma entre cada par (dois botões vão um para cada ponta). **Esquerda** (e o ↺) tira as molas. Um passo do Desfazer cada; a linha precisa de `id`. Arranjo de molas escrito à mão (várias seguidas, por exemplo) deixa a lista vazia, e escolher uma opção o refaz.
 
 ### Grid · Grade
 Herda de: Grid (QQuickGrid) → Positioner (QQuickBasePositioner) → QQuickImplicitSizeItem → Item. Aceita filhos: sim. Sinais úteis: positioningComplete. Fonte: QtQuick.2/plugins.qmltypes.
