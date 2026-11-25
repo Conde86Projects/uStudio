@@ -1,27 +1,26 @@
 # Manifesto de lançamento — uStudio
 
-Artefato: `dist/ustudio_0.4.1_amd64.deb` (gerado por
-`bash packaging/deb/montar.sh`, modo Release otimizado). Décima terceira versão
-para testadores (tag `v0.4.1`): Mapa mais fácil de usar e diálogos desenhados no
-Canvas. As notas completas (português e inglês) estão em `packaging/notas-v0.4.1.md`.
+Artefato: `dist/ustudio_0.4.2_amd64.deb` (gerado por
+`bash packaging/deb/montar.sh`, modo Release otimizado). Décima quarta versão
+para testadores (tag `v0.4.2`): o diálogo do Canvas fica como o do Lomiri e o
+conteúdo se monta arrastando peças. Notas completas (português e inglês) em
+`packaging/notas-v0.4.2.md`.
 
-- **Diálogo no Canvas:** o chip do diálogo no Mapa abre a página com o diálogo
-  aberto e desenhado; a moldura cerca a caixa e dá para soltar peças dentro.
-- **Mapa:** tipos de variável com nomes amigáveis, clique no chip para escolher
-  botão e ação, × e botão direito para remover, Desfazer/Refazer dentro do Mapa,
-  "Alerta aqui" e mini-chips com alça para os botões do diálogo.
-- **Correções:** × da seta, contraste do texto do campo, caixas do Mapa atrás
-  dos alertas, laço de página para ela mesma, texto de ajuda de um campo
-  que ficava branco quando outro campo da página recebia cor.
-- **Snap:** `ustudio_0.4.1_amd64.snap` (SHA256
-  `cc25ebc8ed7b87414bd7d2830f7fc4ed33fdfe1225f1a41c83f3e3681bcc1d91`),
+- **Diálogo:** tamanho do Lomiri (38 gu, 4 gu de margem, 2 gu entre as peças,
+  peças esticadas); título e subtítulo como `Label` arrastáveis; "solte aqui"
+  no diálogo vazio.
+- **Linha flexível:** Alinhar os filhos (Esquerda, Centro, Direita, Espaçados)
+  com molas `Item { Layout.fillWidth: true }`.
+- **Texto de ajuda:** nome do tema explícito no `ThemeSettings`.
+- **README/env-check:** `qmlscene` na lista de pacotes (issue #14).
+- **Snap:** `ustudio_0.4.2_amd64.snap` (SHA256
+  `c556702ccdf9d7dce6b1ecd3691df06dd67f659647192a569ac9226faef6388b`),
   `classic`, base `core24`, `grade: stable`; passa no `testar.sh` (tela virtual,
-  Wayland, X11, ícones, filhos sem `LD_LIBRARY_PATH`). **Fora da Snap Store**
-  (o `classic` foi recusado por falta de notoriedade em 2026-11-20): instala do
-  arquivo, `sudo snap install --dangerous --classic`. Ver `packaging/snap/README.md`.
+  Wayland, X11, ícones, filhos sem `LD_LIBRARY_PATH`). Fora da Snap Store:
+  `sudo snap install --dangerous --classic`. Ver `packaging/snap/README.md`.
 
-- Versão: 0.4.1 (app == cli, travado pelo `montar.sh`)
-- SHA256: e9b4c3677c9150e1cd86ab0036421aaf7607c9f6728e56560908933ed69b19a4
+- Versão: 0.4.2 (app == cli, travado pelo `montar.sh`)
+- SHA256: 10ce85080167b6cfed1c47e4491b16e64fb4d8b8f46c6f11c74f27d26c13e293
 - Arquitetura: amd64
 - Instala em: Ubuntu 24.04 ou mais novo (`libc6 >= 2.39`); o `apt` traz
   o Qt 5.15 e o Lomiri.
