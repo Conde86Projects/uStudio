@@ -1907,3 +1907,4 @@
 "sem páginas para abrir: nenhum .qml com Page na raiz em {}" = "no pages to open: no .qml with Page as its root in {}"
 "já existe uma página {}" = "a page {} already exists"
 "sem páginas: nenhum .qml com Page na raiz" = "no pages: no .qml with Page as its root"
+"esta pasta não é um app, mas tem apps dentro: abra uma delas ({})" = "this folder is not an app, but has apps inside: open one of them ({})"

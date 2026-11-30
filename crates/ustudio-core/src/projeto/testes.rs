@@ -519,3 +519,18 @@ fn raiz_qml_e_paginas_de_apps_reais() {
     assert_eq!(raiz_qml(&vazio), vazio.join("qml"));
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// Abrir a pasta de cima de vários apps diz quais apps há dentro.
+#[test]
+fn pasta_com_apps_dentro_diz_quais() {
+    let base = std::env::temp_dir().join(format!("ustudio-varios-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    for app in ["tedit", "clock"] {
+        std::fs::create_dir_all(base.join(app)).expect("pasta");
+        std::fs::write(base.join(app).join("clickable.yaml"), "builder: cmake\n").expect("config");
+    }
+    std::fs::create_dir_all(base.join("solta")).expect("solta");
+    let e = abrir(&base).expect_err("não é app");
+    assert!(e.contains("clock, tedit") && !e.contains("solta"), "{e}");
+    let _ = std::fs::remove_dir_all(&base);
+}

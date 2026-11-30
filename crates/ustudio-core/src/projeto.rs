@@ -80,6 +80,19 @@ pub fn tem_clickable(raiz: &std::path::Path) -> bool {
 
 pub fn abrir(raiz: &std::path::Path) -> Result<Projeto, String> {
     if !tem_clickable(raiz) {
+        // Abriu a pasta de cima (ex.: uma pasta com vários apps): diz quais há dentro.
+        let mut dentro: Vec<String> = std::fs::read_dir(raiz)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir() && tem_clickable(p))
+            .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .collect();
+        dentro.sort();
+        if !dentro.is_empty() {
+            return Err(format!("esta pasta não é um app, mas tem apps dentro: abra uma delas ({})", dentro.join(", ")));
+        }
         return Err(
             "pasta sem clickable.yaml: abra a raiz do app (onde está o clickable.yaml)".to_string(),
         );
