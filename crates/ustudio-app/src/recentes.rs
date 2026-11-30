@@ -134,14 +134,13 @@ pub fn para_lixeira(caminho: &str, aberto: Option<&std::path::Path>) -> Result<(
     Ok(())
 }
 
-/// Quando o projeto foi mexido por último: a página mais nova em
-/// `qml/pages` (segundos desde 1970; 0 se não der para ler).
+/// Quando o projeto foi mexido por último: a página mais nova, em qualquer
+/// pasta dos QML (segundos desde 1970; 0 se não der para ler).
 pub fn quando(caminho: &str) -> u64 {
-    std::fs::read_dir(std::path::Path::new(caminho).join("qml/pages"))
+    let qml = crate::projeto::raiz_qml(std::path::Path::new(caminho));
+    crate::projeto::paginas_em(&qml)
         .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| e.metadata().ok()?.modified().ok())
+        .filter_map(|(_, rel)| std::fs::metadata(qml.join(rel)).ok()?.modified().ok())
         .filter_map(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
         .max()

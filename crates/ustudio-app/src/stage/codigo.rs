@@ -21,10 +21,8 @@ pub fn codigo_ler() -> Result<String, String> {
 /// quebrada na linha sem reestagiar (reestagiar parseia tudo e recusaria).
 /// Recusa nome com separador, escondido ou fora de `pages/`.
 pub fn codigo_ler_pagina_em(estado: &EstadoCanvas, nome: &str) -> Result<String, String> {
-    if nome.contains(['/', '\\']) || nome.starts_with('.') || !nome.ends_with(".qml") {
-        return Err(format!("página fora de qml/pages: {nome}"));
-    }
-    let caminho = estado.origem.join("pages").join(nome);
+    // Só páginas do projeto (o nome vem da lista; nada de caminho livre).
+    let caminho = arquivo_da_pagina(estado, nome)?;
     std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))
 }
 

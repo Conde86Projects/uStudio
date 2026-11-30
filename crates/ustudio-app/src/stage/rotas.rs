@@ -55,7 +55,7 @@ fn reescrever(texto_doc: &str, codigo: &str, membro: &str, quer: &Quer) -> Resul
             if let Some(d) = destino {
                 let tira = match quer {
                     Quer::Ligar(_) => true,
-                    Quer::Desligar(alvo) => d == *alvo,
+                    Quer::Desligar(alvo) => d.rsplit('/').next() == alvo.rsplit('/').next(),
                 };
                 if tira {
                     tirou = true;
@@ -131,13 +131,11 @@ fn editar_navegacao(
     Ok((chave.to_string(), rotulo))
 }
 
-/// A página existe em `qml/pages`? Devolve o arquivo normalizado (`X.qml`).
+/// A página existe (em qualquer pasta dos QML)? Devolve o nome dela.
 fn pagina_existente(estado: &EstadoCanvas, pagina: &str) -> Result<String, String> {
-    let arquivo = normalizar_pagina(pagina)?;
-    if !estado.origem.join("pages").join(&arquivo).is_file() {
-        return Err(format!("página fora de qml/pages: {arquivo}"));
-    }
-    Ok(arquivo)
+    let nome = com_qml(pagina);
+    arquivo_da_pagina(estado, &nome)?;
+    Ok(nome)
 }
 
 /// Liga o botão à página: o `push` antigo sai e o novo entra (o resto do
@@ -150,7 +148,21 @@ pub fn ligar_pagina_em(
 ) -> Result<(String, String), String> {
     travado(estado)?;
     let arquivo = pagina_existente(estado, pagina)?;
-    editar_navegacao(estado, chave, sinal, &Quer::Ligar(&arquivo))
+    // `Qt.resolvedUrl` é relativo à pasta do arquivo do botão (páginas em pastas diferentes, #16).
+    let destino = arquivo_da_pagina(estado, &arquivo)?;
+    let (alvo, _, _) = alvo_por_chave(estado, chave)?;
+    let relativo = caminho_relativo(alvo.caminho.parent().unwrap_or(&estado.origem), &destino);
+    editar_navegacao(estado, chave, sinal, &Quer::Ligar(&relativo))
+}
+
+/// `para` relativo à pasta `de` (`"X.qml"`, `"../ui/X.qml"`), com `/`.
+fn caminho_relativo(de: &std::path::Path, para: &std::path::Path) -> String {
+    let a: Vec<_> = de.components().collect();
+    let b: Vec<_> = para.components().collect();
+    let comum = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let mut partes: Vec<String> = vec!["..".to_string(); a.len() - comum];
+    partes.extend(b[comum..].iter().map(|c| c.as_os_str().to_string_lossy().into_owned()));
+    partes.join("/")
 }
 
 /// Tira do botão a navegação para a página.

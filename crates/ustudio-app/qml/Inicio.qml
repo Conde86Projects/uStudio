@@ -143,27 +143,13 @@ Rectangle {
         return Qt.formatDate(d, "dd/MM/yyyy");
     }
 
-    // Resposta do abrir: `importar|N` é projeto com as páginas soltas em
-    // `qml/`; o Importar leva para `qml/pages`, com confirmação (mexe nos
-    // arquivos da pessoa).
-    property string paraImportar: ""
-    property int soltas: 0
+    // Resposta do abrir: fecha o Início ou mostra o erro.
     function aoAbrir(r, caminho) {
         if (r.indexOf("ok|") === 0) {
             fechar();
-        } else if (r.indexOf("importar|") === 0) {
-            soltas = parseInt(r.split("|")[1], 10);
-            paraImportar = caminho;
         } else {
             erro = r;
         }
-    }
-    function confirmarImportar() {
-        var caminho = paraImportar;
-        paraImportar = "";
-        var r = ponte.importar_projeto(caminho);
-        print("INICIO importar: " + r);
-        aoAbrir(r, caminho);
     }
 
     // Lixeira com confirmação: o projeto some da pasta (dá para restaurar
@@ -632,33 +618,6 @@ Rectangle {
                 wrapMode: Text.Wrap
             }
         }
-    }
-
-    Dialogo {
-        anchors.fill: parent
-        visible: tela.paraImportar !== ""
-        titulo: Idioma.tr("Importar as páginas?")
-        largura: 460
-        onPedeFechar: tela.paraImportar = ""
-        Text {
-            width: parent.width
-            text: Idioma.tr("O uStudio procura as páginas em qml/pages, e este projeto tem %1 página(s) em outro lugar dentro de qml/. Importar move esses arquivos para qml/pages e acerta os caminhos (import, Qt.resolvedUrl, source, .qrc) no projeto. O Main.qml fica onde está.").arg(tela.soltas)
-                  + "\n\n" + Idioma.tr("Isso altera os arquivos do projeto. Antes de mexer, o uStudio guarda uma cópia do que vai mudar numa pasta ao lado do projeto (nome.antes-do-importar-NÚMERO); se algo falhar no meio, tudo volta ao que era.")
-            color: estilo.texto
-            wrapMode: Text.Wrap
-        }
-        acoes: [
-            BotaoPlano {
-                text: Idioma.tr("Cancelar")
-                onClicked: tela.paraImportar = ""
-            },
-            BotaoPlano {
-                objectName: "confirmaImportar"
-                text: Idioma.tr("Importar")
-                primario: true
-                onClicked: tela.confirmarImportar()
-            }
-        ]
     }
 
     Dialogo {

@@ -25,7 +25,13 @@ pub fn criar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String>
     travado(estado)?;
     let arquivo = normalizar_pagina(nome)?;
     nome_sem_uso(estado, &arquivo)?;
-    let caminho = estado.origem.join("pages").join(&arquivo);
+    // Nasce na pasta da página aberta (a estrutura do app manda, #16); aberto um
+    // componente, em `pages/`.
+    let aberta = caminho_pagina(estado);
+    let caminho = match aberta.parent() {
+        Some(pasta) if !estado.pagina.starts_with("qml/components/") => pasta.join(&arquivo),
+        _ => estado.origem.join("pages").join(&arquivo),
+    };
     // A nova nasce no mesmo mundo da aberta (mesmos `import`).
     let atual =
         std::fs::read_to_string(caminho_pagina(estado)).map_err(|e| format!("ler página: {e}"))?;
@@ -55,7 +61,7 @@ pub fn criar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String>
         .sessao
         .criar(&caminho, &texto)
         .map_err(|e| e.to_string())?;
-    estado.pagina = format!("qml/pages/{arquivo}");
+    estado.pagina = rota_de(estado, &caminho);
     reestagiar(estado)?;
     Ok(arquivo)
 }
@@ -77,16 +83,9 @@ pub fn criar(nome: &str) -> String {
 /// remarcada). Recusa a última.
 pub fn apagar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<(String, String), String> {
     travado(estado)?;
-    let arquivo = normalizar_pagina(nome)?;
-    let caminho = estado.origem.join("pages").join(&arquivo);
-    if !caminho.is_file() {
-        return Err(format!("página fora de qml/pages: {arquivo}"));
-    }
-    let raiz = estado
-        .origem
-        .parent()
-        .ok_or("sem raiz do projeto")?
-        .to_path_buf();
+    let caminho = arquivo_da_pagina(estado, nome)?;
+    let arquivo = com_qml(nome);
+    let raiz = crate::projeto::raiz_de(&estado.origem).ok_or("sem raiz do projeto")?;
     let projeto = crate::projeto::abrir(&raiz).map_err(|e| format!("projeto: {e}"))?;
     let mut restantes: Vec<String> = projeto
         .paginas
@@ -119,7 +118,7 @@ pub fn apagar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<(String, Strin
     } else {
         atual_nome
     };
-    estado.pagina = format!("qml/pages/{nova}");
+    estado.pagina = rota_de(estado, &arquivo_da_pagina(estado, &nova)?);
     reestagiar(estado)?;
     Ok((arquivo, nova))
 }
@@ -295,21 +294,19 @@ pub fn duplicar_pagina(nome: &str) -> String {
 /// As páginas que abrem esta (um `push` para `"Nome.qml"`, a mesma regra
 /// do renomear): o aviso antes de apagar.
 pub fn quem_abre_em(estado: &EstadoCanvas, nome: &str) -> Result<Vec<String>, String> {
-    let arquivo = normalizar_pagina(nome)?;
-    let alvo = format!("\"{arquivo}\"");
-    let pasta = estado.origem.join("pages");
-    let mut paginas: Vec<String> = std::fs::read_dir(&pasta)
-        .map_err(|e| format!("páginas: {e}"))?
-        .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().to_string()))
-        .filter(|n| n.ends_with(".qml") && *n != arquivo)
-        .collect();
-    paginas.sort();
-    Ok(paginas
+    let caminho = arquivo_da_pagina(estado, nome)?;
+    let arquivo = nome_arquivo(&caminho)?;
+    // `"Nome.qml"` ou com pasta (`"../ui/Nome.qml"`), como os apps escrevem.
+    let (so, com_pasta) = (format!("\"{arquivo}\""), format!("/{arquivo}\""));
+    Ok(crate::projeto::paginas_em(&estado.origem)
         .into_iter()
-        .filter(|p| {
-            std::fs::read_to_string(pasta.join(p))
-                .is_ok_and(|t| t.lines().any(|l| l.contains("push(") && l.contains(alvo.as_str())))
+        .filter(|(n, _)| *n != com_qml(nome))
+        .filter(|(_, rel)| {
+            std::fs::read_to_string(estado.origem.join(rel)).is_ok_and(|t| {
+                t.lines().any(|l| l.contains("push(") && (l.contains(so.as_str()) || l.contains(com_pasta.as_str())))
+            })
         })
+        .map(|(n, _)| n)
         .collect())
 }
 
@@ -367,6 +364,9 @@ pub(super) fn nome_sem_uso(estado: &EstadoCanvas, arquivo: &str) -> Result<(), S
         if estado.origem.join(pasta).join(arquivo).exists() {
             return Err(format!("já existe em qml/{pasta}: {arquivo}"));
         }
+    }
+    if crate::projeto::caminho_pagina(&estado.origem, arquivo).is_some() {
+        return Err(format!("já existe uma página {arquivo}"));
     }
     Ok(())
 }
@@ -440,7 +440,7 @@ pub fn apagar_componente_em(estado: &mut EstadoCanvas, nome: &str) -> Result<Str
     }
     estado.sessao.apagar(&caminho).map_err(|e| e.to_string())?;
     if estado.pagina == format!("qml/components/{arquivo}") {
-        let raiz = estado.origem.parent().ok_or("sem raiz do projeto")?;
+        let raiz = &crate::projeto::raiz_de(&estado.origem).ok_or("sem raiz do projeto")?;
         let projeto = crate::projeto::abrir(raiz).map_err(|e| format!("projeto: {e}"))?;
         let mut paginas = projeto.paginas.clone();
         paginas.sort();
@@ -448,7 +448,7 @@ pub fn apagar_componente_em(estado: &mut EstadoCanvas, nome: &str) -> Result<Str
             .home
             .or_else(|| paginas.first().cloned())
             .ok_or("projeto sem páginas")?;
-        estado.pagina = format!("qml/pages/{volta}");
+        estado.pagina = rota_de(estado, &arquivo_da_pagina(estado, &volta)?);
     }
     reestagiar(estado)?;
     Ok(estado.pagina.rsplit('/').next().unwrap_or_default().to_string())
@@ -566,44 +566,35 @@ pub fn renomear_em(
     nova: &str,
 ) -> Result<String, String> {
     travado(estado)?;
-    let de = normalizar_pagina(antiga)?;
+    let origem = arquivo_da_pagina(estado, antiga)?;
+    let de = nome_arquivo(&origem)?;
     let para = normalizar_pagina(nova)?;
     if de == para {
         return Err(format!("mesmo nome: {de}"));
     }
-    let pasta = estado.origem.join("pages");
-    let origem = pasta.join(&de);
-    if !origem.is_file() {
-        return Err(format!("página fora de qml/pages: {de}"));
-    }
     nome_sem_uso(estado, &para)?;
-    let destino = pasta.join(&para);
+    // Fica na mesma pasta (a estrutura do app manda, #16).
+    let destino = origem.with_file_name(&para);
     if destino.exists() {
         return Err(format!("já existe: {para}"));
     }
-    let raiz = estado
-        .origem
-        .parent()
-        .ok_or("sem raiz do projeto")?
-        .to_path_buf();
+    let raiz = crate::projeto::raiz_de(&estado.origem).ok_or("sem raiz do projeto")?;
     let projeto = crate::projeto::abrir(&raiz).map_err(|e| format!("projeto: {e}"))?;
     // Reescreve os pushs em ordem de página (determinístico): só a linha
     // com `push(` troca `"Antiga.qml"` por `"Nova.qml"`, preservando cada
     // byte fora da troca (mesma premissa de linha do `destinos_push`).
-    let alvo_de = format!("\"{de}\"");
-    let alvo_para = format!("\"{para}\"");
-    let mut paginas: Vec<String> = projeto.paginas.clone();
-    paginas.sort();
+    // `"Antiga.qml"` e `/Antiga.qml"` (com pasta), como os apps escrevem.
+    let pares = [(format!("\"{de}\""), format!("\"{para}\"")), (format!("/{de}\""), format!("/{para}\""))];
     let mut trocas: Vec<(PathBuf, String)> = Vec::new();
-    for pagina in &paginas {
-        let caminho = pasta.join(pagina);
+    for (_, rel) in crate::projeto::paginas_em(&estado.origem) {
+        let caminho = estado.origem.join(rel);
         let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
         let mut novo = String::with_capacity(texto.len());
         let mut trocou = false;
         for pedaco in texto.split_inclusive('\n') {
-            if pedaco.contains("push(") && pedaco.contains(alvo_de.as_str()) {
+            if pedaco.contains("push(") && pares.iter().any(|(a, _)| pedaco.contains(a.as_str())) {
                 trocou = true;
-                novo.push_str(&pedaco.replace(alvo_de.as_str(), alvo_para.as_str()));
+                novo.push_str(&pares.iter().fold(pedaco.to_string(), |t, (a, b)| t.replace(a.as_str(), b.as_str())));
             } else {
                 novo.push_str(pedaco);
             }
@@ -627,7 +618,7 @@ pub fn renomear_em(
         .unwrap_or(&estado.pagina)
         .to_string();
     if atual_nome == de {
-        estado.pagina = format!("qml/pages/{para}");
+        estado.pagina = rota_de(estado, &destino);
     }
     // A primeira página do app segue o nome novo.
     apontar_main(estado, Some(&de), &para)?;

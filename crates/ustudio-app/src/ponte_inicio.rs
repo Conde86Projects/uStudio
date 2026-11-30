@@ -91,7 +91,7 @@ impl crate::ponte_inicio::ponte_inicio::PonteInicio {
         let aberto = crate::stage::PRONTO
             .get()
             .and_then(|m| m.lock().ok())
-            .and_then(|e| e.origem.parent().map(std::path::Path::to_path_buf));
+            .and_then(|e| crate::projeto::raiz_de(&e.origem));
         match crate::recentes::para_lixeira(&String::from(&caminho), aberto.as_deref()) {
             Ok(()) => QString::from("ok"),
             Err(e) => QString::from(&format!("erro: {e}")),

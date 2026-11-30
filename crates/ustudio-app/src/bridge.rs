@@ -49,11 +49,6 @@ pub mod ponte {
         #[qinvokable]
         fn abrir_projeto(self: Pin<&mut Self>, caminho: QString) -> QString;
 
-        /// Importa as páginas soltas em `qml/` para `qml/pages` e abre o
-        /// projeto (`"ok|Pagina.qml"` ou `"erro: …"`).
-        #[qinvokable]
-        fn importar_projeto(self: Pin<&mut Self>, caminho: QString) -> QString;
-
         /// Pasta do projeto aberto no canvas (`""` sem projeto).
         #[qinvokable]
         fn raiz_aberta(self: Pin<&mut Self>) -> QString;
@@ -763,7 +758,7 @@ fn inicial_de(projeto: &crate::projeto::Projeto) -> String {
 
 /// Raiz do projeto: a origem é a pasta `qml`.
 fn raiz_projeto(origem: &std::path::Path) -> Option<std::path::PathBuf> {
-    origem.parent().map(|p| p.to_path_buf())
+    crate::projeto::raiz_de(origem)
 }
 
 use core::pin::Pin;
@@ -806,10 +801,10 @@ impl ponte::Ponte {
             Ok(projeto) => projeto,
             Err(e) => return QString::from(&format!("erro: {e}")),
         };
-        if !projeto.paginas.iter().any(|p| p == &nome) {
-            return QString::from(&format!("erro: página fora de qml/pages: {nome}"));
-        }
-        match crate::stage::abrir_pagina(&format!("qml/pages/{nome}")) {
+        let Some(rota) = crate::stage::rota_pagina(&projeto.qml, &nome) else {
+            return QString::from(&format!("erro: página não encontrada: {nome}"));
+        };
+        match crate::stage::abrir_pagina(&rota) {
             Ok(()) => {
                 self.as_mut()
                     .set_pagina(QString::from(&crate::stage::pagina_url()));
@@ -838,17 +833,13 @@ impl ponte::Ponte {
             .home
             .or_else(|| projeto.paginas.first().cloned())
             .unwrap_or_default();
-        if pagina.is_empty() {
-            // Páginas soltas em `qml/`: a tela oferece o Importar.
-            let soltas = crate::projeto::importaveis(&raiz).len();
-            if soltas > 0 {
-                return QString::from(&format!("importar|{soltas}"));
-            }
-            return QString::from(
-                "erro: sem páginas para abrir: o uStudio edita as páginas de qml/pages e este projeto não tem nenhuma (a interface está toda no Main.qml)",
-            );
-        }
-        if let Err(e) = crate::stage::trocar_origem(&raiz.join("qml"), &format!("qml/pages/{pagina}")) {
+        let Some(rota) = crate::stage::rota_pagina(&projeto.qml, &pagina) else {
+            return QString::from(&format!(
+                "erro: sem páginas para abrir: nenhum .qml com Page na raiz em {}",
+                projeto.qml.display()
+            ));
+        };
+        if let Err(e) = crate::stage::trocar_origem(&projeto.qml, &rota) {
             return QString::from(&format!("erro: {e}"));
         }
         recarregar(self.as_mut());
@@ -856,15 +847,6 @@ impl ponte::Ponte {
         self.as_mut().set_pagina_atual(QString::from(&pagina));
         crate::recentes::tocar(&caminho);
         QString::from(&format!("ok|{pagina}"))
-    }
-
-    /// Importa as páginas soltas para `qml/pages` e abre o projeto.
-    pub fn importar_projeto(self: Pin<&mut Self>, caminho: QString) -> QString {
-        let raiz = std::path::PathBuf::from(String::from(&caminho));
-        if let Err(e) = crate::projeto::importar(&raiz) {
-            return QString::from(&format!("erro: {e}"));
-        }
-        self.abrir_projeto(caminho)
     }
 
     /// Subpastas para o seletor do Abrir… (`"ok|abs|sub…"` ou `"erro: …"`).
@@ -1732,9 +1714,7 @@ impl ponte::Ponte {
             .and_then(|m| m.lock().ok())
             .ok_or_else(|| "erro: sessão de edição ausente".to_string())?;
         let origem = &guarda.origem;
-        Ok(origem
-            .parent()
-            .map(|p| p.to_path_buf())
+        Ok(crate::projeto::raiz_de(origem)
             .unwrap_or_else(|| origem.clone()))
     }
 
@@ -2098,7 +2078,7 @@ impl ponte::Ponte {
         framework: QString,
     ) -> QString {
         let r = match crate::stage::PRONTO.get().and_then(|m| m.lock().ok()) {
-            Some(guarda) => match guarda.origem.parent().map(std::path::Path::to_path_buf) {
+            Some(guarda) => match crate::projeto::raiz_de(&guarda.origem) {
                 Some(raiz) => {
                     let meta = crate::empacotar::MetadadosPacote {
                         app_id: String::from(&app_id),
@@ -2164,10 +2144,7 @@ fn recarregar_lista(mut ponte: Pin<&mut ponte::Ponte>) {
                 .next()
                 .unwrap_or(&estado.pagina)
                 .to_string();
-            estado
-                .origem
-                .parent()
-                .map(|raiz| (raiz.to_path_buf(), atual))
+            crate::projeto::raiz_de(&estado.origem).map(|raiz| (raiz, atual))
         })
         .and_then(|(raiz, atual)| crate::projeto::abrir(&raiz).ok().map(|p| (p, atual)))
     {

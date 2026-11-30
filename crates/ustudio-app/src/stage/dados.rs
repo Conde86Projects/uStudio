@@ -427,11 +427,7 @@ pub fn esquema_dados_em(
     if nome.contains('/') || nome.contains('\\') || nome.contains("..") || nome.is_empty() {
         return Err(format!("nome de dados inválido: {nome}"));
     }
-    let raiz = estado
-        .origem
-        .parent()
-        .ok_or_else(|| "origem sem raiz para dados".to_string())?
-        .to_path_buf();
+    let raiz = crate::projeto::raiz_de(&estado.origem).ok_or_else(|| "origem sem raiz para dados".to_string())?;
     let caminho = raiz.join("assets").join(nome);
     if !caminho.is_file() {
         return Err(format!("dado inexistente: {nome}"));
@@ -467,11 +463,7 @@ pub struct DadoIndexado {
 /// ordem de nome, com o esquema extraído sincronamente. Pasta ausente
 /// vira lista vazia, sem erro; asset ilegível barra em português.
 pub fn dados_em(estado: &EstadoCanvas) -> Result<Vec<DadoIndexado>, String> {
-    let raiz = estado
-        .origem
-        .parent()
-        .ok_or_else(|| "origem sem raiz para dados".to_string())?
-        .to_path_buf();
+    let raiz = crate::projeto::raiz_de(&estado.origem).ok_or_else(|| "origem sem raiz para dados".to_string())?;
     let dir = raiz.join("assets");
     let entradas = match std::fs::read_dir(&dir) {
         Ok(entradas) => entradas,

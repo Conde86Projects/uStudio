@@ -233,14 +233,18 @@ fn main() {
             if !std::env::args().any(|a| a.starts_with("--captura")) {
                 crate::recentes::tocar(&pasta.to_string_lossy());
             }
-            let Some(pagina) = projeto.home.or_else(|| projeto.paginas.first().cloned()) else {
-                let e = "sem páginas em qml/pages".to_string();
+            let rota = projeto
+                .home
+                .clone()
+                .or_else(|| projeto.paginas.first().cloned())
+                .and_then(|p| stage::rota_pagina(&projeto.qml, &p));
+            let Some(pagina) = rota else {
+                let e = format!("sem páginas para abrir: nenhum .qml com Page na raiz em {}", projeto.qml.display());
                 eprintln!("{e}");
                 crate::bridge::definir_erro_inicial(&e);
                 return ligar();
             };
-            let pagina = format!("qml/pages/{pagina}");
-            if let Err(e) = stage::preparar(&pasta.join("qml"), &pagina) {
+            if let Err(e) = stage::preparar(&projeto.qml, &pagina) {
                 eprintln!("staging falhou: {e}");
                 std::process::exit(1);
             }

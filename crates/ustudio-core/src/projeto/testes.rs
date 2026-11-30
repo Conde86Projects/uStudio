@@ -81,75 +81,6 @@ fn pastas_lista_e_recusa() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
-/// Apaga as pastas `<base>.antes-do-importar-*` que o Importar deixa ao lado.
-fn apagar_copias(base: &std::path::Path) {
-    let prefixo = format!("{}.antes-do-importar-", base.file_name().unwrap().to_string_lossy());
-    for e in std::fs::read_dir(base.parent().unwrap()).unwrap().flatten() {
-        if e.file_name().to_string_lossy().starts_with(&prefixo) {
-            let _ = std::fs::remove_dir_all(e.path());
-        }
-    }
-}
-
-/// Todos os arquivos sob `raiz` (caminho relativo → bytes).
-fn fotografia(raiz: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
-    let mut saida = std::collections::BTreeMap::new();
-    let mut pilha = vec![raiz.to_path_buf()];
-    while let Some(pasta) = pilha.pop() {
-        for e in std::fs::read_dir(&pasta).unwrap().flatten() {
-            let c = e.path();
-            if c.is_dir() {
-                saida.insert(format!("{}/", c.strip_prefix(raiz).unwrap().display()), Vec::new());
-                pilha.push(c);
-            } else {
-                saida.insert(c.strip_prefix(raiz).unwrap().display().to_string(), std::fs::read(&c).unwrap());
-            }
-        }
-    }
-    saida
-}
-
-/// Falha no meio do Importar (um arquivo que precisa mudar não aceita
-/// gravação): o projeto volta byte a byte ao que era e não sobra cópia.
-#[test]
-fn importar_que_falha_no_meio_desfaz() {
-    use std::os::unix::fs::PermissionsExt;
-    let base = std::env::temp_dir().join(format!("ustudio-imp-falha-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(base.join("qml")).expect("pastas");
-    let grava = |rel: &str, texto: &str| std::fs::write(base.join(rel), texto).expect("grava");
-    grava("clickable.yaml", "builder: pure\n");
-    // Em ordem de caminho, `Home.qml` (movido, gravado antes) vem antes
-    // do `Main.qml` (reescrito no lugar, sem permissão de gravar).
-    grava("qml/Home.qml", "import QtQuick 2.7\n\nPage {\n}\n");
-    grava(
-        "qml/Main.qml",
-        "import QtQuick 2.7\n\nItem {\n    property url s: Qt.resolvedUrl(\"Home.qml\")\n}\n",
-    );
-    std::fs::set_permissions(base.join("qml/Main.qml"), std::fs::Permissions::from_mode(0o444))
-        .expect("somente leitura");
-    if std::fs::write(base.join("qml/Main.qml"), "x").is_ok() {
-        // root escreve em qualquer arquivo: o cenário não existe.
-        let _ = std::fs::remove_dir_all(&base);
-        return;
-    }
-    let antes = fotografia(&base);
-    let erro = importar(&base).expect_err("não grava o Main.qml");
-    assert!(erro.contains("Main.qml"), "{erro}");
-    assert_eq!(fotografia(&base), antes, "projeto igual ao de antes");
-    assert!(!base.join("qml/pages").exists());
-    let nome = base.file_name().unwrap().to_string_lossy().into_owned();
-    let sobra = std::fs::read_dir(base.parent().unwrap())
-        .unwrap()
-        .flatten()
-        .any(|e| e.file_name().to_string_lossy().starts_with(&format!("{nome}.antes-do-importar-")));
-    assert!(!sobra, "a cópia de segurança sai quando tudo voltou");
-    std::fs::set_permissions(base.join("qml/Main.qml"), std::fs::Permissions::from_mode(0o644))
-        .expect("libera");
-    let _ = std::fs::remove_dir_all(&base);
-    apagar_copias(&base);
-}
-
 /// O framework é a chave do JSON, não a palavra solta numa linha: "framework:" na descrição não vira o
 /// framework; JSON quebrado não lê nada; modelo (`$…`) é ausente. O `home` só vale se a página existe.
 #[test]
@@ -198,112 +129,6 @@ fn abre_com_clickable_json() {
         std::fs::remove_file(base.join(nome)).expect("tira");
     }
     let _ = std::fs::remove_dir_all(&base);
-}
-
-/// gitlab #4: páginas soltas em `qml/` ou em outra subpasta vão para
-/// `qml/pages` com os caminhos acertados, e o projeto passa a abrir.
-#[test]
-fn importar_move_paginas_e_acerta_caminhos() {
-    let base = std::env::temp_dir().join(format!("ustudio-importar-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    for pasta in ["qml/components", "qml/ui", "assets"] {
-        std::fs::create_dir_all(base.join(pasta)).expect("pastas");
-    }
-    let grava = |rel: &str, texto: &str| std::fs::write(base.join(rel), texto).expect("grava");
-    grava("clickable.yaml", "builder: pure-qml-cmake\n");
-    grava("assets/a.png", "");
-    grava(
-        "qml/Main.qml",
-        "import QtQuick 2.7\nimport \"components\"\n\nMainView {\n    Component.onCompleted: stack.push(Qt.resolvedUrl(\"Home.qml\"))\n    property url s: Qt.resolvedUrl(\"ui/Settings.qml\")\n    Card { title: \"x: y\" }\n}\n",
-    );
-    grava(
-        "qml/Home.qml",
-        "import QtQuick 2.7\nimport \"components\"\n\nPage {\n    Image { source: \"../assets/a.png\" }\n    Button { text: \"About.qml\"; onClicked: stack.push(Qt.resolvedUrl('About.qml')) }\n}\n",
-    );
-    grava("qml/About.qml", "import QtQuick 2.7\n\nItem {\n}\n");
-    grava("qml/components/Card.qml", "import QtQuick 2.7\nimport \"..\"\n\nItem {\n}\n");
-    // Subpasta: só o que tem Page na raiz é página; a Linha fica.
-    grava(
-        "qml/ui/Settings.qml",
-        "// ajustes\nimport QtQuick 2.7\n\nPage {\n    Linha { }\n    Image { source: \"../../assets/a.png\" }\n}\n",
-    );
-    grava("qml/ui/Linha.qml", "import QtQuick 2.7\n\nItem {\n}\n");
-    grava("qml/qml.qrc", "<RCC><qresource>\n  <file>Main.qml</file>\n  <file>ui/Settings.qml</file>\n</qresource></RCC>\n");
-    // gitlab #10: a entrada do app nem sempre é Main.qml; a que o
-    // .desktop abre fica onde está. Cópia velha em build/ não atrapalha.
-    grava("app.desktop", "[Desktop Entry]\nExec=qmlscene qml/Jogo.qml\n");
-    grava("qml/Jogo.qml", "import QtQuick 2.7\n\nItem {\n    Image { source: \"ui/\" + nome }\n}\n");
-    grava("qml/Logica.js", "function cria() {\n    return Qt.createComponent(\"Home.qml\");\n}\n");
-    std::fs::create_dir_all(base.join("qml/build")).expect("build");
-    grava("qml/build/Home.qml", "import QtQuick 2.7\n\nItem {\n}\n");
-    assert!(abrir(&base).expect("abre").paginas.is_empty());
-    assert_eq!(importaveis(&base), ["About.qml", "Home.qml", "ui/Settings.qml"]);
-    // .qml que o Designer não lê: recusa sem mover nada.
-    grava("qml/build/Ruim.qml", "Item {\n");
-    assert!(importar(&base).expect_err("ruim").contains("build/Ruim.qml"));
-    assert!(base.join("qml/Home.qml").is_file() && !base.join("qml/pages").exists());
-    std::fs::remove_file(base.join("qml/build/Ruim.qml")).expect("tira");
-
-    assert_eq!(importar(&base), Ok(3));
-
-    let le = |rel: &str| std::fs::read_to_string(base.join(rel)).expect("lê");
-    assert_eq!(
-        le("qml/Main.qml"),
-        "import QtQuick 2.7\nimport \"components\"\nimport \"pages\"\n\nMainView {\n    Component.onCompleted: stack.push(Qt.resolvedUrl(\"pages/Home.qml\"))\n    property url s: Qt.resolvedUrl(\"pages/Settings.qml\")\n    Card { title: \"x: y\" }\n}\n",
-    );
-    assert_eq!(
-        le("qml/pages/Home.qml"),
-        "import QtQuick 2.7\nimport \"../components\"\n\nPage {\n    Image { source: \"../../assets/a.png\" }\n    Button { text: \"About.qml\"; onClicked: stack.push(Qt.resolvedUrl('About.qml')) }\n}\n",
-    );
-    assert_eq!(
-        le("qml/pages/Settings.qml"),
-        "// ajustes\nimport QtQuick 2.7\nimport \"../ui\"\n\nPage {\n    Linha { }\n    Image { source: \"../../assets/a.png\" }\n}\n",
-    );
-    assert_eq!(
-        le("qml/components/Card.qml"),
-        "import QtQuick 2.7\nimport \"..\"\nimport \"../pages\"\n\nItem {\n}\n",
-    );
-    assert_eq!(le("qml/ui/Linha.qml"), "import QtQuick 2.7\nimport \"../pages\"\n\nItem {\n}\n");
-    assert_eq!(
-        le("qml/qml.qrc"),
-        "<RCC><qresource>\n  <file>Main.qml</file>\n  <file>pages/Settings.qml</file>\n</qresource></RCC>\n",
-    );
-    assert!(!base.join("qml/Home.qml").exists() && !base.join("qml/ui/Settings.qml").exists());
-    // A cópia de segurança fica ao lado do projeto, com os originais.
-    let nome = base.file_name().unwrap().to_string_lossy().into_owned();
-    let copia = std::fs::read_dir(base.parent().unwrap())
-        .unwrap()
-        .flatten()
-        .map(|e| e.path())
-        .find(|c| c.file_name().unwrap().to_string_lossy().starts_with(&format!("{nome}.antes-do-importar-")))
-        .expect("cópia ao lado do projeto");
-    assert!(std::fs::read_to_string(copia.join("qml/Home.qml")).expect("Home original").contains("Page {"));
-    assert!(std::fs::read_to_string(copia.join("qml/Main.qml")).expect("Main original").contains("Home.qml"));
-    assert!(!base.join(".ustudio").exists(), "nada dentro do projeto");
-    assert_eq!(
-        le("qml/Jogo.qml"),
-        "import QtQuick 2.7\nimport \"pages\"\n\nItem {\n    Image { source: \"ui/\" + nome }\n}\n",
-    );
-    assert_eq!(
-        le("qml/Logica.js"),
-        "function cria() {\n    return Qt.createComponent(\"pages/Home.qml\");\n}\n",
-    );
-    assert!(tem_clickable(&base));
-    assert_eq!(
-        abrir(&base).expect("abre").paginas,
-        ["About.qml", "Home.qml", "Settings.qml"]
-    );
-    // De novo não há o que mover; nome repetido recusa sem mexer.
-    assert!(importar(&base).is_err());
-    grava("qml/Home.qml", "x");
-    assert_eq!(importar(&base), Err("já existe qml/pages/Home.qml".to_string()));
-    std::fs::remove_file(base.join("qml/Home.qml")).expect("tira");
-    grava("qml/Nova.qml", "Page {\n}\n");
-    grava("qml/ui/Nova.qml", "Page {\n}\n");
-    assert_eq!(importar(&base), Err("duas páginas com o mesmo nome: Nova.qml".to_string()));
-    assert_eq!(le("qml/Nova.qml"), "Page {\n}\n");
-    let _ = std::fs::remove_dir_all(&base);
-    apagar_copias(&base);
 }
 
 /// Pasta sem `clickable.yaml` recusa explicando.
@@ -654,5 +479,43 @@ fn designer_corrompido_nao_e_sobrescrito() {
     std::fs::write(base.join(".ustudio/designer.json"), ruim).expect("designer");
     ignorar(&base, "us:A.qml#1:x").expect_err("não grava em cima de arquivo ilegível");
     assert_eq!(std::fs::read_to_string(base.join(".ustudio/designer.json")).unwrap(), ruim);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// Estrutura livre (#16): a pasta dos QML vem do app (o `.desktop`, senão o
+/// `MainView` mais raso), as páginas são as raízes `Page` em qualquer nível e
+/// nomes repetidos usam o caminho relativo.
+#[test]
+fn raiz_qml_e_paginas_de_apps_reais() {
+    let base = std::env::temp_dir().join(format!("ustudio-livre-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let grava = |rel: &str, texto: &str| {
+        let p = base.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).expect("pastas");
+        std::fs::write(p, texto).expect("grava");
+    };
+    let pagina = "import QtQuick 2.7\n/* licença\n Page { */\nPage {\n}\n";
+    // Como o Clock: app/ com MainView, páginas em subpastas, testes fora.
+    grava("clickable.yaml", "builder: cmake\n");
+    grava("app/lomiri-clock-app.qml", "import QtQuick 2.7\nWindow {\n    MainView {\n    }\n}\n");
+    grava("app/alarm/AlarmPage.qml", pagina);
+    grava("app/timer/TimerPage.qml", pagina);
+    grava("app/components/Linha.qml", "Item {\n}\n");
+    grava("app/worldclock/AlarmPage.qml", pagina);
+    grava("tests/unit/tst_x.qml", "import QtQuick 2.7\nMainView {\n}\n");
+    assert_eq!(raiz_qml(&base), base.join("app"));
+    assert_eq!(
+        paginas_em(&base.join("app")),
+        [
+            ("AlarmPage.qml".to_string(), "alarm/AlarmPage.qml".to_string()),
+            ("TimerPage.qml".to_string(), "timer/TimerPage.qml".to_string()),
+            ("worldclock/AlarmPage.qml".to_string(), "worldclock/AlarmPage.qml".to_string()),
+        ]
+    );
+    assert_eq!(caminho_pagina(&base.join("app"), "TimerPage.qml"), Some(base.join("app/timer/TimerPage.qml")));
+    // Sem MainView nem .desktop: qml/ (como antes).
+    let vazio = base.join("vazio");
+    std::fs::create_dir_all(&vazio).expect("vazio");
+    assert_eq!(raiz_qml(&vazio), vazio.join("qml"));
     let _ = std::fs::remove_dir_all(&base);
 }

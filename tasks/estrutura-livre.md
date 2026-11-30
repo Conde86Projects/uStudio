@@ -1,6 +1,7 @@
 # Estrutura livre: abrir apps reais sem `qml/pages`
 
-> Estado: **plano, começando** (2026-11-30). Versão alvo: **0.5.0**. Origem: issue
+> Estado: **passos 1 a 4 e 6 feitos** (2026-11-30); aceitação (7) feita por captura
+> em tela virtual: os seis apps abrem no Designer. Falta a janela real e o Mapa nos apps. Versão alvo: **0.5.0**. Origem: issue
 > #16 do GitLab (Danfro): nenhum app real usa `qml/pages`.
 
 ## O que os apps reais fazem

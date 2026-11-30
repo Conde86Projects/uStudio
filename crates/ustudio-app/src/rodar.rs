@@ -4,7 +4,7 @@
 //! é destacado (não trava o Designer); o PID (`rodar.pid`) e a saída
 //! (`rodar.log`) ficam na pasta privada da janela.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use crate::stage::{coletar_qml, nome_arquivo, EstadoCanvas};
@@ -282,10 +282,7 @@ pub(crate) fn despachar(
     if let Some(pid) = pid_vivo_em(d.pid_arquivo) {
         return Err((d.ja)(pid));
     }
-    let raiz: PathBuf = estado
-        .origem
-        .parent()
-        .map(Path::to_path_buf)
+    let raiz: PathBuf = crate::projeto::raiz_de(&estado.origem)
         .ok_or("erro: sem raiz do projeto".to_string())?;
     let log = std::fs::File::create(d.log_arquivo).map_err(|e| format!("erro: log: {e}"))?;
     if !tem_bin(bin) {
@@ -369,6 +366,7 @@ fn sem_cor(linha: &str) -> String {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+    use std::path::Path;
 
     /// Desvia o registro de processos para pasta temporária (volta depois).
     /// A guardaMutex serializa com os outros desvios (env é global).
@@ -411,7 +409,7 @@ mod tests {
     }
 
     /// Copia a árvore (`qmldir` e o resto vão juntos).
-    fn copiar(origem: &Path, destino: &Path) -> std::io::Result<()> {
+    fn copiar(origem: &std::path::Path, destino: &std::path::Path) -> std::io::Result<()> {
         std::fs::create_dir_all(destino)?;
         for entrada in std::fs::read_dir(origem)? {
             let caminho = entrada?.path();

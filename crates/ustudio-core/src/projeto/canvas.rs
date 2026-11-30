@@ -1,6 +1,5 @@
 //! O `.ustudio/canvas.json`: onde cada caixa de página fica no Storyboard.
 
-use super::{listar_qml};
 
 /// Posição da caixa de uma página no Storyboard.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -61,7 +60,7 @@ pub fn ler_canvas(raiz: &std::path::Path) -> Vec<(String, PosicaoCaixa)> {
         })
         .unwrap_or_default();
     // Poda as órfãs sem tocar no arquivo (a próxima guarda reescreve).
-    let paginas = listar_qml(&raiz.join("qml/pages"));
+    let paginas: Vec<String> = super::paginas_em(&super::raiz_qml(raiz)).into_iter().map(|(n, _)| n).collect();
     if !paginas.is_empty() {
         saidas.retain(|(pagina, _)| paginas.iter().any(|p| p == pagina));
     }

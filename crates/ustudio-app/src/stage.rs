@@ -195,10 +195,7 @@ pub fn linhas_projetos(medidas: &[(String, Medida)]) -> String {
 
 /// Nome de exibição da raiz (`.../projeto/qml` → `projeto`).
 fn nome_raiz(origem: &std::path::Path) -> String {
-    origem
-        .parent()
-        .and_then(|r| r.file_name())
-        .map(|n| n.to_string_lossy().into_owned())
+    crate::projeto::raiz_de(origem).and_then(|r| r.file_name().map(|n| n.to_string_lossy().into_owned()))
         .unwrap_or_else(|| origem.display().to_string())
 }
 
@@ -465,6 +462,28 @@ pub struct NoArvore {
 }
 
 /// Caminho real da página aberta (a `pagina` é relativa à versão).
+/// Arquivo de uma página existente, em qualquer pasta dos QML (estrutura livre, #16).
+pub(crate) fn arquivo_da_pagina(estado: &EstadoCanvas, nome: &str) -> Result<PathBuf, String> {
+    let nome = com_qml(nome);
+    crate::projeto::caminho_pagina(&estado.origem, &nome).ok_or_else(|| format!("página não encontrada: {nome}"))
+}
+
+/// `Sobre` → `Sobre.qml` (o painel e a CLI mandam com ou sem a extensão).
+pub(crate) fn com_qml(nome: &str) -> String {
+    if nome.ends_with(".qml") { nome.to_string() } else { format!("{nome}.qml") }
+}
+
+/// A rota (`qml/<caminho>`) da página `nome` sob a pasta dos QML `qml`.
+pub fn rota_pagina(qml: &Path, nome: &str) -> Option<String> {
+    let arquivo = crate::projeto::caminho_pagina(qml, nome)?;
+    Some(format!("qml/{}", arquivo.strip_prefix(qml).unwrap_or(&arquivo).display()))
+}
+
+/// O `estado.pagina` (relativo à versão, `qml/<caminho>`) de um arquivo da origem.
+pub(crate) fn rota_de(estado: &EstadoCanvas, arquivo: &Path) -> String {
+    format!("qml/{}", arquivo.strip_prefix(&estado.origem).unwrap_or(arquivo).display())
+}
+
 fn caminho_pagina(estado: &EstadoCanvas) -> PathBuf {
     // A `pagina` é relativa à versão (`qml/pages/…`); a origem JÁ é a `qml`.
     let dentro = estado.pagina.strip_prefix("qml/").unwrap_or(&estado.pagina);
@@ -561,7 +580,7 @@ fn motivo_busca(
     None
 }
 
-/// Busca global no estado local (páginas em `origem/pages`, T38).
+/// Busca global no estado local (as páginas do projeto, em qualquer pasta, T38).
 ///
 /// Casa por id, tipo, texto visível, cor, nome de página e função; o
 /// primeiro motivo na ordem acima vale. Página quebrada é pulada (a
@@ -571,25 +590,12 @@ pub fn busca_em(estado: &EstadoCanvas, consulta: &str) -> Vec<Achado> {
     if pedaco.is_empty() {
         return Vec::new();
     }
-    let mut arquivos = Vec::new();
-    if let Ok(entradas) = std::fs::read_dir(estado.origem.join("pages")) {
-        for entrada in entradas.filter_map(|e| e.ok()) {
-            let caminho = entrada.path();
-            if caminho.extension().and_then(|e| e.to_str()) != Some("qml") {
-                continue;
-            }
-            arquivos.push(caminho);
-        }
-    }
-    arquivos.sort();
     let mut saidas = Vec::new();
-    for caminho in arquivos {
+    for (pagina, rel) in crate::projeto::paginas_em(&estado.origem) {
+        let caminho = estado.origem.join(rel);
         if saidas.len() >= 50 {
             break;
         }
-        let Ok(pagina) = nome_arquivo(&caminho) else {
-            continue;
-        };
         if pagina.to_lowercase().contains(&pedaco) {
             saidas.push(Achado {
                 pagina: pagina.clone(),
@@ -711,16 +717,10 @@ pub fn padroes_em(estado: &EstadoCanvas) -> Result<Vec<AvisoPadrao>, String> {
     let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
     let doc = parse(&caminho, &texto).map_err(|e| format!("parse página: {e}"))?;
     let nome = nome_chave(estado, &caminho)?;
-    let ignorados = estado
-        .origem
-        .parent()
-        .and_then(|raiz| crate::projeto::abrir(raiz).ok())
+    let ignorados = crate::projeto::raiz_de(&estado.origem).and_then(|raiz| crate::projeto::abrir(&raiz).ok())
         .map(|p| p.ignorar)
         .unwrap_or_default();
-    let destaques = estado
-        .origem
-        .parent()
-        .map(ustudio_core::destacar::ler)
+    let destaques = crate::projeto::raiz_de(&estado.origem).map(|r| ustudio_core::destacar::ler(&r))
         .unwrap_or_default();
     let mut saidas = Vec::new();
     for aviso in ustudio_core::qml_source::verificar_com_destaques(&doc, &destaques) {
@@ -810,10 +810,7 @@ pub fn corrigir_padrao_em(
     let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler: {e}"))?;
     let doc = parse(&caminho, &texto).map_err(|e| format!("parse página: {e}"))?;
     let nome = nome_chave(estado, &caminho)?;
-    let destaques = estado
-        .origem
-        .parent()
-        .map(ustudio_core::destacar::ler)
+    let destaques = crate::projeto::raiz_de(&estado.origem).map(|r| ustudio_core::destacar::ler(&r))
         .unwrap_or_default();
     let aviso = ustudio_core::qml_source::verificar_com_destaques(&doc, &destaques)
         .into_iter()
@@ -908,7 +905,7 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<u64, String> {
     espelhar_dir(&estado.origem, &versao_qml)?;
     // `assets/` ao lado de `qml/`, como no projeto: `../../assets/x.png`
     // abre no canvas. Link, não cópia (mídia grande a cada edição).
-    let assets = estado.origem.parent().and_then(|r| r.join("assets").canonicalize().ok());
+    let assets = crate::projeto::raiz_de(&estado.origem).and_then(|r| r.join("assets").canonicalize().ok());
     if let Some(assets) = assets.filter(|a| a.is_dir()) {
         std::os::unix::fs::symlink(&assets, versao_dir.join("assets"))
             .map_err(|e| format!("assets no canvas: {e}"))?;
@@ -922,10 +919,13 @@ fn reestagiar(estado: &mut EstadoCanvas) -> Result<u64, String> {
     // é a gravada no designer.json; os outros levam o caminho na chave.
     let paginas_dir = versao_qml.join("pages");
     let mut dono: HashMap<String, &PathBuf> = HashMap::new();
+    // Depois de `pages/`, o mais raso (a mesma regra do `paginas_em`).
+    let mut por_nivel: Vec<&PathBuf> = arquivos.iter().collect();
+    por_nivel.sort_by_key(|c| (c.components().count(), c.to_path_buf()));
     for caminho in arquivos
         .iter()
         .filter(|c| c.starts_with(&paginas_dir))
-        .chain(arquivos.iter())
+        .chain(por_nivel)
     {
         dono.entry(nome_arquivo(caminho)?).or_insert(caminho);
     }
@@ -1582,7 +1582,7 @@ pub fn inserir_em(
     }
     // M14.2: tipo fora do framework do projeto recusa; sem manifesto
     // na raiz, o portão fica aberto.
-    if let Some(raiz) = estado.origem.parent() {
+    if let Some(raiz) = crate::projeto::raiz_de(&estado.origem).as_deref() {
         if let Some(fw) = crate::projeto::ler_framework(raiz) {
             if !cat.suportado_em(componente, &fw) {
                 return Err(format!("{componente} não roda em {fw}"));
@@ -2898,8 +2898,17 @@ fn codigo_navegar(destino: &str) -> Result<String, String> {
     if destino == "voltar" {
         return Ok("pageStack.pop()".to_string());
     }
-    let base = normalizar_pagina(destino)?;
-    Ok(format!("pageStack.push(Qt.resolvedUrl(\"{base}\"))"))
+    // Com pasta relativa (`../alarm/Dois.qml`, páginas em pastas diferentes, #16).
+    let (pasta, arquivo) = destino.rsplit_once('/').unwrap_or(("", destino));
+    let pasta_ok = pasta.split('/').all(|s| {
+        s == ".." || (!s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+    });
+    if !pasta.is_empty() && !pasta_ok {
+        return Err(format!("nome de página inválido: {destino}"));
+    }
+    let base = normalizar_pagina(arquivo)?;
+    let alvo = if pasta.is_empty() { base } else { format!("{pasta}/{base}") };
+    Ok(format!("pageStack.push(Qt.resolvedUrl(\"{alvo}\"))"))
 }
 
 /// Função Navegar/Voltar (T43): escreve o `push`/`pop` no handler do sinal,
@@ -3101,30 +3110,18 @@ fn chama_overlay(codigo: &str, id: &str) -> bool {
 /// Erro quando alguma página não parseia (o observador já avisa a quebra).
 pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
     use ustudio_core::qml_source::{montar_storyboard, parse};
-    let mut arquivos: Vec<std::path::PathBuf> = Vec::new();
-    let paginas_dir = estado.origem.join("pages");
-    let entradas = std::fs::read_dir(&paginas_dir).map_err(|e| format!("listar pages: {e}"))?;
-    for entrada in entradas {
-        let caminho = entrada.map_err(|e| format!("listar: {e}"))?.path();
-        if caminho.extension().and_then(|e| e.to_str()) == Some("qml") {
-            arquivos.push(caminho);
-        }
-    }
-    arquivos.sort();
-    if arquivos.is_empty() {
-        return Err("sem páginas em qml/pages".to_string());
+    let todas = crate::projeto::paginas_em(&estado.origem);
+    if todas.is_empty() {
+        return Err("sem páginas: nenhum .qml com Page na raiz".to_string());
     }
     let mut paginas = Vec::new();
-    for caminho in &arquivos {
-        let nome = nome_arquivo(caminho)?;
+    for (nome, rel) in todas {
+        let caminho = &estado.origem.join(rel);
         let texto = std::fs::read_to_string(caminho).map_err(|e| format!("ler: {e}"))?;
         let doc = parse(caminho, &texto).map_err(|e| format!("parse {nome}: {e}"))?;
         paginas.push((nome, doc));
     }
-    let raiz = estado
-        .origem
-        .parent()
-        .ok_or("sem raiz do projeto".to_string())?;
+    let raiz = &crate::projeto::raiz_de(&estado.origem).ok_or("sem raiz do projeto".to_string())?;
     let projeto = crate::projeto::abrir(raiz).map_err(|e| format!("projeto: {e}"))?;
     let inicial = projeto
         .home
@@ -3194,8 +3191,9 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
 /// URL `file://` da página estagiada para a miniatura do storyboard.
 /// `""` com erro quando a página não existe no staging (a QML mostra a caixa).
 pub fn miniatura_em(estado: &EstadoCanvas, nome: &str) -> Result<String, String> {
-    let limpo = nome_arquivo(Path::new(nome))?;
-    let arquivo = Path::new(destino()).join(format!("v{}/qml/pages/{limpo}", estado.versao));
+    let rota = rota_pagina(&estado.origem, nome).ok_or_else(|| format!("sem miniatura: {nome}"))?;
+    let limpo = nome;
+    let arquivo = Path::new(destino()).join(format!("v{}/{rota}", estado.versao));
     if !arquivo.is_file() {
         return Err(format!("sem miniatura: {limpo}"));
     }
@@ -3216,11 +3214,7 @@ pub fn miniatura(nome: &str) -> String {
 
 /// Raiz do projeto a partir do estado (a origem JÁ é a pasta qml).
 fn raiz_projeto(estado: &EstadoCanvas) -> Result<std::path::PathBuf, String> {
-    estado
-        .origem
-        .parent()
-        .ok_or("sem raiz do projeto".to_string())
-        .map(|r| r.to_path_buf())
+    crate::projeto::raiz_de(&estado.origem).ok_or("sem raiz do projeto".to_string())
 }
 
 /// Guarda a posição da caixa no `.ustudio/canvas.json` (M21.1): funde com
@@ -3231,9 +3225,9 @@ pub fn guardar_posicao_em(
     x: i64,
     y: i64,
 ) -> Result<bool, String> {
-    let paginas = crate::projeto::listar_qml(&estado.origem.join("pages"));
+    let paginas: Vec<String> = crate::projeto::paginas_em(&estado.origem).into_iter().map(|(n, _)| n).collect();
     if !paginas.iter().any(|p| p == nome) {
-        return Err(format!("página fora de qml/pages: {nome}"));
+        return Err(format!("página não encontrada: {nome}"));
     }
     let raiz = raiz_projeto(estado)?;
     let mut salvas = crate::projeto::ler_canvas(&raiz);

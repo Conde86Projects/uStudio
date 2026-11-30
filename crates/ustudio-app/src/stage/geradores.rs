@@ -178,11 +178,7 @@ pub fn vincular_modelo_em(
         .into_iter()
         .find(|d| d.nome == nome)
         .ok_or_else(|| format!("dado não indexado: {nome}"))?;
-    let raiz = estado
-        .origem
-        .parent()
-        .ok_or_else(|| "origem sem raiz para dados".to_string())?
-        .to_path_buf();
+    let raiz = crate::projeto::raiz_de(&estado.origem).ok_or_else(|| "origem sem raiz para dados".to_string())?;
     let base = alvo
         .caminho
         .parent()

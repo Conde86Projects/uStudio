@@ -69,8 +69,8 @@ pub fn criar_variavel_em(
     if !nome_de_variavel_valido(nome) {
         return Err(format!("nome de variável inválido (minúscula, letras, números e _): {nome}"));
     }
-    let arquivo = normalizar_pagina(pagina)?;
-    let caminho = estado.origem.join("pages").join(&arquivo);
+    let caminho = arquivo_da_pagina(estado, pagina)?;
+    let arquivo = pagina;
     let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler {arquivo}: {e}"))?;
     let doc = parse(&caminho, &texto).map_err(|e| format!("parse {arquivo}: {e}"))?;
     let raiz = doc.objeto(doc.root);
@@ -155,8 +155,8 @@ pub fn ligar_variavel_em(
 /// página ainda usa o nome (o código ficaria quebrado): o aviso diz a linha.
 pub fn remover_variavel_em(estado: &mut EstadoCanvas, pagina: &str, nome: &str) -> Result<(), String> {
     travado(estado)?;
-    let arquivo = normalizar_pagina(pagina)?;
-    let caminho = estado.origem.join("pages").join(&arquivo);
+    let caminho = arquivo_da_pagina(estado, pagina)?;
+    let arquivo = pagina;
     let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler {arquivo}: {e}"))?;
     let palavras = |l: &str| l.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).map(str::to_string).collect::<Vec<_>>();
     let decl = |l: &str| {

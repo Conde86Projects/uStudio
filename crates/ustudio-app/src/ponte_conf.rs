@@ -104,7 +104,7 @@ impl crate::ponte_conf::ponte_conf::PonteConfig {
         let projeto = crate::stage::PRONTO
             .get()
             .and_then(|m| m.lock().ok())
-            .and_then(|estado| estado.origem.parent().map(|r| r.display().to_string()));
+            .and_then(|estado| crate::projeto::raiz_de(&estado.origem).map(|r| r.display().to_string()));
         let atuais: Vec<String> = std::env::args().skip(1).collect();
         let args = crate::configuracao::argumentos_ao_reabrir(&atuais, projeto.as_deref());
         let exe = match std::env::current_exe() {

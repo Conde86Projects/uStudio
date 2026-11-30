@@ -63,8 +63,9 @@ fn destinos_push(codigo: &str) -> Vec<String> {
         let mut campos = resto.split('"');
         campos.next();
         let Some(alvo) = campos.next() else { break };
-        if alvo.ends_with(".qml") && !alvo.contains('/') && !alvo.contains('\\') {
-            saidas.push(alvo.to_string());
+        // Com pasta (`"../ui/X.qml"`, como os apps reais escrevem): vale o arquivo.
+        if alvo.ends_with(".qml") && !alvo.contains('\\') {
+            saidas.push(alvo.rsplit('/').next().unwrap_or(alvo).to_string());
         }
     }
     saidas

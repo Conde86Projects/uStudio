@@ -3417,7 +3417,7 @@ fn apagar_pagina() {
     assert!(e.contains("última"), "erro: {e}");
     // Fora da pasta: recusa.
     let e = super::apagar_em(&mut estado, "Nada.qml").expect_err("fora");
-    assert!(e.contains("fora de qml/pages"), "erro: {e}");
+    assert!(e.contains("não encontrada"), "erro: {e}");
 }
 
 /// T37: salvar texto inteiro recusa quebrado (com a linha) e desfaz.
@@ -4124,7 +4124,7 @@ fn storyboard_posicao_persiste_e_poda() {
     );
     // Página desconhecida recusa sem tocar no salvo.
     let e = super::guardar_posicao_em(&mut estado, "Fantasma.qml", 1, 1).expect_err("desconhecida");
-    assert!(e.contains("fora de qml/pages"), "erro: {e}");
+    assert!(e.contains("não encontrada"), "erro: {e}");
     // Entrada órfã é podada no próximo guardar, sem corromper o resto.
     crate::projeto::gravar_canvas(
         &raiz,
@@ -11830,7 +11830,7 @@ fn renomear_pagina_home_e_recusas() {
     // Recusas: mesmo nome, inexistente, destino ocupado, nome inválido.
     for (de, para, pista) in [
         ("Contato", "Contato", "mesmo nome"),
-        ("Nada", "Outra", "fora de qml/pages"),
+        ("Nada", "Outra", "não encontrada"),
         ("Contato", "Ajuda", "já existe"),
         ("Contato", "a b", "inválido"),
     ] {
@@ -13313,4 +13313,26 @@ fn alinhar_filhos_da_linha_com_molas() {
     let sem_brancas = |t: &str| t.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n");
     assert_eq!(sem_brancas(&std::fs::read_to_string(&arq).expect("lê")), sem_brancas(&antes), "sem molas = o original (fora linhas em branco)");
     assert!(super::definir_em(&mut estado, &chave, "alinharFilhos", "Torto").is_err());
+}
+
+/// Estrutura livre (#16): páginas em pastas diferentes. Ligar escreve o caminho
+/// relativo à pasta do botão e o Mapa desenha a seta pelo nome do arquivo.
+#[test]
+fn ligar_entre_pastas_escreve_caminho_relativo() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("ligar-pastas");
+    std::fs::create_dir_all(origem.join("ui")).expect("ui");
+    std::fs::create_dir_all(origem.join("alarm")).expect("alarm");
+    std::fs::write(origem.join("ui/Um.qml"), "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {\n    id: um\n    Button {\n        id: ir\n    }\n}\n").expect("um");
+    std::fs::write(origem.join("alarm/Dois.qml"), "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {\n    id: dois\n}\n").expect("dois");
+    let mut estado = estado_local(origem.clone());
+    let ir = chave_de(&estado, "ir");
+    super::ligar_pagina_em(&mut estado, &ir, "clicked", "Dois.qml").expect("liga");
+    let texto = std::fs::read_to_string(origem.join("ui/Um.qml")).expect("lê");
+    assert!(texto.contains("Qt.resolvedUrl(\"../alarm/Dois.qml\")"), "{texto}");
+    let mapa = super::mapa_em(&estado).expect("mapa");
+    assert!(mapa.lines().any(|l| l.starts_with("seta|Um.qml|Dois.qml|")), "{mapa}");
+    let ir = chave_de(&estado, "ir");
+    super::desligar_pagina_em(&mut estado, &ir, "clicked", "Dois.qml").expect("desliga");
+    assert!(!std::fs::read_to_string(origem.join("ui/Um.qml")).expect("lê").contains("push("));
 }

@@ -139,16 +139,12 @@ pub fn ir_para(pagina: &str, linha: usize) -> Result<String, String> {
         let estado = guarda.lock().map_err(|_| "ponte ocupada")?;
         (estado.origem.clone(), estado.pagina.clone())
     };
-    let raiz = origem
-        .parent()
-        .map(std::path::Path::to_path_buf)
+    let raiz = crate::projeto::raiz_de(&origem)
         .ok_or("sem raiz do projeto")?;
     let projeto = crate::projeto::abrir(&raiz).map_err(|e| format!("abrir: {e}"))?;
-    if !projeto.paginas.iter().any(|p| p == pagina) {
-        return Err(format!("página fora de qml/pages: {pagina}"));
-    }
-    if !aberta.ends_with(pagina) {
-        crate::stage::abrir_pagina(&format!("qml/pages/{pagina}"))?;
+    let rota = crate::stage::rota_pagina(&projeto.qml, pagina).ok_or_else(|| format!("página não encontrada: {pagina}"))?;
+    if aberta != rota {
+        crate::stage::abrir_pagina(&rota)?;
     }
     crate::stage::codigo_objeto(linha)
 }

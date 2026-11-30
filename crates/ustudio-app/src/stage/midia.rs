@@ -97,11 +97,7 @@ pub struct FonteIndexada {
 /// ordem de nome, com o relativo portátil sincronamente. Pasta ausente
 /// vira lista vazia, sem erro.
 pub fn fontes_em(estado: &EstadoCanvas) -> Result<Vec<FonteIndexada>, String> {
-    let raiz = estado
-        .origem
-        .parent()
-        .ok_or_else(|| "origem sem raiz para fontes".to_string())?
-        .to_path_buf();
+    let raiz = crate::projeto::raiz_de(&estado.origem).ok_or_else(|| "origem sem raiz para fontes".to_string())?;
     let dir = raiz.join("assets");
     let entradas = match std::fs::read_dir(&dir) {
         Ok(entradas) => entradas,
@@ -138,9 +134,7 @@ pub fn fontes_em(estado: &EstadoCanvas) -> Result<Vec<FonteIndexada>, String> {
 /// pasta `qml`; a raiz do projeto é a mãe dela. O registro do emulador
 /// (`dispositivos::dir_imagens`, M6.5) nunca é destino de mídia.
 pub(super) fn dir_assets(origem: &Path) -> Result<PathBuf, String> {
-    origem
-        .parent()
-        .map(|raiz| raiz.join("assets"))
+    crate::projeto::raiz_de(origem).map(|raiz| raiz.join("assets"))
         .ok_or_else(|| "origem sem pasta mãe para assets".to_string())
 }
 
@@ -278,11 +272,7 @@ pub fn vincular_asset_em(
     nome: &str,
     fonte: &Path,
 ) -> Result<(String, String), String> {
-    let raiz = estado
-        .origem
-        .parent()
-        .ok_or_else(|| "origem sem raiz".to_string())?
-        .to_path_buf();
+    let raiz = crate::projeto::raiz_de(&estado.origem).ok_or_else(|| "origem sem raiz".to_string())?;
     // Relativo ao projeto primeiro (`assets/foto.png` digitado), depois
     // como veio (absoluto externo ou relativo ao processo).
     let candidata = if fonte.is_absolute() {
@@ -496,11 +486,7 @@ pub fn injetar_fontes_em(estado: &mut EstadoCanvas, chave: &str) -> Result<Vec<S
         .parent()
         .ok_or_else(|| "página sem pasta".to_string())?
         .to_path_buf();
-    let raiz = estado
-        .origem
-        .parent()
-        .ok_or_else(|| "origem sem raiz para fontes".to_string())?
-        .to_path_buf();
+    let raiz = crate::projeto::raiz_de(&estado.origem).ok_or_else(|| "origem sem raiz para fontes".to_string())?;
     // Valida tudo antes de tocar na sessão: nenhum `source` parcial.
     let mut blocos: Vec<(String, String)> = Vec::new();
     for fonte in &fontes {
