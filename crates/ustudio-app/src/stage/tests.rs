@@ -4196,11 +4196,10 @@ fn grafo_tres_paginas_sem_alerta() {
         "ida: {mapa}"
     );
     assert!(mapa.contains("seta|Ajuda.qml|Sobre.qml|"), "volta: {mapa}");
-    // Nenhum destino quebrado; os estruturais continuam informando:
-    // entrada sem quem chegue, terminal sem para onde ir.
-    assert!(!mapa.contains("destino-quebrado"), "quebrado: {mapa}");
-    assert!(mapa.contains("alerta|inalcancavel|LoginPage.qml"), "{mapa}");
-    assert!(mapa.contains("alerta|sem-saida|Sobre.qml"), "{mapa}");
+    // A LoginPage é a que o Main.qml empilha (a inicial) e a Sobre, empilhada,
+    // tem a seta de voltar do cabeçalho: nenhum alerta.
+    assert!(!mapa.contains("alerta|"), "sem alertas: {mapa}");
+    assert!(mapa.contains("pag|LoginPage.qml|1|"), "inicial pela entrada: {mapa}");
 }
 
 /// M15.2: apagar o alvo mantém a seta (o push continua no código)

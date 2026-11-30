@@ -55,7 +55,7 @@ pub struct Mapa {
 }
 
 /// Todos os destinos `push("X.qml")` no código (ignora sem string válida).
-fn destinos_push(codigo: &str) -> Vec<String> {
+pub fn destinos_push(codigo: &str) -> Vec<String> {
     let mut saidas = Vec::new();
     let mut resto = codigo;
     while let Some(i) = resto.find("push(") {
@@ -72,7 +72,9 @@ fn destinos_push(codigo: &str) -> Vec<String> {
 }
 
 /// Monta o mapa a partir dos documentos já parseados (ordem da lista).
-pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str) -> Mapa {
+/// `da_entrada`: as páginas que o arquivo de entrada do app (`Main.qml`, que não
+/// é página) empilha — os apps reais navegam muito de lá (menu do cabeçalho).
+pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str, da_entrada: &[String]) -> Mapa {
     let nomes: HashSet<&str> = paginas.iter().map(|(n, _)| n.as_str()).collect();
     let mut nos = Vec::new();
     let mut setas = Vec::new();
@@ -116,7 +118,7 @@ pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str) -> Mapa {
     }
     // Alcançáveis desde a inicial seguindo os pushs válidos.
     let mut vistos = HashSet::new();
-    let mut pilha = vec![inicial.to_string()];
+    let mut pilha: Vec<String> = std::iter::once(inicial.to_string()).chain(da_entrada.iter().cloned()).collect();
     while let Some(atual) = pilha.pop() {
         if !vistos.insert(atual.clone()) {
             continue;
@@ -135,9 +137,12 @@ pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str) -> Mapa {
             });
         }
     }
+    // Página empilhada tem a seta de voltar do cabeçalho: não é beco sem saída.
     let com_saida: HashSet<&str> = setas.iter().map(|s| s.de.as_str()).collect();
+    let empilhadas: HashSet<&str> = setas.iter().map(|s| s.para.as_str()).chain(da_entrada.iter().map(String::as_str)).collect();
     for (nome, _) in paginas {
-        if !com_saida.contains(nome.as_str()) {
+        let volta = nos.iter().any(|n| n.pagina == *nome && n.tem_voltar);
+        if !com_saida.contains(nome.as_str()) && !volta && !empilhadas.contains(nome.as_str()) {
             alertas.push(Alerta {
                 tipo: "sem-saida",
                 detalhe: nome.clone(),
@@ -174,6 +179,7 @@ mod tests {
                 ("C.qml".to_string(), doc(C)),
             ],
             "A.qml",
+            &[],
         );
         assert_eq!(mapa.nos.len(), 3);
         assert!(mapa.nos[0].inicial);
@@ -197,13 +203,31 @@ mod tests {
         assert!(!tipos
             .iter()
             .any(|(t, d)| *t == "inalcancavel" && *d == "C.qml"));
-        assert!(tipos.contains(&("sem-saida", "C.qml")));
+        // C entra por push: o cabeçalho dá a seta de voltar.
+        assert!(!tipos.contains(&("sem-saida", "C.qml")));
         assert!(!tipos
             .iter()
             .any(|(t, d)| *t == "sem-saida" && *d == "B.qml"));
         assert!(!tipos
             .iter()
             .any(|(t, d)| *t == "sem-saida" && *d == "A.qml"));
+    }
+
+    /// O que o arquivo de entrada empilha conta como alcançável; página solta,
+    /// sem saída e que ninguém empilha, é beco.
+    #[test]
+    fn entrada_alcanca_e_beco_so_sem_volta() {
+        let mapa = montar(
+            &[("A.qml".to_string(), doc(A)), ("B.qml".to_string(), doc(B)), ("C.qml".to_string(), doc(C)), ("D.qml".to_string(), doc(C))],
+            "",
+            &["D.qml".to_string(), "A.qml".to_string()],
+        );
+        let tipos: Vec<(&str, &str)> = mapa.alertas.iter().map(|a| (a.tipo, a.detalhe.as_str())).collect();
+        assert!(!tipos.iter().any(|(t, _)| *t == "inalcancavel"), "{tipos:?}");
+        assert!(!tipos.iter().any(|(t, _)| *t == "sem-saida"), "{tipos:?}");
+        let solta = montar(&[("C.qml".to_string(), doc(C))], "", &[]);
+        let tipos: Vec<&str> = solta.alertas.iter().map(|a| a.tipo).collect();
+        assert_eq!(tipos, ["inalcancavel", "sem-saida"]);
     }
 
     /// Sem push em código com `push(` sem string válida: ignora.

@@ -91,7 +91,7 @@ pub fn abrir(raiz: &std::path::Path) -> Result<Projeto, String> {
             .collect();
         dentro.sort();
         if !dentro.is_empty() {
-            return Err(format!("esta pasta não é um app, mas tem apps dentro: abra uma delas ({})", dentro.join(", ")));
+            return Err(format!("esta pasta não é um app (sem clickable.yaml), mas tem apps dentro: abra uma delas ({})", dentro.join(", ")));
         }
         return Err(
             "pasta sem clickable.yaml: abra a raiz do app (onde está o clickable.yaml)".to_string(),
@@ -178,22 +178,27 @@ fn qml_sob(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 /// `MainView` (apps em C++ como os core apps: `app/`, `src/app/qml/`), senão `qml/`.
 #[must_use]
 pub fn raiz_qml(raiz: &std::path::Path) -> std::path::PathBuf {
+    entrada_qml(raiz).and_then(|p| p.parent().map(std::path::Path::to_path_buf)).unwrap_or_else(|| raiz.join("qml"))
+}
+
+/// O arquivo de entrada do app (o que abre primeiro), pela mesma regra do [`raiz_qml`].
+#[must_use]
+pub fn entrada_qml(raiz: &std::path::Path) -> Option<std::path::PathBuf> {
     let atalhos = std::fs::read_dir(raiz).into_iter().flatten().flatten().map(|e| e.path());
     for atalho in atalhos.filter(|p| p.to_string_lossy().contains(".desktop")) {
         let texto = std::fs::read_to_string(&atalho).unwrap_or_default();
         let exec = texto.lines().filter_map(|l| l.strip_prefix("Exec=")).flat_map(str::split_whitespace);
-        if let Some(pasta) = exec.filter(|t| t.ends_with(".qml")).map(|t| raiz.join(t)).find(|p| p.is_file()).and_then(|p| p.parent().map(std::path::Path::to_path_buf)) {
-            return pasta;
+        if let Some(arquivo) = exec.filter(|t| t.ends_with(".qml")).map(|t| raiz.join(t)).find(|p| p.is_file()) {
+            return Some(arquivo);
         }
     }
-    let principal = qml_sob(raiz).into_iter().find(|p| {
+    qml_sob(raiz).into_iter().find(|p| {
         // Na raiz ou dentro de um `Window` (o Clock): uma linha que abre o `MainView`.
         std::fs::read_to_string(p).is_ok_and(|t| t.lines().any(|l| {
             let l = l.trim_start();
             l.strip_prefix("MainView").is_some_and(|r| r.trim_start().starts_with('{'))
         }))
-    });
-    principal.and_then(|p| p.parent().map(std::path::Path::to_path_buf)).unwrap_or_else(|| raiz.join("qml"))
+    })
 }
 
 /// Páginas sob a pasta dos QML, em qualquer nível: arquivos com raiz `…Page`

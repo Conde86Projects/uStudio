@@ -3123,11 +3123,23 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
     }
     let raiz = &crate::projeto::raiz_de(&estado.origem).ok_or("sem raiz do projeto".to_string())?;
     let projeto = crate::projeto::abrir(raiz).map_err(|e| format!("projeto: {e}"))?;
-    let inicial = projeto
-        .home
-        .or_else(|| paginas.first().map(|(n, _)| n.clone()))
-        .ok_or("sem páginas".to_string())?;
-    let mapa = montar_storyboard(&paginas, &inicial);
+    // O que o arquivo de entrada (`Main.qml`, não é página) empilha também é caminho.
+    let entrada = crate::projeto::entrada_qml(raiz).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let da_entrada = ustudio_core::qml_source::destinos_push(&entrada);
+    // Sem inicial marcada: a primeira que a entrada empilha; se a entrada tem a
+    // primeira tela dentro dela (`Page {` no Main.qml), nenhuma página é a inicial.
+    let tela_na_entrada = entrada.lines().any(|l| l.trim_start().strip_prefix("Page").is_some_and(|r| r.trim_start().starts_with('{')));
+    let inicial = match projeto.home {
+        Some(h) => h,
+        None if tela_na_entrada => String::new(),
+        None => da_entrada
+            .iter()
+            .find(|d| paginas.iter().any(|(n, _)| n == *d))
+            .cloned()
+            .or_else(|| paginas.first().map(|(n, _)| n.clone()))
+            .ok_or("sem páginas".to_string())?,
+    };
+    let mapa = montar_storyboard(&paginas, &inicial, &da_entrada);
     let mut linhas = Vec::new();
     for no in &mapa.nos {
         linhas.push(format!(
