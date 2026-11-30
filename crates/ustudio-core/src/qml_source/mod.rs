@@ -22,7 +22,7 @@ pub use parse::parse;
 pub use patch::TextPatch;
 pub use soltar::{indice, Alvo};
 pub use storyboard::{
-    destinos_push, montar as montar_storyboard, Alerta as AlertaMapa, Mapa as MapaStoryboard, No as NoMapa,
+    destinos_no_texto, destinos_push, montar as montar_storyboard, Alerta as AlertaMapa, Mapa as MapaStoryboard, No as NoMapa,
     Seta as SetaMapa,
 };
 pub use style_rules::{verificar, verificar_com_destaques, Aviso};

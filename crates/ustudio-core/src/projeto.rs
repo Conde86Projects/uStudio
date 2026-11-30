@@ -148,7 +148,7 @@ fn pasta_de_fora(nome: &str) -> bool {
 }
 
 /// Todos os `.qml` sob `dir` (recursivo, sem as pastas de fora), do mais raso ao mais fundo.
-fn qml_sob(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+pub fn qml_sob(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     let mut achados = Vec::new();
     let mut nivel = vec![dir.to_path_buf()];
     while !nivel.is_empty() {

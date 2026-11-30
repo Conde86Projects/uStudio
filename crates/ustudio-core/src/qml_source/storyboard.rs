@@ -71,6 +71,20 @@ pub fn destinos_push(codigo: &str) -> Vec<String> {
     saidas
 }
 
+/// Páginas que o código abre: `push("X.qml")` e as que ele monta direto pelo
+/// tipo (`MainPage {`, como o `Main.qml` do Clock), entre `nomes` (`X.qml`).
+pub fn destinos_no_texto(codigo: &str, nomes: &[&str]) -> Vec<String> {
+    let mut saida = destinos_push(codigo);
+    for nome in nomes {
+        let tipo = nome.trim_end_matches(".qml");
+        let monta = codigo.lines().any(|l| l.trim_start().strip_prefix(tipo).is_some_and(|r| r.trim_start().starts_with('{')));
+        if monta && !saida.iter().any(|s| s == nome) {
+            saida.push((*nome).to_string());
+        }
+    }
+    saida
+}
+
 /// Monta o mapa a partir dos documentos já parseados (ordem da lista).
 /// `da_entrada`: as páginas que o arquivo de entrada do app (`Main.qml`, que não
 /// é página) empilha — os apps reais navegam muito de lá (menu do cabeçalho).
@@ -116,6 +130,14 @@ pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str, da_entrada: &[St
             });
         }
     }
+    // Para os avisos vale o texto inteiro: pushs em `actions: [ Action {…} ]` e
+    // funções não viram seta editável, mas são caminho de verdade.
+    let lista: Vec<&str> = nomes.iter().copied().collect();
+    let caminhos: Vec<(&str, String)> = paginas
+        .iter()
+        .flat_map(|(nome, doc)| destinos_no_texto(&doc.text, &lista).into_iter().filter(move |p| p != nome).map(move |p| (nome.as_str(), p)))
+        .collect();
+    let push_de: HashSet<&str> = paginas.iter().filter(|(_, d)| !destinos_push(&d.text).is_empty()).map(|(n, _)| n.as_str()).collect();
     // Alcançáveis desde a inicial seguindo os pushs válidos.
     let mut vistos = HashSet::new();
     let mut pilha: Vec<String> = std::iter::once(inicial.to_string()).chain(da_entrada.iter().cloned()).collect();
@@ -123,9 +145,9 @@ pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str, da_entrada: &[St
         if !vistos.insert(atual.clone()) {
             continue;
         }
-        for seta in setas.iter().filter(|s| s.de == atual) {
-            if nomes.contains(seta.para.as_str()) {
-                pilha.push(seta.para.clone());
+        for (_, para) in caminhos.iter().filter(|(de, _)| *de == atual) {
+            if nomes.contains(para.as_str()) {
+                pilha.push(para.clone());
             }
         }
     }
@@ -138,11 +160,11 @@ pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str, da_entrada: &[St
         }
     }
     // Página empilhada tem a seta de voltar do cabeçalho: não é beco sem saída.
-    let com_saida: HashSet<&str> = setas.iter().map(|s| s.de.as_str()).collect();
-    let empilhadas: HashSet<&str> = setas.iter().map(|s| s.para.as_str()).chain(da_entrada.iter().map(String::as_str)).collect();
-    for (nome, _) in paginas {
-        let volta = nos.iter().any(|n| n.pagina == *nome && n.tem_voltar);
-        if !com_saida.contains(nome.as_str()) && !volta && !empilhadas.contains(nome.as_str()) {
+    let empilhadas: HashSet<&str> = caminhos.iter().map(|(_, p)| p.as_str()).chain(da_entrada.iter().map(String::as_str)).collect();
+    for (nome, doc) in paginas {
+        let volta = doc.text.contains("pop(");
+        let com_saida = push_de.contains(nome.as_str());
+        if !com_saida && !volta && !empilhadas.contains(nome.as_str()) {
             alertas.push(Alerta {
                 tipo: "sem-saida",
                 detalhe: nome.clone(),
@@ -228,6 +250,24 @@ mod tests {
         let solta = montar(&[("C.qml".to_string(), doc(C))], "", &[]);
         let tipos: Vec<&str> = solta.alertas.iter().map(|a| a.tipo).collect();
         assert_eq!(tipos, ["inalcancavel", "sem-saida"]);
+    }
+
+    /// Como o Clock: push dentro de `actions: [ Action {…} ]` e página montada
+    /// direto pelo tipo (`Edita {`) contam para os avisos.
+    #[test]
+    fn push_em_lista_e_pagina_montada_contam() {
+        const M: &str = "import QtQuick 2.12\n\nPage {\n    header: PageHeader {\n        trailingActionBar.actions: [\n            Action { onTriggered: mainStack.push(Qt.resolvedUrl(\"./alarm/Alarme.qml\")) }\n        ]\n    }\n}\n";
+        const AL: &str = "import QtQuick 2.12\n\nPage {\n    Edita {\n    }\n}\n";
+        const VAZIA: &str = "import QtQuick 2.12\n\nPage {\n}\n";
+        assert_eq!(destinos_no_texto("PageStack {\n    Principal {\n    }\n}", &["Principal.qml", "Alarme.qml"]), ["Principal.qml"]);
+        let mapa = montar(
+            &[("Principal.qml".to_string(), doc(M)), ("Alarme.qml".to_string(), doc(AL)), ("Edita.qml".to_string(), doc(VAZIA))],
+            "Principal.qml",
+            &[],
+        );
+        let tipos: Vec<(&str, &str)> = mapa.alertas.iter().map(|a| (a.tipo, a.detalhe.as_str())).collect();
+        assert!(!tipos.iter().any(|(t, _)| *t == "inalcancavel"), "{tipos:?}");
+        assert!(!tipos.iter().any(|(t, d)| *t == "sem-saida" && *d != "Edita.qml"), "{tipos:?}");
     }
 
     /// Sem push em código com `push(` sem string válida: ignora.

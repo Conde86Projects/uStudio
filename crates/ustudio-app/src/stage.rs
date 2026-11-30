@@ -3108,6 +3108,17 @@ fn chama_overlay(codigo: &str, id: &str) -> bool {
 
 /// Mapa do storyboard (T43): linhas `pag|…`, `seta|…`, `alerta|…`.
 /// Erro quando alguma página não parseia (o observador já avisa a quebra).
+/// Página montada na entrada e empilhada pelo id (`MainPage { id: mainPage }` +
+/// `push(mainPage)`, como no Clock): é a primeira tela do app.
+fn empilhada_por_id(arquivo: Option<&std::path::Path>, texto: &str, nomes: &[&str]) -> Option<String> {
+    let doc = ustudio_core::qml_source::parse(arquivo?, texto).ok()?;
+    doc.objects.iter().find_map(|o| {
+        let nome = format!("{}.qml", o.type_name);
+        let id = o.id.as_deref()?;
+        (nomes.contains(&nome.as_str()) && texto.contains(&format!("push({id})"))).then_some(nome)
+    })
+}
+
 pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
     use ustudio_core::qml_source::{montar_storyboard, parse};
     let todas = crate::projeto::paginas_em(&estado.origem);
@@ -3123,22 +3134,40 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
     }
     let raiz = &crate::projeto::raiz_de(&estado.origem).ok_or("sem raiz do projeto".to_string())?;
     let projeto = crate::projeto::abrir(raiz).map_err(|e| format!("projeto: {e}"))?;
-    // O que o arquivo de entrada (`Main.qml`, não é página) empilha também é caminho.
-    let entrada = crate::projeto::entrada_qml(raiz).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-    let da_entrada = ustudio_core::qml_source::destinos_push(&entrada);
-    // Sem inicial marcada: a primeira que a entrada empilha; se a entrada tem a
+    // O que o arquivo de entrada (`Main.qml`, não é página) abre também é caminho:
+    // `push` ou a página montada direto (`MainPage {` no Clock).
+    let nomes: Vec<&str> = paginas.iter().map(|(n, _)| n.as_str()).collect();
+    let arq_entrada = crate::projeto::entrada_qml(raiz);
+    let entrada = arq_entrada.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let mut da_entrada = ustudio_core::qml_source::destinos_no_texto(&entrada, &nomes);
+    // Sem inicial marcada: a primeira que a entrada abre; se a entrada tem a
     // primeira tela dentro dela (`Page {` no Main.qml), nenhuma página é a inicial.
-    let tela_na_entrada = entrada.lines().any(|l| l.trim_start().strip_prefix("Page").is_some_and(|r| r.trim_start().starts_with('{')));
+    let tela_na_entrada = entrada.lines().any(|l| {
+        let l = l.trim_start();
+        // `QC.Page {` (tedit) vale como `Page {`.
+        let l = l.split_once('.').filter(|(q, _)| q.chars().all(char::is_alphanumeric)).map_or(l, |(_, r)| r);
+        l.strip_prefix("Page").is_some_and(|r| r.trim_start().starts_with('{'))
+    });
     let inicial = match projeto.home {
         Some(h) => h,
         None if tela_na_entrada => String::new(),
-        None => da_entrada
-            .iter()
-            .find(|d| paginas.iter().any(|(n, _)| n == *d))
-            .cloned()
+        None => empilhada_por_id(arq_entrada.as_deref(), &entrada, &nomes)
+            .or_else(|| ustudio_core::qml_source::destinos_push(&entrada).into_iter().find(|d| nomes.contains(&d.as_str())))
+            .or_else(|| da_entrada.iter().find(|d| d.ends_with("Page.qml")).cloned())
+            .or_else(|| da_entrada.first().cloned())
             .or_else(|| paginas.first().map(|(n, _)| n.clone()))
             .ok_or("sem páginas".to_string())?,
     };
+    // Componentes (não páginas) que abrem páginas: `AlarmList` empilha a edição.
+    // shortcut: conta mesmo se o componente não for usado; ligar ao uso se der falso negativo.
+    let rels: Vec<std::path::PathBuf> = crate::projeto::paginas_em(&estado.origem).into_iter().map(|(_, r)| estado.origem.join(r)).collect();
+    for arquivo in crate::projeto::qml_sob(&estado.origem) {
+        if rels.contains(&arquivo) || Some(&arquivo) == arq_entrada.as_ref() {
+            continue;
+        }
+        let texto = std::fs::read_to_string(&arquivo).unwrap_or_default();
+        da_entrada.extend(ustudio_core::qml_source::destinos_no_texto(&texto, &nomes));
+    }
     let mapa = montar_storyboard(&paginas, &inicial, &da_entrada);
     let mut linhas = Vec::new();
     for no in &mapa.nos {
