@@ -40,7 +40,7 @@ Item {
     // Geometria do nó.
     property int largNo: 176
     property int altTitulo: 28
-    property int altMini: 200
+    property int altMini: 310
     property int altPe: 22
     // Faixa dos chips de variável, embaixo de cada nó.
     property int altVars: 46
@@ -571,12 +571,16 @@ Item {
                     onXChanged: tela.requestPaint()
                     onYChanged: tela.requestPaint()
 
-                    // Cartão da página (a inicial com borda laranja).
+                    // Moldura do aparelho só em volta da prévia (como o Figma): o nome
+                    // fica solto em cima e o rodapé fora dela. A inicial, borda laranja.
                     Rectangle {
-                        anchors.fill: parent
-                        radius: 6
-                        color: estilo.cartao
-                        border.color: modelData.inicial ? estilo.elo : estilo.linha
+                        y: altTitulo
+                        width: parent.width
+                        height: altMini
+                        radius: 14
+                        color: estilo.moldura
+                        border.width: 4
+                        border.color: modelData.inicial ? estilo.elo : estilo.molduraBorda
                     }
                     Rectangle {
                         id: titulo
@@ -603,9 +607,10 @@ Item {
                     // página pegaria o tema padrão (Ambiance) da ferramenta.
                     StyledItem {
                         id: miniatura
-                        y: altTitulo
-                        width: parent.width
-                        height: altMini
+                        x: 4   // dentro da borda do aparelho
+                        y: altTitulo + 4
+                        width: parent.width - 8
+                        height: altMini - 8
                         clip: true
                         theme: ThemeSettings {
                             name: "Lomiri.Components.Themes."
