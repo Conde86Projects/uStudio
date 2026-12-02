@@ -54,6 +54,8 @@ no celular funciona.
 sudo apt install qml-module-qtquick-localstorage
 ```
 
+Caso do **Mapa** (QtLocation): `import QtLocation 5.12` pede só `qml-module-qtlocation` (o centro do mapa vai em `center.latitude`/`center.longitude`, sem `QtPositioning`). Sem ele, a **página inteira** some do canvas, não só o mapa; com o módulo mas sem internet, o mapa vira um retângulo cinza (os tiles do OpenStreetMap vêm da rede).
+
 ## Notch não desenhado na moldura
 
 A moldura do canvas mostra a proporção e o tamanho da tela do aparelho,

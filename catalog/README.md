@@ -62,6 +62,7 @@ Component contracts by group:
 | [Loader.toml](./Loader.toml) | `Loader` | Estrutura |
 | [LomiriShape.toml](./LomiriShape.toml) | `LomiriShape` | Layout |
 | [Magnetometer.toml](./Magnetometer.toml) | `Magnetometer` | Sensores |
+| [Map.toml](./Map.toml) | `Map` | Mídia |
 | [MouseArea.toml](./MouseArea.toml) | `MouseArea` | Entrada |
 | [MultiPointTouchArea.toml](./MultiPointTouchArea.toml) | `MultiPointTouchArea` | Entrada |
 | [OptionSelector.toml](./OptionSelector.toml) | `OptionSelector` | Entrada |

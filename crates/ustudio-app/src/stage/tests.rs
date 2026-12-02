@@ -252,6 +252,7 @@ fn todo_componente_do_catalogo_monta_no_qml() {
         let ausentes = [
             "QtMultimedia",
             "QtPositioning",
+            "QtLocation",
             "QtSensors",
             "QtBluetooth",
             "Lomiri.Content",
@@ -13926,4 +13927,40 @@ fn condicao_na_navegacao_escreve_o_formato_unico_e_desfaz() {
         super::desfazer_em(&mut estado).expect("desfaz ação");
     }
     assert_eq!(le(), feito, "byte a byte");
+}
+
+/// Map (QtLocation): a paleta insere o mapa com o `Plugin` dentro e o `import QtLocation` (só ele: o centro vai
+/// em `center.latitude`/`center.longitude`, sem `QtPositioning`), o painel mostra as linhas e uma edição grava.
+#[test]
+fn mapa_qtlocation_insere_com_plugin_e_edita() {
+    use ustudio_core::catalog::Catalogo;
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_local(copia_amostra("mapa-qtlocation"));
+    let chave_form = estado.todos.iter().find(|i| i.id.as_deref() == Some("form")).expect("coluna form").chave.clone();
+    let cat = Catalogo::carregar(&catalogo()).expect("catálogo");
+    assert!(cat.por_nome("Map").is_some() && !cat.aceita_filhos("Map"));
+    let (chave, _) = inserir_em(&mut estado, &chave_form, 99, "Map").expect("insere Map");
+    let arq = estado.origem.join("pages/LoginPage.qml");
+    let texto = std::fs::read_to_string(&arq).expect("lê");
+    assert!(texto.contains("import QtLocation 5.12"), "{texto}");
+    assert!(!texto.contains("QtPositioning"), "o insert não pede QtPositioning:\n{texto}");
+    assert!(texto.contains("plugin: Plugin { name: \"osm\" }"), "o mapa não nasce sem Plugin:\n{texto}");
+    ustudio_core::qml_source::parse(&arq, &texto).expect("a página segue parseando");
+    // Latitude negativa já no insert: o painel a mostra como valor simples (campo editável), não como expressão.
+    let (_, doc, obj) = alvo_por_chave(&estado, &chave).expect("alvo");
+    let linha = super::painel::painel_do_objeto(&cat, &doc, obj).into_iter().find(|l| l.nome == "center.latitude").expect("linha");
+    assert_eq!((linha.forma.as_str(), linha.atual.as_str()), ("literal", "-23.55"), "{}", linha.nome);
+    for (prop, valor, grava) in [
+        ("zoomLevel", "14", "zoomLevel: 14"),
+        ("center.latitude", "-22.9", "center.latitude: -22.9"),
+        ("gesture.enabled", "false", "gesture.enabled: false"),
+        ("minimumZoomLevel", "3", "minimumZoomLevel: 3"),
+        ("maximumZoomLevel", "18", "maximumZoomLevel: 18"),
+    ] {
+        assert!(cat.propriedade("Map", prop).is_some(), "Map.{prop} no painel");
+        definir_em(&mut estado, &chave, prop, valor).unwrap_or_else(|e| panic!("define Map.{prop}: {e}"));
+        let texto = std::fs::read_to_string(&arq).expect("lê");
+        assert!(texto.contains(grava), "{grava} em\n{texto}");
+        ustudio_core::qml_source::parse(&arq, &texto).expect("a página segue parseando");
+    }
 }

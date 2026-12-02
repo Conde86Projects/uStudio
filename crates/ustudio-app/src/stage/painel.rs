@@ -607,6 +607,11 @@ pub(super) fn forma_e_valor(
         },
         ValueKind::PaletteRole => par("papel", texto),
         ValueKind::Expression => {
+            // Número negativo (`-23.55`): o parser vê um `-` e um número, mas para o painel é um valor
+            // simples (latitude e longitude do Map são quase sempre negativas no Brasil).
+            if texto.strip_prefix('-').is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit() || c == '.') && r.parse::<f64>().is_ok()) {
+                return par("literal", texto);
+            }
             // Cor do app (`Theme.textoPrincipal`): nome, como um papel do tema.
             let cor_do_app = texto
                 .strip_prefix("Theme.")

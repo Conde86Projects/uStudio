@@ -89,6 +89,7 @@ Selecionar a instância de um componente seu (`Cartao { }`, definido em `qml/com
 - **Estrutura:** [Loader](#loader--carregador), [Page](#page--página) ✓, [PageHeader](#pageheader--cabeçalho-da-página) ✓, [Sections](#sections--seções), [BottomEdge](#bottomedge--borda-inferior)
 - **Listas:** [Repeater](#repeater--repetidor), [ListView](#listview--lista), [LomiriListView](#lomirilistview--lista-lomiri), [ListItem](#listitem--item-de-lista), [ListItemLayout](#listitemlayout--layout-de-item-de-lista)
 - **Feedback:** [ActivityIndicator](#activityindicator--indicador-de-atividade), [ProgressBar](#progressbar--barra-de-progresso), [Dialog](#dialog--diálogo), [Popover](#popover--balão)
+- **Mídia:** [Map](#map--mapa)
 - **Sistema:** [Timer](#timer--temporizador)
 
 ---
@@ -747,6 +748,26 @@ Herda de: Popover (QML) → PopupBase (QML) → OrientationHelper (QML) → Item
 
 Notas: `foregroundStyle`, `style`, `styleName` e `theme` são de estilo e ficaram de fora. Com `autoClose: false`, quem chamou passa a ser responsável por fechar o balão, e os toques fora dele deixam de ser bloqueados.
 
+
+---
+
+## Mídia
+
+### Map · Mapa
+Herda de: Map (QDeclarativeGeoMap, QtLocation) → Item. Aceita filhos: não. Sinais úteis: zoomLevelChanged, centerChanged(coordinate), copyrightLinkActivated(link). Fonte: https://doc.qt.io/qt-5/qml-qtlocation-map.html
+
+| Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
+|---|---|---|---|---|---|---|
+| Mapa | Latitude do centro | `center.latitude` | numero | campo |  | 51.5073 (Londres) |
+| Mapa | Longitude do centro | `center.longitude` | numero | campo |  | -0.1277 |
+| Mapa | Zoom | `zoomLevel` | numero | campo |  | 8 |
+| Mapa | Zoom mínimo | `minimumZoomLevel` | numero | campo |  | do plugin |
+| Mapa | Zoom máximo | `maximumZoomLevel` | numero | campo |  | do plugin |
+| Mapa | Arrastar e dar zoom com os dedos | `gesture.enabled` | bool | interruptor |  | true |
+
+Notas: a peça nova entra com `import QtLocation 5.12`, `plugin: Plugin { name: "osm" }` (sem ele o mapa nasce em branco), centro em São Paulo, zoom 12, largura da página e altura de 30 gu. O centro vai em `center.latitude`/`center.longitude`, não em `QtPositioning.coordinate(…)`, para a página precisar só do módulo QtLocation. O `plugin` (um objeto `Plugin { name }`) não tem linha no painel: troque o nome (`"osm"`, `"mapbox"`, `"esri"`…) no código. `bearing`, `tilt`, `color`, `copyrightsVisible`, `activeMapType` e os itens de mapa (`MapCircle`, `MapQuickItem`…) ficam de fora.
+
+**No canvas.** O mapa precisa do módulo `qml-module-qtlocation` **no computador** e de **internet** para os tiles do OpenStreetMap: sem o módulo o canvas mostra, no lugar da **página inteira** (não só do mapa), "Esta página não aparece no canvas" com o comando `sudo apt install qml-module-qtlocation`; com o módulo e sem rede, o mapa aparece como um retângulo cinza com o aviso de direitos do OpenStreetMap, e com rede desenha os tiles de verdade. No celular o app funciona. O uso dos tiles do OSM tem regras de atribuição: não esconda o aviso de direitos que o próprio Map mostra.
 
 ---
 

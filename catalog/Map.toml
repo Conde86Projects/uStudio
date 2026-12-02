@@ -1,0 +1,72 @@
+type = "Map"
+label = "Mapa"
+group = "Mídia"
+descricao = "Mapa com tiles do OpenStreetMap; precisa de internet e dos módulos QtLocation e QtPositioning."
+doc = "https://doc.qt.io/qt-5/qml-qtlocation-map.html"
+import = "import QtLocation 5.12"
+aceita_filhos = false
+sinais = ["zoomLevelChanged", "centerChanged", "copyrightLinkActivated"]
+busca = ["map", "mapa", "osm", "openstreetmap", "localização", "gps"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Map {
+    id: ${id}
+    width: parent.width
+    height: units.gu(30)
+    plugin: Plugin { name: "osm" }
+    center.latitude: -23.55
+    center.longitude: -46.63
+    zoomLevel: 12
+}
+'''
+
+[parametros]
+centerChanged = "coordinate:latitude,longitude"
+
+[[propriedades]]
+nome = "center.latitude"
+rotulo = "Latitude do centro"
+tipo = "numero"
+secao = "Mapa"
+controle = "campo"
+padrao = "51.5073"
+
+[[propriedades]]
+nome = "center.longitude"
+rotulo = "Longitude do centro"
+tipo = "numero"
+secao = "Mapa"
+controle = "campo"
+padrao = "-0.1277"
+
+[[propriedades]]
+nome = "zoomLevel"
+rotulo = "Zoom"
+tipo = "numero"
+secao = "Mapa"
+controle = "campo"
+padrao = "8"
+
+[[propriedades]]
+nome = "minimumZoomLevel"
+rotulo = "Zoom mínimo"
+tipo = "numero"
+secao = "Mapa"
+controle = "campo"
+padrao = "do plugin"
+
+[[propriedades]]
+nome = "maximumZoomLevel"
+rotulo = "Zoom máximo"
+tipo = "numero"
+secao = "Mapa"
+controle = "campo"
+padrao = "do plugin"
+
+[[propriedades]]
+nome = "gesture.enabled"
+rotulo = "Arrastar e dar zoom com os dedos"
+tipo = "bool"
+secao = "Mapa"
+controle = "interruptor"
+padrao = "true"
