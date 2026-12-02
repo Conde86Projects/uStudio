@@ -315,6 +315,16 @@ pub mod ponte {
         #[qinvokable]
         fn adicionar_gesto(self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString;
 
+        /// Mapa editável: muda a condição (`if`/`else`) da navegação do botão: `"ok|chave|rotulo"`.
+        #[qinvokable]
+        fn condicao_da_navegacao(
+            self: Pin<&mut Self>,
+            chave: QString,
+            sinal: QString,
+            gesto: QString,
+            arg: QString,
+        ) -> QString;
+
         /// Mapa editável: liga o botão à página (troca o `push`): `"ok|chave|rotulo"`.
         #[qinvokable]
         fn ligar_pagina(
@@ -1522,6 +1532,15 @@ impl ponte::Ponte {
     /// Fia o gesto capturando os parâmetros do catálogo (M32.2).
     pub fn adicionar_gesto(mut self: Pin<&mut Self>, chave: QString, sinal: QString) -> QString {
         let r = crate::stage::gesto(&String::from(&chave), &String::from(&sinal));
+        if r.starts_with("ok|") {
+            recarregar(self.as_mut());
+        }
+        QString::from(&r)
+    }
+
+    /// Mapa editável: muda a condição da navegação (`"ok|chave|rotulo"`).
+    pub fn condicao_da_navegacao(mut self: Pin<&mut Self>, chave: QString, sinal: QString, gesto: QString, arg: QString) -> QString {
+        let r = crate::stage::condicao_da_navegacao(&String::from(&chave), &String::from(&sinal), &String::from(&gesto), &String::from(&arg));
         if r.starts_with("ok|") {
             recarregar(self.as_mut());
         }

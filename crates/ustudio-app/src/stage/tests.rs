@@ -13773,3 +13773,146 @@ fn mapa_le_se_e_senao_em_botao_e_action() {
     }
     assert!(super::painel::serializar_acoes("info|Sobre|Home.qml|logado e outro|", "", "").is_err(), "só variável, sem expressão");
 }
+
+/// B2: escrever a condição no formato único (`if (v) <ação>` / `else <ação>`, troca em `{ pop; push }`), um
+/// passo do Desfazer por gesto (byte a byte), em botão, em botão que só volta e em Action (5 campos);
+/// `if` escrito à mão é recusado com a linha, sem tocar o arquivo.
+#[test]
+fn condicao_na_navegacao_escreve_o_formato_unico_e_desfaz() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("rotas-condicao-escrita");
+    let pagina = |id: &str| format!("import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {{\n    id: {id}\n}}\n");
+    std::fs::write(origem.join("pages/Home.qml"), pagina("home")).expect("Home");
+    std::fs::write(origem.join("pages/Erro.qml"), pagina("erro")).expect("Erro");
+    let feito = concat!(
+        "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {\n    id: loginPage\n    property bool logado: false\n    property bool termos: false\n    property int contador: 0\n",
+        "    header: PageHeader {\n        id: topo\n        trailingActionBar.actions: [Action { iconName: \"info\"; text: i18n.tr(\"Sobre\"); onTriggered: { pageStack.push(Qt.resolvedUrl(\"Home.qml\")) } }]\n    }\n",
+        "    Button {\n        id: entra\n        onClicked: {\n            console.log(\"antes\")\n            pageStack.push(Qt.resolvedUrl(\"Home.qml\"))\n            console.log(\"depois\")\n        }\n    }\n",
+        "    Button {\n        id: sai\n        onClicked: pageStack.pop()\n    }\n",
+        "    Button {\n        id: vazio\n    }\n",
+        "    Button {\n        id: mao1\n        onClicked: {\n            if (logado && termos) pageStack.push(Qt.resolvedUrl(\"Erro.qml\"))\n        }\n    }\n",
+        "    Button {\n        id: mao2\n        onClicked: {\n            if (logado) { pageStack.push(Qt.resolvedUrl(\"Erro.qml\")) }\n        }\n    }\n",
+        "    Button {\n        id: mao3\n        onClicked: {\n            if (logado) pageStack.push(Qt.resolvedUrl(\"Erro.qml\"))\n            else if (termos) pageStack.pop()\n        }\n    }\n",
+        "}\n"
+    );
+    let arq = origem.join("pages/LoginPage.qml");
+    std::fs::write(&arq, feito).expect("página");
+    let mut estado = estado_local(origem.clone());
+    let le = || std::fs::read_to_string(&arq).expect("lê");
+    let k = |estado: &EstadoCanvas, id: &str| chave_de(estado, id);
+    let (entra, sai) = (k(&estado, "entra"), k(&estado, "sai"));
+    let ok_parse = |t: &str| {
+        ustudio_core::qml_source::parse(&arq, t).expect("parse limpo");
+    };
+    // Cadeia de gestos no botão que tem outro código no handler; cada um um passo.
+    let mut passos = 0;
+    let mut gesto = |r: Result<(String, String), String>| {
+        r.expect("gesto");
+        passos += 1;
+        ok_parse(&std::fs::read_to_string(&arq).expect("lê gesto"));
+    };
+    gesto(super::condicionar_em(&mut estado, &entra, "clicked", "logado", true));
+    let t = le();
+    assert!(t.contains("            console.log(\"antes\")\n            if (logado) pageStack.push(Qt.resolvedUrl(\"Home.qml\"))\n            console.log(\"depois\")"), "no lugar da navegação: {t}");
+    assert!(super::mapa_em(&estado).expect("mapa").contains(&format!("seta|LoginPage.qml|Home.qml|entra · onClicked|{entra}|push|logado|se")));
+    gesto(super::por_senao_em(&mut estado, &entra, "clicked", "Erro"));
+    assert!(le().contains("if (logado) pageStack.push(Qt.resolvedUrl(\"Home.qml\"))\n            else pageStack.push(Qt.resolvedUrl(\"Erro.qml\"))\n            console.log(\"depois\")"), "{}", le());
+    gesto(super::inverter_condicao_em(&mut estado, &entra, "clicked"));
+    assert!(le().contains("if (!logado) pageStack.push") && le().contains("else pageStack.push(Qt.resolvedUrl(\"Erro.qml\"))"), "{}", le());
+    gesto(super::trocar_variavel_da_condicao_em(&mut estado, &entra, "clicked", "termos"));
+    assert!(le().contains("if (!termos) pageStack.push"), "{}", le());
+    gesto(super::por_senao_em(&mut estado, &entra, "clicked", "trocar:Erro"));
+    assert!(le().contains("else { pageStack.pop(); pageStack.push(Qt.resolvedUrl(\"Erro.qml\")) }"), "troca no ramo leva chaves: {}", le());
+    let mapa = super::mapa_em(&estado).expect("mapa 2");
+    assert!(mapa.contains(&format!("seta|LoginPage.qml|Erro.qml|entra · onClicked|{entra}|trocar|!termos|senao")), "{mapa}");
+    gesto(super::por_senao_em(&mut estado, &entra, "clicked", "voltar"));
+    assert!(le().contains("else pageStack.pop()\n"), "{}", le());
+    gesto(super::tirar_senao_em(&mut estado, &entra, "clicked"));
+    assert!(!le().contains("else pageStack.pop()\n            console.log"), "{}", le());
+    // A variável com `if` não sai da página (o aviso diz a linha).
+    let erro = super::remover_variavel_em(&mut estado, "LoginPage.qml", "termos").expect_err("em uso na condição");
+    assert!(erro.contains("ainda é usada em LoginPage.qml:"), "{erro}");
+    gesto(super::remover_condicao_em(&mut estado, &entra, "clicked"));
+    assert!(le().contains("            pageStack.push(Qt.resolvedUrl(\"Home.qml\"))\n            console.log(\"depois\")"), "{}", le());
+    // Sem condição a variável sai de novo? (termos ainda é usada em mao1/mao3: segue recusando.)
+    // Cada gesto foi um passo: desfazer todos volta byte a byte.
+    for _ in 0..passos {
+        super::desfazer_em(&mut estado).expect("desfaz");
+    }
+    assert_eq!(le(), feito, "byte a byte");
+    // Botão que só volta, com condição.
+    super::condicionar_em(&mut estado, &sai, "clicked", "logado", false).expect("pop com condição");
+    assert!(le().contains("if (!logado) pageStack.pop()"), "{}", le());
+    assert!(super::mapa_em(&estado).expect("mapa 3").contains(&format!("volta|LoginPage.qml|sai · onClicked|{sai}|!logado|se")));
+    ok_parse(&le());
+    super::desfazer_em(&mut estado).expect("desfaz pop");
+    assert_eq!(le(), feito);
+    // Ligar, trocar e voltar não passam por cima de uma condição.
+    super::condicionar_em(&mut estado, &entra, "clicked", "logado", true).expect("de novo");
+    super::por_senao_em(&mut estado, &entra, "clicked", "Erro").expect("senão");
+    for destino in ["Erro", "trocar:Erro", "voltar"] {
+        let e = super::ligar_pagina_em(&mut estado, &entra, "clicked", destino).expect_err("tem condição");
+        assert!(e.contains("tem condição (logado)"), "{destino}: {e}");
+    }
+    // × da seta: o `se` com `else` é recusado; o `else` sai; sem `else` o `se` leva a navegação.
+    let e = super::desligar_pagina_em(&mut estado, &entra, "clicked", "Home.qml").expect_err("tire o senão antes");
+    assert!(e.contains("tire o senão antes"), "{e}");
+    super::desligar_pagina_em(&mut estado, &entra, "clicked", "Erro.qml").expect("× do senão");
+    assert!(!le().contains("else pageStack.push(Qt.resolvedUrl(\"Erro.qml\"))\n            console"), "{}", le());
+    super::desligar_pagina_em(&mut estado, &entra, "clicked", "Home.qml").expect("× do se sozinho");
+    assert!(!le().contains("if (logado) pageStack.push(Qt.resolvedUrl(\"Home.qml\"))") && le().matches("Home.qml").count() == 1, "{}", le());
+    for _ in 0..4 {
+        super::desfazer_em(&mut estado).expect("desfaz");
+    }
+    assert_eq!(le(), feito, "byte a byte");
+    // Recusas: sem navegação, variável que não serve, gesto que não combina, escrito à mão (com a linha).
+    let vazio = k(&estado, "vazio");
+    for (chave, gesto, quer) in [
+        (vazio.clone(), "se", "não navega"),
+        (entra.clone(), "inverter", "não tem condição"),
+        (entra.clone(), "tirar-senao", "não tem condição"),
+        (entra.clone(), "remover", "não tem condição"),
+    ] {
+        let r = match gesto {
+            "se" => super::condicionar_em(&mut estado, &chave, "clicked", "logado", true),
+            "inverter" => super::inverter_condicao_em(&mut estado, &chave, "clicked"),
+            "tirar-senao" => super::tirar_senao_em(&mut estado, &chave, "clicked"),
+            _ => super::remover_condicao_em(&mut estado, &chave, "clicked"),
+        };
+        let e = r.expect_err(gesto);
+        assert!(e.contains(quer), "{gesto}: {e}");
+    }
+    let e = super::condicionar_em(&mut estado, &entra, "clicked", "contador", true).expect_err("int");
+    assert!(e.contains("só aceita bool"), "{e}");
+    let e = super::condicionar_em(&mut estado, &entra, "clicked", "fantasma", true).expect_err("sem variável");
+    assert!(e.contains("não tem a variável fantasma"), "{e}");
+    for (id, trecho) in [("mao1", "logado && termos"), ("mao2", "if (logado) { pageStack.push"), ("mao3", "else if (termos)")] {
+        let chave = k(&estado, id);
+        let linha = 1 + feito.lines().position(|l| l.contains(trecho)).expect("linha") ;
+        let e = super::condicionar_em(&mut estado, &chave, "clicked", "logado", true).expect_err(id);
+        assert!(e.contains("escrita à mão") && e.contains(&format!("linha {linha}:")) && e.contains(trecho), "{id}: {e}");
+        assert_eq!(le(), feito, "{id} intacto");
+    }
+    // Action: 5 campos, um passo por gesto, recusas próprias.
+    let acao = format!("us:LoginPage.qml#{}@trailing.0", k(&estado, "topo").rsplit('#').next().unwrap_or(""));
+    super::condicionar_em(&mut estado, &acao, "triggered", "logado", true).expect("ação com se");
+    assert!(le().contains("onTriggered: { if (logado) pageStack.push(Qt.resolvedUrl(\"Home.qml\")) } }"), "{}", le());
+    super::por_senao_em(&mut estado, &acao, "triggered", "trocar:Erro").expect("ação com senão");
+    assert!(le().contains("else { pageStack.pop(); pageStack.push(Qt.resolvedUrl(\"Erro.qml\")) }"), "{}", le());
+    ok_parse(&le());
+    let mapa = super::mapa_em(&estado).expect("mapa 4");
+    assert!(mapa.contains(&format!("acao|LoginPage.qml|{acao}|info|Sobre|Home.qml|logado|trocar:Erro.qml")), "{mapa}");
+    super::inverter_condicao_em(&mut estado, &acao, "triggered").expect("inverte a ação");
+    assert!(le().contains("if (!logado) pageStack.push"), "{}", le());
+    let e = super::ligar_pagina_em(&mut estado, &acao, "clicked", "Erro").expect_err("ação com condição");
+    assert!(e.contains("tem condição (!logado)"), "{e}");
+    let e = super::desligar_pagina_em(&mut estado, &acao, "triggered", "Home.qml").expect_err("a ação sempre navega");
+    assert!(e.contains("tire o senão antes"), "{e}");
+    super::desligar_pagina_em(&mut estado, &acao, "triggered", "Erro.qml").expect("× do senão da ação");
+    super::remover_condicao_em(&mut estado, &acao, "triggered").expect("remove a condição da ação");
+    assert!(le().contains("onTriggered: { pageStack.push(Qt.resolvedUrl(\"Home.qml\")) } }]"), "{}", le());
+    for _ in 0..5 {
+        super::desfazer_em(&mut estado).expect("desfaz ação");
+    }
+    assert_eq!(le(), feito, "byte a byte");
+}

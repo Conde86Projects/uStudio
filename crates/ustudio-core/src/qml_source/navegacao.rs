@@ -13,6 +13,49 @@ pub enum Nav {
     Trocar(String),
 }
 
+impl Nav {
+    /// `voltar`, `trocar:X.qml` ou `X.qml` (o destino que o Mapa e o painel de Ações usam).
+    #[must_use]
+    pub fn de_token(token: &str) -> Self {
+        if token == "voltar" {
+            Self::Pop
+        } else if let Some(d) = token.strip_prefix("trocar:") {
+            Self::Trocar(d.to_string())
+        } else {
+            Self::Push(token.to_string())
+        }
+    }
+
+    /// O inverso de [`Nav::de_token`].
+    #[must_use]
+    pub fn token(&self) -> String {
+        match self {
+            Self::Push(d) => d.clone(),
+            Self::Pop => "voltar".to_string(),
+            Self::Trocar(d) => format!("trocar:{d}"),
+        }
+    }
+
+    /// O código da instrução, solta no handler.
+    #[must_use]
+    pub fn codigo(&self) -> String {
+        match self {
+            Self::Push(d) => format!("pageStack.push(Qt.resolvedUrl(\"{d}\"))"),
+            Self::Pop => "pageStack.pop()".to_string(),
+            Self::Trocar(d) => format!("pageStack.pop(); pageStack.push(Qt.resolvedUrl(\"{d}\"))"),
+        }
+    }
+
+    /// O código sob `if`/`else`: a troca leva chaves (duas instruções), as outras não.
+    #[must_use]
+    pub fn codigo_no_ramo(&self) -> String {
+        match self {
+            Self::Trocar(_) => format!("{{ {} }}", self.codigo()),
+            _ => self.codigo(),
+        }
+    }
+}
+
 /// `if (logado)` (`valor` verdadeiro) ou `if (!logado)` (falso).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Condicao {
@@ -87,14 +130,16 @@ fn nav_do_ramo(texto: &str) -> Option<Nav> {
 }
 
 /// `if (logado) <navegação>` numa linha só.
-fn se_da_linha(linha: &str) -> Option<(Condicao, Nav)> {
+#[must_use]
+pub fn se_da_linha(linha: &str) -> Option<(Condicao, Nav)> {
     let resto = linha.trim().strip_prefix("if")?.trim_start().strip_prefix('(')?;
     let (cond, nav) = resto.split_once(')')?;
     Some((Condicao::de_texto(cond)?, nav_do_ramo(nav)?))
 }
 
 /// `else <navegação>` numa linha só.
-fn senao_da_linha(linha: &str) -> Option<Nav> {
+#[must_use]
+pub fn senao_da_linha(linha: &str) -> Option<Nav> {
     let resto = linha.trim().strip_prefix("else")?;
     // `else if`, `elsewhere()`: não é o formato.
     resto.starts_with(char::is_whitespace).then(|| nav_do_ramo(resto)).flatten()

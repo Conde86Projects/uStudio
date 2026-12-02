@@ -4,12 +4,29 @@
 //! Cada gesto é um patch de QML (`ReplaceHandler`), num passo só do
 //! Desfazer. O uStudio só reescreve a navegação no formato que ele mesmo
 //! escreve: uma linha `pageStack.push(Qt.resolvedUrl("X.qml"))` direto no
-//! handler. Navegação dentro de `if`, de função ou de outra forma escrita à
-//! mão continua no mapa (as setas leem o código), mas só se edita no código.
+//! handler, sozinha ou sob `if (variavel) …` / `else …` (uma linha cada; a troca leva chaves na linha).
+//! Navegação dentro de chaves, de função, `else if` ou de outra forma escrita à mão continua no mapa
+//! (as setas leem o código), mas só se edita no código, e a recusa diz a linha.
 
 use super::*;
 
-use ustudio_core::qml_source::{navegacao_da_linha, Nav};
+use ustudio_core::qml_source::{navegacao_da_linha, ramos_do_handler, se_da_linha, senao_da_linha, Condicao, Nav};
+
+/// A recusa de navegação escrita à mão, com a linha do arquivo e o que está nela.
+fn a_mao(linha: usize, texto: &str) -> String {
+    format!("a navegação deste botão foi escrita à mão (linha {linha}: {}): edite no código", texto.trim())
+}
+
+/// A navegação já tem `if`: ligar a outra página, trocar ou voltar apagariam a condição sem avisar.
+fn tem_condicao(c: &Condicao) -> String {
+    format!("a navegação deste botão tem condição ({}): remova a condição antes", c.texto())
+}
+
+/// Linha (de 1) do arquivo onde o código do handler começa.
+fn primeira_linha(texto: &str, inicio_do_membro: usize, codigo: &str) -> usize {
+    let pos = texto[inicio_do_membro..].find(codigo).map_or(inicio_do_membro, |o| inicio_do_membro + o);
+    1 + texto[..pos].matches('\n').count()
+}
 
 /// O que fazer com a navegação do handler.
 enum Quer<'a> {
@@ -31,8 +48,10 @@ enum Quer<'a> {
 ///
 /// Recusa navegação escrita à mão (dentro de `if`, de função…) e, ao
 /// desligar, botão que não vai para aquela página.
-fn reescrever(texto_doc: &str, codigo: &str, membro: &str, quer: &Quer) -> Result<Option<String>, String> {
-    const A_MAO: &str = "a navegação deste botão foi escrita à mão (dentro de if ou função): edite no código";
+fn reescrever(texto_doc: &str, codigo: &str, membro: &str, primeira: usize, quer: &Quer) -> Result<Option<String>, String> {
+    if let Some(ramo) = ramos_do_handler(codigo).0.first() {
+        return Err(tem_condicao(&ramo.condicao));
+    }
     let fim = if texto_doc.contains("\r\n") { "\r\n" } else { "\n" };
     let aparado = codigo.trim();
     let era_bloco = aparado.starts_with('{') && aparado.ends_with('}');
@@ -41,10 +60,10 @@ fn reescrever(texto_doc: &str, codigo: &str, membro: &str, quer: &Quer) -> Resul
     let mut mantidas: Vec<String> = Vec::new();
     let mut profundidade: i32 = 0;
     let mut tirou = false;
-    for linha in linhas.iter().filter(|l| !l.trim().is_empty()) {
+    for (k, linha) in linhas.iter().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
         let nav = navegacao_da_linha(linha);
         if (linha.contains("pageStack.push") || linha.contains("pageStack.pop")) && (profundidade > 0 || nav.is_none()) {
-            return Err(A_MAO.to_string());
+            return Err(a_mao(primeira + k, linha));
         }
         if profundidade == 0 {
             if let Some(n) = nav {
@@ -143,6 +162,9 @@ fn ligar_acao(estado: &mut EstadoCanvas, chave: &str, destino: &str) -> Result<(
     let mut acoes = acoes_da_barra(&doc, obj, barra)?;
     let linha = acoes.get_mut(indice).ok_or_else(|| format!("o cabeçalho não tem a ação {}", indice + 1))?;
     let mut partes: Vec<&str> = linha.split('|').collect();
+    if let Some(c) = partes.get(3).and_then(|c| Condicao::de_texto(c)) {
+        return Err(tem_condicao(&c));
+    }
     partes[2] = destino;
     *linha = partes.join("|");
     // O painel junta pausas da mesma propriedade num passo só; o gesto do Mapa é sempre um passo.
@@ -173,14 +195,267 @@ fn editar_navegacao(
             Quer::DesligarVolta => Err("este botão não volta".to_string()),
         };
     };
+    // Com `if`, o × da seta tira o ramo dela (o `else`; o `se` só sem `else`); ligar, trocar e voltar são recusados.
+    let ramo = match quer {
+        Quer::Desligar(a) => Some(Some(*a)),
+        Quer::DesligarVolta => Some(None),
+        _ => None,
+    };
+    if let Some(alvo) = ramo.filter(|_| !ramos_do_handler(&handler.code).0.is_empty()) {
+        return editar_condicao(estado, chave, sinal, &Mudanca::TirarRamo(alvo));
+    }
     let membro = recuo_do_membro(&doc.text, handler.span.start);
-    let novo = reescrever(&doc.text, &handler.code, &membro, quer)?;
+    let primeira = primeira_linha(&doc.text, handler.span.start, &handler.code);
+    let novo = reescrever(&doc.text, &handler.code, &membro, primeira, quer)?;
     if novo.as_deref() != Some(handler.code.as_str()) {
         let op = EditOp::ReplaceHandler { obj: doc.referencia(obj), signal: nome_handler, code: novo };
         aplicar_e_gravar(estado, &alvo, &doc, &op)?;
     }
     let rotulo = estado.mapa.get(chave).cloned().ok_or("botão sumiu do mapa")?;
     Ok((chave.to_string(), rotulo))
+}
+
+/// A navegação de um botão ou Action: o que ela faz, sob qual condição e o que faz no `else`.
+#[derive(Debug, Clone, PartialEq)]
+struct NavCond {
+    se: Nav,
+    condicao: Option<Condicao>,
+    senao: Option<Nav>,
+}
+
+/// Um gesto sobre a condição da navegação.
+enum Mudanca<'a> {
+    /// `if (variavel)` (ou `if (!variavel)`) na navegação que já existe; com `if`, troca variável e valor.
+    Condicionar(&'a str, bool),
+    /// `logado` vira `!logado` (e o contrário); os ramos ficam.
+    Inverter,
+    /// A mesma condição sobre outra variável.
+    TrocarVariavel(&'a str),
+    /// Põe (ou troca) a navegação do `else`.
+    PorSenao(Nav),
+    /// Tira o `else`.
+    TirarSenao,
+    /// Volta a "sempre": fica só a navegação do `if`.
+    Remover,
+    /// O × da seta de um ramo: `Some(arquivo)` tira o que vai para a página, `None` o que só volta.
+    TirarRamo(Option<&'a str>),
+}
+
+fn mesmo_destino(nav: &Nav, alvo: Option<&str>) -> bool {
+    match (nav, alvo) {
+        (Nav::Pop, None) => true,
+        (Nav::Push(d) | Nav::Trocar(d), Some(a)) => d.rsplit('/').next() == a.rsplit('/').next(),
+        _ => false,
+    }
+}
+
+/// O gesto aplicado à navegação; `None` = a navegação some por inteiro.
+fn mudar(mut n: NavCond, m: &Mudanca) -> Result<Option<NavCond>, String> {
+    let sem_condicao = || "este botão não tem condição".to_string();
+    match m {
+        Mudanca::Condicionar(v, valor) => n.condicao = Some(Condicao { variavel: (*v).to_string(), valor: *valor }),
+        Mudanca::Inverter => {
+            let c = n.condicao.as_mut().ok_or_else(sem_condicao)?;
+            c.valor = !c.valor;
+        }
+        Mudanca::TrocarVariavel(v) => n.condicao.as_mut().ok_or_else(sem_condicao)?.variavel = (*v).to_string(),
+        Mudanca::PorSenao(nav) => {
+            n.condicao.as_ref().ok_or_else(sem_condicao)?;
+            n.senao = Some(nav.clone());
+        }
+        Mudanca::TirarSenao => {
+            n.condicao.as_ref().ok_or_else(sem_condicao)?;
+            n.senao.take().ok_or("este botão não tem senão")?;
+        }
+        Mudanca::Remover => {
+            n.condicao.take().ok_or_else(sem_condicao)?;
+            n.senao = None;
+        }
+        Mudanca::TirarRamo(alvo) => {
+            if n.senao.as_ref().is_some_and(|s| mesmo_destino(s, *alvo)) {
+                n.senao = None;
+            } else if mesmo_destino(&n.se, *alvo) {
+                if n.senao.is_some() {
+                    return Err("tire o senão antes de tirar o se".to_string());
+                }
+                return Ok(None);
+            } else {
+                return Err(alvo.map_or_else(|| "este botão não volta".to_string(), |a| format!("este botão não navega para {a}")));
+            }
+        }
+    }
+    Ok(Some(n))
+}
+
+/// As linhas da navegação, no formato único: `if (v) <ação>` e `else <ação>` (uma linha cada).
+fn linhas_da_navegacao(n: &NavCond, recuo: &str) -> Vec<String> {
+    let Some(c) = &n.condicao else {
+        return vec![format!("{recuo}{}", n.se.codigo())];
+    };
+    let mut v = vec![format!("{recuo}if ({}) {}", c.texto(), n.se.codigo_no_ramo())];
+    if let Some(s) = &n.senao {
+        v.push(format!("{recuo}else {}", s.codigo_no_ramo()));
+    }
+    v
+}
+
+/// Código novo do handler com o gesto aplicado à navegação que ele já tem (`None` = o handler some).
+/// A navegação fica onde estava; o resto do handler não muda.
+///
+/// # Erros
+///
+/// Recusa (sem gravar) navegação escrita à mão, dizendo a linha, mais de uma navegação no handler e o
+/// gesto que não combina com o estado (tirar o `else` de quem não tem, por exemplo).
+fn reescrever_condicao(texto_doc: &str, codigo: &str, membro: &str, primeira: usize, m: &Mudanca) -> Result<Option<String>, String> {
+    let fim = if texto_doc.contains("\r\n") { "\r\n" } else { "\n" };
+    let aparado = codigo.trim();
+    let era_bloco = aparado.starts_with('{') && aparado.ends_with('}');
+    let interno = if era_bloco { &aparado[1..aparado.len() - 1] } else { aparado };
+    let uteis: Vec<(usize, &str)> = interno.split('\n').map(|l| l.trim_end_matches('\r')).enumerate().filter(|(_, l)| !l.trim().is_empty()).collect();
+    let mut saida: Vec<String> = Vec::new();
+    let mut achada: Option<(NavCond, usize, String)> = None;
+    let mut profundidade: i32 = 0;
+    let mut i = 0;
+    while i < uteis.len() {
+        let (k, linha) = uteis[i];
+        if profundidade == 0 {
+            let lido = if let Some((c, nav)) = se_da_linha(linha) {
+                let senao = uteis.get(i + 1).and_then(|(_, l)| senao_da_linha(l));
+                if senao.is_some() {
+                    i += 1;
+                }
+                Some(NavCond { se: nav, condicao: Some(c), senao })
+            } else {
+                navegacao_da_linha(linha).map(|nav| NavCond { se: nav, condicao: None, senao: None })
+            };
+            if let Some(nc) = lido {
+                if achada.is_some() {
+                    return Err(format!("este botão tem mais de uma navegação (linha {}): edite no código", primeira + k));
+                }
+                achada = Some((nc, saida.len(), linha[..linha.len() - linha.trim_start().len()].to_string()));
+                i += 1;
+                continue;
+            }
+        }
+        if linha.contains("pageStack.push") || linha.contains("pageStack.pop") {
+            return Err(a_mao(primeira + k, linha));
+        }
+        profundidade += linha.matches('{').count() as i32 - linha.matches('}').count() as i32;
+        saida.push(linha.to_string());
+        i += 1;
+    }
+    let (nc, pos, recuo) = achada.ok_or("este botão não navega: ligue a uma página antes")?;
+    let recuo = if recuo.is_empty() { format!("{membro}{}", if membro.contains('\t') { "\t" } else { "    " }) } else { recuo };
+    let novas = mudar(nc, m)?.map(|n| linhas_da_navegacao(&n, &recuo)).unwrap_or_default();
+    saida.splice(pos..pos, novas);
+    Ok(match saida.len() {
+        0 => None,
+        1 if !era_bloco => Some(saida[0].trim().to_string()),
+        _ => Some(format!("{{{fim}{}{fim}{membro}}}", saida.join(fim))),
+    })
+}
+
+/// A condição só aceita variável `bool` declarada na página.
+fn exigir_variavel(doc: &ustudio_core::qml_source::QmlDocument, m: &Mudanca) -> Result<(), String> {
+    let (Mudanca::Condicionar(v, _) | Mudanca::TrocarVariavel(v)) = m else { return Ok(()) };
+    match doc.declaracoes.iter().find(|d| d.nome == *v) {
+        None => Err(format!("a página não tem a variável {v}")),
+        Some(d) if d.tipo != "bool" => Err(format!("{v} é {}: a condição só aceita bool", d.tipo)),
+        Some(_) => Ok(()),
+    }
+}
+
+/// Aplica o gesto à Action (a linha `icone|texto|destino`, ou com `|condicao|destino do senão`).
+fn editar_condicao_acao(estado: &mut EstadoCanvas, chave: &str, m: &Mudanca) -> Result<(String, String), String> {
+    let (objeto, barra, indice) = separar_acao(chave).ok_or("chave de ação inválida")?;
+    let (_, doc, obj) = alvo_por_chave(estado, objeto)?;
+    exigir_variavel(&doc, m)?;
+    let mut acoes = acoes_da_barra(&doc, obj, barra)?;
+    let linha = acoes.get_mut(indice).ok_or_else(|| format!("o cabeçalho não tem a ação {}", indice + 1))?;
+    let p: Vec<String> = linha.split('|').map(str::to_string).collect();
+    let nc = NavCond {
+        se: Nav::de_token(&p[2]),
+        condicao: p.get(3).and_then(|c| Condicao::de_texto(c)),
+        senao: p.get(4).filter(|s| !s.is_empty()).map(|s| Nav::de_token(s)),
+    };
+    let nc = mudar(nc, m)?.ok_or("a ação do cabeçalho sempre navega: puxe a alça para outra página, ou mude no painel (Ações)")?;
+    *linha = match &nc.condicao {
+        None => format!("{}|{}|{}", p[0], p[1], nc.se.token()),
+        Some(c) => format!("{}|{}|{}|{}|{}", p[0], p[1], nc.se.token(), c.texto(), nc.senao.as_ref().map(Nav::token).unwrap_or_default()),
+    };
+    estado.sessao.cortar_mescla();
+    let feito = definir_em(estado, objeto, &format!("{barra}ActionBar.actions"), &acoes.join("\n"));
+    estado.sessao.cortar_mescla();
+    feito
+}
+
+/// Aplica o gesto à navegação do botão (ou da Action) e grava: um passo do Desfazer.
+fn editar_condicao(estado: &mut EstadoCanvas, chave: &str, sinal: &str, m: &Mudanca) -> Result<(String, String), String> {
+    use ustudio_core::catalog::Catalogo;
+    use ustudio_core::qml_source::EditOp;
+    travado(estado)?;
+    if separar_acao(chave).is_some() {
+        return editar_condicao_acao(estado, chave, m);
+    }
+    let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
+    exigir_variavel(&doc, m)?;
+    let nome_handler = Catalogo::nome_handler(sinal);
+    let handler = doc.objeto(obj).handlers.iter().find(|h| h.signal == nome_handler).ok_or("este botão não navega: ligue a uma página antes")?;
+    let membro = recuo_do_membro(&doc.text, handler.span.start);
+    let primeira = primeira_linha(&doc.text, handler.span.start, &handler.code);
+    let novo = reescrever_condicao(&doc.text, &handler.code, &membro, primeira, m)?;
+    if novo.as_deref() != Some(handler.code.as_str()) {
+        let op = EditOp::ReplaceHandler { obj: doc.referencia(obj), signal: nome_handler, code: novo };
+        aplicar_e_gravar(estado, &alvo, &doc, &op)?;
+    }
+    let rotulo = estado.mapa.get(chave).cloned().ok_or("botão sumiu do mapa")?;
+    Ok((chave.to_string(), rotulo))
+}
+
+/// A navegação que o destino (`voltar`, `trocar:X.qml` ou `X.qml`) pede, com o caminho relativo à pasta de quem navega.
+fn nav_de_destino(estado: &EstadoCanvas, chave: &str, pagina: &str) -> Result<Nav, String> {
+    if pagina == "voltar" {
+        return Ok(Nav::Pop);
+    }
+    let (troca, pagina) = pagina.strip_prefix("trocar:").map_or((false, pagina), |p| (true, p));
+    let arquivo = pagina_existente(estado, pagina)?;
+    let destino = arquivo_da_pagina(estado, &arquivo)?;
+    let (alvo, _, _) = alvo_por_chave(estado, separar_acao(chave).map_or(chave, |(o, _, _)| o))?;
+    let relativo = caminho_relativo(alvo.caminho.parent().unwrap_or(&estado.origem), &destino);
+    Ok(if troca { Nav::Trocar(relativo) } else { Nav::Push(relativo) })
+}
+
+/// O botão (ou a Action) só navega `se` a variável `bool` da página tiver o valor. A navegação que já
+/// existe vira `if (variavel) …`; com `if` já escrito, troca a variável e o valor. O `else` fica.
+pub fn condicionar_em(estado: &mut EstadoCanvas, chave: &str, sinal: &str, variavel: &str, valor: bool) -> Result<(String, String), String> {
+    editar_condicao(estado, chave, sinal, &Mudanca::Condicionar(variavel, valor))
+}
+
+/// `if (logado)` vira `if (!logado)` e o contrário; os ramos ficam.
+pub fn inverter_condicao_em(estado: &mut EstadoCanvas, chave: &str, sinal: &str) -> Result<(String, String), String> {
+    editar_condicao(estado, chave, sinal, &Mudanca::Inverter)
+}
+
+/// A mesma condição sobre outra variável `bool` da página.
+pub fn trocar_variavel_da_condicao_em(estado: &mut EstadoCanvas, chave: &str, sinal: &str, variavel: &str) -> Result<(String, String), String> {
+    editar_condicao(estado, chave, sinal, &Mudanca::TrocarVariavel(variavel))
+}
+
+/// Põe (ou troca) o `else`: `destino` é `X.qml` (empilha), `trocar:X.qml` ou `voltar`.
+pub fn por_senao_em(estado: &mut EstadoCanvas, chave: &str, sinal: &str, destino: &str) -> Result<(String, String), String> {
+    travado(estado)?;
+    let nav = nav_de_destino(estado, chave, destino)?;
+    editar_condicao(estado, chave, sinal, &Mudanca::PorSenao(nav))
+}
+
+/// Tira o `else`.
+pub fn tirar_senao_em(estado: &mut EstadoCanvas, chave: &str, sinal: &str) -> Result<(String, String), String> {
+    editar_condicao(estado, chave, sinal, &Mudanca::TirarSenao)
+}
+
+/// Tira o `if` e o `else`: fica só a navegação do `if`, sempre.
+pub fn remover_condicao_em(estado: &mut EstadoCanvas, chave: &str, sinal: &str) -> Result<(String, String), String> {
+    editar_condicao(estado, chave, sinal, &Mudanca::Remover)
 }
 
 /// A página existe (em qualquer pasta dos QML)? Devolve o nome dela.
@@ -240,6 +515,10 @@ pub fn desligar_pagina_em(
     if let Some((objeto, barra, indice)) = separar_acao(chave) {
         let (_, doc, obj) = alvo_por_chave(estado, objeto)?;
         let acoes = acoes_da_barra(&doc, obj, barra)?;
+        if acoes.get(indice).is_some_and(|l| l.split('|').count() == 5) {
+            let alvo = (pagina != "voltar").then_some(pagina);
+            return editar_condicao_acao(estado, chave, &Mudanca::TirarRamo(alvo));
+        }
         let destino = acoes.get(indice).and_then(|l| l.rsplit('|').next()).ok_or_else(|| format!("o cabeçalho não tem a ação {}", indice + 1))?;
         let atual = destino.strip_prefix("trocar:").unwrap_or(destino);
         if destino == "voltar" || atual.rsplit('/').next() != pagina.rsplit('/').next() {
@@ -271,7 +550,7 @@ pub fn nova_pagina_ligada_em(estado: &mut EstadoCanvas, chave: &str, sinal: &str
         let nome_handler = Catalogo::nome_handler(sinal);
         if let Some(h) = doc.objeto(obj).handlers.iter().find(|h| h.signal == nome_handler) {
             let membro = recuo_do_membro(&doc.text, h.span.start);
-            reescrever(&doc.text, &h.code, &membro, &Quer::Ligar("Teste.qml"))?;
+            reescrever(&doc.text, &h.code, &membro, primeira_linha(&doc.text, h.span.start, &h.code), &Quer::Ligar("Teste.qml"))?;
         }
     }
     let base = (1..)
@@ -368,6 +647,27 @@ fn completar_alerta(estado: &mut EstadoCanvas, chave: &str, id: &str) -> Result<
 /// Liga pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
 pub fn ligar_pagina(chave: &str, sinal: &str, pagina: &str) -> String {
     com_estado(|e| ligar_pagina_em(e, chave, sinal, pagina).map(|(c, r)| format!("{c}|{r}")))
+}
+
+/// A condição da navegação pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`). `gesto`: `se` (`arg` é
+/// `logado` ou `!logado`), `inverter`, `variavel` (`arg` é o nome), `senao` (`arg` é o destino),
+/// `tirar-senao` ou `remover`.
+pub fn condicao_da_navegacao(chave: &str, sinal: &str, gesto: &str, arg: &str) -> String {
+    com_estado(|e| {
+        let r = match gesto {
+            "se" => {
+                let c = Condicao::de_texto(arg).ok_or_else(|| format!("condição inválida (só uma variável bool): {arg}"))?;
+                condicionar_em(e, chave, sinal, &c.variavel, c.valor)
+            }
+            "inverter" => inverter_condicao_em(e, chave, sinal),
+            "variavel" => trocar_variavel_da_condicao_em(e, chave, sinal, arg),
+            "senao" => por_senao_em(e, chave, sinal, arg),
+            "tirar-senao" => tirar_senao_em(e, chave, sinal),
+            "remover" => remover_condicao_em(e, chave, sinal),
+            outro => Err(format!("gesto desconhecido: {outro}")),
+        };
+        r.map(|(c, r)| format!("{c}|{r}"))
+    })
 }
 
 /// Desliga pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`).
