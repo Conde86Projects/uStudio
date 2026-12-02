@@ -54,6 +54,7 @@ pub const MIGRADOS: &[&str] = &[
     "Chave.qml",
     "IconeAlinhamento.qml",
     "Avisos.qml",
+    "BarraAparelho.qml",
 ];
 
 /// Tokens que o `Estilo.qml` precisa expor (`nome` → valor aprovado).

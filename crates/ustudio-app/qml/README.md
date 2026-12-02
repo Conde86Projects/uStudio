@@ -39,6 +39,7 @@ UI do Designer em QML (Lomiri/QtQuick): `main.qml` monta a janela com os painéi
 - [main.qml:carregador](main.qml) — `onLoaded` descarta a prévia (recarga rebuilda do arquivo)
 - [Seletor.qml / Escolha.qml / CampoTexto.qml / BotaoPlano.qml / ItemMenu.qml / Secao.qml / Marcador.qml / IconeAlinhamento.qml](Seletor.qml) — controles compartilhados
 - [ModoTeste.qml / NovoProjeto.qml / Paginas.qml / SelectionLayer.qml](ModoTeste.qml) — modos e camadas do canvas
+- [BarraAparelho.qml / TecladoPrevia.qml](BarraAparelho.qml) — barras flutuantes do Canvas (aparelho, girar, moldura, teclado, tema, câmera) e o teclado de prévia
 - [SelectionLayer.qml:duploCliqueEm](SelectionLayer.qml) — duplo clique na instância abre o componente (`ponte.componente("abrir")`); peça da paleta é ignorada
 - [SelectionLayer.qml:escolher](SelectionLayer.qml) — clique numa peça de dentro da instância trava na instância (`ehComponente` via `ponte.componentes_projeto()`); a raiz da página nunca trava
 - [Codigo.qml:destacarSelecao](Codigo.qml) — linha do selecionado marcada (`estilo.selecao`, sem reler o arquivo); última edição salva pisca 3 vezes (`piscarEdicao`)

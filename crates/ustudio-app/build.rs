@@ -38,6 +38,8 @@ fn main() {
             .qml_file("qml/Seletor.qml")
             .qml_file("qml/Chave.qml")
             .qml_file("qml/IconeAlinhamento.qml")
+            .qml_file("qml/BarraAparelho.qml")
+            .qml_file("qml/TecladoPrevia.qml")
             .qml_file("qml/Estilo.qml"),
     )
     .files([

@@ -107,6 +107,10 @@ Window {
 
     // Aparelho da moldura do canvas (`livre` = sem moldura, área toda).
     property string aparelhoCanvas: "fp5"
+    // Barra do aparelho (Canvas): girar, tirar a moldura e mostrar o teclado.
+    property bool paisagem: false
+    property bool mostrarMoldura: true
+    property bool tecladoVisivel: false
 
     // Perfis com tela conhecida: `{id, nome, l, a, gu}` (px da tela real e
     // largura lógica estimada em gu). Sem `gridUnitPx` medido, a escala sai
@@ -133,6 +137,22 @@ Window {
             if (lista[i].id === id) return lista[i];
         }
         return null;
+    }
+
+    // Câmera da barra do aparelho: salva a tela do canvas (sem moldura) em PNG.
+    function capturarTela(item) {
+        item.grabToImage(function (res) {
+            var r = disp.pasta_capturas();
+            if (r.indexOf("ok|") !== 0) {
+                camada.mensagem = r;
+                return;
+            }
+            var pag = lista.atual.replace(/\.qml$/, "");
+            var arq = r.slice(3) + "/" + (pag !== "" ? pag : "canvas") + "-" + aparelhoCanvas + "-"
+                + Qt.formatDateTime(new Date(), "yyyyMMdd-hhmmss") + ".png";
+            camada.mensagem = res.saveToFile(arq) ? Idioma.tr("Captura salva: %1.").arg(arq)
+                                                  : Idioma.tr("não salvou a captura");
+        });
     }
 
     function entrarTeste() {
@@ -937,7 +957,7 @@ Window {
                 QQC.SplitView.fillWidth: true
                 QQC.SplitView.minimumWidth: 320
 
-                // Abas de texto (a ativa sublinhada) e o aparelho da moldura.
+                // Abas de texto (a ativa sublinhada) e o tema do app.
                 Rectangle {
                     id: abas
                     anchors {
@@ -958,62 +978,13 @@ Window {
                         color: estilo.linha
                     }
 
-                    BotaoPlano {
-                        id: botaoAparelho
-                        anchors {
-                            right: parent.right
-                            rightMargin: 8
-                            verticalCenter: parent.verticalCenter
-                        }
-                        text: (area.perfil ? area.perfil.nome : Idioma.tr("Livre")) + "  ▾"
-                        corTexto: estilo.textoSecundario
-                        onClicked: menuAparelho.open()
-
-                        QQC.Menu {
-                            id: menuAparelho
-                            y: botaoAparelho.height + 4
-                            background: Rectangle {
-                                implicitWidth: 220
-                                color: estilo.cartao
-                                border.color: estilo.linha
-                                radius: 4
-                            }
-                            delegate: QQC.MenuItem {
-                                id: itemAparelho
-                                contentItem: Text {
-                                    text: itemAparelho.text
-                                    color: estilo.texto
-                                    leftPadding: 4
-                                }
-                                background: Rectangle {
-                                    color: itemAparelho.highlighted ? estilo.superficie : "transparent"
-                                }
-                            }
-                            Instantiator {
-                                model: janela.perfisCanvas()
-                                delegate: ItemMenu {
-                                    text: Idioma.tr(modelData.nome)
-                                    marcado: janela.aparelhoCanvas === modelData.id
-                                    onTriggered: janela.aparelhoCanvas = modelData.id
-                                }
-                                onObjectAdded: menuAparelho.insertItem(index, object)
-                                onObjectRemoved: menuAparelho.removeItem(object)
-                            }
-                            ItemMenu {
-                                text: Idioma.tr("Livre (sem moldura)")
-                                marcado: janela.aparelhoCanvas === "livre"
-                                onTriggered: janela.aparelhoCanvas = "livre"
-                            }
-                        }
-                    }
-
                     // Tema do app (T3.7): a base vale para o projeto inteiro,
                     // como o aparelho; as cores próprias abrem num diálogo.
                     BotaoPlano {
                         id: botaoTema
                         anchors {
-                            right: botaoAparelho.left
-                            rightMargin: 4
+                            right: parent.right
+                            rightMargin: 8
                             verticalCenter: parent.verticalCenter
                         }
                         // Em pouco espaço, só o ícone (o nome fica na dica).
@@ -1127,10 +1098,25 @@ Window {
                         // não foi medido); encolhe para caber. Página, seleção
                         // e Teste moram dentro, nas mesmas coordenadas.
                         property var perfil: janela.perfilCanvas(janela.aparelhoCanvas)
+                        // Tem aparelho (tamanho da tela); a borda é opcional.
                         property bool comMoldura: perfil !== null && modo !== "mapa"
+                        property bool bordaVisivel: comMoldura && janela.mostrarMoldura
+                        // 0 = em pé, 1 = deitado; a troca desliza.
+                        property real giro: janela.paisagem ? 1 : 0
+                        Behavior on giro {
+                            NumberAnimation {
+                                duration: estilo.duracaoMedia
+                                easing: LomiriAnimation.StandardEasing
+                            }
+                        }
+                        readonly property real larguraBase: perfil ? units.gu(perfil.gu) : 0
+                        readonly property real alturaBase: perfil ? larguraBase * perfil.a / perfil.l : 0
+                        // Faixas das barras flutuantes (em cima e embaixo).
+                        readonly property int faixa: 48
 
                         Rectangle {
-                            visible: area.comMoldura
+                            id: borda
+                            visible: area.bordaVisivel
                             x: palco.x + (palco.width - width) / 2
                             y: palco.y + (palco.height - height) / 2
                             width: (palco.width + 24) * palco.scale
@@ -1140,27 +1126,35 @@ Window {
                             border.color: estilo.molduraBorda
                         }
 
-                        Text {
-                            visible: area.comMoldura
-                            anchors {
-                                horizontalCenter: parent.horizontalCenter
-                                bottom: parent.bottom
-                                bottomMargin: 6
+                        // Nome da página, na quina da tela (como o Figma).
+                        Rectangle {
+                            objectName: "etiquetaPagina"
+                            visible: area.comMoldura && modo === "canvas" && lista.atual !== ""
+                            x: palco.x + (palco.width - palco.width * palco.scale) / 2
+                            y: palco.y + (palco.height - palco.height * palco.scale) / 2 - height - (area.bordaVisivel ? 14 * palco.scale : 2)
+                            width: nomeDaPagina.implicitWidth + 12
+                            height: 18
+                            radius: 3
+                            color: estilo.elo
+                            Text {
+                                id: nomeDaPagina
+                                anchors.centerIn: parent
+                                text: lista.atual.replace(/\.qml$/, "")
+                                color: estilo.moldura
+                                font.pixelSize: estilo.tamanhoMiudo
+                                font.bold: true
                             }
-                            text: area.comMoldura ? area.perfil.nome + Idioma.tr(" · tamanho estimado") : ""
-                            color: estilo.textoApagado
-                            font.pixelSize: estilo.tamanhoMiudo
                         }
 
                         Item {
                             id: palco
-                            width: area.comMoldura ? units.gu(area.perfil.gu) : area.width
-                            height: area.comMoldura ? width * area.perfil.a / area.perfil.l : area.height
+                            width: area.comMoldura ? area.larguraBase + (area.alturaBase - area.larguraBase) * area.giro : area.width
+                            height: area.comMoldura ? area.alturaBase + (area.larguraBase - area.alturaBase) * area.giro : area.height
                             x: (area.width - width) / 2
-                            y: area.comMoldura ? (area.height - 22 - height) / 2 : 0
+                            y: area.comMoldura ? area.faixa + (area.height - 2 * area.faixa - height) / 2 : 0
                             scale: area.comMoldura
                                    ? Math.min(1, (area.width - 48) / (width + 24),
-                                                 (area.height - 70) / (height + 24))
+                                                 (area.height - 2 * area.faixa - 24) / (height + 24))
                                    : 1
                             clip: true
 
@@ -1194,6 +1188,28 @@ Window {
                             visible: modo === "teste"
                             ponte: ponte
                         }
+
+                        // Prévia do teclado: sobe do pé da tela (em pé ocupa ~38%, deitado ~52%).
+                        TecladoPrevia {
+                            anchors {
+                                left: parent.left
+                                right: parent.right
+                                bottom: parent.bottom
+                            }
+                            height: Math.round(parent.height * (janela.paisagem ? 0.52 : 0.38))
+                            visible: area.comMoldura && janela.tecladoVisivel && modo !== "mapa"
+                            escuro: janela.temaBase !== "Ambiance"
+                        }
+                        }
+
+                        BarraAparelho {
+                            anchors.fill: parent
+                            visible: modo !== "mapa"
+                            janela: janela
+                            perfil: area.perfil
+                            temaBase: janela.temaBase
+                            onTemaPedido: janela.escolherTema(base)
+                            onCapturaPedida: janela.capturarTela(palco)
                         }
 
                         Storyboard {

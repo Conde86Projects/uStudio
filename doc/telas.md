@@ -136,7 +136,7 @@ Abrir um recente ou criar um projeto funciona também com o app aberto puro (sem
 ┌────────────────────────────────────────────────────────────────────────────────┐
 │ LoginPage.qml ▾  🔍 Buscar (Ctrl+K)  ↶ Desfazer              </> Código  ▶ Rodar │ ← barra superior
 ├────────────────┬───────────────────────────────────────┬───────────────────────┤
-│ ▾ Páginas  T3.1│ Canvas Mapa Teste ☾ SuruDark ▾ Fairphone 5 ▾│ ▾ Propriedades   T3.4 │
+│ ▾ Páginas  T3.1│ Canvas Mapa Teste      ☾ SuruDark ▾   │ ▾ Propriedades   T3.4 │
 │ [nova página]+ │ ‾‾‾‾‾‾                                 │ enterButton · Button  │
 │ LoginPage ⌂ ×  │        ╭───────────────╮               │ Texto · text          │
 │ ▾ Árvore   T3.2│        │ Entrar        │               │ Cor · color           │
@@ -144,7 +144,7 @@ Abrir um recente ou criar um projeto funciona também com o app aberto puro (sem
 │   form · Column│        │ [  Entrar   ]◄┼─ selecionado  │ onClicked → Navegar   │
 │     emailField │        │               │               │                       │
 │     enterButton│        ╰───────────────╯               │ ▸ Padrões    2  T3.10 │
-│ ▾ Paleta   T3.3│   Fairphone 5 · tamanho estimado  T3.6 │                       │
+│ ▾ Paleta   T3.3│  ▯ Fairphone 5 ▾ ↻   T3.6             │                       │
 │ [buscar peça…] │                                        │                       │
 │ ▾ Básicos      │                                        │                       │
 ├────────────────┴────────────────────────────────────────┴───────────────────────┤
@@ -342,7 +342,7 @@ Excluir, Duplicar, Envolver e Copiar ficam no menu do botão direito (T3.6).
 
 **Tema do app.** O menu `☾ SuruDark ▾`, ao lado do aparelho, troca a base do tema do projeto inteiro (Ambiance claro ou SuruDark escuro): grava `theme.name` no `MainView` e o canvas recarrega no tema novo. No mesmo menu, "Cores do app (painel de Tema)…" abre o painel de Tema (T3.7).
 
-**Moldura do aparelho.** O seletor `Fairphone 5 ▾`, à direita das abas, troca a moldura a qualquer momento (o código não muda): Fairphone 5, Fairphone 4, OnePlus Nord N100, Volla Phone 22, Volla Tablet (deitado) e Livre (sem moldura, a página ocupa a área). A tela tem a proporção real do perfil e encolhe para caber; o tamanho lógico é estimado pelo tamanho físico da tela até o `gridUnitPx` de cada aparelho ser medido, e a legenda diz "tamanho estimado" ([dispositivos.md](dispositivos.md#como-o-perfil-é-usado)). O Mapa ocupa a área toda, sem moldura.
+**Aparelho do canvas.** Duas barras flutuantes ficam sobre a tela do Canvas e do Teste (o Mapa não usa). **Em cima:** o nome do aparelho (`▯ Fairphone 5 ▾`) abre a lista (Fairphone 5, Fairphone 4, OnePlus Nord N100, Volla Phone 22, Volla Tablet e Livre, sem moldura) e o botão **↻** gira o aparelho para deitado e de volta, com uma animação curta; o código não muda. **Embaixo:** **▯** tira ou põe a moldura (a tela mantém o tamanho do aparelho, só some a borda), **⌨** mostra um teclado de tela por cima do pé da página (só para ver como ela fica com o teclado aberto; ocupa cerca de 38% da altura em pé e 52% deitado, escuro ou claro conforme o tema), **☀/☾** troca o tema do app entre claro (Ambiance) e escuro (SuruDark), o mesmo do seletor ao lado das abas, e **◉** salva uma imagem da tela em PNG na pasta de capturas (a mesma do emulador), sem a moldura. O nome da página aparece numa etiqueta laranja na quina da tela, como no Figma. A tela tem a proporção real do perfil e encolhe para caber; o tamanho lógico é estimado pelo tamanho físico da tela até o `gridUnitPx` de cada aparelho ser medido, e a dica do nome diz "tamanho estimado" ([dispositivos.md](dispositivos.md#como-o-perfil-é-usado)). O Mapa ocupa a área toda, sem moldura.
 
 ### T3.7 Tema
 
