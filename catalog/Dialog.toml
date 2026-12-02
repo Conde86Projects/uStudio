@@ -61,6 +61,14 @@ controle = "medida"
 padrao = "2 gu"
 
 [[propriedades]]
+nome = "callerMargin"
+rotulo = "Distância até quem abriu"
+tipo = "medida"
+secao = "Layout"
+controle = "medida"
+padrao = "do tema"
+
+[[propriedades]]
 nome = "modal"
 rotulo = "Modal"
 tipo = "bool"

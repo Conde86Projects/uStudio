@@ -225,6 +225,8 @@ Herda de: ActionItem (UCActionItem) → StyledItem (UCStyledItemBase) → Item (
 | Estilo do tema | Cor do erro | `StyleHints.errorColor` | cor | cor |  | do tema |
 | Estilo do tema | Cor do texto de ajuda | `theme.palette.normal.baseText` | cor | cor |  | do tema |
 | Estilo do tema | Tema deste componente | `theme` | tema | lista | Ambiance, SuruDark | do app |
+| Avançado | Foco ao tocar | `activeFocusOnPress` | bool | interruptor |  | true |
+| Avançado | Renderização | `renderType` | nome | lista | Text.QtRendering, Text.NativeRendering | do tema |
 
 Cores com `StyleHints.` (aqui e no Interruptor, Caixa de opção, Controle deslizante, Barra de progresso e Área de texto) vêm do estilo do tema do Lomiri. Cor de fundo: o TextField não tem propriedade de fundo; quem pinta é o estilo do tema (`TextAreaStyle.backgroundColor`). O uStudio grava no filho `StyleHints { backgroundColor: … }`: cria o filho na primeira gravação, troca dentro dele nas seguintes e o apaga quando o ↺ tira a última dica. O `StyleHints` não aparece na Árvore (é dica para o estilo, não peça). No Campo e na Área de texto, escolher a **Cor de fundo** (um `#RRGGBB`) também cuida do texto para ele não sumir: sem **Cor do texto** (no tema escuro o texto padrão é branco e some num fundo branco) ou com uma que contrasta menos de 3:1 com o fundo, o uStudio grava preto ou branco, o que contrastar mais (e a ajuda acompanha, como na Cor do texto). Uma cor que já contrasta não é mexida; fundo ou texto que não são `#RRGGBB` (papel do tema, expressão) ficam como estão.
 
@@ -259,6 +261,7 @@ Herda de: StyledItem (UCStyledItemBase) → Item (QQuickItem). Aceita filhos: n�
 | Estilo do tema | Cor do erro | `StyleHints.errorColor` | cor | cor |  | do tema |
 | Estilo do tema | Cor do texto de ajuda | `theme.palette.normal.baseText` | cor | cor |  | do tema |
 | Estilo do tema | Tema deste componente | `theme` | tema | lista | Ambiance, SuruDark | do app |
+| Avançado | Renderização | `renderType` | nome | lista | Text.QtRendering, Text.NativeRendering | do tema |
 
 ### CheckBox · Caixa de seleção
 Herda de: CheckBox (1.3/CheckBox.qml) → AbstractButton → ActionItem → StyledItem → Item. Aceita filhos: não. Sinais úteis: checkedChanged, clicked, triggered(value). Fonte: Lomiri/Components/1.3/CheckBox.qml; Lomiri/Components/plugins.qmltypes; Themes/Ambiance/1.3/CheckBoxStyle.qml (desenha o text ao lado da caixa).
@@ -678,7 +681,7 @@ Herda de: Dialog (QML) → PopupBase (QML) → OrientationHelper (QML) → Item.
 | Avançado | Área de dispensa | `dismissArea` | id | lista |  | o próprio Dialog |
 | Avançado | Orientação automática | `automaticOrientation` | bool | interruptor |  | herda da MainView (false se ela não definir) |
 
-Notas: `caller` está `\deprecated` e emite aviso no console ("It has no effect"). `callerMargin` (padrão 1 gu) só servia ao `caller`, então ficou de fora. `theme`, `styleName` e `style` repassam para o primeiro plano: são de estilo e ficaram de fora. `fadingAnimation` está marcado como `\internal`.
+Notas: `caller` está `\deprecated` e emite aviso no console ("It has no effect"). `callerMargin` (distância até quem abriu, padrão do tema) fica na seção Layout. `theme`, `styleName` e `style` repassam para o primeiro plano: são de estilo e ficaram de fora. `fadingAnimation` está marcado como `\internal`.
 
 ### Popover · Balão
 Herda de: Popover (QML) → PopupBase (QML) → OrientationHelper (QML) → Item. Aceita filhos: sim (`default property alias container`, no primeiro plano). Sinais úteis: visibleChanged; métodos show() e hide(); abrir com PopupUtils.open(componente, caller). Fonte: Lomiri/Components/Popups/1.3/Popover.qml, Popups/1.3/PopupBase.qml, 1.3/OrientationHelper.qml. Na Paleta e ao arrastar, não entra em Column, Row, Grid nem Flow (visível ali, trava o layout): solte na página.

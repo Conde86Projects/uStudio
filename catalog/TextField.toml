@@ -259,3 +259,20 @@ tipo = "cor"
 secao = "Estilo do tema"
 controle = "cor"
 padrao = "do tema"
+
+[[propriedades]]
+nome = "activeFocusOnPress"
+rotulo = "Foco ao tocar"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "renderType"
+rotulo = "Renderização"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+opcoes = ["Text.QtRendering", "Text.NativeRendering"]
+padrao = "do tema"

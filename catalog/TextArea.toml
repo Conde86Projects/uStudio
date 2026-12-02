@@ -4,6 +4,7 @@ group = "Entrada"
 descricao = "Campo de texto de várias linhas."
 doc = "https://ubports.gitlab.io/docs/api-docs/lomiriuserinterfacetoolkit/qml-lomiri-components-textarea.html"
 aceita_filhos = false
+sinais = ["linkActivated"]
 frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
 insert = '''
 TextArea {
@@ -224,4 +225,13 @@ rotulo = "Cor do texto de ajuda"
 tipo = "cor"
 secao = "Estilo do tema"
 controle = "cor"
+padrao = "do tema"
+
+[[propriedades]]
+nome = "renderType"
+rotulo = "Renderização"
+tipo = "nome"
+secao = "Avançado"
+controle = "lista"
+opcoes = ["Text.QtRendering", "Text.NativeRendering"]
 padrao = "do tema"
