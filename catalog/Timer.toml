@@ -1,0 +1,49 @@
+type = "Timer"
+label = "Temporizador"
+group = "Sistema"
+descricao = "Dispara um sinal a cada intervalo (uma vez ou repetindo); serve para relógio, atualização periódica ou atraso."
+doc = "https://doc.qt.io/qt-5/qml-qtqml-timer.html"
+aceita_filhos = false
+visual = false
+sinais = ["triggered"]
+busca = ["timer", "relógio", "intervalo", "atraso", "cronômetro"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Timer {
+    id: ${id}
+    interval: 1000
+    running: false
+}
+'''
+
+[[propriedades]]
+nome = "interval"
+rotulo = "Intervalo (ms)"
+tipo = "numero"
+secao = "Tempo"
+controle = "campo"
+padrao = "1000"
+
+[[propriedades]]
+nome = "running"
+rotulo = "Rodando"
+tipo = "bool"
+secao = "Tempo"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "repeat"
+rotulo = "Repetir"
+tipo = "bool"
+secao = "Tempo"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "triggeredOnStart"
+rotulo = "Disparar ao iniciar"
+tipo = "bool"
+secao = "Tempo"
+controle = "interruptor"
+padrao = "false"

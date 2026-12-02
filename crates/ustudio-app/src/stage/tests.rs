@@ -13470,7 +13470,7 @@ fn percurso_ignora_git_build_e_node_modules() {
     assert!(matches!(veredito, crate::observar::Veredito::Mudou(_)));
 }
 
-/// Rectangle, MouseArea, Repeater e Loader têm contrato no catálogo: a paleta insere cada um
+/// Rectangle, MouseArea, Repeater, Loader e Timer têm contrato no catálogo: a paleta insere cada um
 /// (a página continua parseando), o painel mostra as linhas do tipo e uma edição grava no código.
 #[test]
 fn pecas_do_qtquick_tem_contrato_e_editam() {
@@ -13485,6 +13485,7 @@ fn pecas_do_qtquick_tem_contrato_e_editam() {
         ("MouseArea", "hoverEnabled", "true", "hoverEnabled: true"),
         ("Repeater", "model", "5", "model: 5"),
         ("Loader", "active", "false", "active: false"),
+        ("Timer", "interval", "250", "interval: 250"),
     ] {
         assert!(cat.por_nome(tipo).is_some(), "{tipo} no catálogo");
         let (chave, _) = inserir_em(&mut estado, &chave_form, 99, tipo).unwrap_or_else(|e| panic!("insere {tipo}: {e}"));

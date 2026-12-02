@@ -89,6 +89,7 @@ Selecionar a instância de um componente seu (`Cartao { }`, definido em `qml/com
 - **Estrutura:** [Loader](#loader--carregador), [Page](#page--página) ✓, [PageHeader](#pageheader--cabeçalho-da-página) ✓, [Sections](#sections--seções), [BottomEdge](#bottomedge--borda-inferior)
 - **Listas:** [Repeater](#repeater--repetidor), [ListView](#listview--lista), [LomiriListView](#lomirilistview--lista-lomiri), [ListItem](#listitem--item-de-lista), [ListItemLayout](#listitemlayout--layout-de-item-de-lista)
 - **Feedback:** [ActivityIndicator](#activityindicator--indicador-de-atividade), [ProgressBar](#progressbar--barra-de-progresso), [Dialog](#dialog--diálogo), [Popover](#popover--balão)
+- **Sistema:** [Timer](#timer--temporizador)
 
 ---
 
@@ -746,6 +747,22 @@ Herda de: Popover (QML) → PopupBase (QML) → OrientationHelper (QML) → Item
 
 Notas: `foregroundStyle`, `style`, `styleName` e `theme` são de estilo e ficaram de fora. Com `autoClose: false`, quem chamou passa a ser responsável por fechar o balão, e os toques fora dele deixam de ser bloqueados.
 
+
+---
+
+## Sistema
+
+### Timer · Temporizador
+Herda de: Timer (QQmlTimer) → QtObject (sem tela). Aceita filhos: não. Sinais úteis: triggered. Fonte: https://doc.qt.io/qt-5/qml-qtqml-timer.html
+
+| Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
+|---|---|---|---|---|---|---|
+| Tempo | Intervalo (ms) | `interval` | numero | campo |  | 1000 |
+| Tempo | Rodando | `running` | bool | interruptor |  | false |
+| Tempo | Repetir | `repeat` | bool | interruptor |  | false |
+| Tempo | Disparar ao iniciar | `triggeredOnStart` | bool | interruptor |  | false |
+
+Notas: a peça nova nasce com `running: false` (parado). **No canvas o temporizador roda de verdade**: com `running: true`, o `onTriggered` executa e o que ele escreve nas propriedades da página aparece na hora (medido: um `repeat` de 1 ms somando um contador chegou a 2 143 em 2,5 s, sem travar a janela, a 23 % de um núcleo no desenho por software). Cada edição recarrega a página e o contador volta ao início. O uStudio não pausa o temporizador no canvas: se o seu pesar, deixe `running: false` enquanto desenha. Sem tela: o painel não oferece `visible`, `x` nem `opacity` para ele.
 
 ---
 

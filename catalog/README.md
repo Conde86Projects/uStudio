@@ -83,6 +83,7 @@ Component contracts by group:
 | [TextArea.toml](./TextArea.toml) | `TextArea` | Entrada |
 | [TextField.toml](./TextField.toml) | `TextField` | Entrada |
 | [ThemeEffect.toml](./ThemeEffect.toml) | `ThemeEffect` | Feedback |
+| [Timer.toml](./Timer.toml) | `Timer` | Sistema |
 | [TouchPoint.toml](./TouchPoint.toml) | `TouchPoint` | Entrada |
 | [Video.toml](./Video.toml) | `Video` | Mídia |
 

@@ -1971,3 +1971,8 @@
 "Senão ir para" = "Otherwise go to"
 "Crie uma variável Sim/Não no + da página para usar uma condição." = "Create a Yes/No variable with the + on the page to use a condition."
 "Ver no canvas" = "See on the canvas"
+"Temporizador" = "Timer"
+"Dispara um sinal a cada intervalo (uma vez ou repetindo); serve para relógio, atualização periódica ou atraso." = "Fires a signal at every interval (once or repeating); good for a clock, periodic refresh or a delay."
+"Tempo" = "Time"
+"Rodando" = "Running"
+"Disparar ao iniciar" = "Trigger on start"

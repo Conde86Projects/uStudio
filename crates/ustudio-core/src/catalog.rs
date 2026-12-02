@@ -408,7 +408,7 @@ mod testes {
             "Accelerometer", "AmbientLightSensor", "Compass", "Gyroscope", "Magnetometer",
             "OrientationSensor", "ProximitySensor", "PositionSource", "Audio", "Camera",
             "ContentPeer", "BluetoothDiscoveryModel", "BluetoothSocket", "HapticsEffect",
-            "ThemeEffect", "TouchPoint",
+            "ThemeEffect", "TouchPoint", "Timer",
         ];
         for (tipo, _, _) in cat.componentes() {
             let t = cat.por_nome(&tipo).expect("tipo");
