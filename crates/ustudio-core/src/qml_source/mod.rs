@@ -21,6 +21,8 @@ pub use instrument::{chave_do_objeto, instrumentar_com_dica, marcavel, rotulo, I
 pub use parse::parse;
 pub use patch::TextPatch;
 pub use soltar::{indice, Alvo};
+mod navegacao;
+pub use navegacao::{destino_do_push, navegacao_da_linha, ramos_do_handler, Condicao, Nav, Ramo};
 pub use storyboard::{
     destinos_brutos, destinos_no_texto, destinos_push, montar as montar_storyboard, Alerta as AlertaMapa, Mapa as MapaStoryboard, No as NoMapa, Volta as VoltaMapa,
     Seta as SetaMapa,

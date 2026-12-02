@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 
-use crate::qml_source::QmlDocument;
+use crate::qml_source::{ramos_do_handler, Condicao, Nav, QmlDocument};
 
 /// Uma página no mapa.
 #[derive(Debug, PartialEq)]
@@ -37,6 +37,10 @@ pub struct Seta {
     pub sinal: String,
     /// Troca a página atual (`pop` e `push` juntos) em vez de empilhar.
     pub troca: bool,
+    /// `if (variavel)` que guarda a navegação (formato do uStudio); `None` = sempre.
+    pub condicao: Option<Condicao>,
+    /// É a linha do `else` (roda quando a condição não vale).
+    pub senao: bool,
 }
 
 /// Um handler que só volta (`pageStack.pop()`), sem abrir página.
@@ -50,6 +54,10 @@ pub struct Volta {
     pub objeto: usize,
     /// Sinal (`onClicked`).
     pub sinal: String,
+    /// `if (variavel)` que guarda o voltar; `None` = sempre.
+    pub condicao: Option<Condicao>,
+    /// É a linha do `else`.
+    pub senao: bool,
 }
 
 /// Um problema no mapa.
@@ -168,10 +176,29 @@ pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str, da_entrada: &[St
                     Some(id) => format!("{id} · {}", handler.signal),
                     None => format!("{} · {}", objeto.type_name, handler.signal),
                 };
-                let alvos = destinos_brutos(&handler.code);
-                let troca = sem_comentarios(&handler.code).split_whitespace().collect::<String>().contains("pageStack.pop();pageStack.push(");
-                if alvos.is_empty() && volta_no_codigo(&handler.code) {
-                    voltas.push(Volta { de: nome.clone(), rotulo: rotulo.clone(), objeto: n, sinal: handler.signal.clone() });
+                // Primeiro o que está no formato do uStudio (`if (v) …` / `else …`); o resto segue como antes.
+                let (ramos, resto) = ramos_do_handler(&handler.code);
+                for ramo in ramos {
+                    let (condicao, senao) = (Some(ramo.condicao), ramo.senao);
+                    let por_troca = matches!(ramo.nav, Nav::Trocar(_));
+                    match ramo.nav {
+                        Nav::Pop => voltas.push(Volta { de: nome.clone(), rotulo: rotulo.clone(), objeto: n, sinal: handler.signal.clone(), condicao, senao }),
+                        Nav::Push(d) | Nav::Trocar(d) => setas.push(Seta {
+                            de: nome.clone(),
+                            para: pagina_de(&d, pasta, &lista),
+                            rotulo: rotulo.clone(),
+                            objeto: n,
+                            sinal: handler.signal.clone(),
+                            troca: por_troca,
+                            condicao,
+                            senao,
+                        }),
+                    }
+                }
+                let alvos = destinos_brutos(&resto);
+                let troca = sem_comentarios(&resto).split_whitespace().collect::<String>().contains("pageStack.pop();pageStack.push(");
+                if alvos.is_empty() && volta_no_codigo(&resto) {
+                    voltas.push(Volta { de: nome.clone(), rotulo: rotulo.clone(), objeto: n, sinal: handler.signal.clone(), condicao: None, senao: false });
                 }
                 for alvo in alvos {
                     let para = pagina_de(&alvo, pasta, &lista);
@@ -183,6 +210,8 @@ pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str, da_entrada: &[St
                         objeto: n,
                         sinal: handler.signal.clone(),
                         troca,
+                        condicao: None,
+                        senao: false,
                     });
                 }
             }

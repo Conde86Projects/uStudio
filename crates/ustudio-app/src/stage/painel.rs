@@ -358,8 +358,11 @@ pub(super) fn painel_do_objeto(
                 .find(|p| p.name == linha.nome)
                 .and_then(|p| acoes_de(&p.text))
             {
-                linha.forma = "acoes".to_string();
-                linha.atual = lido;
+                // O editor do painel só entende `icone|texto|destino`: ação com `if` fica no texto cru, sem perder a condição.
+                if lido.lines().all(|l| l.split('|').count() == 3) {
+                    linha.forma = "acoes".to_string();
+                    linha.atual = lido;
+                }
             }
         }
         if linha.nome == "alinharFilhos" {
@@ -456,6 +459,44 @@ pub(super) fn texto_apos(trecho: &str, chave: &str) -> Option<String> {
     Some(resto[..fim].to_string())
 }
 
+/// O corpo (entre as chaves) do `onTriggered:` de uma Action.
+fn corpo_do_on_triggered(bloco: &str) -> Option<&str> {
+    let depois = &bloco[bloco.find("onTriggered:")? + "onTriggered:".len()..];
+    let abre = depois.find('{')?;
+    let mut fundo = 0;
+    for (i, c) in depois[abre..].char_indices() {
+        match c {
+            '{' => fundo += 1,
+            '}' => {
+                fundo -= 1;
+                if fundo == 0 {
+                    return Some(&depois[abre + 1..abre + i]);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// A Action cujo `onTriggered` é só `if (variavel) …` com `else` opcional (formato do uStudio), como
+/// `icone|texto|destino|condicao|destino do senão`; `None` = não é esse formato.
+fn acao_com_condicao(bloco: &str, icone: &str, titulo: &str) -> Option<String> {
+    use ustudio_core::qml_source::{ramos_do_handler, Nav};
+    let (ramos, resto) = ramos_do_handler(corpo_do_on_triggered(bloco)?);
+    if !resto.trim().is_empty() || ramos.is_empty() {
+        return None;
+    }
+    let token = |n: &Nav| match n {
+        Nav::Push(d) => d.clone(),
+        Nav::Pop => "voltar".to_string(),
+        Nav::Trocar(d) => format!("trocar:{d}"),
+    };
+    let se = ramos.iter().find(|r| !r.senao)?;
+    let senao = ramos.iter().find(|r| r.senao).map(|r| token(&r.nav)).unwrap_or_default();
+    Some(format!("{icone}|{titulo}|{}|{}|{senao}", token(&se.nav), se.condicao.texto()))
+}
+
 /// Lê `[Action {…}, …]` de volta como `icone|texto|destino` por linha
 /// (o formato de [`serializar_acoes`]); `None` quando foge do desenho.
 pub(super) fn acoes_de(texto: &str) -> Option<String> {
@@ -467,6 +508,10 @@ pub(super) fn acoes_de(texto: &str) -> Option<String> {
     for bloco in t.split("Action {").skip(1) {
         let icone = texto_apos(bloco, "iconName:")?;
         let titulo = texto_apos(bloco, "text:")?;
+        if let Some(linha) = acao_com_condicao(bloco, &icone, &titulo) {
+            saida.push(linha);
+            continue;
+        }
         let destino = match (bloco.contains("pageStack.pop()"), texto_apos(bloco, "Qt.resolvedUrl(")) {
             (true, Some(pagina)) => format!("trocar:{pagina}"),
             (true, None) => "voltar".to_string(),
@@ -1339,12 +1384,27 @@ pub(super) fn serializar_acoes(texto: &str, recuo_lista: &str, passo: &str) -> R
     let mut acoes = Vec::with_capacity(linhas.len());
     for linha in linhas {
         let partes: Vec<&str> = linha.split('|').map(str::trim).collect();
-        if partes.len() != 3 || partes.iter().any(|p| p.is_empty()) {
+        // Com `if`: icone|texto|destino|condicao|destino do senão (o do senão pode ficar vazio).
+        let invalida = match partes.len() {
+            3 => partes.iter().any(|p| p.is_empty()),
+            5 => partes[..4].iter().any(|p| p.is_empty()) || ustudio_core::qml_source::Condicao::de_texto(partes[3]).is_none(),
+            _ => true,
+        };
+        if invalida {
             return Err(format!("ação inválida (icone|texto|destino): {linha}"));
         }
         let icone = partes[0].replace('\\', "\\\\").replace('"', "\\\"");
         let titulo = partes[1].replace('\\', "\\\\").replace('"', "\\\"");
-        let rota = codigo_navegar(partes[2])?;
+        let mut rota = codigo_navegar(partes[2])?;
+        if partes.len() == 5 {
+            let cond = ustudio_core::qml_source::Condicao::de_texto(partes[3]).map(|c| c.texto()).unwrap_or_default();
+            // A troca (duas instruções) leva chaves no ramo, senão o `else` não compila.
+            let ramo = |c: String| if c.contains("; ") { format!("{{ {c} }}") } else { c };
+            rota = format!("if ({cond}) {}", ramo(rota));
+            if !partes[4].is_empty() {
+                rota = format!("{rota}\n{recuo_lista}{passo}{passo}else {}", ramo(codigo_navegar(partes[4])?));
+            }
+        }
         acoes.push(format!(
             "Action {{ iconName: \"{icone}\"; text: i18n.tr(\"{titulo}\"); onTriggered: {{ {rota} }} }}"
         ));

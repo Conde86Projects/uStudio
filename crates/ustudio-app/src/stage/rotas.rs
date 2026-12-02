@@ -9,41 +9,7 @@
 
 use super::*;
 
-/// O destino de uma linha que é só `pageStack.push(Qt.resolvedUrl("X.qml"))`
-/// (ou `pageStack.push("X.qml")`), com `;` opcional.
-fn destino_do_push(linha: &str) -> Option<String> {
-    let limpa = linha.trim().trim_end_matches(';').trim();
-    let args = limpa.strip_prefix("pageStack.push(")?.strip_suffix(')')?.trim();
-    let args = match args.strip_prefix("Qt.resolvedUrl(") {
-        Some(resto) => resto.strip_suffix(')')?.trim(),
-        None => args,
-    };
-    let nome = args.strip_prefix('"')?.strip_suffix('"')?;
-    (!nome.contains('"') && nome.ends_with(".qml")).then(|| nome.to_string())
-}
-
-/// Uma linha de navegação no formato que o uStudio escreve.
-#[derive(Debug, PartialEq)]
-enum Nav {
-    /// `pageStack.push(Qt.resolvedUrl("X.qml"))`.
-    Push(String),
-    /// `pageStack.pop()`.
-    Pop,
-    /// `pageStack.pop(); pageStack.push(Qt.resolvedUrl("X.qml"))` (o Lomiri não tem `replace`).
-    Trocar(String),
-}
-
-/// A navegação de uma linha, só no formato do uStudio (`None` = não é, ou foi escrita à mão).
-fn navegacao_da_linha(linha: &str) -> Option<Nav> {
-    let limpa = linha.trim().trim_end_matches(';').trim();
-    if limpa == "pageStack.pop()" {
-        return Some(Nav::Pop);
-    }
-    if let Some(resto) = limpa.strip_prefix("pageStack.pop();") {
-        return destino_do_push(resto).map(Nav::Trocar);
-    }
-    destino_do_push(limpa).map(Nav::Push)
-}
+use ustudio_core::qml_source::{navegacao_da_linha, Nav};
 
 /// O que fazer com a navegação do handler.
 enum Quer<'a> {

@@ -3126,6 +3126,11 @@ fn empilhada_por_id(arquivo: Option<&std::path::Path>, texto: &str, nomes: &[&st
     })
 }
 
+/// `condicao|ramo` de uma seta (`logado|se`, `logado|senao`, `!logado|se`); vazio = sempre.
+fn campo_condicao(condicao: Option<&ustudio_core::qml_source::Condicao>, senao: bool) -> String {
+    condicao.map_or_else(String::new, |c| format!("{}|{}", c.texto(), if senao { "senao" } else { "se" }))
+}
+
 pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
     use ustudio_core::qml_source::{montar_storyboard, parse};
     let todas = crate::projeto::paginas_em(&estado.origem);
@@ -3193,12 +3198,13 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
     }
     for seta in &mapa.setas {
         linhas.push(format!(
-            "seta|{}|{}|{}|us:{}#{}|{}",
-            seta.de, seta.para, seta.rotulo, seta.de, seta.objeto, if seta.troca { "trocar" } else { "push" }
+            "seta|{}|{}|{}|us:{}#{}|{}|{}",
+            seta.de, seta.para, seta.rotulo, seta.de, seta.objeto, if seta.troca { "trocar" } else { "push" },
+            campo_condicao(seta.condicao.as_ref(), seta.senao)
         ));
     }
     for volta in &mapa.voltas {
-        linhas.push(format!("volta|{}|{}|us:{}#{}", volta.de, volta.rotulo, volta.de, volta.objeto));
+        linhas.push(format!("volta|{}|{}|us:{}#{}|{}", volta.de, volta.rotulo, volta.de, volta.objeto, campo_condicao(volta.condicao.as_ref(), volta.senao)));
     }
     for alerta in &mapa.alertas {
         linhas.push(format!("alerta|{}|{}", alerta.tipo, alerta.detalhe));
@@ -3212,18 +3218,27 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
                 let Ok(acoes) = rotas::acoes_da_barra(doc, n, barra) else { continue };
                 for (i, linha) in acoes.iter().enumerate() {
                     let partes: Vec<&str> = linha.split('|').collect();
-                    let [icone, texto, destino] = partes[..] else { continue };
+                    // 3 campos (sempre) ou 5 (com `if`): icone|texto|destino|condicao|destino do senão.
+                    let (icone, texto, destino, cond, senao) = match partes[..] {
+                        [i, t, d] => (i, t, d, "", ""),
+                        [i, t, d, c, s] => (i, t, d, c, s),
+                        _ => continue,
+                    };
                     let chave = format!("us:{pagina}#{n}@{barra}.{i}");
-                    linhas.push(format!("acao|{pagina}|{chave}|{icone}|{}|{destino}", texto.replace('|', "/")));
+                    linhas.push(format!("acao|{pagina}|{chave}|{icone}|{}|{destino}|{cond}|{senao}", texto.replace('|', "/")));
                     let rotulo = format!("{texto} · {}", "onTriggered");
-                    if destino == "voltar" {
-                        linhas.push(format!("volta|{pagina}|{rotulo}|{chave}"));
-                        continue;
-                    }
-                    let (modo, destino) = destino.strip_prefix("trocar:").map_or(("push", destino), |d| ("trocar", d));
-                    let codigo = format!("pageStack.push(Qt.resolvedUrl(\"{destino}\"))");
-                    for para in ustudio_core::qml_source::destinos_no_texto(&codigo, &pasta, &caminhos) {
-                        linhas.push(format!("seta|{pagina}|{para}|{rotulo}|{chave}|{modo}"));
+                    let ramos = if cond.is_empty() { vec![(destino, "")] } else { vec![(destino, "se"), (senao, "senao")] };
+                    for (destino, ramo) in ramos.into_iter().filter(|(d, _)| !d.is_empty()) {
+                        let campo = if ramo.is_empty() { String::new() } else { format!("{cond}|{ramo}") };
+                        if destino == "voltar" {
+                            linhas.push(format!("volta|{pagina}|{rotulo}|{chave}|{campo}"));
+                            continue;
+                        }
+                        let (modo, destino) = destino.strip_prefix("trocar:").map_or(("push", destino), |d| ("trocar", d));
+                        let codigo = format!("pageStack.push(Qt.resolvedUrl(\"{destino}\"))");
+                        for para in ustudio_core::qml_source::destinos_no_texto(&codigo, &pasta, &caminhos) {
+                            linhas.push(format!("seta|{pagina}|{para}|{rotulo}|{chave}|{modo}|{campo}"));
+                        }
                     }
                 }
             }

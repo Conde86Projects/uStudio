@@ -13653,7 +13653,7 @@ fn mapa_voltar_e_trocar_pagina_em_botao_e_action() {
     assert!(t.contains("console.log(\"antes\")") && t.matches("Sobre.qml").count() == 1, "o resto fica, o push antigo sai: {t}");
     let mapa = super::mapa_em(&estado).expect("mapa");
     assert!(mapa.contains(&format!("seta|LoginPage.qml|Outra.qml|entrar · onClicked|{entrar}|trocar")), "{mapa}");
-    assert!(mapa.contains("|Sobre.qml|Sobre · onTriggered|") && mapa.ends_with("|push"), "o push segue push: {mapa}");
+    assert!(mapa.contains("|Sobre.qml|Sobre · onTriggered|") && mapa.ends_with("|push|"), "o push segue push: {mapa}");
     ustudio_core::qml_source::parse(&arq, &t).expect("parse limpo");
     // Tirar a seta da troca remove as duas instruções.
     super::desligar_pagina_em(&mut estado, &entrar, "clicked", "Outra.qml").expect("desliga a troca");
@@ -13714,4 +13714,62 @@ fn mapa_voltar_e_trocar_pagina_em_botao_e_action() {
     super::ligar_pagina_em(&mut estado, &acao, "clicked", "voltar").expect("ação vira voltar");
     super::ligar_pagina_em(&mut estado, &acao, "clicked", "Outra").expect("e volta a empilhar");
     assert!(le().contains("onTriggered: { pageStack.push(Qt.resolvedUrl(\"Outra.qml\")) }"), "{}", le());
+}
+
+/// B1: o Mapa lê `if (variavel) … else …` no formato do uStudio (push, pop e troca; botão e Action do
+/// cabeçalho) com a condição e o ramo; o que foi escrito à mão (`&&`, chaves) segue sem condição; e o painel
+/// não descarta a Action com condição (fica no texto cru).
+#[test]
+fn mapa_le_se_e_senao_em_botao_e_action() {
+    use ustudio_core::catalog::Catalogo;
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("rotas-condicao");
+    let pagina = |id: &str| format!("import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {{\n    id: {id}\n}}\n");
+    std::fs::write(origem.join("pages/Home.qml"), pagina("home")).expect("Home");
+    std::fs::write(origem.join("pages/Erro.qml"), pagina("erro")).expect("Erro");
+    let feito = concat!(
+        "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {\n    id: loginPage\n    property bool logado: false\n",
+        "    header: PageHeader {\n        id: topo\n        trailingActionBar.actions: [\n",
+        "            Action { iconName: \"info\"; text: i18n.tr(\"Sobre\"); onTriggered: { if (logado) pageStack.push(Qt.resolvedUrl(\"Home.qml\"))\n                else pageStack.pop() } }\n",
+        "        ]\n    }\n",
+        "    Button {\n        id: entra\n        onClicked: {\n            console.log(\"antes\")\n            if (logado) pageStack.push(Qt.resolvedUrl(\"Home.qml\"))\n            else pageStack.push(Qt.resolvedUrl(\"Erro.qml\"))\n        }\n    }\n",
+        "    Button {\n        id: sai\n        onClicked: {\n            if (!logado) pageStack.pop()\n        }\n    }\n",
+        "    Button {\n        id: troca\n        onClicked: {\n            if (logado) { pageStack.pop(); pageStack.push(Qt.resolvedUrl(\"Home.qml\")) }\n            else pageStack.pop()\n        }\n    }\n",
+        "    Button {\n        id: mao\n        onClicked: {\n            if (logado && outro) pageStack.push(Qt.resolvedUrl(\"Erro.qml\"))\n        }\n    }\n",
+        "    Button {\n        id: chaves\n        onClicked: {\n            if (logado) { pageStack.push(Qt.resolvedUrl(\"Erro.qml\")) }\n        }\n    }\n",
+        "}\n"
+    );
+    std::fs::write(origem.join("pages/LoginPage.qml"), feito).expect("página");
+    let estado = estado_local(origem.clone());
+    let mapa = super::mapa_em(&estado).expect("mapa");
+    let k = |id: &str| chave_de(&estado, id);
+    let linhas: Vec<&str> = mapa.lines().collect();
+    let tem = |l: String| assert!(linhas.contains(&l.as_str()), "falta `{l}` em:\n{mapa}");
+    tem(format!("seta|LoginPage.qml|Home.qml|entra · onClicked|{}|push|logado|se", k("entra")));
+    tem(format!("seta|LoginPage.qml|Erro.qml|entra · onClicked|{}|push|logado|senao", k("entra")));
+    tem(format!("volta|LoginPage.qml|sai · onClicked|{}|!logado|se", k("sai")));
+    tem(format!("seta|LoginPage.qml|Home.qml|troca · onClicked|{}|trocar|logado|se", k("troca")));
+    tem(format!("volta|LoginPage.qml|troca · onClicked|{}|logado|senao", k("troca")));
+    // À mão: a seta segue (como antes), sem condição.
+    tem(format!("seta|LoginPage.qml|Erro.qml|mao · onClicked|{}|push|", k("mao")));
+    tem(format!("seta|LoginPage.qml|Erro.qml|chaves · onClicked|{}|push|", k("chaves")));
+    // Action do cabeçalho com if/else.
+    let acao = format!("us:LoginPage.qml#{}@trailing.0", k("topo").rsplit('#').next().unwrap_or(""));
+    tem(format!("acao|LoginPage.qml|{acao}|info|Sobre|Home.qml|logado|voltar"));
+    tem(format!("seta|LoginPage.qml|Home.qml|Sobre · onTriggered|{acao}|push|logado|se"));
+    tem(format!("volta|LoginPage.qml|Sobre · onTriggered|{acao}|logado|senao"));
+    // O painel não entende `if`: deixa o array no texto cru em vez de descartar a condição.
+    let cat = Catalogo::carregar(&PathBuf::from(super::CATALOGO)).expect("catálogo do repo");
+    let doc = ustudio_core::qml_source::parse(&origem.join("pages/LoginPage.qml"), feito).expect("parse");
+    let linha = super::painel_do_objeto(&cat, &doc, doc.por_id("topo").expect("topo"))
+        .into_iter()
+        .find(|p| p.nome == "trailingActionBar.actions")
+        .expect("linha");
+    assert_ne!(linha.forma, "acoes", "o editor do painel perderia a condição");
+    // O formato de escrita da Action com `if` volta igual quando lido (troca leva chaves no ramo).
+    for registro in ["info|Sobre|trocar:Home.qml|!logado|voltar", "info|Sobre|Home.qml|logado|", "info|Sobre|voltar|logado|trocar:Erro.qml"] {
+        let texto = super::painel::serializar_acoes(registro, "        ", "    ").expect("serializa");
+        assert_eq!(super::painel::acoes_de(&texto).as_deref(), Some(registro), "{texto}");
+    }
+    assert!(super::painel::serializar_acoes("info|Sobre|Home.qml|logado e outro|", "", "").is_err(), "só variável, sem expressão");
 }
