@@ -495,14 +495,14 @@ fn trocar_origem_preserva_historico_entre_projetos() {
 }
 
 /// gitlab #10: dois arquivos com o mesmo nome em pastas diferentes
-/// (`qml/pages/X.qml` e `qml/build/tmp/X.qml`) estagiam. O de `qml/pages`
+/// (`qml/pages/X.qml` e `qml/extra/tmp/X.qml`) estagiam. O de `qml/pages`
 /// fica com a chave de sempre; o outro leva o caminho na chave.
 #[test]
 fn mesmo_nome_em_pastas_diferentes_estagia() {
     let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
     let origem = copia_amostra("g10-nome-repetido");
-    std::fs::create_dir_all(origem.join("build/tmp")).expect("pasta");
-    std::fs::copy(origem.join("pages/LoginPage.qml"), origem.join("build/tmp/LoginPage.qml"))
+    std::fs::create_dir_all(origem.join("extra/tmp")).expect("pasta");
+    std::fs::copy(origem.join("pages/LoginPage.qml"), origem.join("extra/tmp/LoginPage.qml"))
         .expect("cópia");
     let sessao = SessaoEdicao::abrir(&origem).expect("sessão");
     let mut estado = EstadoCanvas {
@@ -521,15 +521,15 @@ fn mesmo_nome_em_pastas_diferentes_estagia() {
         if chave.starts_with("us:LoginPage.qml#") {
             assert!(alvo.caminho.ends_with("pages/LoginPage.qml"), "{chave} -> {:?}", alvo.caminho);
             da_pagina += 1;
-        } else if chave.starts_with("us:build/tmp/LoginPage.qml#") {
-            assert!(alvo.caminho.ends_with("build/tmp/LoginPage.qml"), "{chave} -> {:?}", alvo.caminho);
+        } else if chave.starts_with("us:extra/tmp/LoginPage.qml#") {
+            assert!(alvo.caminho.ends_with("extra/tmp/LoginPage.qml"), "{chave} -> {:?}", alvo.caminho);
             da_copia += 1;
         }
     }
     assert!(da_pagina > 0 && da_pagina == da_copia, "{da_pagina} e {da_copia}");
     assert_eq!(arvore_em(&estado).expect("árvore").len(), da_pagina, "árvore da página inteira");
-    let copia = estado.origem.join("build/tmp/LoginPage.qml");
-    assert_eq!(nome_chave(&estado, &copia).expect("nome"), "build/tmp/LoginPage.qml");
+    let copia = estado.origem.join("extra/tmp/LoginPage.qml");
+    assert_eq!(nome_chave(&estado, &copia).expect("nome"), "extra/tmp/LoginPage.qml");
 }
 
 /// gitlab #6: trocar de projeto sempre muda a versão do staging (e com
@@ -13438,4 +13438,32 @@ fn mapa_com_primeira_tela_dentro_da_entrada() {
     let mapa = super::mapa_em(&estado).expect("mapa");
     assert!(mapa.contains("pag|SettingsPage.qml|0|"), "{mapa}");
     assert!(!mapa.contains("alerta|"), "{mapa}");
+}
+
+/// Árvore com `.git`, `build`, `node_modules` e `tests` quebrados: o percurso dos `.qml`
+/// e o espelho do staging não entram neles, e o observador não trava por causa deles.
+#[test]
+fn percurso_ignora_git_build_e_node_modules() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let raiz = std::env::temp_dir().join(format!("ustudio-fora-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&raiz);
+    for rel in ["ui/P.qml", ".git/x.qml", "build/y.qml", "node_modules/z.qml", "tests/t.qml"] {
+        let c = raiz.join(rel);
+        std::fs::create_dir_all(c.parent().expect("pasta")).expect("pasta");
+        let texto = if rel == "ui/P.qml" { PAGINA_VAZIA } else { "Item { quebrado\n" };
+        std::fs::write(&c, texto).expect("arquivo");
+    }
+    assert_eq!(super::coletar_qml(&raiz).expect("coleta"), vec![raiz.join("ui/P.qml")]);
+    let copia = raiz.with_file_name(format!("ustudio-fora-copia-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&copia);
+    super::espelhar_dir(&raiz, &copia).expect("espelha");
+    assert!(copia.join("ui/P.qml").is_file());
+    for fora in [".git", "build", "node_modules", "tests"] {
+        assert!(!copia.join(fora).exists(), "{fora} não vai para o espelho");
+    }
+    // Mexer na página boa: não é "sintaxe quebrou" por arquivo de fora.
+    let visto = crate::observar::instantaneo(&raiz).expect("instantâneo");
+    std::fs::write(raiz.join("ui/P.qml"), format!("{PAGINA_VAZIA}// mudou\n")).expect("mexe");
+    let (veredito, _) = crate::observar::verificar(&raiz, &visto).expect("verifica");
+    assert!(matches!(veredito, crate::observar::Veredito::Mudou(_)));
 }

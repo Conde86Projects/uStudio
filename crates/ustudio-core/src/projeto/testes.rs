@@ -546,3 +546,16 @@ fn qml_sob_nao_segue_link_para_pasta() {
     std::os::unix::fs::symlink(&d, d.join("ui/volta")).expect("link");
     assert_eq!(crate::projeto::qml_sob(&d), vec![d.join("ui/A.qml")]);
 }
+
+/// Link para uma pasta de fora (pasta compartilhada) entra; o que volta para cima não.
+#[test]
+fn qml_sob_segue_link_de_fora_e_nao_gira() {
+    let d = std::env::temp_dir().join(format!("ustudio-link2-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("app/ui")).expect("app");
+    std::fs::create_dir_all(d.join("compartilhado")).expect("fora");
+    std::fs::write(d.join("compartilhado/Q.qml"), "Page {}\n").expect("fora");
+    std::os::unix::fs::symlink(d.join("compartilhado"), d.join("app/ui/lib")).expect("link de fora");
+    std::os::unix::fs::symlink(d.join("app"), d.join("app/ui/volta")).expect("link para cima");
+    assert_eq!(crate::projeto::qml_sob(&d.join("app")), vec![d.join("app/ui/lib/Q.qml")]);
+}

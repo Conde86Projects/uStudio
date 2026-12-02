@@ -221,10 +221,14 @@ pub(super) fn grupo_de(pid: u32) -> u32 {
 /// sobe destacado via `setsid`, então o grupo é só dele. Sem processo
 /// vivo, não faz nada.
 pub fn matar_grupo(pid: u32) {
-    let grupo = grupo_de(pid);
-    let _ = std::process::Command::new("kill")
-        .args(["-9", &format!("-{grupo}")])
-        .output();
+    let alvo = alvo_do_kill(pid, grupo_de(pid), grupo_de(std::process::id()));
+    let _ = std::process::Command::new("kill").args(["-9", &alvo]).output();
+}
+
+/// Quem o `kill -9` mira: o grupo do QEMU (`-grupo`); se o QEMU estiver no grupo do próprio
+/// uStudio (subiu sem `setsid`), só o processo dele, para não derrubar o uStudio e o terminal.
+pub(super) fn alvo_do_kill(pid: u32, grupo: u32, grupo_proprio: u32) -> String {
+    if grupo == grupo_proprio { pid.to_string() } else { format!("-{grupo}") }
 }
 
 /// Estado real por sondagem (overlay, processo, QMP).

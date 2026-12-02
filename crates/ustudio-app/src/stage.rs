@@ -1035,22 +1035,11 @@ fn volta_para_cima(caminho: &Path, dentro: &Path) -> bool {
     }
 }
 
-/// Todos os `.qml` sob a pasta (o resto — `qmldir`, imagens — copia sem tocar).
+/// Todos os `.qml` sob a pasta (o resto — `qmldir`, imagens — copia sem tocar), pelo
+/// percurso único do núcleo: sem `.git`, `build`, `tests`, `node_modules`.
 pub(crate) fn coletar_qml(raiz: &Path) -> Result<Vec<PathBuf>, String> {
-    let mut saida = Vec::new();
-    let mut pilha = vec![raiz.to_path_buf()];
-    while let Some(dir) = pilha.pop() {
-        let entradas = std::fs::read_dir(&dir).map_err(|e| format!("listar: {e}"))?;
-        for entrada in entradas {
-            let caminho = entrada.map_err(|e| format!("listar: {e}"))?.path();
-            if caminho.is_dir() && !volta_para_cima(&caminho, &dir) {
-                pilha.push(caminho);
-            } else if caminho.extension().and_then(|e| e.to_str()) == Some("qml") {
-                saida.push(caminho);
-            }
-        }
-    }
-    Ok(saida)
+    std::fs::read_dir(raiz).map_err(|e| format!("listar: {e}"))?;
+    Ok(crate::projeto::qml_sob(raiz))
 }
 
 /// Monta a árvore do staging: `.qml`, `.js` e `qmldir` são copiados (os
@@ -1066,6 +1055,10 @@ fn espelhar_dir(origem: &Path, destino: &Path) -> Result<(), String> {
         let caminho = entrada.map_err(|e| format!("listar: {e}"))?.path();
         let nome = caminho.file_name().ok_or("nome inválido")?;
         let alvo = destino.join(nome);
+        // As mesmas pastas de fora do percurso dos `.qml`: sem `.git` nem `build` no espelho.
+        if caminho.is_dir() && crate::projeto::pasta_de_fora(&nome.to_string_lossy()) {
+            continue;
+        }
         if caminho.is_dir() && !volta_para_cima(&caminho, origem) {
             espelhar_dir(&caminho, &alvo)?;
             continue;

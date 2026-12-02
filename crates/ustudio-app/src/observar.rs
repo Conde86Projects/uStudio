@@ -49,17 +49,25 @@ pub fn instantaneo(raiz: &Path) -> Result<HashMap<PathBuf, u64>, String> {
     Ok(mapa)
 }
 
+/// Caminho → (data, tamanho, resumo) da última leitura.
+type Visto = HashMap<PathBuf, (std::time::SystemTime, u64, u64)>;
+static CACHE: std::sync::Mutex<Option<Visto>> = std::sync::Mutex::new(None);
+
+/// Tira do cache o que não está mais no disco (arquivo apagado ou pasta refeita).
+fn podar_cache(atual: &HashMap<PathBuf, u64>) {
+    if let Ok(mut guarda) = CACHE.lock() {
+        if let Some(c) = guarda.as_mut() {
+            c.retain(|k, _| atual.contains_key(k));
+        }
+    }
+}
+
 /// Resumo do arquivo, relido só quando a data de modificação ou o tamanho
 /// mudam: a passada de 1 s não lê o projeto inteiro à toa.
 /// shortcut: duas gravações no mesmo instante com o mesmo tamanho passam
 /// despercebidas até a próxima mudança; trocar por aviso do sistema
 /// (QFileSystemWatcher) se isso aparecer.
 pub fn hash_do_arquivo(caminho: &Path) -> std::io::Result<u64> {
-    use std::sync::Mutex;
-    use std::time::SystemTime;
-    // Caminho → (data, tamanho, resumo) da última leitura.
-    type Visto = HashMap<PathBuf, (SystemTime, u64, u64)>;
-    static CACHE: Mutex<Option<Visto>> = Mutex::new(None);
     let meta = std::fs::metadata(caminho)?;
     let marca = (meta.modified()?, meta.len());
     if let Ok(mut guarda) = CACHE.lock() {
@@ -94,6 +102,7 @@ pub fn verificar(
             mudado = Some(caminho.clone());
         }
     }
+    podar_cache(&atual);
     // Apagado: estava no visto e sumiu do disco.
     if mudado.is_none() {
         let mut sumidos: Vec<&PathBuf> = visto.keys().filter(|c| !atual.contains_key(*c)).collect();
@@ -194,5 +203,23 @@ mod tests {
             Veredito::Igual => panic!("Igual com C.qml apagado"),
         }
         assert!(!atual.contains_key(&dir.join("C.qml")));
+    }
+
+    /// O cache só guarda o que ainda existe no disco.
+    #[test]
+    fn cache_e_podado_dos_arquivos_que_sumiram() {
+        let dir = std::env::temp_dir().join(format!("ustudio-poda-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("pasta");
+        let a = dir.join("A.qml");
+        let b = dir.join("B.qml");
+        std::fs::write(&a, "Page {}\n").expect("a");
+        std::fs::write(&b, "Page {}\n").expect("b");
+        let visto = instantaneo(&dir).expect("instantâneo");
+        std::fs::remove_file(&b).expect("some o B");
+        verificar(&dir, &visto).expect("verifica");
+        let no_cache = |c: &PathBuf| CACHE.lock().expect("trava").as_ref().is_some_and(|m| m.contains_key(c));
+        assert!(no_cache(&a));
+        assert!(!no_cache(&b));
     }
 }

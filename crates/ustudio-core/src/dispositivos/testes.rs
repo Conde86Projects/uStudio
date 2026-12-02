@@ -2003,3 +2003,10 @@ fn pasta_capturas_sob_home() {
     }
     let _ = std::fs::remove_dir_all(&casa);
 }
+
+/// O `kill -9` mira o grupo do QEMU, mas nunca o do próprio uStudio.
+#[test]
+fn kill_nunca_mira_o_grupo_do_proprio_programa() {
+    assert_eq!(super::vm::alvo_do_kill(500, 500, 100), "-500");
+    assert_eq!(super::vm::alvo_do_kill(500, 100, 100), "500");
+}

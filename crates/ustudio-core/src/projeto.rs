@@ -142,14 +142,20 @@ fn tipo_da_raiz(texto: &str) -> Option<&str> {
     None
 }
 
-/// Pastas que não são do app (cópias de build, testes, dependências).
-fn pasta_de_fora(nome: &str) -> bool {
+/// Pastas que não são do app (cópias de build, testes, dependências, `.git`).
+#[must_use]
+pub fn pasta_de_fora(nome: &str) -> bool {
     nome.starts_with('.') || nome.starts_with("build") || matches!(nome, "tests" | "node_modules" | "po")
 }
 
 /// Todos os `.qml` sob `dir` (recursivo, sem as pastas de fora), do mais raso ao mais fundo.
+/// É o percurso único do uStudio (páginas, espelho, observador, Rodar). Segue link para
+/// pasta (apps ligam `qml/pages` a uma pasta compartilhada), mas cada pasta real entra
+/// uma vez só: um link para uma pasta de cima não faz a busca girar.
 pub fn qml_sob(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     let mut achados = Vec::new();
+    let mut vistos: std::collections::HashSet<std::path::PathBuf> = std::collections::HashSet::new();
+    vistos.extend(std::fs::canonicalize(dir));
     let mut nivel = vec![dir.to_path_buf()];
     while !nivel.is_empty() {
         let mut proximo = Vec::new();
@@ -159,9 +165,8 @@ pub fn qml_sob(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
             itens.sort();
             for p in itens {
                 let nome = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                // `symlink_metadata` não segue link: um atalho para uma pasta de cima não faz a busca girar.
-                if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) {
-                    if !pasta_de_fora(nome) {
+                if p.is_dir() {
+                    if !pasta_de_fora(nome) && std::fs::canonicalize(&p).is_ok_and(|real| vistos.insert(real)) {
                         proximo.push(p);
                     }
                 } else if p.extension().and_then(|e| e.to_str()) == Some("qml") {
