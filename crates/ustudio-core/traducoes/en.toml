@@ -255,7 +255,7 @@
 "Interruptor e Caixa de opção só ligam a variáveis bool (%1 é %2)." = "Switch and CheckBox only bind to bool variables (%1 is %2)."
 "Escrevi no código a ação sobre %1." = "Wrote the action on %1 to the code."
 "Variável %1 criada na página %2." = "Variable %1 created on page %2."
-"Nova variável em %1" = "New variable in %1"
+"Nova variável" = "New variable"
 "a navegação deste botão foi escrita à mão (dentro de if ou função): edite no código" = "this button's navigation was written by hand (inside an if or a function): edit it in the code"
 "este botão não navega para {}" = "this button does not navigate to {}"
 "botão sumiu do mapa" = "button vanished from the map"

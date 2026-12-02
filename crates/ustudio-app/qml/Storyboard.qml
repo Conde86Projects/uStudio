@@ -1137,7 +1137,7 @@ Item {
                 x: px
                 y: py
                 width: 230
-                height: 96
+                height: 112
                 radius: 6
                 color: estilo.superficie   // mais clara que o cartão da página: não some no fundo
                 border.color: estilo.acento
@@ -1157,11 +1157,16 @@ Item {
                     anchors.margins: 8
                     spacing: 6
                     Text {
-                        width: parent.width
-                        elide: Text.ElideMiddle   // nome de página comprido não sai da caixa
-                        text: Idioma.tr("Nova variável em %1").arg(mapa.paginaForm)
+                        text: Idioma.tr("Nova variável")
                         color: estilo.texto
                         font.bold: true
+                    }
+                    Text {
+                        width: parent.width
+                        elide: Text.ElideMiddle   // nome de página comprido não sai da caixa
+                        text: mapa.paginaForm
+                        color: estilo.textoSecundario
+                        font.pixelSize: estilo.tamanhoMiudo
                     }
                     Rectangle {
                         width: parent.width
@@ -1184,7 +1189,7 @@ Item {
                             id: seletorTipo
                             objectName: "seletorTipoVariavel"
                             property bool aberto: false
-                            width: 110
+                            width: 148   // cabe "Número com vírgula" (caixa de 230 - 8*2 - 2 botões de 24 - espaços)
                             height: 20
                             radius: 4
                             color: estilo.campo
@@ -1192,6 +1197,8 @@ Item {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 x: 8
+                                width: parent.width - 28
+                                elide: Text.ElideRight
                                 text: mapa.nomeTipo(mapa.tipoForm)
                                 color: estilo.texto
                                 font.pixelSize: estilo.tamanhoMiudo
@@ -1218,11 +1225,13 @@ Item {
                                         objectName: "tipoVariavel:" + modelData
                                         width: seletorTipo.width
                                         height: 22
-                                        color: mapa.tipoForm === modelData ? estilo.selecao : estilo.cartao
+                                        color: mapa.tipoForm === modelData ? estilo.selecao : estilo.superficie
                                         border.color: estilo.linha
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
                                             x: 8
+                                            width: parent.width - 16
+                                            elide: Text.ElideRight
                                             text: mapa.nomeTipo(modelData)
                                             color: estilo.texto
                                             font.pixelSize: estilo.tamanhoMiudo
