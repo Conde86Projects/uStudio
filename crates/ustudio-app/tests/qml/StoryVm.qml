@@ -155,4 +155,15 @@ Item {
     }
     function criarDialogo() { return criarOverlay("Dialog"); }
     function criarFolha() { return criarOverlay("BottomEdge"); }
+    // Zoom: 125%, trava em 200% e em 25%, o conteúdo escala junto.
+    function zoomTeste() {
+        roteiro.zoomar(1.25);
+        var a = roteiro.zoom + "|" + achar(roteiro, "conteudo").scale;
+        roteiro.zoomar(100);
+        var b = roteiro.zoom;
+        roteiro.zoomar(0.0001);
+        var c = roteiro.zoom;
+        roteiro.zoomar(1 / roteiro.zoom);
+        return a + "|" + b + "|" + c + "|" + roteiro.zoom;
+    }
 }

@@ -78,6 +78,7 @@ int main(int argc, char **argv) {
     relatar("chave-em-int", chamar(raiz, "chaveNoChipInt").toString(), "false|0|Interruptor");
     relatar("outra-pagina", chamar(raiz, "botaoNoChipDeOutraPagina").toString(), "false|0|A variável ");
     // 2j: o + cria a variável com nome e tipo.
+    relatar("zoom", chamar(raiz, "zoomTeste").toString(), "1.25|1.25|2|0.25|1");
     relatar("criar-variavel", chamar(raiz, "criarVariavelPeloForm").toString(), "criar|A.qml|ativo|real|0");
     // 3: golden depois — arrasto move e a seta sobrevive.
     relatar("depois", chamar(raiz, "moverDepois").toString(), "120,80|1");

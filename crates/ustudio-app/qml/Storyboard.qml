@@ -37,6 +37,20 @@ Item {
     // Posições da sessão: nome → {x, y}. Sem entrada, vale a fila.
     property var pos: ({})
 
+    // Zoom do mapa (Ctrl + roda, pinça ou os botões − +), de 25% a 200%.
+    property real zoom: 1.0
+    function zoomar(fator, px, py) {
+        var novo = Math.max(0.25, Math.min(2.0, zoom * fator));
+        if (novo === zoom) return;
+        // Mantém sob o cursor (ou no centro) o ponto que estava ali.
+        if (px === undefined) { px = flick.width / 2; py = flick.height / 2; }
+        var cx = (flick.contentX + px) / zoom;
+        var cy = (flick.contentY + py) / zoom;
+        zoom = novo;
+        flick.contentX = Math.max(0, cx * zoom - px);
+        flick.contentY = Math.max(0, cy * zoom - py);
+    }
+
     // Geometria do nó.
     property int largNo: 176
     property int altTitulo: 28
@@ -492,6 +506,32 @@ Item {
         anchors.right: parent.right
         anchors.margins: 8
         spacing: 6
+        Row {
+            objectName: "mapaZoom"
+            spacing: 2
+            Rectangle {
+                objectName: "zoomMenos"
+                width: 24; height: 24; radius: 4
+                color: estilo.cartao; border.color: estilo.linha
+                Text { anchors.centerIn: parent; text: "−"; color: estilo.texto }
+                MouseArea { anchors.fill: parent; onClicked: mapa.zoomar(1 / 1.25) }
+            }
+            Rectangle {
+                objectName: "zoomPorcento"
+                width: 48; height: 24; radius: 4
+                color: estilo.cartao; border.color: estilo.linha
+                Text { anchors.centerIn: parent; text: Math.round(mapa.zoom * 100) + "%"; color: estilo.texto; font.pixelSize: estilo.tamanhoMiudo + 1 }
+                // Clicar volta a 100%.
+                MouseArea { anchors.fill: parent; onClicked: mapa.zoomar(1 / mapa.zoom) }
+            }
+            Rectangle {
+                objectName: "zoomMais"
+                width: 24; height: 24; radius: 4
+                color: estilo.cartao; border.color: estilo.linha
+                Text { anchors.centerIn: parent; text: "+"; color: estilo.texto }
+                MouseArea { anchors.fill: parent; onClicked: mapa.zoomar(1.25) }
+            }
+        }
         Rectangle {
             objectName: "mapaDesfazer"
             width: 84; height: 24; radius: 4
@@ -508,17 +548,42 @@ Item {
         }
     }
 
+    // Ctrl + roda dá zoom em volta do cursor; sem Ctrl a roda rola o mapa.
+    MouseArea {
+        z: 40
+        anchors.fill: parent
+        acceptedButtons: Qt.NoButton
+        onWheel: {
+            if (wheel.modifiers & Qt.ControlModifier) {
+                mapa.zoomar(wheel.angleDelta.y > 0 ? 1.1 : 1 / 1.1, wheel.x, wheel.y);
+                wheel.accepted = true;
+            } else {
+                wheel.accepted = false;
+            }
+        }
+    }
+
     Flickable {
+        id: flick
         anchors.fill: parent
         clip: true
-        contentWidth: larguraConteudo()
-        contentHeight: alturaConteudo()
+        contentWidth: larguraConteudo() * zoom
+        contentHeight: alturaConteudo() * zoom
+
+        PinchArea {
+            anchors.fill: parent
+            property real zoom0: 1
+            onPinchStarted: zoom0 = mapa.zoom
+            onPinchUpdated: mapa.zoomar(zoom0 * pinch.scale / mapa.zoom, pinch.center.x - flick.contentX, pinch.center.y - flick.contentY)
+        }
 
         Item {
             id: conteudo
             objectName: "conteudo"
             width: larguraConteudo()
             height: alturaConteudo()
+            scale: mapa.zoom
+            transformOrigin: Item.TopLeft
 
             // Setas diretas entre os nós (por baixo das caixas).
             Canvas {
