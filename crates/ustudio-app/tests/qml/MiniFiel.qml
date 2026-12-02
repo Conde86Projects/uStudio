@@ -15,4 +15,18 @@ Rectangle {
         width: 60
         height: 20
     }
+    // Cabeçalho com um botão de Action ("Sobre"): ganha a alça da ação; a "Sair" não tem botão (vai no menu …).
+    Item {
+        objectName: "us:A.qml#9"
+        x: 0
+        y: 0
+        width: 168
+        height: 40
+        Item {
+            x: 110
+            width: 40
+            height: 40
+            property var action: ({ text: "Sobre" })
+        }
+    }
 }

@@ -13,7 +13,7 @@ Item {
         id: ponteFalsa
         signal paginaChanged
         function storyboard() {
-            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nalerta|destino-quebrado|B.qml → Fantasma.qml\novl|A.qml|dialog1|Dialog|ir · onClicked\novl|A.qml|bottomedge1|BottomEdge|\nvar|A.qml|logado|bool|false\nvar|A.qml|n|int|0\nvar|B.qml|outra|string|";
+            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nalerta|destino-quebrado|B.qml → Fantasma.qml\novl|A.qml|dialog1|Dialog|ir · onClicked\novl|A.qml|bottomedge1|BottomEdge|\nvar|A.qml|logado|bool|false\nvar|A.qml|n|int|0\nvar|B.qml|outra|string|\nacao|A.qml|us:A.qml#9@trailing.0|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.1|back|Sair|voltar";
         }
         function miniatura(n) {
             return n === "A.qml" ? Qt.resolvedUrl("MiniFiel.qml") : "";
@@ -21,6 +21,7 @@ Item {
         function abrir_pagina(p) { return "ok"; }
         property var chamadas: []
         function descrever(chave) {
+            if (chave === "us:A.qml#9") return "topo · PageHeader · A.qml:5";
             return chave === "us:A.qml#2" ? "ir · Button · A.qml:3" : "x · Rectangle · A.qml:1";
         }
         function ligar_pagina(c, s, p) { chamadas = chamadas.concat(["ligar|" + c + "|" + s + "|" + p]); return "ok|" + c + "|r"; }
@@ -80,6 +81,15 @@ Item {
             if (r) return r;
         }
         return null;
+    }
+    // Action do cabeçalho: a "Sobre" tem botão e ganha alça; a "Sair" (sem botão) não; puxar liga pela chave da ação.
+    function alcasDeAcao() {
+        return (achar(roteiro, "alca:us:A.qml#9@trailing.0") !== null) + "|" + (achar(roteiro, "alca:us:A.qml#9@trailing.1") !== null);
+    }
+    function ligarAcao() {
+        ponteFalsa.chamadas = [];
+        roteiro.ligar("us:A.qml#9@trailing.0", "B.qml");
+        return ponteFalsa.chamadas.join(",");
     }
     function temAlca() { return achar(roteiro, "alca:us:A.qml#2") !== null; }
     function ligarPorSoltar() {

@@ -103,6 +103,44 @@ fn recuo_do_membro(texto: &str, pos: usize) -> String {
     texto[inicio..pos].chars().take_while(|c| c.is_whitespace()).collect()
 }
 
+/// Chave de uma Action do cabeçalho: `us:Arq.qml#N@trailing.1` (o PageHeader, a barra e o índice
+/// na lista `actions`). A Action não é objeto da página (mora no texto do array), então não tem chave própria.
+pub(super) fn separar_acao(chave: &str) -> Option<(&str, &str, usize)> {
+    let (objeto, resto) = chave.split_once('@')?;
+    let (barra, indice) = resto.split_once('.')?;
+    (matches!(barra, "leading" | "trailing")).then_some(())?;
+    Some((objeto, barra, indice.parse().ok()?))
+}
+
+/// As ações de uma barra do PageHeader no formato `icone|texto|destino` (uma por linha), só quando o array
+/// é exatamente o que o painel (Ações) escreve: o que foi escrito à mão (outras propriedades, outro código)
+/// não volta igual do serializador, e então só se edita no código.
+pub(super) fn acoes_da_barra(doc: &ustudio_core::qml_source::QmlDocument, obj: usize, barra: &str) -> Result<Vec<String>, String> {
+    const A_MAO: &str = "as ações deste cabeçalho foram escritas à mão: edite no código";
+    let o = doc.objeto(obj);
+    let nome = format!("{barra}ActionBar.actions");
+    let prop = o.props.iter().find(|p| p.name == nome).ok_or_else(|| format!("o cabeçalho não tem {nome}"))?;
+    let lido = acoes_de(&prop.text).ok_or_else(|| A_MAO.to_string())?;
+    let recuo = format!("{}{}", o.indent, passo_de(&o.indent));
+    let igual = serializar_acoes(&lido, &recuo, passo_de(&o.indent)).is_ok_and(|s| s.trim() == prop.text.trim());
+    if !igual {
+        return Err(A_MAO.to_string());
+    }
+    Ok(lido.lines().map(str::to_string).collect())
+}
+
+/// Troca o destino de uma Action do cabeçalho e grava o array inteiro (um passo do Desfazer).
+fn ligar_acao(estado: &mut EstadoCanvas, chave: &str, destino: &str) -> Result<(String, String), String> {
+    let (objeto, barra, indice) = separar_acao(chave).ok_or("chave de ação inválida")?;
+    let (_, doc, obj) = alvo_por_chave(estado, objeto)?;
+    let mut acoes = acoes_da_barra(&doc, obj, barra)?;
+    let linha = acoes.get_mut(indice).ok_or_else(|| format!("o cabeçalho não tem a ação {}", indice + 1))?;
+    let mut partes: Vec<&str> = linha.split('|').collect();
+    partes[2] = destino;
+    *linha = partes.join("|");
+    definir_em(estado, objeto, &format!("{barra}ActionBar.actions"), &acoes.join("\n"))
+}
+
 /// Reescreve a navegação do botão. `Ligar` num botão sem handler cria o
 /// handler (o mesmo caminho do "Navegar" do painel).
 fn editar_navegacao(
@@ -150,8 +188,11 @@ pub fn ligar_pagina_em(
     let arquivo = pagina_existente(estado, pagina)?;
     // `Qt.resolvedUrl` é relativo à pasta do arquivo do botão (páginas em pastas diferentes, #16).
     let destino = arquivo_da_pagina(estado, &arquivo)?;
-    let (alvo, _, _) = alvo_por_chave(estado, chave)?;
+    let (alvo, _, _) = alvo_por_chave(estado, separar_acao(chave).map_or(chave, |(o, _, _)| o))?;
     let relativo = caminho_relativo(alvo.caminho.parent().unwrap_or(&estado.origem), &destino);
+    if separar_acao(chave).is_some() {
+        return ligar_acao(estado, chave, &relativo);
+    }
     editar_navegacao(estado, chave, sinal, &Quer::Ligar(&relativo))
 }
 
@@ -173,6 +214,9 @@ pub fn desligar_pagina_em(
     pagina: &str,
 ) -> Result<(String, String), String> {
     travado(estado)?;
+    if separar_acao(chave).is_some() {
+        return Err("a ação do cabeçalho sempre navega: puxe a alça para outra página, ou mude no painel (Ações)".to_string());
+    }
     // Só o arquivo (o Mapa chama a repetida de `timer/Main.qml`): o `push` casa pelo nome do arquivo.
     let arquivo = normalizar_existente(pagina)?;
     editar_navegacao(estado, chave, sinal, &Quer::Desligar(&arquivo))
@@ -184,7 +228,12 @@ pub fn nova_pagina_ligada_em(estado: &mut EstadoCanvas, chave: &str, sinal: &str
     use ustudio_core::catalog::Catalogo;
     travado(estado)?;
     // Antes de criar qualquer coisa: o botão tem que aceitar a navegação.
-    {
+    if let Some((objeto, barra, indice)) = separar_acao(chave) {
+        let (_, doc, obj) = alvo_por_chave(estado, objeto)?;
+        if indice >= acoes_da_barra(&doc, obj, barra)?.len() {
+            return Err(format!("o cabeçalho não tem a ação {}", indice + 1));
+        }
+    } else {
         let (_, doc, obj) = alvo_por_chave(estado, chave)?;
         let nome_handler = Catalogo::nome_handler(sinal);
         if let Some(h) = doc.objeto(obj).handlers.iter().find(|h| h.signal == nome_handler) {
@@ -216,6 +265,9 @@ pub fn novo_overlay_ligado_em(
     tipo: &str,
 ) -> Result<String, String> {
     travado(estado)?;
+    if separar_acao(chave).is_some() {
+        return Err("a ação do cabeçalho só navega para páginas".to_string());
+    }
     if !matches!(tipo, "Dialog" | "Alert" | "BottomEdge") {
         return Err(format!("tipo desconhecido (Dialog|Alert|BottomEdge): {tipo}"));
     }

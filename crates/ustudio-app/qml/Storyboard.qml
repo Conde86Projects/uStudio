@@ -109,7 +109,7 @@ Item {
     }
 
     // Peças em que se puxa a alça: as que o usuário clica.
-    readonly property var clicaveis: ["Button", "ListItem", "ComboButton", "Switch", "CheckBox"]
+    readonly property var clicaveis: ["Button", "ListItem", "ComboButton", "Switch", "CheckBox", "MouseArea"]
 
     // Arrasto da alça: `{ chave, x0, y0, x, y }` em coordenadas do conteúdo.
     property var arrasto: null
@@ -389,7 +389,7 @@ Item {
     }
 
     // Peças clicáveis da miniatura carregada, com a alça no meio da borda direita.
-    function coletarAlcas(item, relativoA, saida) {
+    function coletarAlcas(item, relativoA, saida, acoes) {
         if (!item) return;
         var nome = item.objectName;
         if (nome && nome.indexOf("us:") === 0 && item.width > 0 && item.height > 0) {
@@ -397,10 +397,34 @@ Item {
             if (clicaveis.indexOf(d[1]) >= 0) {
                 var p = item.mapToItem(relativoA, item.width, item.height / 2);
                 saida.push({ chave: nome, x: p.x, y: p.y, tipo: d[1] });
+            } else if (d[1] === "PageHeader" && acoes) {
+                alcasDasAcoes(item, nome, relativoA, saida, acoes);
             }
         }
         var filhos = item.children;
-        for (var i = 0; i < filhos.length; i++) coletarAlcas(filhos[i], relativoA, saida);
+        for (var i = 0; i < filhos.length; i++) coletarAlcas(filhos[i], relativoA, saida, acoes);
+    }
+
+    // O botão que o cabeçalho desenha para a Action (casa pelo texto; o do menu "…" não aparece).
+    function botaoDaAcao(item, texto) {
+        if (item.action && item.action.text === texto && item.visible && item.width > 0 && item.height > 0) return item;
+        var filhos = item.children;
+        for (var i = 0; i < filhos.length; i++) {
+            var r = botaoDaAcao(filhos[i], texto);
+            if (r) return r;
+        }
+        return null;
+    }
+
+    // Uma alça por Action do cabeçalho (embaixo do botão dela); a chave é `us:Arq#N@barra.i`.
+    function alcasDasAcoes(cabecalho, nome, relativoA, saida, acoes) {
+        for (var i = 0; i < acoes.length; i++) {
+            if (acoes[i].chave.indexOf(nome + "@") !== 0) continue;
+            var botao = botaoDaAcao(cabecalho, acoes[i].texto);
+            if (!botao) continue;
+            var p = botao.mapToItem(relativoA, botao.width / 2, botao.height);
+            saida.push({ chave: acoes[i].chave, x: p.x, y: p.y, tipo: "Action" });
+        }
     }
 
     function recarregar() {
@@ -436,6 +460,7 @@ Item {
         var als = [];
         var vs = {};
         var ovs = {};
+        var acs = {};
         var linhas = bruto.split("\n");
         for (var i = 0; i < linhas.length; i++) {
             if (linhas[i] === "") continue;
@@ -447,7 +472,7 @@ Item {
                 } catch (e) {
                     mini = "";
                 }
-                ns.push({ nome: p[1], inicial: p[2] === "1", itens: p[3], voltar: p[4] === "1", mini: mini, vars: [], ovls: [] });
+                ns.push({ nome: p[1], inicial: p[2] === "1", itens: p[3], voltar: p[4] === "1", mini: mini, vars: [], ovls: [], acoes: [] });
             } else if (p[0] === "seta") {
                 ss.push({ de: p[1], para: p[2], texto: p[3], chave: p[4] });
             } else if (p[0] === "alerta") {
@@ -460,6 +485,9 @@ Item {
                     for (var o = 0; o < ovs[p[1]].length; o++)
                         if (ovs[p[1]][o].id === p[2]) ovs[p[1]][o].botoes.push({ chave: p[3], tipo: p[4] });
                 }
+            } else if (p[0] === "acao") {
+                if (!(p[1] in acs)) acs[p[1]] = [];
+                acs[p[1]].push({ chave: p[2], icone: p[3], texto: p[4], destino: p[5] });
             } else if (p[0] === "var") {
                 if (!(p[1] in vs)) vs[p[1]] = [];
                 vs[p[1]].push({ nome: p[2], tipo: p[3], inicial: p[4] });
@@ -468,6 +496,7 @@ Item {
         for (var v = 0; v < ns.length; v++) {
             ns[v].vars = ns[v].nome in vs ? vs[ns[v].nome] : [];
             ns[v].ovls = ns[v].nome in ovs ? ovs[ns[v].nome] : [];
+            ns[v].acoes = ns[v].nome in acs ? acs[ns[v].nome] : [];
         }
         // Só desenha seta entre caixas existentes (quebrada fica no alerta).
         var idx = {};
@@ -736,7 +765,7 @@ Item {
                             interval: 350
                             onTriggered: {
                                 var saida = [];
-                                mapa.coletarAlcas(carrega.item, miniatura, saida);
+                                mapa.coletarAlcas(carrega.item, miniatura, saida, modelData.acoes);
                                 no.alcas = saida;
                                 var cp = mapa.alcasPorNo; cp[nomeNo] = saida; mapa.alcasPorNo = cp;
                             }
@@ -970,7 +999,7 @@ Item {
                     onClicked: {
                         print("MAPA: seleciona " + modelData.chave);
                         if (janela) janela.modo = "canvas";
-                        camada.selecionar(modelData.chave);
+                        camada.selecionar(modelData.chave.split("@")[0]);
                     }
                     MouseArea {
                         anchors.fill: parent

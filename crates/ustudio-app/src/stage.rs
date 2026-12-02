@@ -871,10 +871,16 @@ pub fn ignorar_padrao(chave: &str, regra: &str) -> String {
 /// Rótulo da chave no mapa (`None` se a chave é ruína).
 /// Usado pela ponte (`descrever`, T29).
 pub fn descrever_chave(chave: &str) -> Option<String> {
-    PRONTO
-        .get()
-        .and_then(|m| m.lock().ok())
-        .and_then(|estado| estado.mapa.get(chave).cloned())
+    let estado = PRONTO.get().and_then(|m| m.lock().ok())?;
+    if let Some((objeto, barra, indice)) = rotas::separar_acao(chave) {
+        // Action do cabeçalho: `texto · Action · Arq.qml:linha` (a linha é a do cabeçalho).
+        let local = estado.mapa.get(objeto)?.rsplit(" · ").next()?.to_string();
+        let (_, doc, obj) = alvo_por_chave(&estado, objeto).ok()?;
+        let acoes = rotas::acoes_da_barra(&doc, obj, barra).ok()?;
+        let texto = acoes.get(indice)?.split('|').nth(1)?.to_string();
+        return Some(format!("{texto} · Action · {local}"));
+    }
+    estado.mapa.get(chave).cloned()
 }
 
 /// Copia os reais para `v<N+1>`, instrumenta, gera o Host e refaz os mapas.
@@ -3186,6 +3192,30 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
     for alerta in &mapa.alertas {
         linhas.push(format!("alerta|{}|{}", alerta.tipo, alerta.detalhe));
     }
+    // Ações do cabeçalho (`trailingActionBar.actions: [Action {…}]`) no formato que o painel escreve:
+    // cada uma ganha uma alça no cabeçalho da miniatura e, se vai para uma página, a seta.
+    for (pagina, doc) in &paginas {
+        let pasta = caminhos.iter().find(|(n, _)| n == pagina).and_then(|(_, c)| c.parent()).map(std::path::Path::to_path_buf).unwrap_or_default();
+        for n in doc.objects.iter().enumerate().filter(|(_, o)| o.type_name == "PageHeader").map(|(n, _)| n) {
+            for barra in ["leading", "trailing"] {
+                let Ok(acoes) = rotas::acoes_da_barra(doc, n, barra) else { continue };
+                for (i, linha) in acoes.iter().enumerate() {
+                    let partes: Vec<&str> = linha.split('|').collect();
+                    let [icone, texto, destino] = partes[..] else { continue };
+                    let chave = format!("us:{pagina}#{n}@{barra}.{i}");
+                    linhas.push(format!("acao|{pagina}|{chave}|{icone}|{}|{destino}", texto.replace('|', "/")));
+                    if destino == "voltar" {
+                        continue;
+                    }
+                    let codigo = format!("pageStack.push(Qt.resolvedUrl(\"{destino}\"))");
+                    for para in ustudio_core::qml_source::destinos_no_texto(&codigo, &pasta, &caminhos) {
+                        let rotulo = format!("{texto} · {}", "onTriggered");
+                        linhas.push(format!("seta|{pagina}|{para}|{rotulo}|{chave}"));
+                    }
+                }
+            }
+        }
+    }
     // Variáveis da página (`property bool x: false` na raiz), como chips no mapa.
     for (pagina, doc) in &paginas {
         for d in doc.declaracoes.iter().filter(|d| matches!(d.tipo.as_str(), "bool" | "int" | "real" | "string")) {
@@ -3213,7 +3243,7 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
             let mut pilha = obj.children.clone();
             while let Some(f) = pilha.pop() {
                 let o = doc.objeto(f);
-                if matches!(o.type_name.as_str(), "Button" | "ListItem" | "ComboButton" | "Switch" | "CheckBox") {
+                if matches!(o.type_name.as_str(), "Button" | "ListItem" | "ComboButton" | "Switch" | "CheckBox" | "MouseArea") {
                     dentro.push(f);
                 }
                 pilha.extend(o.children.iter().copied());

@@ -1540,9 +1540,11 @@ fn cabecalho_amarra_acoes_e_preserva_rotas() {
         ustudio_core::qml_source::verificar(&doc).is_empty(),
         "travas"
     );
-    // O grafo não mexe: a seta de antes continua a única.
+    // O grafo dos botões não mexe: a seta de antes continua; as ações novas trazem só as próprias linhas.
     let mapa_depois = super::mapa_em(&estado).expect("mapa depois");
-    assert_eq!(mapa_depois, mapa_antes, "grafo intacto: {mapa_depois}");
+    let sem_acoes: Vec<&str> = mapa_depois.lines().filter(|l| !l.starts_with("acao|") && !l.contains(" · onTriggered|")).collect();
+    assert_eq!(sem_acoes.join("\n"), mapa_antes, "grafo intacto: {mapa_depois}");
+    assert!(mapa_depois.contains("Configurar · onTriggered|us:LoginPage.qml#1@leading.0"), "a ação vira seta: {mapa_depois}");
     super::desfazer_em(&mut estado).expect("desfaz direita");
     super::desfazer_em(&mut estado).expect("desfaz esquerda");
     assert_eq!(
@@ -13528,4 +13530,56 @@ fn modelo_objeto_mostra_o_tipo_e_troca_por_valor_com_desfazer() {
     let volta = std::fs::read_to_string(&pagina).expect("relê");
     assert_eq!(volta, fonte, "o Desfazer devolve o ListModel");
     ustudio_core::qml_source::parse(&pagina, &volta).expect("parseia de volta");
+}
+
+/// Mapa: a MouseArea ganha a alça como o botão, e a Action do cabeçalho, escrita no formato do painel
+/// (Ações), ganha alça e seta. Ligar troca o destino no array (um passo do Desfazer, byte a byte); o que foi
+/// escrito à mão é recusado; tirar a seta da Action é recusado; Diálogo e variável não valem para Action.
+#[test]
+fn mapa_liga_mousearea_e_action_do_cabecalho() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("rotas-acao");
+    let pagina = |id: &str| format!("import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {{\n    id: {id}\n}}\n");
+    std::fs::write(origem.join("pages/Sobre.qml"), pagina("sobre")).expect("Sobre");
+    std::fs::write(origem.join("pages/Outra.qml"), pagina("outra")).expect("Outra");
+    let feito = "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {\n    id: loginPage\n    header: PageHeader {\n        id: topo\n        trailingActionBar.actions: [\n            Action { iconName: \"info\"; text: i18n.tr(\"Sobre\"); onTriggered: { pageStack.push(Qt.resolvedUrl(\"Sobre.qml\")) } },\n            Action { iconName: \"back\"; text: i18n.tr(\"Sair\"); onTriggered: { pageStack.pop() } }\n        ]\n    }\n    MouseArea {\n        id: toque\n        width: 40\n        height: 40\n    }\n}\n";
+    std::fs::write(origem.join("pages/LoginPage.qml"), feito).expect("página");
+    let mut estado = estado_local(origem.clone());
+    let arq = origem.join("pages/LoginPage.qml");
+    let mapa = super::mapa_em(&estado).expect("mapa");
+    let n_topo = estado.todos.iter().find(|i| i.id.as_deref() == Some("topo")).expect("topo").chave.rsplit('#').next().expect("n").to_string();
+    let primeira = format!("us:LoginPage.qml#{n_topo}@trailing.0");
+    assert!(mapa.contains(&format!("acao|LoginPage.qml|{primeira}|info|Sobre|Sobre.qml")), "{mapa}");
+    assert!(mapa.contains(&format!("acao|LoginPage.qml|us:LoginPage.qml#{n_topo}@trailing.1|back|Sair|voltar")), "{mapa}");
+    assert!(mapa.contains(&format!("seta|LoginPage.qml|Sobre.qml|Sobre · onTriggered|{primeira}")), "{mapa}");
+    assert!(!mapa.contains("seta|LoginPage.qml|Sair"), "a ação de voltar não tem seta: {mapa}");
+    // Liga a Action a outra página.
+    super::ligar_pagina_em(&mut estado, &primeira, "clicked", "Outra").expect("liga a ação");
+    let texto = std::fs::read_to_string(&arq).expect("lê");
+    assert!(texto.contains("text: i18n.tr(\"Sobre\"); onTriggered: { pageStack.push(Qt.resolvedUrl(\"Outra.qml\")) }"), "{texto}");
+    assert!(texto.contains("pageStack.pop()"), "a outra ação fica: {texto}");
+    ustudio_core::qml_source::parse(&arq, &texto).expect("parseia");
+    super::desfazer_em(&mut estado).expect("desfaz");
+    assert_eq!(std::fs::read_to_string(&arq).expect("relê"), feito, "byte a byte");
+    // Recusas.
+    let desliga = super::desligar_pagina_em(&mut estado, &primeira, "triggered", "Sobre.qml").expect_err("sem tirar a seta da ação");
+    assert!(desliga.contains("sempre navega"), "{desliga}");
+    let overlay = super::novo_overlay_ligado_em(&mut estado, &primeira, "triggered", "Dialog").expect_err("sem diálogo");
+    assert!(overlay.contains("só navega para páginas"), "{overlay}");
+    // MouseArea: liga como o botão (cria o onClicked).
+    let toque = chave_de(&estado, "toque");
+    super::ligar_pagina_em(&mut estado, &toque, "clicked", "Outra").expect("liga a MouseArea");
+    let texto = std::fs::read_to_string(&arq).expect("lê MouseArea");
+    assert!(texto.contains("onClicked") && texto.contains("Outra.qml"), "{texto}");
+    super::desfazer_em(&mut estado).expect("desfaz a MouseArea");
+    assert_eq!(std::fs::read_to_string(&arq).expect("relê 2"), feito);
+    // Escrito à mão (Action sem iconName/text no formato): recusa e não mexe.
+    let a_mao = feito.replace("Action { iconName: \"back\"; text: i18n.tr(\"Sair\"); onTriggered: { pageStack.pop() } }", "Action { text: \"Sair\"; visible: false; onTriggered: pageStack.pop() }");
+    std::fs::write(&arq, &a_mao).expect("à mão");
+    let mut estado = estado_local(origem.clone());
+    let n = estado.todos.iter().find(|i| i.id.as_deref() == Some("topo")).expect("topo").chave.rsplit('#').next().expect("n").to_string();
+    let recusa = super::ligar_pagina_em(&mut estado, &format!("us:LoginPage.qml#{n}@trailing.0"), "clicked", "Outra").expect_err("à mão");
+    assert!(recusa.contains("escritas à mão"), "{recusa}");
+    assert_eq!(std::fs::read_to_string(&arq).expect("intacto"), a_mao);
+    assert!(!super::mapa_em(&estado).expect("mapa à mão").contains("acao|"), "à mão não ganha alça");
 }

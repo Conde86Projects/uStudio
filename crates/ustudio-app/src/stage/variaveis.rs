@@ -129,6 +129,9 @@ pub fn ligar_variavel_em(
 ) -> Result<(String, String), String> {
     use ustudio_core::qml_source::EditOp;
     travado(estado)?;
+    if chave.contains('@') {
+        return Err("a ação do cabeçalho só navega para páginas".to_string());
+    }
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
     let tipo = doc
         .declaracoes
