@@ -1,0 +1,57 @@
+type = "Rectangle"
+label = "Retângulo"
+group = "Layout"
+descricao = "Retângulo com cor de fundo, cantos arredondados e borda; serve de caixa, cartão ou divisória."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-rectangle.html"
+aceita_filhos = true
+sinais = []
+busca = ["caixa", "cartão", "quadrado", "fundo", "box"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Rectangle {
+    id: ${id}
+    width: units.gu(10)
+    height: units.gu(10)
+    color: "#E0E0E0"
+}
+'''
+
+[[propriedades]]
+nome = "color"
+rotulo = "Cor de fundo"
+tipo = "cor"
+secao = "Forma"
+controle = "cor"
+padrao = "white"
+
+[[propriedades]]
+nome = "radius"
+rotulo = "Raio dos cantos"
+tipo = "medida"
+secao = "Forma"
+controle = "medida"
+padrao = "0"
+
+[[propriedades]]
+nome = "border.color"
+rotulo = "Cor da borda"
+tipo = "cor"
+secao = "Forma"
+controle = "cor"
+padrao = "black"
+
+[[propriedades]]
+nome = "border.width"
+rotulo = "Espessura da borda"
+tipo = "numero"
+secao = "Forma"
+controle = "campo"
+padrao = "0"
+
+[[propriedades]]
+nome = "antialiasing"
+rotulo = "Suavizar as bordas"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false (true com raio)"

@@ -1,0 +1,64 @@
+type = "MouseArea"
+label = "Área de toque"
+group = "Entrada"
+descricao = "Área invisível que reage a toque, clique e mouse; ponha sobre uma imagem ou caixa para torná-la clicável."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-mousearea.html"
+aceita_filhos = true
+sinais = ["clicked", "pressed", "released", "pressAndHold", "doubleClicked", "entered", "exited", "canceled"]
+busca = ["clique", "toque", "tap", "click", "mouse"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+MouseArea {
+    id: ${id}
+    width: units.gu(10)
+    height: units.gu(10)
+}
+'''
+
+[[propriedades]]
+nome = "enabled"
+rotulo = "Habilitado"
+tipo = "bool"
+secao = "Entrada"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "hoverEnabled"
+rotulo = "Reagir ao passar o mouse"
+tipo = "bool"
+secao = "Entrada"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "cursorShape"
+rotulo = "Formato do cursor"
+tipo = "nome"
+secao = "Entrada"
+controle = "lista"
+opcoes = ["Qt.ArrowCursor", "Qt.PointingHandCursor", "Qt.IBeamCursor", "Qt.CrossCursor", "Qt.OpenHandCursor", "Qt.ClosedHandCursor", "Qt.ForbiddenCursor", "Qt.WaitCursor", "Qt.BusyCursor"]
+padrao = "Qt.ArrowCursor"
+
+[[propriedades]]
+nome = "preventStealing"
+rotulo = "Não ceder o toque ao arrastar"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"
+
+[[propriedades]]
+nome = "propagateComposedEvents"
+rotulo = "Passar o clique para baixo"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"
+
+[parametros]
+clicked = "mouse:x,y"
+pressed = "mouse:x,y"
+released = "mouse:x,y"
+pressAndHold = "mouse:x,y"
+doubleClicked = "mouse:x,y"

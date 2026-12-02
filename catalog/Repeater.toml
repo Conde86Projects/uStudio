@@ -1,0 +1,26 @@
+type = "Repeater"
+label = "Repetidor"
+group = "Listas"
+descricao = "Repete um modelo para cada item de uma lista ou número; bom para poucos itens dentro de uma Coluna ou Linha."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-repeater.html"
+aceita_filhos = false
+sinais = ["itemAdded", "itemRemoved"]
+busca = ["repetir", "lista", "for", "loop"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Repeater {
+    id: ${id}
+    model: 3
+    delegate: Label {
+        text: i18n.tr("Item %1").arg(index + 1)
+    }
+}
+'''
+
+[[propriedades]]
+nome = "model"
+rotulo = "Modelo"
+tipo = "nome"
+secao = "Lista"
+controle = "campo"
+padrao = "undefined"

@@ -1,0 +1,39 @@
+type = "Loader"
+label = "Carregador"
+group = "Estrutura"
+descricao = "Carrega um arquivo QML só quando preciso, para adiar telas pesadas ou trocar o conteúdo."
+doc = "https://doc.qt.io/qt-5/qml-qtquick-loader.html"
+aceita_filhos = false
+sinais = ["loaded"]
+busca = ["carregar", "lazy", "dinâmico"]
+frameworks = ["ubuntu-sdk-20.04.1", "ubuntu-touch-24.04-1.x"]
+insert = '''
+Loader {
+    id: ${id}
+    asynchronous: true
+}
+'''
+
+[[propriedades]]
+nome = "source"
+rotulo = "Arquivo QML"
+tipo = "texto"
+secao = "Lista"
+controle = "campo"
+padrao = ""
+
+[[propriedades]]
+nome = "active"
+rotulo = "Ativo"
+tipo = "bool"
+secao = "Lista"
+controle = "interruptor"
+padrao = "true"
+
+[[propriedades]]
+nome = "asynchronous"
+rotulo = "Carregar em segundo plano"
+tipo = "bool"
+secao = "Avançado"
+controle = "interruptor"
+padrao = "false"

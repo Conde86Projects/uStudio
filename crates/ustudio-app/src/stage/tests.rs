@@ -13467,3 +13467,31 @@ fn percurso_ignora_git_build_e_node_modules() {
     let (veredito, _) = crate::observar::verificar(&raiz, &visto).expect("verifica");
     assert!(matches!(veredito, crate::observar::Veredito::Mudou(_)));
 }
+
+/// Rectangle, MouseArea, Repeater e Loader têm contrato no catálogo: a paleta insere cada um
+/// (a página continua parseando), o painel mostra as linhas do tipo e uma edição grava no código.
+#[test]
+fn pecas_do_qtquick_tem_contrato_e_editam() {
+    use ustudio_core::catalog::Catalogo;
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("qtquick-puras");
+    let mut estado = estado_local(origem);
+    let chave_form = estado.todos.iter().find(|i| i.id.as_deref() == Some("form")).expect("coluna form").chave.clone();
+    let cat = Catalogo::carregar(&catalogo()).expect("catálogo");
+    for (tipo, prop, valor, grava) in [
+        ("Rectangle", "radius", "units.gu(2)", "radius: units.gu(2)"),
+        ("MouseArea", "hoverEnabled", "true", "hoverEnabled: true"),
+        ("Repeater", "model", "5", "model: 5"),
+        ("Loader", "active", "false", "active: false"),
+    ] {
+        assert!(cat.por_nome(tipo).is_some(), "{tipo} no catálogo");
+        let (chave, _) = inserir_em(&mut estado, &chave_form, 99, tipo).unwrap_or_else(|e| panic!("insere {tipo}: {e}"));
+        assert!(cat.propriedade(tipo, prop).is_some(), "{tipo}.{prop} no painel");
+        definir_em(&mut estado, &chave, prop, valor).unwrap_or_else(|e| panic!("define {tipo}.{prop}: {e}"));
+        let texto = std::fs::read_to_string(estado.origem.join("pages/LoginPage.qml")).expect("lê");
+        assert!(texto.contains(grava), "{tipo}: {grava} em\n{texto}");
+        ustudio_core::qml_source::parse(&estado.origem.join("pages/LoginPage.qml"), &texto).expect("a página segue parseando");
+    }
+    assert!(!cat.aceita_filhos("Repeater") && !cat.aceita_filhos("Loader"));
+    assert!(cat.aceita_filhos("Rectangle") && cat.aceita_filhos("MouseArea"));
+}

@@ -84,10 +84,10 @@ Selecionar a instância de um componente seu (`Cartao { }`, definido em `qml/com
 ## Índice
 
 - **Básicos:** [Label](#label--rótulo) ✓, [Button](#button--botão) ✓, [AbstractButton](#abstractbutton--botão-básico), [Icon](#icon--ícone), [Image](#image--imagem)
-- **Entrada:** [TextField](#textfield--campo-de-texto) ✓, [TextArea](#textarea--área-de-texto) ✓, [CheckBox](#checkbox--caixa-de-seleção) ✓, [Switch](#switch--interruptor), [Slider](#slider--controle-deslizante), [OptionSelector](#optionselector--seletor-de-opções), [ComboButton](#combobutton--botão-combinado)
-- **Layout:** [Item](#item--item) ✓, [Column](#column--coluna) ✓, [Row](#row--linha) ✓, [Grid](#grid--grade), [Flickable](#flickable--área-rolável), [ScrollView](#scrollview--visão-rolável-lomiri), [LomiriShape](#lomirishape--forma-lomiri)
-- **Estrutura:** [Page](#page--página) ✓, [PageHeader](#pageheader--cabeçalho-da-página) ✓, [Sections](#sections--seções), [BottomEdge](#bottomedge--borda-inferior)
-- **Listas:** [ListView](#listview--lista), [LomiriListView](#lomirilistview--lista-lomiri), [ListItem](#listitem--item-de-lista), [ListItemLayout](#listitemlayout--layout-de-item-de-lista)
+- **Entrada:** [MouseArea](#mousearea--área-de-toque), [TextField](#textfield--campo-de-texto) ✓, [TextArea](#textarea--área-de-texto) ✓, [CheckBox](#checkbox--caixa-de-seleção) ✓, [Switch](#switch--interruptor), [Slider](#slider--controle-deslizante), [OptionSelector](#optionselector--seletor-de-opções), [ComboButton](#combobutton--botão-combinado)
+- **Layout:** [Item](#item--item) ✓, [Rectangle](#rectangle--retângulo), [Column](#column--coluna) ✓, [Row](#row--linha) ✓, [Grid](#grid--grade), [Flickable](#flickable--área-rolável), [ScrollView](#scrollview--visão-rolável-lomiri), [LomiriShape](#lomirishape--forma-lomiri)
+- **Estrutura:** [Loader](#loader--carregador), [Page](#page--página) ✓, [PageHeader](#pageheader--cabeçalho-da-página) ✓, [Sections](#sections--seções), [BottomEdge](#bottomedge--borda-inferior)
+- **Listas:** [Repeater](#repeater--repetidor), [ListView](#listview--lista), [LomiriListView](#lomirilistview--lista-lomiri), [ListItem](#listitem--item-de-lista), [ListItemLayout](#listitemlayout--layout-de-item-de-lista)
 - **Feedback:** [ActivityIndicator](#activityindicator--indicador-de-atividade), [ProgressBar](#progressbar--barra-de-progresso), [Dialog](#dialog--diálogo), [Popover](#popover--balão)
 
 ---
@@ -337,6 +337,18 @@ Herda de: AbstractButton (UCAbstractButton) → ActionItem (UCActionItem) → St
 | Lista | Expandido | `expanded` | bool | interruptor |  | false |
 | Avançado | Tamanho da fonte | `font.pixelSize` | numero | campo |  | do tema |
 
+### MouseArea · Área de toque
+Herda de: MouseArea (QQuickMouseArea) → Item. Aceita filhos: sim. Sinais úteis: clicked(mouse), pressed(mouse), released(mouse), pressAndHold(mouse), doubleClicked(mouse), entered, exited, canceled. Fonte: https://doc.qt.io/qt-5/qml-qtquick-mousearea.html
+
+| Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
+|---|---|---|---|---|---|---|
+| Entrada | Habilitado | `enabled` | bool | interruptor |  | true |
+| Entrada | Reagir ao passar o mouse | `hoverEnabled` | bool | interruptor |  | false |
+| Entrada | Formato do cursor | `cursorShape` | nome | lista | Qt.ArrowCursor, Qt.PointingHandCursor, Qt.IBeamCursor, Qt.CrossCursor, Qt.OpenHandCursor, Qt.ClosedHandCursor, Qt.ForbiddenCursor, Qt.WaitCursor, Qt.BusyCursor | Qt.ArrowCursor |
+| Avançado | Não ceder o toque ao arrastar | `preventStealing` | bool | interruptor |  | false |
+| Avançado | Passar o clique para baixo | `propagateComposedEvents` | bool | interruptor |  | false |
+
+Notas: `acceptedButtons` (conjunto de botões) e `drag.*` (pedem uma peça de destino) ficam de fora. O Mapa ainda não oferece a alça de navegação para ela (só Button, ListItem, ComboButton, Switch e CheckBox têm); o `onClicked` escrito à mão no código já vira seta.
 
 ---
 
@@ -472,6 +484,18 @@ Herda de: LomiriShape (UCLomiriShape) → Item. Aceita filhos: sim. Sinais útei
 | Forma | Cor de fundo secundária | `secondaryBackgroundColor` | cor | cor |  | Qt.rgba(0, 0, 0, 0) (transparente) |
 | Forma | Modo do fundo | `backgroundMode` | nome | lista | LomiriShape.SolidColor, LomiriShape.VerticalGradient | LomiriShape.SolidColor |
 
+### Rectangle · Retângulo
+Herda de: Rectangle (QQuickRectangle) → Item. Aceita filhos: sim. Sinais úteis: nenhum próprio. Fonte: https://doc.qt.io/qt-5/qml-qtquick-rectangle.html
+
+| Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
+|---|---|---|---|---|---|---|
+| Forma | Cor de fundo | `color` | cor | cor |  | white |
+| Forma | Raio dos cantos | `radius` | medida | medida |  | 0 |
+| Forma | Cor da borda | `border.color` | cor | cor |  | black |
+| Forma | Espessura da borda | `border.width` | numero | campo |  | 0 |
+| Avançado | Suavizar as bordas | `antialiasing` | bool | interruptor |  | false (true com raio) |
+
+Notas: `gradient` (degradê) fica de fora: pede um objeto `Gradient { GradientStop … }`, ajuste no código. A opacidade, o tamanho e a camada são as linhas de todo objeto.
 
 ---
 
@@ -534,6 +558,16 @@ Herda de: BottomEdge (UCBottomEdge) → StyledItem (UCStyledItemBase) → Item. 
 
 Notas: `regions` é uma lista readonly preenchida pelos filhos `BottomEdgeRegion { from; to; enabled; contentUrl; contentComponent }`. Os campos `from` e `to` são frações de 0 a 1. `status`, `dragProgress`, `dragDirection`, `contentItem` e `activeRegion` são readonly. Métodos: `commit()` e `collapse()`.
 
+### Loader · Carregador
+Herda de: Loader (QQuickLoader) → Item. Aceita filhos: não. Sinais úteis: loaded. Fonte: https://doc.qt.io/qt-5/qml-qtquick-loader.html
+
+| Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
+|---|---|---|---|---|---|---|
+| Lista | Arquivo QML | `source` | texto | campo |  |  |
+| Lista | Ativo | `active` | bool | interruptor |  | true |
+| Avançado | Carregar em segundo plano | `asynchronous` | bool | interruptor |  | false |
+
+Notas: `sourceComponent` e `setSource()` pedem um `Component` ou argumentos, ficam no código. `source` é o caminho relativo do `.qml`.
 
 ---
 
@@ -642,6 +676,14 @@ Herda de: ListItemLayout (UCListItemLayout) → SlotsLayout (UCSlotsLayout) → 
 
 Notas: `title`, `subtitle` e `summary` são Labels readonly; os campos deles (`text`, `textSize`, `color`, `maximumLineCount`, `wrapMode`, `elide`…) aceitam escrita. O `wrapMode` observado é Text.WrapAnywhere (valor 3) nos três rótulos, e `elide` é Text.ElideRight. Os valores de `padding` foram observados com o layout vazio; o C++ os recalcula conforme o conteúdo. O `mainSlot` não aparece no painel: o Lomiri recusa trocá-lo ("use SlotsLayout instead").
 
+### Repeater · Repetidor
+Herda de: Repeater (QQuickRepeater) → Item. Aceita filhos: não. Sinais úteis: itemAdded(index, item), itemRemoved(index, item). Fonte: https://doc.qt.io/qt-5/qml-qtquick-repeater.html
+
+| Seção | Rótulo | Propriedade QML | Tipo | Controle | Opções | Padrão |
+|---|---|---|---|---|---|---|
+| Lista | Modelo | `model` | nome | campo |  | undefined |
+
+Notas: o `delegate` é um `Component` e não tem controle: edite as peças dentro dele no canvas ou no código. `model` aceita número, lista ou nome de modelo.
 
 ---
 
