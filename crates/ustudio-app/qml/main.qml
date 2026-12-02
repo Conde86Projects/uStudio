@@ -147,7 +147,8 @@ Window {
                 camada.mensagem = r;
                 return;
             }
-            var pag = lista.atual.replace(/\.qml$/, "");
+            // Página de nome repetido chega como `pasta/Main.qml`: a barra não entra no arquivo.
+            var pag = lista.atual.replace(/\.qml$/, "").replace(/\//g, "_");
             var arq = r.slice(3) + "/" + (pag !== "" ? pag : "canvas") + "-" + aparelhoCanvas + "-"
                 + Qt.formatDateTime(new Date(), "yyyyMMdd-hhmmss") + ".png";
             camada.mensagem = res.saveToFile(arq) ? Idioma.tr("Captura salva: %1.").arg(arq)
@@ -1198,7 +1199,7 @@ Window {
                             }
                             height: Math.round(parent.height * (janela.paisagem ? 0.52 : 0.38))
                             visible: area.comMoldura && janela.tecladoVisivel && modo !== "mapa"
-                            escuro: janela.temaBase !== "Ambiance"
+                            escuro: janela.temaBase === "SuruDark"
                         }
                         }
 

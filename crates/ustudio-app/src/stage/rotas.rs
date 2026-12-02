@@ -173,7 +173,8 @@ pub fn desligar_pagina_em(
     pagina: &str,
 ) -> Result<(String, String), String> {
     travado(estado)?;
-    let arquivo = normalizar_pagina(pagina)?;
+    // Só o arquivo (o Mapa chama a repetida de `timer/Main.qml`): o `push` casa pelo nome do arquivo.
+    let arquivo = normalizar_existente(pagina)?;
     editar_navegacao(estado, chave, sinal, &Quer::Desligar(&arquivo))
 }
 

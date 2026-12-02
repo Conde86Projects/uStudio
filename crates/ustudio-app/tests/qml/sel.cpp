@@ -43,6 +43,7 @@ int main(int argc, char **argv) {
     relatar("direito-seleciona-e-pede-menu", chamar(raiz, "estado"), "us:A.qml#2|form");
     relatar("excluir", chamar(raiz, "excluir"),
             "true||excluir us:A.qml#2|caixa · Rectangle excluído (Desfazer volta).");
+    relatar("lista-rolada-nao-rouba-clique", chamar(raiz, "cliqueNaListaRolada"), "us:A.qml#4");
     relatar("clique-no-que-sobra-do-componente", chamar(raiz, "cliqueNoQueSobra"), "us:A.qml#7");
     // Botão direito no vazio não pede menu nem seleciona.
     raiz->setProperty("menu", "");
@@ -96,7 +97,7 @@ int main(int argc, char **argv) {
     raiz->setProperty("sempre", true);
     QTest::qWait(500);
     relatar("etiquetas-sempre", chamar(raiz, "etiquetas") + "|" + (etq ? etq->property("visible").toString() : ""),
-            "form · Column › caixa · Rectangle,cartao · Cartao|false");
+            "form · Column › caixa · Rectangle,cartao · Cartao,caixa · Rectangle,caixa · Rectangle|false");
     // Duplo clique no componente abre; em peça da paleta, nada chama.
     QString antes = chamar(raiz, "nChamadas");
     QTest::mouseDClick(&view, Qt::LeftButton, {}, QPoint(100, 235));

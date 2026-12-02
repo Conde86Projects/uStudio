@@ -159,7 +159,8 @@ pub fn qml_sob(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
             itens.sort();
             for p in itens {
                 let nome = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                if p.is_dir() {
+                // `symlink_metadata` não segue link: um atalho para uma pasta de cima não faz a busca girar.
+                if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) {
                     if !pasta_de_fora(nome) {
                         proximo.push(p);
                     }

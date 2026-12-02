@@ -2906,7 +2906,7 @@ fn codigo_navegar(destino: &str) -> Result<String, String> {
     if !pasta.is_empty() && !pasta_ok {
         return Err(format!("nome de página inválido: {destino}"));
     }
-    let base = normalizar_pagina(arquivo)?;
+    let base = normalizar_existente(arquivo)?;
     let alvo = if pasta.is_empty() { base } else { format!("{pasta}/{base}") };
     Ok(format!("pageStack.push(Qt.resolvedUrl(\"{alvo}\"))"))
 }
@@ -3126,6 +3126,8 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
         return Err("sem páginas: nenhum .qml com Page na raiz".to_string());
     }
     let mut paginas = Vec::new();
+    // `(nome, caminho)` para resolver os `push` pela pasta de quem os escreve.
+    let caminhos: Vec<(String, std::path::PathBuf)> = todas.iter().map(|(n, r)| (n.clone(), estado.origem.join(r))).collect();
     for (nome, rel) in todas {
         let caminho = &estado.origem.join(rel);
         let texto = std::fs::read_to_string(caminho).map_err(|e| format!("ler: {e}"))?;
@@ -3139,7 +3141,11 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
     let nomes: Vec<&str> = paginas.iter().map(|(n, _)| n.as_str()).collect();
     let arq_entrada = crate::projeto::entrada_qml(raiz);
     let entrada = arq_entrada.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-    let mut da_entrada = ustudio_core::qml_source::destinos_no_texto(&entrada, &nomes);
+    let pasta_da = |arq: &std::path::Path| arq.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+    let mut da_entrada = match &arq_entrada {
+        Some(arq) => ustudio_core::qml_source::destinos_no_texto(&entrada, &pasta_da(arq), &caminhos),
+        None => Vec::new(),
+    };
     // Sem inicial marcada: a primeira que a entrada abre; se a entrada tem a
     // primeira tela dentro dela (`Page {` no Main.qml), nenhuma página é a inicial.
     let tela_na_entrada = entrada.lines().any(|l| {
@@ -3160,13 +3166,12 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
     };
     // Componentes (não páginas) que abrem páginas: `AlarmList` empilha a edição.
     // shortcut: conta mesmo se o componente não for usado; ligar ao uso se der falso negativo.
-    let rels: Vec<std::path::PathBuf> = crate::projeto::paginas_em(&estado.origem).into_iter().map(|(_, r)| estado.origem.join(r)).collect();
     for arquivo in crate::projeto::qml_sob(&estado.origem) {
-        if rels.contains(&arquivo) || Some(&arquivo) == arq_entrada.as_ref() {
+        if caminhos.iter().any(|(_, c)| *c == arquivo) || Some(&arquivo) == arq_entrada.as_ref() {
             continue;
         }
         let texto = std::fs::read_to_string(&arquivo).unwrap_or_default();
-        da_entrada.extend(ustudio_core::qml_source::destinos_no_texto(&texto, &nomes));
+        da_entrada.extend(ustudio_core::qml_source::destinos_no_texto(&texto, &pasta_da(&arquivo), &caminhos));
     }
     let mapa = montar_storyboard(&paginas, &inicial, &da_entrada);
     let mut linhas = Vec::new();

@@ -534,3 +534,15 @@ fn pasta_com_apps_dentro_diz_quais() {
     assert!(e.contains("clock, tedit") && !e.contains("solta"), "{e}");
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// Um atalho para uma pasta de cima não faz a busca de `.qml` girar: acha o arquivo
+/// uma vez e termina.
+#[test]
+fn qml_sob_nao_segue_link_para_pasta() {
+    let d = std::env::temp_dir().join(format!("ustudio-link-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("ui")).expect("pasta");
+    std::fs::write(d.join("ui/A.qml"), "Page {}\n").expect("arquivo");
+    std::os::unix::fs::symlink(&d, d.join("ui/volta")).expect("link");
+    assert_eq!(crate::projeto::qml_sob(&d), vec![d.join("ui/A.qml")]);
+}

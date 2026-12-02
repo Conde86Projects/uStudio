@@ -4410,6 +4410,27 @@ fn base_ver_e_define() {
     super::base_definir_em(&mut estado, "Verde").expect_err("inválido");
 }
 
+/// O `MainView` pode estar dentro de um `Window` e o arquivo de entrada ter outro nome
+/// (Clock): o tema base lê e grava nele (o botão ☀/☾ do Canvas).
+#[test]
+fn base_no_mainview_dentro_de_window() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("base-window");
+    let mut estado = estado_local(origem);
+    std::fs::remove_file(estado.origem.join("Main.qml")).expect("tira o Main");
+    let entrada = estado.origem.join("clock-app.qml");
+    std::fs::write(
+        &entrada,
+        "import QtQuick 2.15\nimport Lomiri.Components 1.3\n\nWindow {\n    MainView {\n        theme.name: \"Lomiri.Components.Themes.SuruDark\"\n    }\n}\n",
+    )
+    .expect("entrada");
+    assert_eq!(super::base_ver_em(&estado).expect("lê"), "SuruDark");
+    super::base_definir_em(&mut estado, "Ambiance").expect("define");
+    assert_eq!(super::base_ver_em(&estado).expect("relê"), "Ambiance");
+    let texto = std::fs::read_to_string(&entrada).expect("lê a entrada");
+    assert!(texto.contains("theme.name: \"Lomiri.Components.Themes.Ambiance\""), "{texto}");
+}
+
 /// M28.1: esquema da paleta parseia cores, raios e variante; erro em
 /// português para hex curto, nome inválido, `px`, variante
 /// desconhecida, repetido e vazio.
@@ -13334,4 +13355,87 @@ fn ligar_entre_pastas_escreve_caminho_relativo() {
     let ir = chave_de(&estado, "ir");
     super::desligar_pagina_em(&mut estado, &ir, "clicked", "Dois.qml").expect("desliga");
     assert!(!std::fs::read_to_string(origem.join("ui/Um.qml")).expect("lê").contains("push("));
+}
+
+/// Páginas que já existem podem ter `_` e `-` no nome (estrutura livre, #16) e
+/// a repetida chega ao Mapa como `pasta/Arquivo.qml`; nada sai da pasta.
+#[test]
+fn nome_de_pagina_existente_aceita_underscore_e_pasta() {
+    use super::paginas::{normalizar_existente, normalizar_pagina};
+    assert_eq!(normalizar_existente("minha_pagina.qml").as_deref(), Ok("minha_pagina.qml"));
+    assert_eq!(normalizar_existente("timer/Main-2.qml").as_deref(), Ok("Main-2.qml"));
+    assert!(normalizar_existente("..").is_err());
+    assert!(normalizar_existente("a b.qml").is_err());
+    // Arquivo novo continua exigindo nome de tipo QML.
+    assert!(normalizar_pagina("minha_pagina").is_err());
+    let push = super::codigo_navegar("../ui/minha_pagina.qml").expect("liga");
+    assert_eq!(push, "pageStack.push(Qt.resolvedUrl(\"../ui/minha_pagina.qml\"))");
+}
+
+/// Monta um app com a estrutura dos core apps (sem `qml/pages`) e devolve o estado.
+fn estado_de_app_livre(nome: &str, arquivos: &[(&str, &str)]) -> EstadoCanvas {
+    let raiz = std::env::temp_dir().join(format!("ustudio-livre-{nome}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&raiz);
+    std::fs::create_dir_all(&raiz).expect("raiz");
+    std::fs::write(raiz.join("clickable.yaml"), "clickable_minimum_required: 7.0.0\nbuilder: pure-qml-cmake\n").expect("clickable");
+    for (rel, texto) in arquivos {
+        let caminho = raiz.join(rel);
+        std::fs::create_dir_all(caminho.parent().expect("pasta")).expect("pasta");
+        std::fs::write(&caminho, texto).expect("arquivo");
+    }
+    let origem = raiz.join("app");
+    let sessao = SessaoEdicao::abrir(&origem).expect("sessão");
+    EstadoCanvas { versao: 0, origem, pagina: String::new(), mapa: HashMap::new(), todos: Vec::new(), alvos: HashMap::new(), sessao }
+}
+
+const PAGINA_VAZIA: &str = "import QtQuick 2.15\nimport Lomiri.Components 1.3\n\nPage {\n}\n";
+
+/// Como o Clock: a primeira tela é `MainPage { id: mainPage }` com `push(mainPage)`
+/// no arquivo de entrada (que também monta um `AlarmSound { }` que não é tela), um
+/// `push` dentro de `actions: [ Action {…} ]` e um componente que empilha a edição.
+/// O Mapa não dá aviso e a inicial é a `MainPage`.
+#[test]
+fn mapa_de_app_no_formato_do_clock() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let estado = estado_de_app_livre(
+        "clock",
+        &[
+            (
+                "app/clock-app.qml",
+                "import QtQuick 2.15\nimport Lomiri.Components 1.3\n\nMainView {\n    PageStack {\n        id: mainStack\n        Component.onCompleted: push(mainPage)\n        MainPage { id: mainPage }\n    }\n    AlarmSound { }\n}\n",
+            ),
+            (
+                "app/MainPage.qml",
+                "import QtQuick 2.15\nimport Lomiri.Components 1.3\n\nPage {\n    header: PageHeader {\n        trailingActionBar.actions: [\n            Action { onTriggered: mainStack.push(Qt.resolvedUrl(\"./alarm/AlarmSettingsPage.qml\")) }\n        ]\n    }\n}\n",
+            ),
+            ("app/alarm/AlarmSettingsPage.qml", PAGINA_VAZIA),
+            ("app/alarm/AlarmSound.qml", PAGINA_VAZIA),
+            ("app/alarm/EditAlarmPage.qml", PAGINA_VAZIA),
+            ("app/alarm/AlarmList.qml", "import QtQuick 2.15\n\nItem {\n    function abre() { mainStack.push(Qt.resolvedUrl(\"EditAlarmPage.qml\")) }\n}\n"),
+        ],
+    );
+    let mapa = super::mapa_em(&estado).expect("mapa");
+    assert!(mapa.contains("pag|MainPage.qml|1|"), "{mapa}");
+    assert!(!mapa.contains("pag|AlarmSound.qml|1|"), "{mapa}");
+    assert!(!mapa.contains("alerta|"), "{mapa}");
+}
+
+/// Como o tedit: a primeira tela é `QC.Page {` dentro do `Main.qml`, então nenhuma
+/// página é a inicial, e a que ele empilha pelo id não é "inalcançável".
+#[test]
+fn mapa_com_primeira_tela_dentro_da_entrada() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let estado = estado_de_app_livre(
+        "tedit",
+        &[
+            (
+                "app/Main.qml",
+                "import QtQuick 2.15\nimport Lomiri.Components 1.3\nimport QtQuick.Controls 2.2 as QC\n\nMainView {\n    QC.Page {\n        id: mainPage\n        Button { onClicked: pageStack.push(settingsPage) }\n    }\n    SettingsPage { id: settingsPage }\n}\n",
+            ),
+            ("app/ui/SettingsPage.qml", PAGINA_VAZIA),
+        ],
+    );
+    let mapa = super::mapa_em(&estado).expect("mapa");
+    assert!(mapa.contains("pag|SettingsPage.qml|0|"), "{mapa}");
+    assert!(!mapa.contains("alerta|"), "{mapa}");
 }

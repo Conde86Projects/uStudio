@@ -73,6 +73,21 @@ Item {
                 color: "gray"
             }
         }
+        // Lista sem `clip` com um item rolado para fora que cobre a peça de baixo.
+        Item {
+            objectName: "us:A.qml#8"
+            x: 20
+            y: 275
+            width: 80
+            height: 20
+            Rectangle {
+                objectName: "us:A.qml#9"
+                y: -40
+                width: 60
+                height: 30
+                color: "gray"
+            }
+        }
         // Instância de componente de altura 0 que desenha para fora do retângulo.
         Item {
             objectName: "us:A.qml#7"
@@ -137,6 +152,14 @@ Item {
         camada.cliqueEm(170, 245);
         var r = camada.chaveSel;
         camada.chaveSel = "";   // não deixa seleção para os próximos testes
+        return r;
+    }
+    // O item rolado da lista (fora do retângulo dela) não rouba o clique da peça de baixo.
+    function cliqueNaListaRolada() {
+        camada.chaveSel = "";
+        camada.cliqueEm(40, 245);
+        var r = camada.chaveSel;
+        camada.chaveSel = "";
         return r;
     }
     property string menu: ""

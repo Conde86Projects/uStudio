@@ -54,32 +54,78 @@ pub struct Mapa {
     pub alertas: Vec<Alerta>,
 }
 
-/// Todos os destinos `push("X.qml")` no código (ignora sem string válida).
-pub fn destinos_push(codigo: &str) -> Vec<String> {
+/// O código sem as linhas inteiras de comentário (`// pageStack.push("X.qml")`).
+fn sem_comentarios(codigo: &str) -> String {
+    codigo.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n")
+}
+
+/// Os destinos `push("…/X.qml")` como o código os escreve, com a pasta (ignora
+/// sem string válida e linhas comentadas).
+pub fn destinos_brutos(codigo: &str) -> Vec<String> {
+    let codigo = sem_comentarios(codigo);
     let mut saidas = Vec::new();
-    let mut resto = codigo;
+    let mut resto = codigo.as_str();
     while let Some(i) = resto.find("push(") {
         resto = &resto[i + "push(".len()..];
         let mut campos = resto.split('"');
         campos.next();
         let Some(alvo) = campos.next() else { break };
-        // Com pasta (`"../ui/X.qml"`, como os apps reais escrevem): vale o arquivo.
         if alvo.ends_with(".qml") && !alvo.contains('\\') {
-            saidas.push(alvo.rsplit('/').next().unwrap_or(alvo).to_string());
+            saidas.push(alvo.to_string());
         }
     }
     saidas
 }
 
-/// Páginas que o código abre: `push("X.qml")` e as que ele monta direto pelo
-/// tipo (`MainPage {`, como o `Main.qml` do Clock), entre `nomes` (`X.qml`).
-pub fn destinos_no_texto(codigo: &str, nomes: &[&str]) -> Vec<String> {
-    let mut saida = destinos_push(codigo);
-    for nome in nomes {
-        let tipo = nome.trim_end_matches(".qml");
+/// Só o arquivo de cada destino (`"../ui/X.qml"` vira `X.qml`).
+pub fn destinos_push(codigo: &str) -> Vec<String> {
+    destinos_brutos(codigo).iter().map(|a| a.rsplit('/').next().unwrap_or(a).to_string()).collect()
+}
+
+/// O código volta uma página (`pageStack.pop()`, `mainStack.pop()`)? Um `lista.pop()`
+/// de JavaScript não conta.
+fn volta_no_codigo(codigo: &str) -> bool {
+    let c = sem_comentarios(codigo);
+    c.match_indices("pop(").any(|(i, _)| c[..i].to_ascii_lowercase().ends_with("stack."))
+}
+
+/// Caminho sem `.` e `..` (só no texto; não olha o disco nem segue link).
+fn limpo(p: &std::path::Path) -> std::path::PathBuf {
+    use std::path::Component;
+    let mut saida = std::path::PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                saida.pop();
+            }
+            outro => saida.push(outro),
+        }
+    }
+    saida
+}
+
+/// Nome da página que `alvo` abre, escrito num arquivo da `pasta`: dois arquivos
+/// de mesmo nome em pastas diferentes não se confundem. Sem página nesse caminho,
+/// vale só o nome do arquivo (o destino quebrado aparece no Mapa).
+fn pagina_de(alvo: &str, pasta: &std::path::Path, paginas: &[(String, std::path::PathBuf)]) -> String {
+    let completo = limpo(&pasta.join(alvo));
+    paginas
+        .iter()
+        .find(|(_, c)| limpo(c) == completo)
+        .map_or_else(|| alvo.rsplit('/').next().unwrap_or(alvo).to_string(), |(n, _)| n.clone())
+}
+
+/// Páginas que o código (de um arquivo da `pasta`) abre: `push("X.qml")` e as que
+/// ele monta direto pelo tipo (`MainPage {`, como o `Main.qml` do Clock).
+/// `paginas`: `(nome, caminho do arquivo)`.
+pub fn destinos_no_texto(codigo: &str, pasta: &std::path::Path, paginas: &[(String, std::path::PathBuf)]) -> Vec<String> {
+    let mut saida: Vec<String> = destinos_brutos(codigo).iter().map(|a| pagina_de(a, pasta, paginas)).collect();
+    for (nome, caminho) in paginas {
+        let Some(tipo) = caminho.file_stem().and_then(|t| t.to_str()) else { continue };
         let monta = codigo.lines().any(|l| l.trim_start().strip_prefix(tipo).is_some_and(|r| r.trim_start().starts_with('{')));
-        if monta && !saida.iter().any(|s| s == nome) {
-            saida.push((*nome).to_string());
+        if monta && !saida.contains(nome) {
+            saida.push(nome.clone());
         }
     }
     saida
@@ -90,16 +136,19 @@ pub fn destinos_no_texto(codigo: &str, nomes: &[&str]) -> Vec<String> {
 /// é página) empilha — os apps reais navegam muito de lá (menu do cabeçalho).
 pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str, da_entrada: &[String]) -> Mapa {
     let nomes: HashSet<&str> = paginas.iter().map(|(n, _)| n.as_str()).collect();
+    let lista: Vec<(String, std::path::PathBuf)> = paginas.iter().map(|(n, d)| (n.clone(), d.path.clone())).collect();
     let mut nos = Vec::new();
     let mut setas = Vec::new();
     for (nome, doc) in paginas {
+        let pasta = doc.path.parent().unwrap_or(std::path::Path::new(""));
         let mut tem_voltar = false;
         for (n, objeto) in doc.objects.iter().enumerate() {
             for handler in &objeto.handlers {
-                if handler.code.contains("pop(") {
+                if volta_no_codigo(&handler.code) {
                     tem_voltar = true;
                 }
-                for para in destinos_push(&handler.code) {
+                for alvo in destinos_brutos(&handler.code) {
+                    let para = pagina_de(&alvo, pasta, &lista);
                     let rotulo = match &objeto.id {
                         Some(id) => format!("{id} · {}", handler.signal),
                         None => format!("{} · {}", objeto.type_name, handler.signal),
@@ -132,10 +181,12 @@ pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str, da_entrada: &[St
     }
     // Para os avisos vale o texto inteiro: pushs em `actions: [ Action {…} ]` e
     // funções não viram seta editável, mas são caminho de verdade.
-    let lista: Vec<&str> = nomes.iter().copied().collect();
     let caminhos: Vec<(&str, String)> = paginas
         .iter()
-        .flat_map(|(nome, doc)| destinos_no_texto(&doc.text, &lista).into_iter().filter(move |p| p != nome).map(move |p| (nome.as_str(), p)))
+        .flat_map(|(nome, doc)| {
+            let pasta = doc.path.parent().unwrap_or(std::path::Path::new(""));
+            destinos_no_texto(&doc.text, pasta, &lista).into_iter().filter(move |p| p != nome).map(move |p| (nome.as_str(), p))
+        })
         .collect();
     let push_de: HashSet<&str> = paginas.iter().filter(|(_, d)| !destinos_push(&d.text).is_empty()).map(|(n, _)| n.as_str()).collect();
     // Alcançáveis desde a inicial seguindo os pushs válidos.
@@ -162,7 +213,7 @@ pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str, da_entrada: &[St
     // Página empilhada tem a seta de voltar do cabeçalho: não é beco sem saída.
     let empilhadas: HashSet<&str> = caminhos.iter().map(|(_, p)| p.as_str()).chain(da_entrada.iter().map(String::as_str)).collect();
     for (nome, doc) in paginas {
-        let volta = doc.text.contains("pop(");
+        let volta = volta_no_codigo(&doc.text);
         let com_saida = push_de.contains(nome.as_str());
         if !com_saida && !volta && !empilhadas.contains(nome.as_str()) {
             alertas.push(Alerta {
@@ -259,15 +310,52 @@ mod tests {
         const M: &str = "import QtQuick 2.12\n\nPage {\n    header: PageHeader {\n        trailingActionBar.actions: [\n            Action { onTriggered: mainStack.push(Qt.resolvedUrl(\"./alarm/Alarme.qml\")) }\n        ]\n    }\n}\n";
         const AL: &str = "import QtQuick 2.12\n\nPage {\n    Edita {\n    }\n}\n";
         const VAZIA: &str = "import QtQuick 2.12\n\nPage {\n}\n";
-        assert_eq!(destinos_no_texto("PageStack {\n    Principal {\n    }\n}", &["Principal.qml", "Alarme.qml"]), ["Principal.qml"]);
+        let em = |caminho: &str, texto: &str| crate::qml_source::parse(std::path::Path::new(caminho), texto).expect("parse");
+        let lista = [("Principal.qml".to_string(), std::path::PathBuf::from("/app/Principal.qml")), ("Alarme.qml".to_string(), std::path::PathBuf::from("/app/alarm/Alarme.qml"))];
+        assert_eq!(destinos_no_texto("PageStack {\n    Principal {\n    }\n}", std::path::Path::new("/app"), &lista), ["Principal.qml"]);
         let mapa = montar(
-            &[("Principal.qml".to_string(), doc(M)), ("Alarme.qml".to_string(), doc(AL)), ("Edita.qml".to_string(), doc(VAZIA))],
+            &[
+                ("Principal.qml".to_string(), em("/app/Principal.qml", M)),
+                ("Alarme.qml".to_string(), em("/app/alarm/Alarme.qml", AL)),
+                ("Edita.qml".to_string(), em("/app/alarm/Edita.qml", VAZIA)),
+            ],
             "Principal.qml",
             &[],
         );
         let tipos: Vec<(&str, &str)> = mapa.alertas.iter().map(|a| (a.tipo, a.detalhe.as_str())).collect();
         assert!(!tipos.iter().any(|(t, _)| *t == "inalcancavel"), "{tipos:?}");
         assert!(!tipos.iter().any(|(t, d)| *t == "sem-saida" && *d != "Edita.qml"), "{tipos:?}");
+    }
+
+    /// Duas páginas com o mesmo nome em pastas diferentes: a seta vai para a certa
+    /// (pelo caminho escrito a partir da pasta do arquivo), nem destino quebrado
+    /// nem a mais rasa.
+    #[test]
+    fn mesmo_nome_em_pastas_diferentes_nao_se_confunde() {
+        let em = |caminho: &str, texto: &str| {
+            crate::qml_source::parse(std::path::Path::new(caminho), texto).expect("parse")
+        };
+        let ir = "import QtQuick 2.12\n\nPage {\n    Button { id: ir\n        onClicked: pageStack.push(Qt.resolvedUrl(\"../timer/Main.qml\")) }\n}\n";
+        let mapa = montar(
+            &[
+                ("Main.qml".to_string(), em("/app/alarm/Main.qml", ir)),
+                ("timer/Main.qml".to_string(), em("/app/timer/Main.qml", "import QtQuick 2.12\n\nPage {\n}\n")),
+            ],
+            "Main.qml",
+            &[],
+        );
+        assert!(mapa.setas.iter().any(|s| s.de == "Main.qml" && s.para == "timer/Main.qml"), "{:?}", mapa.setas);
+        assert!(mapa.alertas.is_empty(), "{:?}", mapa.alertas.iter().map(|a| (a.tipo, &a.detalhe)).collect::<Vec<_>>());
+    }
+
+    /// Comentário e `lista.pop()` de JavaScript não contam como navegação.
+    #[test]
+    fn comentario_e_pop_de_lista_nao_contam() {
+        assert_eq!(destinos_push("// pageStack.push(Qt.resolvedUrl(\"A.qml\"))\nx.push(1)"), Vec::<String>::new());
+        assert!(volta_no_codigo("pageStack.pop()"));
+        assert!(volta_no_codigo("mainStack.pop()"));
+        assert!(!volta_no_codigo("tmp.pop()"));
+        assert!(!volta_no_codigo("// pageStack.pop()"));
     }
 
     /// Sem push em código com `push(` sem string válida: ignora.

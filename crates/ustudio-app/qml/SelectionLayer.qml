@@ -156,7 +156,9 @@ MouseArea {
     // (componente com altura implícita 0, `anchors` para fora…).
     function acerta(f, p) {
         if (p.x >= 0 && p.y >= 0 && p.x <= f.width && p.y <= f.height) return true;
-        if (f.clip) return false;
+        // Só instância de componente e peça de tamanho 0 valem pelo que desenham
+        // fora: uma lista sem `clip` tem itens rolados que não podem roubar o clique.
+        if (f.clip || !(f.width === 0 || f.height === 0 || (temMarca(f) && ehComponente(tipoDe(f))))) return false;
         var c = f.childrenRect;
         return c.width > 0 && c.height > 0 && p.x >= c.x && p.y >= c.y && p.x <= c.x + c.width && p.y <= c.y + c.height;
     }

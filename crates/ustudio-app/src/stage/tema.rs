@@ -19,9 +19,17 @@ pub(super) fn caminho_tema(estado: &EstadoCanvas) -> PathBuf {
     estado.origem.join("Theme.qml")
 }
 
-/// Caminho do `Main.qml` (o `theme.name` mora lá, não na página).
+/// Caminho do arquivo de entrada (o `theme.name` mora lá, não na página): o `.qml`
+/// do `.desktop` ou o que abre o `MainView` (`lomiri-clock-app.qml`…), senão `Main.qml`.
 pub(super) fn caminho_main(estado: &EstadoCanvas) -> PathBuf {
-    estado.origem.join("Main.qml")
+    crate::projeto::raiz_de(&estado.origem)
+        .and_then(|raiz| crate::projeto::entrada_qml(&raiz))
+        .unwrap_or_else(|| estado.origem.join("Main.qml"))
+}
+
+/// O `MainView` do arquivo de entrada: a raiz, ou o que mora dentro de um `Window`.
+fn objeto_main(doc: &QmlDocument) -> Option<usize> {
+    doc.objects.iter().position(|o| o.type_name == "MainView")
 }
 
 /// Alvo sintético para arquivos fora da página (Tema, Main).
@@ -581,8 +589,11 @@ pub fn base_ver_em(estado: &EstadoCanvas) -> Result<String, String> {
         return Ok(String::new());
     };
     let doc = parse(&caminho, &texto).map_err(|e| format!("main: {e}"))?;
+    let Some(main) = objeto_main(&doc) else {
+        return Ok(String::new());
+    };
     let nome = doc
-        .objeto(doc.root)
+        .objeto(main)
         .props
         .iter()
         .find(|p| p.name == "theme.name")
@@ -615,12 +626,12 @@ pub fn base_definir_em(estado: &mut EstadoCanvas, nome: &str) -> Result<(), Stri
     let caminho = caminho_main(estado);
     let texto = std::fs::read_to_string(&caminho).map_err(|_| "sem Main.qml".to_string())?;
     let doc = parse(&caminho, &texto).map_err(|e| format!("main: {e}"))?;
-    if doc.objeto(doc.root).type_name != "MainView" {
-        return Err("Main.qml sem MainView na raiz".to_string());
-    }
+    let Some(main) = objeto_main(&doc) else {
+        return Err("o arquivo de entrada não tem MainView".to_string());
+    };
     let alvo = alvo_arquivo(&caminho, &doc);
     let op = EditOp::SetProperty {
-        obj: doc.referencia(doc.root),
+        obj: doc.referencia(main),
         name: "theme.name".to_string(),
         value: format!("\"Lomiri.Components.Themes.{nome}\""),
     };

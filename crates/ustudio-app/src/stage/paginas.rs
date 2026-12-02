@@ -18,6 +18,19 @@ pub(super) fn normalizar_pagina(nome: &str) -> Result<String, String> {
     }
 }
 
+/// Nome de arquivo que JÁ existe no app (a estrutura livre aceita `minha_pagina.qml`,
+/// `Pagina-2.qml`…): só recusa o que sairia da pasta. O nome de um arquivo NOVO
+/// passa pelo `normalizar_pagina`, que exige nome de tipo QML.
+pub(super) fn normalizar_existente(nome: &str) -> Result<String, String> {
+    let base = nome.rsplit('/').next().unwrap_or(nome);
+    let base = base.strip_suffix(".qml").unwrap_or(base);
+    if base.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && base.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        Ok(format!("{base}.qml"))
+    } else {
+        Err(format!("nome de página inválido: {nome}"))
+    }
+}
+
 /// Cria a página do molde `Page` (imports da aberta, `id` do arquivo) e
 /// abre ela (T35). Devolve o arquivo (`Ajuda.qml`).
 pub fn criar_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String> {
@@ -214,7 +227,7 @@ pub fn renomear_componente_em(
     novo: &str,
 ) -> Result<String, String> {
     travado(estado)?;
-    let de = normalizar_pagina(antigo)?;
+    let de = normalizar_existente(antigo)?;
     let para = normalizar_pagina(novo)?;
     if de == para {
         return Err(format!("mesmo nome: {de}"));
@@ -420,7 +433,7 @@ pub fn criar_componente_em(estado: &mut EstadoCanvas, nome: &str) -> Result<Stri
 
 /// Abre o componente no canvas.
 pub fn abrir_componente_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String> {
-    let arquivo = normalizar_pagina(nome)?;
+    let arquivo = normalizar_existente(nome)?;
     if !estado.origem.join("components").join(&arquivo).is_file() {
         return Err(format!("componente fora de qml/components: {arquivo}"));
     }
@@ -433,7 +446,7 @@ pub fn abrir_componente_em(estado: &mut EstadoCanvas, nome: &str) -> Result<Stri
 /// Devolve o arquivo aberto depois.
 pub fn apagar_componente_em(estado: &mut EstadoCanvas, nome: &str) -> Result<String, String> {
     travado(estado)?;
-    let arquivo = normalizar_pagina(nome)?;
+    let arquivo = normalizar_existente(nome)?;
     let caminho = estado.origem.join("components").join(&arquivo);
     if !caminho.is_file() {
         return Err(format!("componente fora de qml/components: {arquivo}"));
@@ -456,7 +469,7 @@ pub fn apagar_componente_em(estado: &mut EstadoCanvas, nome: &str) -> Result<Str
 
 /// As páginas e componentes que usam este (`Nome {`): o aviso antes de apagar.
 pub fn quem_usa_em(estado: &EstadoCanvas, nome: &str) -> Result<Vec<String>, String> {
-    let arquivo = normalizar_pagina(nome)?;
+    let arquivo = normalizar_existente(nome)?;
     let tipo = arquivo.strip_suffix(".qml").unwrap_or(&arquivo);
     let mut quem = Vec::new();
     for pasta in ["pages", "components"] {
