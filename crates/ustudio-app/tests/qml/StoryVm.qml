@@ -166,4 +166,13 @@ Item {
         roteiro.zoomar(1 / roteiro.zoom);
         return a + "|" + b + "|" + c + "|" + roteiro.zoom;
     }
+    // Fila de páginas: quebra em linhas pela largura (640 → 3 colunas); a 4ª vai para a 2ª linha.
+    function fila() {
+        return roteiro.caixaX(2) + "," + roteiro.caixaY(2) + "|" + roteiro.caixaX(3) + "," + (roteiro.caixaY(3) > 10);
+    }
+    function abrirFormTeste() {
+        roteiro.abrirForm("A.qml", Qt.point(20, 60));
+        return roteiro.paginaForm;
+    }
+    function formAberto() { return roteiro.paginaForm; }
 }

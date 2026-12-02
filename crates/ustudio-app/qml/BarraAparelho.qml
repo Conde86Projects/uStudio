@@ -123,7 +123,10 @@ Item {
 
             BotaoPlano {
                 objectName: "botaoMoldura"
-                text: barra.janela && barra.janela.mostrarMoldura ? "▯" : "⬚"
+                // Sempre o mesmo ícone (o "⬚" some em fontes sem o glifo e o botão sumia):
+                // sem moldura, o fundo marcado e a letra apagada dizem que está desligada.
+                text: "▯"
+                corTexto: barra.janela && barra.janela.mostrarMoldura ? estilo.texto : estilo.textoApagado
                 font.pixelSize: estilo.tamanhoGrande
                 enabled: barra.perfil !== null
                 dica: Idioma.tr("Mostrar ou tirar a moldura do aparelho")

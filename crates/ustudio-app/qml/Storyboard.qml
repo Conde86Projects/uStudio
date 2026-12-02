@@ -1,6 +1,7 @@
 import QtQuick 2.15
 import com.ustudio.app 1.0
 import Lomiri.Components 1.3
+import QtQuick.Controls 2.15 as QQC
 
 // Storyboard (T43+M8.2): miniaturas fiéis das páginas (Loader do
 // estagiado, caixa quando não monta), nós que se arrastam pelo título
@@ -61,15 +62,18 @@ Item {
 
     function altNo() { return altTitulo + altMini + altPe + altVars; }
 
-    // Fila padrão: 176 de largura, passo 200, y 10.
-    function caixaX(i) { return 10 + i * 200; }
+    // Fila padrão: 176 de largura, passo 200, e quebra em linhas pela largura da janela
+    // (a fila só para a direita deixava as últimas páginas fora da vista, sem como chegar).
+    function colunas() { return Math.max(1, Math.floor((mapa.width - 10) / 200)); }
+    function caixaX(i) { return 10 + (i % colunas()) * 200; }
+    function caixaY(i) { return 10 + Math.floor(i / colunas()) * (altNo() + 40); }
 
     function noX(nome, i) {
         return (nome in pos) ? pos[nome].x : caixaX(i);
     }
 
     function noY(nome, i) {
-        return (nome in pos) ? pos[nome].y : 10;
+        return (nome in pos) ? pos[nome].y : caixaY(i);
     }
 
     function noPorNome(nome) {
@@ -500,6 +504,16 @@ Item {
         color: estilo.fundoCanvas
     }
 
+    // Faixa dos botões: o mapa começa embaixo dela, então nunca cobre o nome de uma página.
+    Rectangle {
+        id: faixaBotoes
+        z: 49
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 40
+        color: estilo.fundoBarra
+    }
     Row {
         z: 50
         anchors.top: parent.top
@@ -551,11 +565,16 @@ Item {
     // Ctrl + roda dá zoom em volta do cursor; sem Ctrl a roda rola o mapa.
     MouseArea {
         z: 40
-        anchors.fill: parent
+        anchors.fill: flick
         acceptedButtons: Qt.NoButton
         onWheel: {
             if (wheel.modifiers & Qt.ControlModifier) {
                 mapa.zoomar(wheel.angleDelta.y > 0 ? 1.1 : 1 / 1.1, wheel.x, wheel.y);
+                wheel.accepted = true;
+            } else if ((wheel.modifiers & Qt.ShiftModifier) || flick.contentHeight <= flick.height + 1) {
+                // Só dá para rolar de lado (fila de páginas numa linha, ou Shift): a roda anda na horizontal.
+                var passo = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x;
+                flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, flick.contentX - passo));
                 wheel.accepted = true;
             } else {
                 wheel.accepted = false;
@@ -565,8 +584,13 @@ Item {
 
     Flickable {
         id: flick
-        anchors.fill: parent
+        anchors.top: faixaBotoes.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
         clip: true
+        QQC.ScrollBar.vertical: QQC.ScrollBar {}
+        QQC.ScrollBar.horizontal: QQC.ScrollBar {}
         contentWidth: larguraConteudo() * zoom
         contentHeight: alturaConteudo() * zoom
 
@@ -584,6 +608,16 @@ Item {
             height: alturaConteudo()
             scale: mapa.zoom
             transformOrigin: Item.TopLeft
+
+            // Clicar no vazio do mapa fecha a caixa "Nova variável" e a lista de tipos.
+            MouseArea {
+                z: -1
+                anchors.fill: parent
+                onClicked: {
+                    mapa.paginaForm = "";
+                    seletorTipo.aberto = false;
+                }
+            }
 
             // Setas diretas entre os nós (por baixo das caixas).
             Canvas {
@@ -1139,7 +1173,7 @@ Item {
                 width: 230
                 height: 112
                 radius: 6
-                color: estilo.superficie   // mais clara que o cartão da página: não some no fundo
+                color: estilo.fundoTrilho   // mais escura que o cartão da página: não some no fundo e o subtítulo lê bem
                 border.color: estilo.acento
                 border.width: 2
                 Rectangle {   // sombra: separa a caixa das páginas atrás
@@ -1171,8 +1205,8 @@ Item {
                     Rectangle {
                         width: parent.width
                         height: 24
-                        color: estilo.campo
-                        border.color: estilo.linha
+                        color: estilo.fundo
+                        border.color: estilo.bordaCampo
                         TextInput {
                             id: campoNomeVar
                             objectName: "campoNomeVariavel"
@@ -1192,8 +1226,8 @@ Item {
                             width: 148   // cabe "Número com vírgula" (caixa de 230 - 8*2 - 2 botões de 24 - espaços)
                             height: 20
                             radius: 4
-                            color: estilo.campo
-                            border.color: aberto ? estilo.acento : estilo.linha
+                            color: estilo.fundo
+                            border.color: aberto ? estilo.acento : estilo.bordaCampo
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 x: 8

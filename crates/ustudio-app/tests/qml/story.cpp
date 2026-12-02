@@ -77,6 +77,12 @@ int main(int argc, char **argv) {
     relatar("chave-em-bool", chamar(raiz, "chaveNoChipBool").toString(), "true|1");
     relatar("chave-em-int", chamar(raiz, "chaveNoChipInt").toString(), "false|0|Interruptor");
     relatar("outra-pagina", chamar(raiz, "botaoNoChipDeOutraPagina").toString(), "false|0|A variável ");
+    // Fila quebra em linhas; clicar no vazio fecha a caixa "Nova variável" (antes do zoom, que rola o mapa).
+    relatar("fila-em-linhas", chamar(raiz, "fila").toString(), "410,10|10,true");
+    relatar("form-abre", chamar(raiz, "abrirFormTeste").toString(), "A.qml");
+    QTest::mouseClick(&view, Qt::LeftButton, {}, QPoint(560, 430));
+    QTest::qWait(50);
+    relatar("clique-no-vazio-fecha-form", chamar(raiz, "formAberto").toString(), "");
     // 2j: o + cria a variável com nome e tipo.
     relatar("zoom", chamar(raiz, "zoomTeste").toString(), "1.25|1.25|2|0.25|1");
     relatar("criar-variavel", chamar(raiz, "criarVariavelPeloForm").toString(), "criar|A.qml|ativo|real|0");
