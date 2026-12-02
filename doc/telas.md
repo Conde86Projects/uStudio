@@ -305,6 +305,7 @@ Excluir, Duplicar, Envolver e Copiar ficam no menu do botão direito (T3.6).
 | `↺` | Volta ao padrão: **apaga a linha** do arquivo | — |
 | Campo apagado | Apagar o valor de um campo (texto, número, medida, arquivo, um lado das margens ou do recuo) e confirmar com Enter ou parar de digitar faz o mesmo que o `↺`: a linha sai do arquivo e vale o padrão | — |
 | `{}` | Vincular: troca o valor fixo por uma expressão (outra propriedade, `emailField.text`, condição) | Expressão: mostrada somente leitura, com "Editar no código" ou "Substituir por valor fixo" ([designer.md §2.3](designer.md#23-valores-que-o-painel-entende-e-valores-que-ele-só-mostra)) |
+| Modelo-objeto | `model: ListModel { … }` (Repetidor, ou ListView sem esquema simples) mostra o tipo como texto fixo, sem campo e sem `↺`; **Trocar por valor** pede confirmação e só então libera o campo. O Desfazer devolve o objeto | — |
 | ⚠ | O Verificador tem aviso para essa linha (px em fonte, cor fixa onde há papel do tema) | T3.10 |
 
 **Gravar.** Campo de texto ou número grava sozinho: 1 s depois de parar de digitar, no Enter, ao trocar a seleção e antes do Desfazer. Interruptor, lista e botões gravam na hora. Com "Salvar automático" desligado (T7), a pausa não grava: vale o Enter, sair do campo, trocar a seleção e o Desfazer. Gravações seguidas da mesma propriedade são **um passo só** do desfazer. Sem nada selecionado, o painel diz "Selecione um objeto no canvas ou na árvore".

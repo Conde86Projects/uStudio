@@ -429,6 +429,18 @@ pub(super) fn painel_do_objeto(
                 linha.atual = lido;
             }
         }
+        // `model: Algo { … }` que o painel não edita como valor (ListModel de um Repetidor, ListModel
+        // sem esquema simples, XmlListModel…): mostra o tipo, fixo; trocar por valor é um passo à parte.
+        if matches!(tipo, "Repeater" | "ListView") && linha.nome == "model" && linha.forma != "esquema" {
+            let do_filho = objeto.children.iter().map(|f| doc.objeto(*f)).find(|f| {
+                doc.text[f.member_span.clone()].trim_start().starts_with("model:")
+            });
+            if let Some(f) = do_filho {
+                linha.forma = "objeto".to_string();
+                linha.opcoes = vec![f.type_name.clone()];
+                linha.atual = String::new();
+            }
+        }
     }
     linhas
 }
@@ -926,7 +938,8 @@ pub struct PropriedadePainel {
     pub padrao: String,
     /// Como a linha está escrita no arquivo: `""` (não está), `literal`,
     /// `gu`, `papel`, `opcao` (valor da lista), `traduzido` (`i18n.tr`) ou
-    /// `expressao` (só leitura no painel).
+    /// `expressao` (só leitura no painel) ou `objeto` (`model: ListModel { … }`: o tipo vem em
+    /// `opcoes[0]`, só leitura até o usuário pedir "Trocar por valor").
     pub forma: String,
     /// O valor como o painel mostra (`Oi` de `i18n.tr("Oi")`, `2` de
     /// `units.gu(2)`); `""` quando a linha não está no arquivo.

@@ -786,8 +786,11 @@ Column {
         property string chave: ""
         property string nome: ""
         property bool substituindo: false
+        // "Trocar por valor" de um `model: ListModel { … }`: pede confirmação antes.
+        property bool confirmando: false
         readonly property bool escrita: item.forma !== ""
-        readonly property bool expressao: item.forma === "expressao" && !substituindo
+        readonly property bool objetoComoValor: item.forma === "objeto"
+        readonly property bool expressao: (item.forma === "expressao" || objetoComoValor) && !substituindo
         // Grupos desenhados uma vez, na primeira linha do grupo.
         readonly property string grupo: painel.grupoDe(item)
         readonly property bool doGrupo: grupo !== ""
@@ -861,7 +864,8 @@ Column {
                 onAlternado: painel.gravar(linha.chave, linha.nome, ligado ? "false" : "true")
             }
             Text {
-                visible: linha.escrita && !linha.doGrupo
+                // Modelo-objeto: o ↺ apagaria o ListModel sem perguntar; só o "Trocar por valor" troca.
+                visible: linha.escrita && !linha.doGrupo && !(linha.objetoComoValor && !linha.substituindo)
                 anchors {
                     right: linha.interruptor ? chaveLinha.left : parent.right
                     rightMargin: linha.interruptor ? 8 : 0
@@ -896,13 +900,14 @@ Column {
                     x: 8
                     y: 6
                     width: parent.width - 16
-                    text: linha.item.atual
+                    text: linha.objetoComoValor ? linha.item.opcoes[0] : linha.item.atual
                     color: estilo.textoSecundario
                     font.family: "monospace"
                     wrapMode: Text.WrapAnywhere
                 }
             }
-            Row {
+            Flow {
+                width: parent.width
                 spacing: 4
                 BotaoPlano {
                     text: Idioma.tr("Editar no código")
@@ -910,9 +915,44 @@ Column {
                     onClicked: { if (codigo) codigo.ir_para(linha.chave); }
                 }
                 BotaoPlano {
-                    text: Idioma.tr("Substituir")
+                    visible: !linha.confirmando
+                    objectName: "trocarPorValor"
+                    text: linha.objetoComoValor ? Idioma.tr("Trocar por valor") : Idioma.tr("Substituir")
                     corTexto: estilo.elo
-                    onClicked: linha.substituindo = true
+                    onClicked: {
+                        if (linha.objetoComoValor) linha.confirmando = true;
+                        else linha.substituindo = true;
+                    }
+                }
+            }
+            // Confirmação: o objeto some do código (o Desfazer devolve).
+            Column {
+                visible: linha.confirmando
+                objectName: "confirmaTroca"
+                width: parent.width
+                spacing: 4
+                Text {
+                    width: parent.width
+                    text: Idioma.tr("Isto apaga o %1 deste modelo e põe um valor no lugar. O Desfazer devolve.").arg(linha.objetoComoValor ? linha.item.opcoes[0] : "")
+                    color: estilo.estadoAviso
+                    font.pixelSize: estilo.tamanhoMiudo
+                    wrapMode: Text.WordWrap
+                }
+                Row {
+                    spacing: 4
+                    BotaoPlano {
+                        objectName: "confirmarTroca"
+                        text: Idioma.tr("Trocar")
+                        primario: true
+                        onClicked: {
+                            linha.confirmando = false;
+                            linha.substituindo = true;
+                        }
+                    }
+                    BotaoPlano {
+                        text: Idioma.tr("Cancelar")
+                        onClicked: linha.confirmando = false
+                    }
                 }
             }
         }

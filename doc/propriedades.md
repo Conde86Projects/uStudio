@@ -683,7 +683,7 @@ Herda de: Repeater (QQuickRepeater) → Item. Aceita filhos: não. Sinais úteis
 |---|---|---|---|---|---|---|
 | Lista | Modelo | `model` | nome | campo |  | undefined |
 
-Notas: o `delegate` é um `Component` e não tem controle: edite as peças dentro dele no canvas ou no código. `model` aceita número, lista ou nome de modelo.
+Notas: o `delegate` é um `Component` e não tem controle: edite as peças dentro dele no canvas ou no código. `model` aceita número, lista ou nome de modelo. Quando o `model` é um objeto (`model: ListModel { … }`, `XmlListModel { … }`), o painel mostra o tipo ("ListModel") como texto fixo, sem campo para editar e sem o ↺; **Trocar por valor** pede confirmação ("Isto apaga o ListModel deste modelo…") e só depois libera o campo para um número ou nome de modelo. O novo valor entra no lugar do objeto e o Desfazer devolve o ListModel. O mesmo vale para o `ListView` quando o objeto não é um `ListModel` de esquema simples (esse segue com o editor de esquema).
 
 ---
 

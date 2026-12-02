@@ -1923,3 +1923,6 @@
 "Carregador" = "Loader"
 "Carrega um arquivo QML só quando preciso, para adiar telas pesadas ou trocar o conteúdo." = "Loads a QML file only when needed, to postpone heavy screens or swap the content."
 "Arquivo QML" = "QML file"
+"Trocar por valor" = "Replace with a value"
+"Isto apaga o %1 deste modelo e põe um valor no lugar. O Desfazer devolve." = "This deletes the %1 of this model and puts a value in its place. Undo brings it back."
+"Trocar" = "Replace"

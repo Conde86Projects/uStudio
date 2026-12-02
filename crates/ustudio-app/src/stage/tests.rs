@@ -13495,3 +13495,37 @@ fn pecas_do_qtquick_tem_contrato_e_editam() {
     assert!(!cat.aceita_filhos("Repeater") && !cat.aceita_filhos("Loader"));
     assert!(cat.aceita_filhos("Rectangle") && cat.aceita_filhos("MouseArea"));
 }
+
+/// `model: ListModel { … }` num Repetidor (e no ListView sem esquema simples) aparece no painel como
+/// objeto fixo; trocar por valor grava `model: 3` no lugar do ListModel (sem `model:` repetido) e o
+/// Desfazer devolve o ListModel, com a página parseando nos dois estados.
+#[test]
+fn modelo_objeto_mostra_o_tipo_e_troca_por_valor_com_desfazer() {
+    use ustudio_core::catalog::Catalogo;
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("modelo-objeto");
+    let pagina = origem.join("pages/LoginPage.qml");
+    let fonte = "import QtQuick 2.15\nimport Lomiri.Components 1.3\n\nPage {\n    Column {\n        id: col\n        Repeater {\n            id: rep\n            model: ListModel {\n                ListElement { nome: \"a\" }\n            }\n            delegate: Label { text: nome }\n        }\n        ListView {\n            id: lista\n            model: XmlListModel { id: xml }\n        }\n    }\n}\n";
+    std::fs::write(&pagina, fonte).expect("página");
+    let mut estado = estado_local(origem);
+    let cat = Catalogo::carregar(&PathBuf::from(super::CATALOGO)).expect("catálogo");
+    let linha = |estado: &EstadoCanvas, id: &str| {
+        let chave = estado.todos.iter().find(|i| i.id.as_deref() == Some(id)).expect(id).chave.clone();
+        let (_, doc, obj) = alvo_por_chave(estado, &chave).expect("alvo");
+        let l = super::painel_do_objeto(&cat, &doc, obj).into_iter().find(|p| p.nome == "model").expect("model");
+        (chave, l)
+    };
+    let (chave, rep) = linha(&estado, "rep");
+    assert_eq!((rep.forma.as_str(), rep.opcoes.as_slice(), rep.atual.as_str()), ("objeto", &["ListModel".to_string()][..], ""));
+    let (_, lista) = linha(&estado, "lista");
+    assert_eq!((lista.forma.as_str(), lista.opcoes.as_slice()), ("objeto", &["XmlListModel".to_string()][..]));
+    definir_em(&mut estado, &chave, "model", "3").expect("troca por valor");
+    let depois = std::fs::read_to_string(&pagina).expect("lê");
+    assert!(depois.contains("model: 3") && !depois.contains("model: ListModel"), "{depois}");
+    assert_eq!(depois.matches("model:").count(), 2, "um model: por peça\n{depois}");
+    ustudio_core::qml_source::parse(&pagina, &depois).expect("parseia com o valor");
+    desfazer_em(&mut estado).expect("desfaz");
+    let volta = std::fs::read_to_string(&pagina).expect("relê");
+    assert_eq!(volta, fonte, "o Desfazer devolve o ListModel");
+    ustudio_core::qml_source::parse(&pagina, &volta).expect("parseia de volta");
+}
