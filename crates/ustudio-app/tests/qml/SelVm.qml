@@ -21,6 +21,7 @@ Item {
         function descrever(c) {
             if (c === "us:A.qml#1") return "form · Column · A.qml:10";
             if (c === "us:A.qml#4") return "cartao · Cartao · A.qml:30";
+            if (c === "us:A.qml#7") return "solto · Cartao · A.qml:34";
             if (c === "us:A.qml#6") return "etiqueta · Label · A.qml:32";
             return "caixa · Rectangle · A.qml:12";
         }
@@ -72,6 +73,19 @@ Item {
                 color: "gray"
             }
         }
+        // Instância de componente de altura 0 que desenha para fora do retângulo.
+        Item {
+            objectName: "us:A.qml#7"
+            x: 150
+            y: 230
+            width: 100
+            height: 0
+            Rectangle {
+                width: 60
+                height: 30
+                color: "gray"
+            }
+        }
     }
 
     // Árvore ao lado da página (x 240): o botão direito pede o mesmo menu.
@@ -117,6 +131,14 @@ Item {
         return janelaFalsa.pausa ? "pausado" : "livre";
     }
 
+    // Clicar no que o componente desenha fora do próprio retângulo marca o componente.
+    function cliqueNoQueSobra() {
+        camada.chaveSel = "";
+        camada.cliqueEm(170, 245);
+        var r = camada.chaveSel;
+        camada.chaveSel = "";   // não deixa seleção para os próximos testes
+        return r;
+    }
     property string menu: ""
     property bool sempre: false
     function etiquetas() { return camada.etiquetas.map(function (e) { return e.texto; }).join(","); }

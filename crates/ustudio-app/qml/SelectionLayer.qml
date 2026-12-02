@@ -151,13 +151,34 @@ MouseArea {
     function ehComponente(tipo) {
         return tipo !== "" && meusComponentes.indexOf(tipo + ".qml") >= 0;
     }
+    // O ponto (já nas coordenadas de `f`) acerta `f`: no retângulo dele ou, se
+    // ele não corta o que passa da borda, no que os filhos desenham para fora
+    // (componente com altura implícita 0, `anchors` para fora…).
+    function acerta(f, p) {
+        if (p.x >= 0 && p.y >= 0 && p.x <= f.width && p.y <= f.height) return true;
+        if (f.clip) return false;
+        var c = f.childrenRect;
+        return c.width > 0 && c.height > 0 && p.x >= c.x && p.y >= c.y && p.x <= c.x + c.width && p.y <= c.y + c.height;
+    }
+    // Filhos do topo para baixo: `z` maior primeiro, empate pelo último filho.
+    function doTopo(item) {
+        var l = [];
+        for (var i = item.children.length - 1; i >= 0; i--) l.push(item.children[i]);
+        for (var a = 1; a < l.length; a++) {   // inserção estável por z
+            var f = l[a], j = a - 1;
+            while (j >= 0 && (l[j] ? l[j].z : 0) < (f ? f.z : 0)) { l[j + 1] = l[j]; j--; }
+            l[j + 1] = f;
+        }
+        return l;
+    }
     function escolher(item, x, y) {
         if (item !== alvo && temMarca(item) && ehComponente(tipoDe(item))) return item;
-        for (var i = item.children.length - 1; i >= 0; i--) {
-            var f = item.children[i];
+        var filhos = doTopo(item);
+        for (var i = 0; i < filhos.length; i++) {
+            var f = filhos[i];
             if (!f || !f.visible) continue;
             var p = item.mapToItem(f, x, y);
-            if (p.x >= 0 && p.y >= 0 && p.x <= f.width && p.y <= f.height) {
+            if (acerta(f, p)) {
                 var r = escolher(f, p.x, p.y);
                 if (r) return r;
             }
@@ -320,11 +341,17 @@ MouseArea {
             moldura.visible = false;
             return;
         }
-        var t = item.mapToItem(selecao, 0, 0);
+        // Componente: a moldura cerca também o que ele desenha para fora.
+        var c = item.childrenRect;
+        var x0 = ehComponente(tipoDe(item)) ? Math.min(0, c.x) : 0;
+        var y0 = ehComponente(tipoDe(item)) ? Math.min(0, c.y) : 0;
+        var x1 = ehComponente(tipoDe(item)) ? Math.max(item.width, c.x + c.width) : item.width;
+        var y1 = ehComponente(tipoDe(item)) ? Math.max(item.height, c.y + c.height) : item.height;
+        var t = item.mapToItem(selecao, x0, y0);
         moldura.x = t.x;
         moldura.y = t.y;
-        moldura.width = item.width;
-        moldura.height = item.height;
+        moldura.width = x1 - x0;
+        moldura.height = y1 - y0;
         moldura.visible = true;
     }
 
