@@ -1069,13 +1069,26 @@ Item {
                 width: 230
                 height: 96
                 radius: 6
-                color: estilo.cartao
+                color: estilo.superficie   // mais clara que o cartão da página: não some no fundo
                 border.color: estilo.acento
+                border.width: 2
+                Rectangle {   // sombra: separa a caixa das páginas atrás
+                    z: -1
+                    x: 2
+                    y: 3
+                    width: parent.width
+                    height: parent.height
+                    radius: 6
+                    color: estilo.sombra
+                    opacity: 0.5
+                }
                 Column {
                     anchors.fill: parent
                     anchors.margins: 8
                     spacing: 6
                     Text {
+                        width: parent.width
+                        elide: Text.ElideMiddle   // nome de página comprido não sai da caixa
                         text: Idioma.tr("Nova variável em %1").arg(mapa.paginaForm)
                         color: estilo.texto
                         font.bold: true
