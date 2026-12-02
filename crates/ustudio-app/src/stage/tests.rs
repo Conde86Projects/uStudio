@@ -13534,7 +13534,7 @@ fn modelo_objeto_mostra_o_tipo_e_troca_por_valor_com_desfazer() {
 
 /// Mapa: a MouseArea ganha a alça como o botão, e a Action do cabeçalho, escrita no formato do painel
 /// (Ações), ganha alça e seta. Ligar troca o destino no array (um passo do Desfazer, byte a byte); o que foi
-/// escrito à mão é recusado; tirar a seta da Action é recusado; Diálogo e variável não valem para Action.
+/// escrito à mão é recusado; o × da seta da Action a faz voltar; Diálogo e variável não valem para Action.
 #[test]
 fn mapa_liga_mousearea_e_action_do_cabecalho() {
     let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
@@ -13562,8 +13562,10 @@ fn mapa_liga_mousearea_e_action_do_cabecalho() {
     super::desfazer_em(&mut estado).expect("desfaz");
     assert_eq!(std::fs::read_to_string(&arq).expect("relê"), feito, "byte a byte");
     // Recusas.
-    let desliga = super::desligar_pagina_em(&mut estado, &primeira, "triggered", "Sobre.qml").expect_err("sem tirar a seta da ação");
-    assert!(desliga.contains("sempre navega"), "{desliga}");
+    super::desligar_pagina_em(&mut estado, &primeira, "triggered", "Sobre.qml").expect("o × da ação a faz voltar");
+    assert!(std::fs::read_to_string(&arq).expect("lê ×").contains("text: i18n.tr(\"Sobre\"); onTriggered: { pageStack.pop() }"));
+    super::desfazer_em(&mut estado).expect("desfaz ×");
+    assert_eq!(std::fs::read_to_string(&arq).expect("relê ×"), feito, "byte a byte");
     let overlay = super::novo_overlay_ligado_em(&mut estado, &primeira, "triggered", "Dialog").expect_err("sem diálogo");
     assert!(overlay.contains("só navega para páginas"), "{overlay}");
     // MouseArea: liga como o botão (cria o onClicked).
@@ -13627,3 +13629,89 @@ fn acoes_de_mesmo_texto_ganham_chaves_proprias_e_so_icone_fica_no_codigo() {
     assert_eq!(std::fs::read_to_string(&arq).expect("intacto"), so_icone);
 }
 
+/// C2: `voltar` (`pop`) e `trocar:` (`pop` + `push`, o Lomiri não tem `replace`) em botão e em Action do
+/// cabeçalho. Só o formato do uStudio é reescrito; o escrito à mão é recusado sem tocar no arquivo; o × da
+/// seta de uma Action a faz voltar; cada passo desfaz byte a byte.
+#[test]
+fn mapa_voltar_e_trocar_pagina_em_botao_e_action() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("rotas-pop-troca");
+    let pagina = |id: &str| format!("import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {{\n    id: {id}\n}}\n");
+    std::fs::write(origem.join("pages/Sobre.qml"), pagina("sobre")).expect("Sobre");
+    std::fs::write(origem.join("pages/Outra.qml"), pagina("outra")).expect("Outra");
+    let feito = "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {\n    id: loginPage\n    header: PageHeader {\n        id: topo\n        trailingActionBar.actions: [Action { iconName: \"info\"; text: i18n.tr(\"Sobre\"); onTriggered: { pageStack.push(Qt.resolvedUrl(\"Sobre.qml\")) } }]\n    }\n    Button {\n        id: entrar\n        onClicked: {\n            console.log(\"antes\")\n            pageStack.push(Qt.resolvedUrl(\"Sobre.qml\"))\n        }\n    }\n    Button {\n        id: volta\n        onClicked: pageStack.pop()\n    }\n    Button {\n        id: vazio\n    }\n    Button {\n        id: manual\n        onClicked: {\n            if (ok) {\n                pageStack.pop()\n            }\n        }\n    }\n    Button {\n        id: solto\n        onClicked: { if (ok) pageStack.pop(); outra() }\n    }\n}\n";
+    let arq = origem.join("pages/LoginPage.qml");
+    std::fs::write(&arq, feito).expect("página");
+    let mut estado = estado_local(origem.clone());
+    let le = || std::fs::read_to_string(&arq).expect("lê");
+    let entrar = chave_de(&estado, "entrar");
+    let n = |c: &str| c.rsplit('#').next().unwrap_or("").to_string();
+    // Troca (botão com outro código no handler).
+    super::ligar_pagina_em(&mut estado, &entrar, "clicked", "trocar:Outra").expect("troca");
+    let t = le();
+    assert!(t.contains("pageStack.pop(); pageStack.push(Qt.resolvedUrl(\"Outra.qml\"))"), "{t}");
+    assert!(t.contains("console.log(\"antes\")") && t.matches("Sobre.qml").count() == 1, "o resto fica, o push antigo sai: {t}");
+    let mapa = super::mapa_em(&estado).expect("mapa");
+    assert!(mapa.contains(&format!("seta|LoginPage.qml|Outra.qml|entrar · onClicked|{entrar}|trocar")), "{mapa}");
+    assert!(mapa.contains("|Sobre.qml|Sobre · onTriggered|") && mapa.ends_with("|push"), "o push segue push: {mapa}");
+    ustudio_core::qml_source::parse(&arq, &t).expect("parse limpo");
+    // Tirar a seta da troca remove as duas instruções.
+    super::desligar_pagina_em(&mut estado, &entrar, "clicked", "Outra.qml").expect("desliga a troca");
+    assert!(!le().contains("Outra.qml") && !le().contains("pop(); pageStack.push"), "{}", le());
+    super::desfazer_em(&mut estado).expect("desfaz o desligar");
+    super::desfazer_em(&mut estado).expect("desfaz a troca");
+    assert_eq!(le(), feito, "byte a byte");
+    // Voltar no botão que empilhava: o push sai, o pop entra.
+    super::ligar_pagina_em(&mut estado, &entrar, "clicked", "voltar").expect("volta");
+    let t = le();
+    assert!(t.contains("console.log(\"antes\")") && !t.contains("Sobre.qml\"))\n        }\n    }\n    Button {\n        id: volta"), "{t}");
+    let mapa = super::mapa_em(&estado).expect("mapa 2");
+    assert!(mapa.contains(&format!("volta|LoginPage.qml|entrar · onClicked|{entrar}")), "{mapa}");
+    super::desfazer_em(&mut estado).expect("desfaz");
+    assert_eq!(le(), feito);
+    // Botão sem handler ganha o pop; a linha `volta|` aparece; tirar o pop some com ela.
+    let vazio = chave_de(&estado, "vazio");
+    super::ligar_pagina_em(&mut estado, &vazio, "clicked", "voltar").expect("cria o pop");
+    assert!(le().contains("pageStack.pop()"), "{}", le());
+    super::desligar_pagina_em(&mut estado, &vazio, "clicked", "voltar").expect("tira o pop");
+    let mapa = super::mapa_em(&estado).expect("mapa 3");
+    assert!(!mapa.contains(&format!("volta|LoginPage.qml|vazio · onClicked|{vazio}")), "{mapa}");
+    super::desfazer_em(&mut estado).expect("desfaz tirar");
+    super::desfazer_em(&mut estado).expect("desfaz criar");
+    assert_eq!(le(), feito);
+    // O botão que já volta mostra a linha `volta|` e tirar o pop de quem não volta é recusado.
+    let volta = chave_de(&estado, "volta");
+    assert!(super::mapa_em(&estado).expect("mapa 4").contains(&format!("volta|LoginPage.qml|volta · onClicked|{volta}")));
+    let erro = super::desligar_pagina_em(&mut estado, &entrar, "clicked", "voltar").expect_err("entrar não volta");
+    assert!(erro.contains("não volta"), "{erro}");
+    // Escrito à mão (pop dentro de if, ou na mesma linha de outra coisa): recusa e não mexe.
+    for id in ["manual", "solto"] {
+        let chave = chave_de(&estado, id);
+        for destino in ["voltar", "trocar:Outra", "Outra"] {
+            let erro = super::ligar_pagina_em(&mut estado, &chave, "clicked", destino).expect_err("à mão");
+            assert!(erro.contains("escrita à mão"), "{id} {destino}: {erro}");
+        }
+        assert_eq!(le(), feito, "{id} intacto");
+    }
+    // Action do cabeçalho: troca, × (vira voltar), e o × de quem já volta é recusado.
+    let acao = format!("us:LoginPage.qml#{}@trailing.0", n(&chave_de(&estado, "topo")));
+    super::ligar_pagina_em(&mut estado, &acao, "clicked", "trocar:Outra").expect("troca a ação");
+    let t = le();
+    assert!(t.contains("onTriggered: { pageStack.pop(); pageStack.push(Qt.resolvedUrl(\"Outra.qml\")) }"), "{t}");
+    let mapa = super::mapa_em(&estado).expect("mapa 5");
+    assert!(mapa.contains(&format!("acao|LoginPage.qml|{acao}|info|Sobre|trocar:Outra.qml")), "{mapa}");
+    assert!(mapa.contains(&format!("seta|LoginPage.qml|Outra.qml|Sobre · onTriggered|{acao}|trocar")), "{mapa}");
+    super::desligar_pagina_em(&mut estado, &acao, "triggered", "Outra.qml").expect("× da ação");
+    assert!(le().contains("onTriggered: { pageStack.pop() }"), "{}", le());
+    let mapa = super::mapa_em(&estado).expect("mapa 6");
+    assert!(mapa.contains(&format!("volta|LoginPage.qml|Sobre · onTriggered|{acao}")) && !mapa.contains("Outra.qml|Sobre"), "{mapa}");
+    let erro = super::desligar_pagina_em(&mut estado, &acao, "triggered", "voltar").expect_err("a ação sempre navega");
+    assert!(erro.contains("sempre navega"), "{erro}");
+    super::desfazer_em(&mut estado).expect("desfaz ×");
+    super::desfazer_em(&mut estado).expect("desfaz troca da ação");
+    assert_eq!(le(), feito, "byte a byte");
+    // Ação voltar → liga a uma página pelo mesmo gesto.
+    super::ligar_pagina_em(&mut estado, &acao, "clicked", "voltar").expect("ação vira voltar");
+    super::ligar_pagina_em(&mut estado, &acao, "clicked", "Outra").expect("e volta a empilhar");
+    assert!(le().contains("onTriggered: { pageStack.push(Qt.resolvedUrl(\"Outra.qml\")) }"), "{}", le());
+}

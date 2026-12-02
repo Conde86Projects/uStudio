@@ -1805,13 +1805,18 @@ Column {
         onParou: if (painel.salvarAuto) gravarLado()
     }
 
-    // Destinos de uma ação: Voltar e as páginas do projeto.
+    // Destinos de uma ação: Voltar, as páginas do projeto (empilha) e as mesmas com ⇄ (trocam a atual).
     function destinos(paginas) {
         var saida = [{ valor: "voltar", nome: "← Voltar", amostra: "" }];
         var lista = (paginas || "").split("\n");
         for (var i = 0; i < lista.length; i++) {
             if (lista[i] === "") continue;
             saida.push({ valor: lista[i], nome: lista[i].replace(".qml", ""), amostra: "" });
+        }
+        // Trocar a página atual (pop e push): o mesmo destino, em outro modo.
+        for (var j = 0; j < lista.length; j++) {
+            if (lista[j] === "") continue;
+            saida.push({ valor: "trocar:" + lista[j], nome: "⇄ " + lista[j].replace(".qml", ""), amostra: "" });
         }
         return saida;
     }

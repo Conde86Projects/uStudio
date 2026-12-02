@@ -48,7 +48,7 @@ int main(int argc, char **argv) {
     }
     QQuickItem *raiz = view.rootObject();
     // 1: parse separa nós, seta válida e alerta (quebrada fica fora).
-    relatar("contar", chamar(raiz, "contar").toString(), "2|1|1");
+    relatar("contar", chamar(raiz, "contar").toString(), "2|2|1");
     // 2: golden antes — fila padrão, A na origem.
     relatar("antes", chamar(raiz, "posAntes").toString(), "10,10");
     // 2b: a peça clicável da miniatura ganha a alça (a posição assenta depois do layout).
@@ -65,6 +65,13 @@ int main(int argc, char **argv) {
     relatar("sem-arrasto", chamar(raiz, "soltarSemMover").toString(), "0|");
     // 2f: o × da seta tira o push do código.
     relatar("tirar", chamar(raiz, "tirarSeta").toString(), "desligar|us:A.qml#1|clicked|B.qml");
+    // C2: a troca (⇄) é seta com modo próprio; o que só volta vira chip; o menu da seta e o do vazio mudam o modo.
+    relatar("pop-e-troca", chamar(raiz, "popETroca").toString(), "push,trocar|true|true|false");
+    relatar("menu-da-seta", chamar(raiz, "menuDaSeta").toString(), "nav:push,nav:voltar,remover");
+    relatar("modo-trocar", chamar(raiz, "trocarModoTroca").toString(), "ligar|us:A.qml#1|clicked|trocar:B.qml");
+    relatar("modo-voltar", chamar(raiz, "trocarModoVoltar").toString(), "ligar|us:A.qml#1|clicked|voltar");
+    relatar("voltar-aqui", chamar(raiz, "voltarAqui").toString(), "ligar|us:A.qml#2|clicked|voltar|");
+    relatar("tirar-volta", chamar(raiz, "tirarVolta").toString(), "desligar|us:A.qml#6|clicked|voltar");
     // Diálogos e folhas da página aparecem como chips tracejados no nó.
     relatar("overlay-no-mapa", chamar(raiz, "temOverlay").toString(), "true|true|false");
     // 2f2: soltar no vazio também cria Diálogo e Folha inferior ligados ao botão.
@@ -89,7 +96,7 @@ int main(int argc, char **argv) {
     relatar("zoom", chamar(raiz, "zoomTeste").toString(), "1.25|1.25|2|0.25|1");
     relatar("criar-variavel", chamar(raiz, "criarVariavelPeloForm").toString(), "criar|A.qml|ativo|real|0");
     // 3: golden depois — arrasto move e a seta sobrevive.
-    relatar("depois", chamar(raiz, "moverDepois").toString(), "120,80|1");
+    relatar("depois", chamar(raiz, "moverDepois").toString(), "120,80|2");
     // 4: miniatura fiel monta; sem URL cai na caixa.
     relatar("miniaturas", chamar(raiz, "miniaturas").toString(), "true|true");
     // 5: clique na miniatura abre a página e volta ao canvas.

@@ -467,10 +467,10 @@ pub(super) fn acoes_de(texto: &str) -> Option<String> {
     for bloco in t.split("Action {").skip(1) {
         let icone = texto_apos(bloco, "iconName:")?;
         let titulo = texto_apos(bloco, "text:")?;
-        let destino = if bloco.contains("pageStack.pop()") {
-            "voltar".to_string()
-        } else {
-            texto_apos(bloco, "Qt.resolvedUrl(")?
+        let destino = match (bloco.contains("pageStack.pop()"), texto_apos(bloco, "Qt.resolvedUrl(")) {
+            (true, Some(pagina)) => format!("trocar:{pagina}"),
+            (true, None) => "voltar".to_string(),
+            (false, pagina) => pagina?,
         };
         saida.push(format!("{icone}|{titulo}|{destino}"));
     }

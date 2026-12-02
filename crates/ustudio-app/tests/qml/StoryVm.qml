@@ -13,7 +13,7 @@ Item {
         id: ponteFalsa
         signal paginaChanged
         function storyboard() {
-            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nalerta|destino-quebrado|B.qml → Fantasma.qml\novl|A.qml|dialog1|Dialog|ir · onClicked\novl|A.qml|bottomedge1|BottomEdge|\nvar|A.qml|logado|bool|false\nvar|A.qml|n|int|0\nvar|B.qml|outra|string|\nacao|A.qml|us:A.qml#9@trailing.0|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.1|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.2|back|Sair|voltar\nacao|A.qml|us:A.qml#9@leading.0|star|Original|B.qml";
+            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nseta|A.qml|B.qml|troca · onClicked|us:A.qml#5|trocar\nvolta|A.qml|voltaBtn · onClicked|us:A.qml#6\nvolta|A.qml|Sair · onTriggered|us:A.qml#9@trailing.2\nalerta|destino-quebrado|B.qml → Fantasma.qml\novl|A.qml|dialog1|Dialog|ir · onClicked\novl|A.qml|bottomedge1|BottomEdge|\nvar|A.qml|logado|bool|false\nvar|A.qml|n|int|0\nvar|B.qml|outra|string|\nacao|A.qml|us:A.qml#9@trailing.0|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.1|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.2|back|Sair|voltar\nacao|A.qml|us:A.qml#9@leading.0|star|Original|B.qml";
         }
         function miniatura(n) {
             return n === "A.qml" ? Qt.resolvedUrl("MiniFiel.qml") : "";
@@ -95,6 +95,40 @@ Item {
     function ligarAcao() {
         ponteFalsa.chamadas = [];
         roteiro.ligar("us:A.qml#9@trailing.0", "B.qml");
+        return ponteFalsa.chamadas.join(",");
+    }
+    // Pop e troca: a seta de troca é a terceira (⇄ no rótulo); a que só volta vira chip, não seta; o menu da seta
+    // oferece os outros modos; soltar no vazio oferece "Voltar"; o × do chip tira o pop.
+    function popETroca() {
+        var troca = roteiro.setas[roteiro.setas.length - 1];
+        var rotulos = [];
+        for (var i = 0; i < roteiro.setas.length; i++) rotulos.push(roteiro.setas[i].modo);
+        return rotulos.join(",") + "|" + (achar(roteiro, "volta:us:A.qml#6") !== null) + "|" + (achar(roteiro, "volta:us:A.qml#9@trailing.2") !== null)
+               + "|" + (achar(roteiro, "volta:us:B.qml#6") !== null);
+    }
+    function menuDaSeta() {
+        roteiro.menuSeta({ x: 10, y: 10 }, roteiro.setas[roteiro.setas.length - 1]);
+        var textos = [];
+        for (var i = 0; i < roteiro.menuAcoes().length; i++) textos.push(roteiro.menuAcoes()[i].acao);
+        return textos.join(",");
+    }
+    function trocarModo(modo) {
+        ponteFalsa.chamadas = [];
+        roteiro.mudarModo(roteiro.setas[0], modo);
+        return ponteFalsa.chamadas.join(",");
+    }
+    function trocarModoTroca() { return trocarModo("trocar"); }
+    function trocarModoVoltar() { return trocarModo("voltar"); }
+    function voltarAqui() {
+        ponteFalsa.chamadas = [];
+        roteiro.iniciarArrasto("us:A.qml#2", { x: 20, y: 60 });
+        roteiro.soltarArrasto({ x: 500, y: 400 });
+        roteiro.voltarAqui();
+        return ponteFalsa.chamadas.join(",") + "|" + roteiro.chaveNova;
+    }
+    function tirarVolta() {
+        ponteFalsa.chamadas = [];
+        roteiro.tirarVolta({ chave: "us:A.qml#6" });
         return ponteFalsa.chamadas.join(",");
     }
     function temAlca() { return achar(roteiro, "alca:us:A.qml#2") !== null; }

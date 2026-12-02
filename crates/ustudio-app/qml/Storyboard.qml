@@ -241,6 +241,60 @@ Item {
         abrirMenu([{ texto: texto, acao: "remover" }], p);
     }
 
+    // Botão direito na seta: trocar o jeito de navegar (empilhar, trocar a atual, voltar) ou tirar.
+    function menuSeta(p, seta) {
+        var itens = [];
+        if (seta.modo !== "push") itens.push({ texto: Idioma.tr("Empilhar a página (push)"), acao: "nav:push" });
+        if (seta.modo !== "trocar") itens.push({ texto: Idioma.tr("Trocar a página atual (pop e push)"), acao: "nav:trocar" });
+        itens.push({ texto: Idioma.tr("Só voltar (pop)"), acao: "nav:voltar" });
+        itens.push({ texto: seta.chave.indexOf("@") >= 0 ? Idioma.tr("Fazer a ação voltar") : Idioma.tr("Tirar a navegação para %1").arg(seta.para), acao: "remover" });
+        menuVar.botoes = [];
+        menuVar.aoRemover = function () { mapa.desligar(seta); };
+        menuVar.seta = seta;
+        abrirMenu(itens, p);
+    }
+
+    // Os itens do menu aberto (só para o teste).
+    function menuAcoes() { return menuVar.acoes; }
+
+    // Muda o modo da seta: push, trocar (`trocar:X.qml`) ou voltar (pop).
+    function mudarModo(seta, modo) {
+        var destino = modo === "voltar" ? "voltar" : modo === "trocar" ? "trocar:" + seta.para : seta.para;
+        var r = ponte.ligar_pagina(seta.chave, "clicked", destino);
+        if (r.indexOf("ok|") !== 0) {
+            avisar(Idioma.msg(r));
+            return;
+        }
+        avisar(modo === "voltar" ? Idioma.tr("Escrevi no código: voltar (pageStack.pop).")
+             : modo === "trocar" ? Idioma.tr("Escrevi no código: trocar a página atual por %1 (pageStack.pop e push).").arg(seta.para)
+                                 : Idioma.tr("Escrevi no código: navegar para %1 (pageStack.push).").arg(seta.para));
+        if (visible) recarregar();
+    }
+
+    // Soltou no vazio e escolheu "Voltar": o botão passa a só voltar (pageStack.pop).
+    function voltarAqui() {
+        var chave = chaveNova;
+        chaveNova = "";
+        var r = ponte.ligar_pagina(chave, "clicked", "voltar");
+        if (r.indexOf("ok|") !== 0) {
+            avisar(Idioma.msg(r));
+            return;
+        }
+        avisar(Idioma.tr("Escrevi no código: voltar (pageStack.pop)."));
+        if (visible) recarregar();
+    }
+
+    // Tira o "voltar" (pop) do botão.
+    function tirarVolta(volta) {
+        var r = ponte.desligar_pagina(volta.chave, "clicked", "voltar");
+        if (r.indexOf("ok|") !== 0) {
+            avisar(Idioma.msg(r));
+            return;
+        }
+        avisar(Idioma.tr("Tirei o voltar (pageStack.pop) do código."));
+        if (visible) recarregar();
+    }
+
     // As ações que cabem naquela peça e naquele tipo de variável.
     function acoesDa(tipoPeca, tipoVar) {
         var checavel = tipoPeca === "Switch" || tipoPeca === "CheckBox";
@@ -275,6 +329,7 @@ Item {
     function aplicarAcao(acao) {
         menuVar.visible = false;
         if (acao === "remover") { if (menuVar.aoRemover) menuVar.aoRemover(); return; }
+        if (acao.indexOf("nav:") === 0) { mudarModo(menuVar.seta, acao.slice(4)); return; }
         if (acao.indexOf("btn:") === 0) {
             var b = menuVar.botoes[parseInt(acao.slice(4))];
             var c = menuVar.chip;
@@ -384,7 +439,8 @@ Item {
             avisar(Idioma.msg(r));
             return;
         }
-        avisar(Idioma.tr("Tirei a navegação para %1 do código.").arg(seta.para));
+        avisar(seta.chave.indexOf("@") >= 0 ? Idioma.tr("A ação agora volta (pageStack.pop).")
+                                           : Idioma.tr("Tirei a navegação para %1 do código.").arg(seta.para));
         if (visible) recarregar();
     }
 
@@ -483,6 +539,7 @@ Item {
         var vs = {};
         var ovs = {};
         var acs = {};
+        var vts = {};
         var linhas = bruto.split("\n");
         for (var i = 0; i < linhas.length; i++) {
             if (linhas[i] === "") continue;
@@ -494,9 +551,9 @@ Item {
                 } catch (e) {
                     mini = "";
                 }
-                ns.push({ nome: p[1], inicial: p[2] === "1", itens: p[3], voltar: p[4] === "1", mini: mini, vars: [], ovls: [], acoes: [] });
+                ns.push({ nome: p[1], inicial: p[2] === "1", itens: p[3], voltar: p[4] === "1", mini: mini, vars: [], ovls: [], acoes: [], voltas: [] });
             } else if (p[0] === "seta") {
-                ss.push({ de: p[1], para: p[2], texto: p[3], chave: p[4] });
+                ss.push({ de: p[1], para: p[2], texto: p[3], chave: p[4], modo: p[5] === "trocar" ? "trocar" : "push" });
             } else if (p[0] === "alerta") {
                 als.push({ tipo: p[1], texto: p[2] });
             } else if (p[0] === "ovl") {
@@ -507,6 +564,9 @@ Item {
                     for (var o = 0; o < ovs[p[1]].length; o++)
                         if (ovs[p[1]][o].id === p[2]) ovs[p[1]][o].botoes.push({ chave: p[3], tipo: p[4] });
                 }
+            } else if (p[0] === "volta") {
+                if (!(p[1] in vts)) vts[p[1]] = [];
+                vts[p[1]].push({ texto: p[2], chave: p[3] });
             } else if (p[0] === "acao") {
                 if (!(p[1] in acs)) acs[p[1]] = [];
                 acs[p[1]].push({ chave: p[2], icone: p[3], texto: p[4], destino: p[5] });
@@ -519,6 +579,7 @@ Item {
             ns[v].vars = ns[v].nome in vs ? vs[ns[v].nome] : [];
             ns[v].ovls = ns[v].nome in ovs ? ovs[ns[v].nome] : [];
             ns[v].acoes = ns[v].nome in acs ? acs[ns[v].nome] : [];
+            ns[v].voltas = ns[v].nome in vts ? vts[ns[v].nome] : [];
         }
         // Só desenha seta entre caixas existentes (quebrada fica no alerta).
         var idx = {};
@@ -690,16 +751,21 @@ Item {
                         var y2 = para.y;
                         if (setas[i].de === setas[i].para) {
                             // Laço próprio: arco embaixo do nó.
+                            ctx.setLineDash(setas[i].modo === "trocar" ? [4, 3] : []);
                             ctx.beginPath();
                             ctx.arc(x1, y1 + 12, 12, 0.3, Math.PI - 0.3);
                             ctx.stroke();
+                            ctx.setLineDash([]);
                             ponta(ctx, x1 - 11, y1 + 8, -Math.PI / 2);
                             continue;
                         }
+                        // Troca a página atual (pop + push): tracejada; empilhar (push): contínua.
+                        ctx.setLineDash(setas[i].modo === "trocar" ? [8, 5] : []);
                         ctx.beginPath();
                         ctx.moveTo(x1, y1);
                         ctx.lineTo(x2, y2);
                         ctx.stroke();
+                        ctx.setLineDash([]);
                         ponta(ctx, x2, y2, Math.atan2(y2 - y1, x2 - x1));
                     }
                 }
@@ -917,6 +983,51 @@ Item {
                                 }
                             }
                         }
+                        // Quem só volta (pageStack.pop): não tem página de destino, então não é seta; vira
+                        // um chip "↩" (em cinza, sem a cor das navegações) com o × que tira o voltar.
+                        Repeater {
+                            model: modelData.voltas
+                            delegate: Rectangle {
+                                objectName: "volta:" + modelData.chave
+                                width: Math.min(rotuloVolta.implicitWidth + 34, 190)
+                                height: 20
+                                radius: 10
+                                color: "transparent"
+                                border.color: estilo.textoSecundario
+                                Text {
+                                    id: rotuloVolta
+                                    x: 8
+                                    width: parent.width - 30
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    elide: Text.ElideRight
+                                    text: "↩ " + modelData.texto.split(" · ")[0]
+                                    color: estilo.textoSecundario
+                                    font.pixelSize: estilo.tamanhoMiudo
+                                }
+                                // Seleciona o botão (ou o cabeçalho) no canvas.
+                                MouseArea {
+                                    anchors.fill: parent
+                                    anchors.rightMargin: 20
+                                    onClicked: {
+                                        if (janela) janela.modo = "canvas";
+                                        camada.selecionar(modelData.chave.split("@")[0]);
+                                    }
+                                }
+                                Text {
+                                    objectName: "tirarVolta:" + modelData.chave
+                                    x: parent.width - 16
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "×"
+                                    color: estilo.textoSecundario
+                                    font.pixelSize: estilo.tamanhoMiudo + 3
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -4
+                                        onClicked: mapa.tirarVolta(modelData)
+                                    }
+                                }
+                            }
+                        }
                         // Diálogos e folhas da página: tracejado, com quem os abre.
                         Repeater {
                             model: modelData.ovls
@@ -1010,13 +1121,20 @@ Item {
                     property var de: noPorNome(modelData.de)
                     property var para: noPorNome(modelData.para)
                     readonly property bool laco: modelData.de === modelData.para
+                    // Setas repetidas entre as mesmas páginas: cada rótulo desce um degrau (senão ficam um sobre o outro).
+                    readonly property int degrau: {
+                        var n = 0;
+                        for (var k = 0; k < index; k++)
+                            if (mapa.setas[k].de === modelData.de && mapa.setas[k].para === modelData.para) n++;
+                        return n;
+                    }
                     visible: de !== null && para !== null
                     x: (de.x + para.x) / 2 + largNo / 2 - 80
                     // Laço próprio (botão que navega para a própria página): rótulo logo abaixo do arco.
-                    y: laco ? de.y + altNo() + 28 : (de.y + para.y + altNo()) / 2 - 12
+                    y: (laco ? de.y + altNo() + 28 : (de.y + para.y + altNo()) / 2 - 12) + degrau * 28
                     width: 160
                     height: 24
-                    text: modelData.texto
+                    text: (modelData.modo === "trocar" ? "⇄ " : "") + modelData.texto
                     opacity: 0.85
                     onClicked: {
                         print("MAPA: seleciona " + modelData.chave);
@@ -1028,7 +1146,7 @@ Item {
                         acceptedButtons: Qt.RightButton
                         onClicked: {
                             var p = mapToItem(conteudo, mouse.x, mouse.y);
-                            mapa.menuRemover(p, Idioma.tr("Tirar a navegação para %1").arg(modelData.para), function () { mapa.desligar(modelData); });
+                            mapa.menuSeta(p, modelData);
                         }
                     }
                     // Tira a navegação do código.
@@ -1084,7 +1202,7 @@ Item {
                 x: px
                 y: py
                 width: 190
-                height: 155
+                height: 186
                 radius: 6
                 color: estilo.cartao
                 border.color: estilo.acento
@@ -1156,6 +1274,21 @@ Item {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             x: 10
+                            text: Idioma.tr("Voltar aqui (pop)")
+                            color: estilo.texto
+                        }
+                        MouseArea {
+                            objectName: "voltarAqui"
+                            anchors.fill: parent
+                            onClicked: mapa.voltarAqui()
+                        }
+                    }
+                    Item {
+                        width: parent.width
+                        height: 31
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: 10
                             text: Idioma.tr("Cancelar")
                             color: estilo.textoSecundario
                         }
@@ -1178,6 +1311,7 @@ Item {
                 property var botoes: []
                 property var chip: null
                 property var aoRemover: null
+                property var seta: null
                 property real px: 0
                 property real py: 0
                 visible: false

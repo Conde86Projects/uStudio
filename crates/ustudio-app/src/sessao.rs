@@ -97,6 +97,11 @@ impl SessaoEdicao {
         self.editar_com(arquivo, None, montar)
     }
 
+    /// O próximo passo não se junta ao anterior (gesto do Mapa: um passo do Desfazer por gesto).
+    pub fn cortar_mescla(&mut self) {
+        self.ultima_mescla = None;
+    }
+
     /// Troca o texto inteiro (editor de código, troca de tema).
     ///
     /// # Erros

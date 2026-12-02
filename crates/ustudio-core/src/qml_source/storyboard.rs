@@ -35,6 +35,21 @@ pub struct Seta {
     pub objeto: usize,
     /// Sinal (`onClicked`).
     pub sinal: String,
+    /// Troca a página atual (`pop` e `push` juntos) em vez de empilhar.
+    pub troca: bool,
+}
+
+/// Um handler que só volta (`pageStack.pop()`), sem abrir página.
+#[derive(Debug, PartialEq)]
+pub struct Volta {
+    /// Página de origem.
+    pub de: String,
+    /// Rótulo (`id` do objeto ou tipo + sinal).
+    pub rotulo: String,
+    /// Índice do objeto no documento de origem (vira a chave `us:…#n`).
+    pub objeto: usize,
+    /// Sinal (`onClicked`).
+    pub sinal: String,
 }
 
 /// Um problema no mapa.
@@ -51,6 +66,7 @@ pub struct Alerta {
 pub struct Mapa {
     pub nos: Vec<No>,
     pub setas: Vec<Seta>,
+    pub voltas: Vec<Volta>,
     pub alertas: Vec<Alerta>,
 }
 
@@ -139,6 +155,7 @@ pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str, da_entrada: &[St
     let lista: Vec<(String, std::path::PathBuf)> = paginas.iter().map(|(n, d)| (n.clone(), d.path.clone())).collect();
     let mut nos = Vec::new();
     let mut setas = Vec::new();
+    let mut voltas = Vec::new();
     for (nome, doc) in paginas {
         let pasta = doc.path.parent().unwrap_or(std::path::Path::new(""));
         let mut tem_voltar = false;
@@ -147,18 +164,25 @@ pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str, da_entrada: &[St
                 if volta_no_codigo(&handler.code) {
                     tem_voltar = true;
                 }
-                for alvo in destinos_brutos(&handler.code) {
+                let rotulo = match &objeto.id {
+                    Some(id) => format!("{id} · {}", handler.signal),
+                    None => format!("{} · {}", objeto.type_name, handler.signal),
+                };
+                let alvos = destinos_brutos(&handler.code);
+                let troca = sem_comentarios(&handler.code).split_whitespace().collect::<String>().contains("pageStack.pop();pageStack.push(");
+                if alvos.is_empty() && volta_no_codigo(&handler.code) {
+                    voltas.push(Volta { de: nome.clone(), rotulo: rotulo.clone(), objeto: n, sinal: handler.signal.clone() });
+                }
+                for alvo in alvos {
                     let para = pagina_de(&alvo, pasta, &lista);
-                    let rotulo = match &objeto.id {
-                        Some(id) => format!("{id} · {}", handler.signal),
-                        None => format!("{} · {}", objeto.type_name, handler.signal),
-                    };
+                    let rotulo = rotulo.clone();
                     setas.push(Seta {
                         de: nome.clone(),
                         para,
                         rotulo,
                         objeto: n,
                         sinal: handler.signal.clone(),
+                        troca,
                     });
                 }
             }
@@ -225,6 +249,7 @@ pub fn montar(paginas: &[(String, QmlDocument)], inicial: &str, da_entrada: &[St
     Mapa {
         nos,
         setas,
+        voltas,
         alertas,
     }
 }

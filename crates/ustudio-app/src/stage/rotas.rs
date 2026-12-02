@@ -22,12 +22,41 @@ fn destino_do_push(linha: &str) -> Option<String> {
     (!nome.contains('"') && nome.ends_with(".qml")).then(|| nome.to_string())
 }
 
-/// O que fazer com os `push` do handler.
+/// Uma linha de navegação no formato que o uStudio escreve.
+#[derive(Debug, PartialEq)]
+enum Nav {
+    /// `pageStack.push(Qt.resolvedUrl("X.qml"))`.
+    Push(String),
+    /// `pageStack.pop()`.
+    Pop,
+    /// `pageStack.pop(); pageStack.push(Qt.resolvedUrl("X.qml"))` (o Lomiri não tem `replace`).
+    Trocar(String),
+}
+
+/// A navegação de uma linha, só no formato do uStudio (`None` = não é, ou foi escrita à mão).
+fn navegacao_da_linha(linha: &str) -> Option<Nav> {
+    let limpa = linha.trim().trim_end_matches(';').trim();
+    if limpa == "pageStack.pop()" {
+        return Some(Nav::Pop);
+    }
+    if let Some(resto) = limpa.strip_prefix("pageStack.pop();") {
+        return destino_do_push(resto).map(Nav::Trocar);
+    }
+    destino_do_push(limpa).map(Nav::Push)
+}
+
+/// O que fazer com a navegação do handler.
 enum Quer<'a> {
-    /// O botão passa a ir só para esta página.
+    /// O botão passa a ir só para esta página (`push`).
     Ligar(&'a str),
-    /// Tira o `push` para esta página.
+    /// O botão passa a trocar a página atual por esta (`pop` e `push`).
+    Trocar(&'a str),
+    /// O botão passa a só voltar (`pop`).
+    Voltar,
+    /// Tira o `push` (ou a troca) para esta página.
     Desligar(&'a str),
+    /// Tira o `pop`.
+    DesligarVolta,
 }
 
 /// Código novo do handler (`None` = o handler some), sem gravar nada.
@@ -47,15 +76,18 @@ fn reescrever(texto_doc: &str, codigo: &str, membro: &str, quer: &Quer) -> Resul
     let mut profundidade: i32 = 0;
     let mut tirou = false;
     for linha in linhas.iter().filter(|l| !l.trim().is_empty()) {
-        let destino = destino_do_push(linha);
-        if linha.contains("pageStack.push") && (profundidade > 0 || destino.is_none()) {
+        let nav = navegacao_da_linha(linha);
+        if (linha.contains("pageStack.push") || linha.contains("pageStack.pop")) && (profundidade > 0 || nav.is_none()) {
             return Err(A_MAO.to_string());
         }
         if profundidade == 0 {
-            if let Some(d) = destino {
-                let tira = match quer {
-                    Quer::Ligar(_) => true,
-                    Quer::Desligar(alvo) => d.rsplit('/').next() == alvo.rsplit('/').next(),
+            if let Some(n) = nav {
+                let mesmo = |d: &str, alvo: &str| d.rsplit('/').next() == alvo.rsplit('/').next();
+                let tira = match (quer, &n) {
+                    (Quer::Ligar(_) | Quer::Trocar(_) | Quer::Voltar, _) => true,
+                    (Quer::Desligar(alvo), Nav::Push(d) | Nav::Trocar(d)) => mesmo(d, alvo),
+                    (Quer::DesligarVolta, Nav::Pop) => true,
+                    _ => false,
                 };
                 if tira {
                     tirou = true;
@@ -66,9 +98,11 @@ fn reescrever(texto_doc: &str, codigo: &str, membro: &str, quer: &Quer) -> Resul
         profundidade += linha.matches('{').count() as i32 - linha.matches('}').count() as i32;
         mantidas.push((*linha).to_string());
     }
-    if let Quer::Desligar(alvo) = quer {
-        if !tirou {
-            return Err(format!("este botão não navega para {alvo}"));
+    if !tirou {
+        match quer {
+            Quer::Desligar(alvo) => return Err(format!("este botão não navega para {alvo}")),
+            Quer::DesligarVolta => return Err("este botão não volta".to_string()),
+            _ => {}
         }
     }
     let unidade = if membro.contains('\t') { "\t" } else { "    " };
@@ -79,7 +113,9 @@ fn reescrever(texto_doc: &str, codigo: &str, membro: &str, quer: &Quer) -> Resul
         .unwrap_or_else(|| format!("{membro}{unidade}"));
     let push = match quer {
         Quer::Ligar(destino) => Some(format!("pageStack.push(Qt.resolvedUrl(\"{destino}\"))")),
-        Quer::Desligar(_) => None,
+        Quer::Trocar(destino) => Some(format!("pageStack.pop(); pageStack.push(Qt.resolvedUrl(\"{destino}\"))")),
+        Quer::Voltar => Some("pageStack.pop()".to_string()),
+        Quer::Desligar(_) | Quer::DesligarVolta => None,
     };
     if mantidas.is_empty() {
         return Ok(push.map(|p| {
@@ -143,7 +179,11 @@ fn ligar_acao(estado: &mut EstadoCanvas, chave: &str, destino: &str) -> Result<(
     let mut partes: Vec<&str> = linha.split('|').collect();
     partes[2] = destino;
     *linha = partes.join("|");
-    definir_em(estado, objeto, &format!("{barra}ActionBar.actions"), &acoes.join("\n"))
+    // O painel junta pausas da mesma propriedade num passo só; o gesto do Mapa é sempre um passo.
+    estado.sessao.cortar_mescla();
+    let feito = definir_em(estado, objeto, &format!("{barra}ActionBar.actions"), &acoes.join("\n"));
+    estado.sessao.cortar_mescla();
+    feito
 }
 
 /// Reescreve a navegação do botão. `Ligar` num botão sem handler cria o
@@ -161,7 +201,10 @@ fn editar_navegacao(
     let Some(handler) = doc.objeto(obj).handlers.iter().find(|h| h.signal == nome_handler) else {
         return match quer {
             Quer::Ligar(destino) => navegar_em(estado, chave, sinal, destino),
+            Quer::Trocar(destino) => navegar_em(estado, chave, sinal, &format!("trocar:{destino}")),
+            Quer::Voltar => navegar_em(estado, chave, sinal, "voltar"),
             Quer::Desligar(destino) => Err(format!("este botão não navega para {destino}")),
+            Quer::DesligarVolta => Err("este botão não volta".to_string()),
         };
     };
     let membro = recuo_do_membro(&doc.text, handler.span.start);
@@ -181,8 +224,9 @@ fn pagina_existente(estado: &EstadoCanvas, pagina: &str) -> Result<String, Strin
     Ok(nome)
 }
 
-/// Liga o botão à página: o `push` antigo sai e o novo entra (o resto do
-/// handler fica). Devolve a chave e o rótulo.
+/// Liga o botão à página: a navegação antiga sai e a nova entra (o resto do handler fica). `pagina` é
+/// `X.qml` (empilha, `push`), `trocar:X.qml` (troca a atual: `pop` e `push`) ou `voltar` (`pop`).
+/// Devolve a chave e o rótulo.
 pub fn ligar_pagina_em(
     estado: &mut EstadoCanvas,
     chave: &str,
@@ -190,15 +234,22 @@ pub fn ligar_pagina_em(
     pagina: &str,
 ) -> Result<(String, String), String> {
     travado(estado)?;
+    if pagina == "voltar" {
+        if separar_acao(chave).is_some() {
+            return ligar_acao(estado, chave, "voltar");
+        }
+        return editar_navegacao(estado, chave, sinal, &Quer::Voltar);
+    }
+    let (troca, pagina) = pagina.strip_prefix("trocar:").map_or((false, pagina), |p| (true, p));
     let arquivo = pagina_existente(estado, pagina)?;
     // `Qt.resolvedUrl` é relativo à pasta do arquivo do botão (páginas em pastas diferentes, #16).
     let destino = arquivo_da_pagina(estado, &arquivo)?;
     let (alvo, _, _) = alvo_por_chave(estado, separar_acao(chave).map_or(chave, |(o, _, _)| o))?;
     let relativo = caminho_relativo(alvo.caminho.parent().unwrap_or(&estado.origem), &destino);
     if separar_acao(chave).is_some() {
-        return ligar_acao(estado, chave, &relativo);
+        return ligar_acao(estado, chave, &if troca { format!("trocar:{relativo}") } else { relativo });
     }
-    editar_navegacao(estado, chave, sinal, &Quer::Ligar(&relativo))
+    editar_navegacao(estado, chave, sinal, &if troca { Quer::Trocar(&relativo) } else { Quer::Ligar(&relativo) })
 }
 
 /// `para` relativo à pasta `de` (`"X.qml"`, `"../ui/X.qml"`), com `/`.
@@ -211,7 +262,8 @@ fn caminho_relativo(de: &std::path::Path, para: &std::path::Path) -> String {
     partes.join("/")
 }
 
-/// Tira do botão a navegação para a página.
+/// Tira do botão a navegação para a página (`voltar` tira o `pop`). Numa Action do cabeçalho, que sempre
+/// navega, a ação passa a voltar (`pop`); tirar o próprio voltar é recusado.
 pub fn desligar_pagina_em(
     estado: &mut EstadoCanvas,
     chave: &str,
@@ -219,8 +271,18 @@ pub fn desligar_pagina_em(
     pagina: &str,
 ) -> Result<(String, String), String> {
     travado(estado)?;
-    if separar_acao(chave).is_some() {
-        return Err("a ação do cabeçalho sempre navega: puxe a alça para outra página, ou mude no painel (Ações)".to_string());
+    if let Some((objeto, barra, indice)) = separar_acao(chave) {
+        let (_, doc, obj) = alvo_por_chave(estado, objeto)?;
+        let acoes = acoes_da_barra(&doc, obj, barra)?;
+        let destino = acoes.get(indice).and_then(|l| l.rsplit('|').next()).ok_or_else(|| format!("o cabeçalho não tem a ação {}", indice + 1))?;
+        let atual = destino.strip_prefix("trocar:").unwrap_or(destino);
+        if destino == "voltar" || atual.rsplit('/').next() != pagina.rsplit('/').next() {
+            return Err("a ação do cabeçalho sempre navega: puxe a alça para outra página, ou mude no painel (Ações)".to_string());
+        }
+        return ligar_acao(estado, chave, "voltar");
+    }
+    if pagina == "voltar" {
+        return editar_navegacao(estado, chave, sinal, &Quer::DesligarVolta);
     }
     // Só o arquivo (o Mapa chama a repetida de `timer/Main.qml`): o `push` casa pelo nome do arquivo.
     let arquivo = normalizar_existente(pagina)?;

@@ -2897,6 +2897,14 @@ fn codigo_navegar(destino: &str) -> Result<String, String> {
     if destino == "voltar" {
         return Ok("pageStack.pop()".to_string());
     }
+    // `trocar:X.qml`: tira a página atual e empilha a outra (o Lomiri não tem `replace`).
+    if let Some(pagina) = destino.strip_prefix("trocar:") {
+        let push = codigo_navegar(pagina)?;
+        if push == "pageStack.pop()" || pagina.starts_with("trocar:") {
+            return Err(format!("troca sem página: {destino}"));
+        }
+        return Ok(format!("pageStack.pop(); {push}"));
+    }
     // Com pasta relativa (`../alarm/Dois.qml`, páginas em pastas diferentes, #16).
     let (pasta, arquivo) = destino.rsplit_once('/').unwrap_or(("", destino));
     let pasta_ok = pasta.split('/').all(|s| {
@@ -3185,9 +3193,12 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
     }
     for seta in &mapa.setas {
         linhas.push(format!(
-            "seta|{}|{}|{}|us:{}#{}",
-            seta.de, seta.para, seta.rotulo, seta.de, seta.objeto
+            "seta|{}|{}|{}|us:{}#{}|{}",
+            seta.de, seta.para, seta.rotulo, seta.de, seta.objeto, if seta.troca { "trocar" } else { "push" }
         ));
+    }
+    for volta in &mapa.voltas {
+        linhas.push(format!("volta|{}|{}|us:{}#{}", volta.de, volta.rotulo, volta.de, volta.objeto));
     }
     for alerta in &mapa.alertas {
         linhas.push(format!("alerta|{}|{}", alerta.tipo, alerta.detalhe));
@@ -3204,13 +3215,15 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
                     let [icone, texto, destino] = partes[..] else { continue };
                     let chave = format!("us:{pagina}#{n}@{barra}.{i}");
                     linhas.push(format!("acao|{pagina}|{chave}|{icone}|{}|{destino}", texto.replace('|', "/")));
+                    let rotulo = format!("{texto} · {}", "onTriggered");
                     if destino == "voltar" {
+                        linhas.push(format!("volta|{pagina}|{rotulo}|{chave}"));
                         continue;
                     }
+                    let (modo, destino) = destino.strip_prefix("trocar:").map_or(("push", destino), |d| ("trocar", d));
                     let codigo = format!("pageStack.push(Qt.resolvedUrl(\"{destino}\"))");
                     for para in ustudio_core::qml_source::destinos_no_texto(&codigo, &pasta, &caminhos) {
-                        let rotulo = format!("{texto} · {}", "onTriggered");
-                        linhas.push(format!("seta|{pagina}|{para}|{rotulo}|{chave}"));
+                        linhas.push(format!("seta|{pagina}|{para}|{rotulo}|{chave}|{modo}"));
                     }
                 }
             }
