@@ -13,7 +13,7 @@ Item {
         id: ponteFalsa
         signal paginaChanged
         function storyboard() {
-            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nseta|A.qml|B.qml|troca · onClicked|us:A.qml#5|trocar\nvolta|A.qml|voltaBtn · onClicked|us:A.qml#6\nvolta|A.qml|Sair · onTriggered|us:A.qml#9@trailing.2\nalerta|destino-quebrado|B.qml → Fantasma.qml\novl|A.qml|dialog1|Dialog|ir · onClicked\novl|A.qml|bottomedge1|BottomEdge|\nvar|A.qml|logado|bool|false\nvar|A.qml|n|int|0\nvar|B.qml|outra|string|\nacao|A.qml|us:A.qml#9@trailing.0|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.1|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.2|back|Sair|voltar\nacao|A.qml|us:A.qml#9@leading.0|star|Original|B.qml";
+            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nseta|A.qml|B.qml|troca · onClicked|us:A.qml#5|trocar\nseta|A.qml|B.qml|entra · onClicked|us:A.qml#7|push|logado|se\nseta|A.qml|B.qml|entra · onClicked|us:A.qml#7|push|logado|senao\nseta|B.qml|A.qml|go · onClicked|us:B.qml#1|push||\nvolta|A.qml|sai · onClicked|us:A.qml#8|!logado|se\nvolta|A.qml|voltaBtn · onClicked|us:A.qml#6\nvolta|A.qml|Sair · onTriggered|us:A.qml#9@trailing.2\nalerta|destino-quebrado|B.qml → Fantasma.qml\novl|A.qml|dialog1|Dialog|ir · onClicked\novl|A.qml|bottomedge1|BottomEdge|\nvar|A.qml|logado|bool|false\nvar|A.qml|n|int|0\nvar|A.qml|termos|bool|false\nvar|B.qml|outra|string|\nacao|A.qml|us:A.qml#9@trailing.0|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.1|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.2|back|Sair|voltar\nacao|A.qml|us:A.qml#9@leading.0|star|Original|B.qml";
         }
         function miniatura(n) {
             return n === "A.qml" ? Qt.resolvedUrl("MiniFiel.qml") : "";
@@ -22,8 +22,11 @@ Item {
         property var chamadas: []
         function descrever(chave) {
             if (chave === "us:A.qml#9") return "topo · PageHeader · A.qml:5";
+            if (chave === "us:A.qml#7") return "entra · Button · A.qml:7";
+            if (chave === "us:A.qml#8") return "sai · Button · A.qml:8";
             return chave === "us:A.qml#2" ? "ir · Button · A.qml:3" : "x · Rectangle · A.qml:1";
         }
+        function condicao_da_navegacao(c, s, g, a) { chamadas = chamadas.concat(["condicao|" + c + "|" + s + "|" + g + "|" + a]); return "ok|" + c + "|r"; }
         function ligar_pagina(c, s, p) { chamadas = chamadas.concat(["ligar|" + c + "|" + s + "|" + p]); return "ok|" + c + "|r"; }
         function desligar_pagina(c, s, p) { chamadas = chamadas.concat(["desligar|" + c + "|" + s + "|" + p]); return "ok|" + c + "|r"; }
         function criar_variavel(p, n, t) { chamadas = chamadas.concat(["criar|" + p + "|" + n + "|" + t]); return "ok|" + n; }
@@ -107,7 +110,7 @@ Item {
                + "|" + (achar(roteiro, "volta:us:B.qml#6") !== null);
     }
     function menuDaSeta() {
-        roteiro.menuSeta({ x: 10, y: 10 }, roteiro.setas[roteiro.setas.length - 1]);
+        roteiro.menuSeta({ x: 10, y: 10 }, roteiro.setas[1]);
         var textos = [];
         for (var i = 0; i < roteiro.menuAcoes().length; i++) textos.push(roteiro.menuAcoes()[i].acao);
         return textos.join(",");
@@ -126,6 +129,55 @@ Item {
         roteiro.voltarAqui();
         return ponteFalsa.chamadas.join(",") + "|" + roteiro.chaveNova;
     }
+    // Painel da condição: rótulos "se logado", "senão", chip de voltar condicional; o clique na seta abre o painel.
+    function rotulosCondicionais() {
+        var se = achar(roteiro, "seta:us:A.qml#7:se:B.qml");
+        var senao = achar(roteiro, "seta:us:A.qml#7:senao:B.qml");
+        var chip = achar(roteiro, "volta:us:A.qml#8");
+        var textoDoChip = "";
+        for (var i = 0; i < chip.children.length; i++) if (chip.children[i].text !== undefined && chip.children[i].text !== "×") textoDoChip = chip.children[i].text;
+        return se.text + "|" + senao.text + "|" + textoDoChip;
+    }
+    function opcoesDoPainel() {
+        roteiro.abrirPainelSeta(roteiro.setas[2], { x: 100, y: 100 });
+        var e = roteiro.painelEstado;
+        var q = roteiro.opcoesQuando(e, roteiro.variaveisBool("A.qml"));
+        var marcadas = [];
+        var todas = q.concat(roteiro.opcoesValor(e), roteiro.opcoesDestino("se", e), roteiro.opcoesDestino("senao", e));
+        for (var i = 0; i < todas.length; i++) if (todas[i].marcado) marcadas.push(todas[i].id);
+        return e.cond + "," + e.se + "," + e.senao + "|" + marcadas.join(",") + "|" + (achar(roteiro, "painelSeta").visible)
+               + "|" + (achar(roteiro, "painelSemVariavel").visible);
+    }
+    function painelDaSetaSemVariavel() {
+        roteiro.abrirPainelSeta(roteiro.setas[roteiro.setas.length - 1], { x: 100, y: 100 });
+        return achar(roteiro, "painelSemVariavel").visible + "|" + achar(roteiro, "painelSemVariavel").text;
+    }
+    function gestosDoPainel() {
+        roteiro.abrirPainelSeta(roteiro.setas[2], { x: 100, y: 100 });
+        ponteFalsa.chamadas = [];
+        roteiro.escolherQuando("termos");
+        roteiro.escolherQuando("");
+        roteiro.escolherValor(true);
+        roteiro.escolherValor(false);
+        roteiro.escolherSe("voltar");
+        roteiro.escolherSenao("");
+        roteiro.escolherSenao("voltar");
+        roteiro.mudarModo(roteiro.setas[2], "trocar");
+        roteiro.mudarModo(roteiro.setas[3], "voltar");
+        roteiro.abrirPainelSeta(roteiro.setas[0], { x: 100, y: 100 });
+        roteiro.escolherQuando("logado");
+        return ponteFalsa.chamadas.join(",");
+    }
+    function fecharPainel() { roteiro.fecharPainelSeta(); return achar(roteiro, "painelSeta").visible; }
+    // Posição (na janela) de um item do mapa, para o clique de verdade.
+    function centroDe(nome) {
+        var item = achar(roteiro, nome);
+        if (item === null) return "";
+        var p = item.mapToItem(null, item.width / 2, item.height / 2);
+        return Math.round(p.x) + "," + Math.round(p.y);
+    }
+    function abrirPainelDaSeta() { roteiro.abrirPainelSeta(roteiro.setas[2], { x: 100, y: 100 }); ponteFalsa.chamadas = []; return achar(roteiro, "painelSeta").visible; }
+    function chamadasDoPainel() { return ponteFalsa.chamadas.join(","); }
     function tirarVolta() {
         ponteFalsa.chamadas = [];
         roteiro.tirarVolta({ chave: "us:A.qml#6" });

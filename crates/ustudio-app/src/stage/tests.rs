@@ -13850,9 +13850,19 @@ fn condicao_na_navegacao_escreve_o_formato_unico_e_desfaz() {
     // Ligar, trocar e voltar não passam por cima de uma condição.
     super::condicionar_em(&mut estado, &entra, "clicked", "logado", true).expect("de novo");
     super::por_senao_em(&mut estado, &entra, "clicked", "Erro").expect("senão");
+    // Mudar o destino do `se` pelo painel: a condição e o `else` ficam; um passo do Desfazer.
+    let com_senao = le();
+    super::destino_do_se_em(&mut estado, &entra, "clicked", "voltar").expect("se vai voltar");
+    assert!(le().contains("if (logado) pageStack.pop()\n            else pageStack.push(Qt.resolvedUrl(\"Erro.qml\"))"), "{}", le());
+    super::destino_do_se_em(&mut estado, &entra, "clicked", "trocar:Home").expect("se troca");
+    assert!(le().contains("if (logado) { pageStack.pop(); pageStack.push(Qt.resolvedUrl(\"Home.qml\")) }\n            else pageStack.push"), "{}", le());
+    for _ in 0..2 {
+        super::desfazer_em(&mut estado).expect("desfaz destino");
+    }
+    assert_eq!(le(), com_senao, "byte a byte");
     for destino in ["Erro", "trocar:Erro", "voltar"] {
         let e = super::ligar_pagina_em(&mut estado, &entra, "clicked", destino).expect_err("tem condição");
-        assert!(e.contains("tem condição (logado)"), "{destino}: {e}");
+        assert!(e.contains("tem condição (logado)") && e.contains("clique na seta para mudar o destino"), "{destino}: {e}");
     }
     // × da seta: o `se` com `else` é recusado; o `else` sai; sem `else` o `se` leva a navegação.
     let e = super::desligar_pagina_em(&mut estado, &entra, "clicked", "Home.qml").expect_err("tire o senão antes");

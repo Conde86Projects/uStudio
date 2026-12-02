@@ -58,7 +58,7 @@ Item {
     property int altMini: 310
     property int altPe: 22
     // Faixa dos chips de variável, embaixo de cada nó.
-    property int altVars: 46
+    property int altVars: 70
 
     function altNo() { return altTitulo + altMini + altPe + altVars; }
 
@@ -254,13 +254,131 @@ Item {
         abrirMenu(itens, p);
     }
 
+    // ---- Painel da condição (clique na seta): Quando, For, Se ir para, Senão ir para ----
+    property string painelChave: ""
+    property string painelSinal: "clicked"
+    readonly property var painelEstado: estadoDaNavegacao(painelChave, nos, setas)
+
+    // O que o código diz sobre a navegação daquela chave (botão ou Action): página, condição e os dois destinos
+    // (`X.qml`, `trocar:X.qml` ou `voltar`).
+    function estadoDaNavegacao(chave, nosAtuais, setasAtuais) {
+        var r = { achou: false, pagina: "", cond: "", se: "", senao: "" };
+        if (chave === "") return r;
+        for (var i = 0; i < setasAtuais.length; i++) {
+            var s = setasAtuais[i];
+            if (s.chave !== chave) continue;
+            r.achou = true;
+            r.pagina = s.de;
+            if (s.cond !== "") r.cond = s.cond;
+            var tok = (s.modo === "trocar" ? "trocar:" : "") + s.para;
+            if (s.ramo === "senao") r.senao = tok; else r.se = tok;
+        }
+        for (var n = 0; n < nosAtuais.length; n++) {
+            for (var v = 0; v < nosAtuais[n].voltas.length; v++) {
+                var volta = nosAtuais[n].voltas[v];
+                if (volta.chave !== chave) continue;
+                r.achou = true;
+                r.pagina = nosAtuais[n].nome;
+                if (volta.cond !== "") r.cond = volta.cond;
+                if (volta.ramo === "senao") r.senao = "voltar"; else r.se = "voltar";
+            }
+        }
+        return r;
+    }
+
+    // Variáveis Sim/Não (bool) da página.
+    function variaveisBool(pagina) {
+        var saida = [];
+        for (var i = 0; i < nos.length; i++) {
+            if (nos[i].nome !== pagina) continue;
+            for (var k = 0; k < nos[i].vars.length; k++)
+                if (nos[i].vars[k].tipo === "bool") saida.push(nos[i].vars[k].nome);
+        }
+        return saida;
+    }
+
+    function abrirPainelSeta(seta, p) {
+        menuVar.visible = false;
+        chaveNova = "";
+        painelChave = seta.chave;
+        painelSinal = sinalDe(seta);
+        painelSeta.px = Math.min(p.x, Math.max(0, conteudo.width - painelSeta.width));
+        painelSeta.py = p.y;
+    }
+
+    function fecharPainelSeta() { painelChave = ""; }
+
+    // Um gesto do painel (`se`, `inverter`, `variavel`, `destino`, `senao`, `tirar-senao`, `remover`).
+    function gestoDoPainel(gesto, arg) {
+        var r = ponte.condicao_da_navegacao(painelChave, painelSinal, gesto, arg);
+        if (r.indexOf("ok|") !== 0) {
+            avisar(Idioma.msg(r));
+            return;
+        }
+        avisar(Idioma.tr("Escrevi no código a condição da navegação."));
+        if (visible) recarregar();
+    }
+
+    function escolherQuando(variavel) {
+        var e = painelEstado;
+        if (variavel === "") { if (e.cond !== "") gestoDoPainel("remover", ""); return; }
+        gestoDoPainel(e.cond === "" ? "se" : "variavel", variavel);
+    }
+
+    function escolherValor(verdadeiro) {
+        if ((painelEstado.cond.charAt(0) !== "!") !== verdadeiro) gestoDoPainel("inverter", "");
+    }
+
+    // As opções (chips) de cada linha do painel; `secao` + `arg` dizem o que o clique faz (`aplicarChip`).
+    function opcoesQuando(e, vars) {
+        var r = [];
+        if (vars.length > 0) r.push({ id: "quando:sempre", secao: "quando", arg: "", rotulo: Idioma.tr("sempre"), marcado: e.cond === "" });
+        for (var i = 0; i < vars.length; i++)
+            r.push({ id: "quando:" + vars[i], secao: "quando", arg: vars[i], rotulo: vars[i], marcado: e.cond.replace("!", "") === vars[i] });
+        return r;
+    }
+
+    function opcoesValor(e) {
+        var verdadeiro = e.cond.charAt(0) !== "!";
+        return [{ id: "for:verdadeiro", secao: "for", arg: "1", rotulo: Idioma.tr("verdadeiro"), marcado: verdadeiro },
+                { id: "for:falso", secao: "for", arg: "0", rotulo: Idioma.tr("falso"), marcado: !verdadeiro }];
+    }
+
+    function opcoesDestino(secao, e) {
+        var atual = secao === "se" ? e.se : e.senao;
+        var r = [];
+        if (secao === "senao") r.push({ id: "senao:nada", secao: secao, arg: "", rotulo: Idioma.tr("nada"), marcado: atual === "" });
+        for (var i = 0; i < nos.length; i++) {
+            var nome = nos[i].nome;
+            r.push({ id: secao + ":" + nome, secao: secao, arg: nome, rotulo: nome.replace(".qml", ""), marcado: atual === nome || atual === "trocar:" + nome });
+        }
+        r.push({ id: secao + ":voltar", secao: secao, arg: "voltar", rotulo: Idioma.tr("↩ voltar"), marcado: atual === "voltar" });
+        return r;
+    }
+
+    function aplicarChip(o) {
+        if (o.secao === "quando") escolherQuando(o.arg);
+        else if (o.secao === "for") escolherValor(o.arg === "1");
+        else if (o.secao === "se") escolherSe(o.arg);
+        else escolherSenao(o.arg);
+    }
+
+    function escolherSe(destino) { gestoDoPainel("destino", destino); }
+
+    function escolherSenao(destino) {
+        if (destino === "") { if (painelEstado.senao !== "") gestoDoPainel("tirar-senao", ""); return; }
+        gestoDoPainel("senao", destino);
+    }
+
     // Os itens do menu aberto (só para o teste).
     function menuAcoes() { return menuVar.acoes; }
 
-    // Muda o modo da seta: push, trocar (`trocar:X.qml`) ou voltar (pop).
+    // Muda o modo da seta: push, trocar (`trocar:X.qml`) ou voltar (pop). Com condição, muda o destino do ramo.
     function mudarModo(seta, modo) {
         var destino = modo === "voltar" ? "voltar" : modo === "trocar" ? "trocar:" + seta.para : seta.para;
-        var r = ponte.ligar_pagina(seta.chave, "clicked", destino);
+        var r = seta.cond !== ""
+            ? ponte.condicao_da_navegacao(seta.chave, sinalDe(seta), seta.ramo === "senao" ? "senao" : "destino", destino)
+            : ponte.ligar_pagina(seta.chave, "clicked", destino);
         if (r.indexOf("ok|") !== 0) {
             avisar(Idioma.msg(r));
             return;
@@ -427,13 +545,58 @@ Item {
         if (visible) recarregar();
     }
 
-    // Tira a navegação da seta (o rótulo é `id · onSinal`).
-    function desligar(seta) {
+    // Onde fica o rótulo da seta `i` (entre as duas páginas; laço próprio logo abaixo do arco). Rótulos que cairiam
+    // um sobre o outro (mesmas páginas, ou páginas vizinhas) descem um degrau cada.
+    function posRotulo(i, de, para) {
+        function base(d, p, laco) {
+            return { x: (d.x + p.x) / 2 + largNo / 2 - 80, y: laco ? d.y + altNo() + 28 : (d.y + p.y + altNo()) / 2 - 12 };
+        }
+        var eu = base(de, para, setas[i].de === setas[i].para);
+        var degrau = 0;
+        for (var k = 0; k < i; k++) {
+            var d2 = noPorNome(setas[k].de), p2 = noPorNome(setas[k].para);
+            if (d2 === null || p2 === null) continue;
+            var outro = base(d2, p2, setas[k].de === setas[k].para);
+            if (Math.abs(outro.x - eu.x) < 190 && Math.abs(outro.y - eu.y) < 10) degrau++;
+        }
+        return { x: eu.x, y: eu.y + degrau * 28 };
+    }
+
+    // Desenvolvimento (`--painel-seta=id`): abre o painel da seta do botão com esse id.
+    function abrirPainelPorBotao(id) {
+        for (var i = 0; i < setas.length; i++) {
+            if (setas[i].texto.indexOf(id + " · ") !== 0) continue;
+            var de = noPorNome(setas[i].de), para = noPorNome(setas[i].para);
+            if (de === null || para === null) continue;
+            var pos = posRotulo(i, de, para);
+            abrirPainelSeta(setas[i], { x: pos.x + 80, y: pos.y + 30 });
+            return;
+        }
+    }
+
+    // O sinal do rótulo `id · onSinal`: a ponte pede `clicked`, não o handler `onClicked`.
+    function sinalDe(seta) {
         var partes = seta.texto.split(" · ");
         var nomeSinal = partes.length > 1 ? partes[partes.length - 1] : "onClicked";
-        // A ponte pede o sinal (`clicked`), não o handler (`onClicked`).
-        var sinal = nomeSinal.indexOf("on") === 0 && nomeSinal.length > 2
+        return nomeSinal.indexOf("on") === 0 && nomeSinal.length > 2
             ? nomeSinal.charAt(2).toLowerCase() + nomeSinal.slice(3) : nomeSinal;
+    }
+
+    // `logado` vira "se logado" e `!logado` "se não logado".
+    function textoCondicao(cond) {
+        return cond.charAt(0) === "!" ? Idioma.tr("se não %1").arg(cond.slice(1)) : Idioma.tr("se %1").arg(cond);
+    }
+
+    // Rótulo da seta: "se logado · entrar", "senão · entrar" ou o de sempre; ⇄ quando troca a página.
+    function rotuloDaSeta(seta) {
+        var nome = seta.texto.split(" · ")[0];
+        var pref = seta.ramo === "senao" ? Idioma.tr("senão") : (seta.cond !== "" ? textoCondicao(seta.cond) : "");
+        return (seta.modo === "trocar" ? "⇄ " : "") + (pref !== "" ? pref + " · " + nome : seta.texto);
+    }
+
+    // Tira a navegação da seta (o rótulo é `id · onSinal`).
+    function desligar(seta) {
+        var sinal = sinalDe(seta);
         var r = ponte.desligar_pagina(seta.chave, sinal, seta.para);
         if (r.indexOf("ok|") !== 0) {
             avisar(Idioma.msg(r));
@@ -553,7 +716,7 @@ Item {
                 }
                 ns.push({ nome: p[1], inicial: p[2] === "1", itens: p[3], voltar: p[4] === "1", mini: mini, vars: [], ovls: [], acoes: [], voltas: [] });
             } else if (p[0] === "seta") {
-                ss.push({ de: p[1], para: p[2], texto: p[3], chave: p[4], modo: p[5] === "trocar" ? "trocar" : "push" });
+                ss.push({ de: p[1], para: p[2], texto: p[3], chave: p[4], modo: p[5] === "trocar" ? "trocar" : "push", cond: p[6] || "", ramo: p[7] || "" });
             } else if (p[0] === "alerta") {
                 als.push({ tipo: p[1], texto: p[2] });
             } else if (p[0] === "ovl") {
@@ -566,7 +729,7 @@ Item {
                 }
             } else if (p[0] === "volta") {
                 if (!(p[1] in vts)) vts[p[1]] = [];
-                vts[p[1]].push({ texto: p[2], chave: p[3] });
+                vts[p[1]].push({ texto: p[2], chave: p[3], cond: p[4] || "", ramo: p[5] || "" });
             } else if (p[0] === "acao") {
                 if (!(p[1] in acs)) acs[p[1]] = [];
                 acs[p[1]].push({ chave: p[2], icone: p[3], texto: p[4], destino: p[5] });
@@ -728,6 +891,7 @@ Item {
                 onClicked: {
                     mapa.paginaForm = "";
                     seletorTipo.aberto = false;
+                    mapa.fecharPainelSeta();
                 }
             }
 
@@ -751,7 +915,8 @@ Item {
                         var y2 = para.y;
                         if (setas[i].de === setas[i].para) {
                             // Laço próprio: arco embaixo do nó.
-                            ctx.setLineDash(setas[i].modo === "trocar" ? [4, 3] : []);
+                            ctx.strokeStyle = setas[i].ramo === "senao" ? estilo.estadoAviso : estilo.acento;
+                            ctx.setLineDash(setas[i].ramo === "senao" ? [2, 4] : (setas[i].modo === "trocar" ? [4, 3] : []));
                             ctx.beginPath();
                             ctx.arc(x1, y1 + 12, 12, 0.3, Math.PI - 0.3);
                             ctx.stroke();
@@ -760,7 +925,11 @@ Item {
                             continue;
                         }
                         // Troca a página atual (pop + push): tracejada; empilhar (push): contínua.
-                        ctx.setLineDash(setas[i].modo === "trocar" ? [8, 5] : []);
+                        // "Senão": pontilhada e âmbar; trocar: tracejada; empilhar: contínua.
+                        var senao = setas[i].ramo === "senao";
+                        ctx.strokeStyle = senao ? estilo.estadoAviso : estilo.acento;
+                        ctx.fillStyle = ctx.strokeStyle;
+                        ctx.setLineDash(senao ? [2, 5] : (setas[i].modo === "trocar" ? [8, 5] : []));
                         ctx.beginPath();
                         ctx.moveTo(x1, y1);
                         ctx.lineTo(x2, y2);
@@ -989,7 +1158,7 @@ Item {
                             model: modelData.voltas
                             delegate: Rectangle {
                                 objectName: "volta:" + modelData.chave
-                                width: Math.min(rotuloVolta.implicitWidth + 34, 190)
+                                width: Math.min(rotuloVolta.implicitWidth + 34, 230)
                                 height: 20
                                 radius: 10
                                 color: "transparent"
@@ -1000,18 +1169,18 @@ Item {
                                     width: parent.width - 30
                                     anchors.verticalCenter: parent.verticalCenter
                                     elide: Text.ElideRight
-                                    text: "↩ " + modelData.texto.split(" · ")[0]
+                                    text: "↩ " + (modelData.ramo === "senao" ? Idioma.tr("senão") + " · "
+                                                  : modelData.cond !== "" ? mapa.textoCondicao(modelData.cond) + " · " : "")
+                                          + modelData.texto.split(" · ")[0]
                                     color: estilo.textoSecundario
                                     font.pixelSize: estilo.tamanhoMiudo
                                 }
-                                // Seleciona o botão (ou o cabeçalho) no canvas.
+                                // Abre o painel da condição (o mesmo das setas).
                                 MouseArea {
+                                    objectName: "voltaPainel:" + modelData.chave
                                     anchors.fill: parent
                                     anchors.rightMargin: 20
-                                    onClicked: {
-                                        if (janela) janela.modo = "canvas";
-                                        camada.selecionar(modelData.chave.split("@")[0]);
-                                    }
+                                    onClicked: mapa.abrirPainelSeta(modelData, mapToItem(conteudo, 0, height + 4))
                                 }
                                 Text {
                                     objectName: "tirarVolta:" + modelData.chave
@@ -1121,26 +1290,16 @@ Item {
                     property var de: noPorNome(modelData.de)
                     property var para: noPorNome(modelData.para)
                     readonly property bool laco: modelData.de === modelData.para
-                    // Setas repetidas entre as mesmas páginas: cada rótulo desce um degrau (senão ficam um sobre o outro).
-                    readonly property int degrau: {
-                        var n = 0;
-                        for (var k = 0; k < index; k++)
-                            if (mapa.setas[k].de === modelData.de && mapa.setas[k].para === modelData.para) n++;
-                        return n;
-                    }
                     visible: de !== null && para !== null
-                    x: (de.x + para.x) / 2 + largNo / 2 - 80
-                    // Laço próprio (botão que navega para a própria página): rótulo logo abaixo do arco.
-                    y: (laco ? de.y + altNo() + 28 : (de.y + para.y + altNo()) / 2 - 12) + degrau * 28
+                    x: de !== null && para !== null ? mapa.posRotulo(index, de, para).x : 0
+                    y: de !== null && para !== null ? mapa.posRotulo(index, de, para).y : 0
                     width: 160
                     height: 24
-                    text: (modelData.modo === "trocar" ? "⇄ " : "") + modelData.texto
+                    objectName: "seta:" + modelData.chave + ":" + modelData.ramo + ":" + modelData.para
+                    text: mapa.rotuloDaSeta(modelData)
                     opacity: 0.85
-                    onClicked: {
-                        print("MAPA: seleciona " + modelData.chave);
-                        if (janela) janela.modo = "canvas";
-                        camada.selecionar(modelData.chave.split("@")[0]);
-                    }
+                    // O clique abre o painel da condição (Quando, For, Se ir para, Senão ir para).
+                    onClicked: mapa.abrirPainelSeta(modelData, mapToItem(conteudo, width / 2, height + 4))
                     MouseArea {
                         anchors.fill: parent
                         acceptedButtons: Qt.RightButton
@@ -1188,6 +1347,129 @@ Item {
                     ctx.moveTo(mapa.arrasto.x0, mapa.arrasto.y0);
                     ctx.lineTo(mapa.arrasto.x, mapa.arrasto.y);
                     ctx.stroke();
+                }
+            }
+
+            // Painel da condição: abre ao clicar numa seta (ou no chip de voltar).
+            Component {
+                id: chipEscolha
+                Rectangle {
+                    objectName: "pq:" + modelData.id
+                    width: rotuloEscolha.implicitWidth + 16
+                    height: 22
+                    radius: 11
+                    color: modelData.marcado ? estilo.selecao : "transparent"
+                    border.color: modelData.marcado ? estilo.acento : estilo.linha
+                    Text {
+                        id: rotuloEscolha
+                        anchors.centerIn: parent
+                        text: modelData.rotulo
+                        color: estilo.texto
+                        font.pixelSize: estilo.tamanhoMiudo
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: mapa.aplicarChip(modelData)
+                    }
+                }
+            }
+            Rectangle {
+                id: painelSeta
+                z: 100
+                objectName: "painelSeta"
+                property real px: 0
+                property real py: 0
+                readonly property var e: mapa.painelEstado
+                readonly property var variaveis: mapa.variaveisBool(e.pagina)
+                visible: mapa.painelChave !== "" && e.achou
+                x: px
+                y: py
+                width: 330
+                height: colunaPainel.implicitHeight + 20
+                radius: 6
+                color: estilo.cartao
+                border.color: estilo.acento
+                // O painel não deixa o clique cair no fundo (que o fecharia).
+                MouseArea { anchors.fill: parent }
+                Column {
+                    id: colunaPainel
+                    x: 10
+                    y: 10
+                    width: parent.width - 20
+                    spacing: 5
+                    Text {
+                        objectName: "painelTitulo"
+                        width: parent.width
+                        elide: Text.ElideRight
+                        text: Idioma.tr("Condição da navegação") + (ponte && mapa.painelChave !== "" ? " · " + ponte.descrever(mapa.painelChave).split(" · ")[0] : "")
+                        color: estilo.textoForte
+                        font.bold: true
+                    }
+                    Text { text: Idioma.tr("Quando"); color: estilo.textoSecundario; font.pixelSize: estilo.tamanhoMiudo }
+                    Flow {
+                        width: parent.width
+                        spacing: 4
+                        Repeater { model: mapa.opcoesQuando(painelSeta.e, painelSeta.variaveis); delegate: chipEscolha }
+                    }
+                    Text {
+                        objectName: "painelSemVariavel"
+                        visible: painelSeta.variaveis.length === 0
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        text: Idioma.tr("Crie uma variável Sim/Não no + da página para usar uma condição.")
+                        color: estilo.estadoAviso
+                        font.pixelSize: estilo.tamanhoMiudo
+                    }
+                    Text { visible: painelSeta.e.cond !== ""; text: Idioma.tr("For"); color: estilo.textoSecundario; font.pixelSize: estilo.tamanhoMiudo }
+                    Flow {
+                        visible: painelSeta.e.cond !== ""
+                        width: parent.width
+                        spacing: 4
+                        Repeater { model: mapa.opcoesValor(painelSeta.e); delegate: chipEscolha }
+                    }
+                    Text { text: Idioma.tr("Ir para"); color: estilo.textoSecundario; font.pixelSize: estilo.tamanhoMiudo }
+                    Flow {
+                        width: parent.width
+                        spacing: 4
+                        Repeater { model: mapa.opcoesDestino("se", painelSeta.e); delegate: chipEscolha }
+                    }
+                    Text { visible: painelSeta.e.cond !== ""; text: Idioma.tr("Senão ir para"); color: estilo.textoSecundario; font.pixelSize: estilo.tamanhoMiudo }
+                    Flow {
+                        visible: painelSeta.e.cond !== ""
+                        width: parent.width
+                        spacing: 4
+                        Repeater { model: mapa.opcoesDestino("senao", painelSeta.e); delegate: chipEscolha }
+                    }
+                    Row {
+                        spacing: 14
+                        Text {
+                            objectName: "painelVerNoCanvas"
+                            text: Idioma.tr("Ver no canvas")
+                            color: estilo.elo
+                            font.pixelSize: estilo.tamanhoMiudo
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                onClicked: {
+                                    var chave = mapa.painelChave;
+                                    mapa.fecharPainelSeta();
+                                    if (janela) janela.modo = "canvas";
+                                    camada.selecionar(chave.split("@")[0]);
+                                }
+                            }
+                        }
+                        Text {
+                            objectName: "painelFechar"
+                            text: Idioma.tr("Fechar")
+                            color: estilo.textoSecundario
+                            font.pixelSize: estilo.tamanhoMiudo
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                onClicked: mapa.fecharPainelSeta()
+                            }
+                        }
+                    }
                 }
             }
 

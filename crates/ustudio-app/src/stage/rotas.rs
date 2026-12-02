@@ -19,7 +19,7 @@ fn a_mao(linha: usize, texto: &str) -> String {
 
 /// A navegação já tem `if`: ligar a outra página, trocar ou voltar apagariam a condição sem avisar.
 fn tem_condicao(c: &Condicao) -> String {
-    format!("a navegação deste botão tem condição ({}): remova a condição antes", c.texto())
+    format!("a navegação deste botão tem condição ({}): clique na seta para mudar o destino", c.texto())
 }
 
 /// Linha (de 1) do arquivo onde o código do handler começa.
@@ -235,6 +235,8 @@ enum Mudanca<'a> {
     PorSenao(Nav),
     /// Tira o `else`.
     TirarSenao,
+    /// Muda para onde vai o ramo `se` (a condição e o `else` ficam).
+    DestinoSe(Nav),
     /// Volta a "sempre": fica só a navegação do `if`.
     Remover,
     /// O × da seta de um ramo: `Some(arquivo)` tira o que vai para a página, `None` o que só volta.
@@ -263,6 +265,7 @@ fn mudar(mut n: NavCond, m: &Mudanca) -> Result<Option<NavCond>, String> {
             n.condicao.as_ref().ok_or_else(sem_condicao)?;
             n.senao = Some(nav.clone());
         }
+        Mudanca::DestinoSe(nav) => n.se = nav.clone(),
         Mudanca::TirarSenao => {
             n.condicao.as_ref().ok_or_else(sem_condicao)?;
             n.senao.take().ok_or("este botão não tem senão")?;
@@ -446,6 +449,13 @@ pub fn por_senao_em(estado: &mut EstadoCanvas, chave: &str, sinal: &str, destino
     travado(estado)?;
     let nav = nav_de_destino(estado, chave, destino)?;
     editar_condicao(estado, chave, sinal, &Mudanca::PorSenao(nav))
+}
+
+/// Muda para onde vai o ramo `se` (ou a navegação sem condição): `X.qml`, `trocar:X.qml` ou `voltar`.
+pub fn destino_do_se_em(estado: &mut EstadoCanvas, chave: &str, sinal: &str, destino: &str) -> Result<(String, String), String> {
+    travado(estado)?;
+    let nav = nav_de_destino(estado, chave, destino)?;
+    editar_condicao(estado, chave, sinal, &Mudanca::DestinoSe(nav))
 }
 
 /// Tira o `else`.
@@ -651,7 +661,7 @@ pub fn ligar_pagina(chave: &str, sinal: &str, pagina: &str) -> String {
 
 /// A condição da navegação pelo `PRONTO` (`"ok|chave|rotulo"` ou `"erro: …"`). `gesto`: `se` (`arg` é
 /// `logado` ou `!logado`), `inverter`, `variavel` (`arg` é o nome), `senao` (`arg` é o destino),
-/// `tirar-senao` ou `remover`.
+/// `destino` (`arg` é o destino do `se`), `tirar-senao` ou `remover`.
 pub fn condicao_da_navegacao(chave: &str, sinal: &str, gesto: &str, arg: &str) -> String {
     com_estado(|e| {
         let r = match gesto {
@@ -662,6 +672,7 @@ pub fn condicao_da_navegacao(chave: &str, sinal: &str, gesto: &str, arg: &str) -
             "inverter" => inverter_condicao_em(e, chave, sinal),
             "variavel" => trocar_variavel_da_condicao_em(e, chave, sinal, arg),
             "senao" => por_senao_em(e, chave, sinal, arg),
+            "destino" => destino_do_se_em(e, chave, sinal, arg),
             "tirar-senao" => tirar_senao_em(e, chave, sinal),
             "remover" => remover_condicao_em(e, chave, sinal),
             outro => Err(format!("gesto desconhecido: {outro}")),

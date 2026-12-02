@@ -27,6 +27,12 @@ static QVariant chamar(QObject *obj, const char *funcao) {
     return v;
 }
 
+static QVariant chamar(QObject *obj, const char *funcao, const QString &arg) {
+    QVariant v;
+    QMetaObject::invokeMethod(obj, funcao, Q_RETURN_ARG(QVariant, v), Q_ARG(QVariant, arg));
+    return v;
+}
+
 static void relatar(const char *nome, const QString &visto, const QString &esperado) {
     bool ok = visto == esperado;
     if (!ok) reprovado++;
@@ -48,7 +54,7 @@ int main(int argc, char **argv) {
     }
     QQuickItem *raiz = view.rootObject();
     // 1: parse separa nós, seta válida e alerta (quebrada fica fora).
-    relatar("contar", chamar(raiz, "contar").toString(), "2|2|1");
+    relatar("contar", chamar(raiz, "contar").toString(), "2|5|1");
     // 2: golden antes — fila padrão, A na origem.
     relatar("antes", chamar(raiz, "posAntes").toString(), "10,10");
     // 2b: a peça clicável da miniatura ganha a alça (a posição assenta depois do layout).
@@ -66,7 +72,7 @@ int main(int argc, char **argv) {
     // 2f: o × da seta tira o push do código.
     relatar("tirar", chamar(raiz, "tirarSeta").toString(), "desligar|us:A.qml#1|clicked|B.qml");
     // C2: a troca (⇄) é seta com modo próprio; o que só volta vira chip; o menu da seta e o do vazio mudam o modo.
-    relatar("pop-e-troca", chamar(raiz, "popETroca").toString(), "push,trocar|true|true|false");
+    relatar("pop-e-troca", chamar(raiz, "popETroca").toString(), "push,trocar,push,push,push|true|true|false");
     relatar("menu-da-seta", chamar(raiz, "menuDaSeta").toString(), "nav:push,nav:voltar,remover");
     relatar("modo-trocar", chamar(raiz, "trocarModoTroca").toString(), "ligar|us:A.qml#1|clicked|trocar:B.qml");
     relatar("modo-voltar", chamar(raiz, "trocarModoVoltar").toString(), "ligar|us:A.qml#1|clicked|voltar");
@@ -86,6 +92,23 @@ int main(int argc, char **argv) {
     relatar("chave-em-bool", chamar(raiz, "chaveNoChipBool").toString(), "true|1");
     relatar("chave-em-int", chamar(raiz, "chaveNoChipInt").toString(), "false|0|Interruptor");
     relatar("outra-pagina", chamar(raiz, "botaoNoChipDeOutraPagina").toString(), "false|0|A variável ");
+    // Condição na seta: rótulos, painel (variáveis bool, For, destinos), gestos e o clique de verdade num chip.
+    relatar("rotulos-condicionais", chamar(raiz, "rotulosCondicionais").toString(), "se logado · entra|senão · entra|↩ se não logado · sai");
+    relatar("painel-opcoes", chamar(raiz, "opcoesDoPainel").toString(), "logado,B.qml,B.qml|quando:logado,for:verdadeiro,se:B.qml,senao:B.qml|true|false");
+    relatar("painel-sem-variavel", chamar(raiz, "painelDaSetaSemVariavel").toString(), "true|Crie uma variável Sim/Não no + da página para usar uma condição.");
+    relatar("painel-gestos", chamar(raiz, "gestosDoPainel").toString(),
+            "condicao|us:A.qml#7|clicked|variavel|termos,condicao|us:A.qml#7|clicked|remover|,condicao|us:A.qml#7|clicked|inverter|,"
+            "condicao|us:A.qml#7|clicked|destino|voltar,condicao|us:A.qml#7|clicked|tirar-senao|,condicao|us:A.qml#7|clicked|senao|voltar,"
+            "condicao|us:A.qml#7|clicked|destino|trocar:B.qml,condicao|us:A.qml#7|clicked|senao|voltar,condicao|us:A.qml#1|clicked|se|logado");
+    chamar(raiz, "abrirPainelDaSeta");
+    for (const char *chip : {"pq:se:voltar", "pq:senao:nada"}) {
+        QString pos = chamar(raiz, "centroDe", QString(chip)).toString();
+        QTest::mouseClick(&view, Qt::LeftButton, {}, QPoint(pos.split(",")[0].toInt(), pos.split(",")[1].toInt()));
+        QTest::qWait(30);
+    }
+    relatar("painel-clique-no-chip", chamar(raiz, "chamadasDoPainel").toString(),
+            "condicao|us:A.qml#7|clicked|destino|voltar,condicao|us:A.qml#7|clicked|tirar-senao|");
+    relatar("painel-fecha", chamar(raiz, "fecharPainel").toString(), "false");
     // Fila quebra em linhas; clicar no vazio fecha a caixa "Nova variável" (antes do zoom, que rola o mapa).
     relatar("fila-em-linhas", chamar(raiz, "fila").toString(), "410,10|10,true");
     relatar("form-abre", chamar(raiz, "abrirFormTeste").toString(), "A.qml");
@@ -96,7 +119,7 @@ int main(int argc, char **argv) {
     relatar("zoom", chamar(raiz, "zoomTeste").toString(), "1.25|1.25|2|0.25|1");
     relatar("criar-variavel", chamar(raiz, "criarVariavelPeloForm").toString(), "criar|A.qml|ativo|real|0");
     // 3: golden depois — arrasto move e a seta sobrevive.
-    relatar("depois", chamar(raiz, "moverDepois").toString(), "120,80|2");
+    relatar("depois", chamar(raiz, "moverDepois").toString(), "120,80|5");
     // 4: miniatura fiel monta; sem URL cai na caixa.
     relatar("miniaturas", chamar(raiz, "miniaturas").toString(), "true|true");
     // 5: clique na miniatura abre a página e volta ao canvas.

@@ -389,6 +389,14 @@ Window {
         abrirTela(argumento("--tela"));
         if (captura !== "") capturar.start();
         if (argumento("--selecionar") !== "") selecionarDepois.start();
+        if (argumento("--painel-seta") !== "") painelSetaDepois.start();
+    }
+
+    // Desenvolvimento: `--painel-seta=id` abre, no Mapa, o painel da condição da seta do botão `id`.
+    Timer {
+        id: painelSetaDepois
+        interval: 1800
+        onTriggered: roteiro.abrirPainelPorBotao(argumento("--painel-seta"))
     }
 
     // Desenvolvimento: `--selecionar=id` seleciona o objeto ao abrir
