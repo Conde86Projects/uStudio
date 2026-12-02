@@ -405,22 +405,44 @@ Item {
         for (var i = 0; i < filhos.length; i++) coletarAlcas(filhos[i], relativoA, saida, acoes);
     }
 
-    // O botão que o cabeçalho desenha para a Action (casa pelo texto; o do menu "…" não aparece).
-    function botaoDaAcao(item, texto) {
-        if (item.action && item.action.text === texto && item.visible && item.width > 0 && item.height > 0) return item;
+    // Botões que o cabeçalho desenha (itens com `action`), na ordem em que aparecem.
+    function botoesDeAcao(item, saida) {
+        if (item.action && item.visible && item.width > 0 && item.height > 0) saida.push(item);
         var filhos = item.children;
-        for (var i = 0; i < filhos.length; i++) {
-            var r = botaoDaAcao(filhos[i], texto);
-            if (r) return r;
-        }
-        return null;
+        for (var i = 0; i < filhos.length; i++) botoesDeAcao(filhos[i], saida);
+        return saida;
+    }
+
+    // O botão da i-ésima Action de uma barra. Primeiro pela identidade (`barra.actions[i]` é a própria Action
+    // que o cabeçalho desenha, e vale com texto repetido); sem isso, pelo texto (a n-ésima repetida), depois
+    // pelo ícone, e por último pela ordem (a primeira Action fica na ponta direita da barra).
+    function botaoDaAcao(cabecalho, barra, i, acao, anteriores) {
+        var botoes = botoesDeAcao(barra && barra.children ? barra : cabecalho, []);
+        if (botoes.length === 0) botoes = botoesDeAcao(cabecalho, []);
+        var lista = barra ? barra.actions : null;
+        if (lista && lista[i] !== undefined)
+            for (var a = 0; a < botoes.length; a++) if (botoes[a].action === lista[i]) return botoes[a];
+        var porTexto = botoes.filter(function (b) { return b.action.text === acao.texto; });
+        var repetidas = anteriores.filter(function (x) { return x.texto === acao.texto; }).length;
+        if (porTexto.length > repetidas) return porTexto[repetidas];
+        var porIcone = botoes.filter(function (b) { return b.action.iconName === acao.icone; });
+        if (porIcone.length > 0) return porIcone[0];
+        // Pela ordem só quando a barra desenha todas as ações (senão a que foi para o menu "…" pegaria o botão de outra).
+        if (!(barra && barra.children && lista && botoes.length === lista.length)) return null;
+        botoes.sort(function (x, y) { return y.x - x.x; });
+        return botoes[i] || null;
     }
 
     // Uma alça por Action do cabeçalho (embaixo do botão dela); a chave é `us:Arq#N@barra.i`.
     function alcasDasAcoes(cabecalho, nome, relativoA, saida, acoes) {
+        var vistas = { leading: [], trailing: [] };
         for (var i = 0; i < acoes.length; i++) {
             if (acoes[i].chave.indexOf(nome + "@") !== 0) continue;
-            var botao = botaoDaAcao(cabecalho, acoes[i].texto);
+            var resto = acoes[i].chave.split("@")[1].split(".");
+            var barra = cabecalho[resto[0] + "ActionBar"];
+            var indice = parseInt(resto[1]);
+            var botao = botaoDaAcao(cabecalho, barra, indice, acoes[i], vistas[resto[0]]);
+            vistas[resto[0]].push(acoes[i]);
             if (!botao) continue;
             var p = botao.mapToItem(relativoA, botao.width / 2, botao.height);
             saida.push({ chave: acoes[i].chave, x: p.x, y: p.y, tipo: "Action" });

@@ -54,7 +54,7 @@ int main(int argc, char **argv) {
     // 2b: a peça clicável da miniatura ganha a alça (a posição assenta depois do layout).
     QTest::qWait(900);
     relatar("alca", chamar(raiz, "temAlca").toString(), "true");
-    relatar("alcas-de-acao", chamar(raiz, "alcasDeAcao").toString(), "true|false");
+    relatar("alcas-de-acao", chamar(raiz, "alcasDeAcao").toString(), "true|true|false|true");
     relatar("ligar-acao", chamar(raiz, "ligarAcao").toString(), "ligar|us:A.qml#9@trailing.0|clicked|B.qml");
     // 2c: soltar a alça sobre uma página liga os dois.
     relatar("ligar", chamar(raiz, "ligarPorSoltar").toString(), "ligar|us:A.qml#2|clicked|B.qml");

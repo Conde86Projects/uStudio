@@ -13,7 +13,7 @@ Item {
         id: ponteFalsa
         signal paginaChanged
         function storyboard() {
-            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nalerta|destino-quebrado|B.qml → Fantasma.qml\novl|A.qml|dialog1|Dialog|ir · onClicked\novl|A.qml|bottomedge1|BottomEdge|\nvar|A.qml|logado|bool|false\nvar|A.qml|n|int|0\nvar|B.qml|outra|string|\nacao|A.qml|us:A.qml#9@trailing.0|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.1|back|Sair|voltar";
+            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nalerta|destino-quebrado|B.qml → Fantasma.qml\novl|A.qml|dialog1|Dialog|ir · onClicked\novl|A.qml|bottomedge1|BottomEdge|\nvar|A.qml|logado|bool|false\nvar|A.qml|n|int|0\nvar|B.qml|outra|string|\nacao|A.qml|us:A.qml#9@trailing.0|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.1|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.2|back|Sair|voltar\nacao|A.qml|us:A.qml#9@leading.0|star|Original|B.qml";
         }
         function miniatura(n) {
             return n === "A.qml" ? Qt.resolvedUrl("MiniFiel.qml") : "";
@@ -84,7 +84,13 @@ Item {
     }
     // Action do cabeçalho: a "Sobre" tem botão e ganha alça; a "Sair" (sem botão) não; puxar liga pela chave da ação.
     function alcasDeAcao() {
-        return (achar(roteiro, "alca:us:A.qml#9@trailing.0") !== null) + "|" + (achar(roteiro, "alca:us:A.qml#9@trailing.1") !== null);
+        var r = [];
+        var chaves = ["trailing.0", "trailing.1", "trailing.2", "leading.0"];
+        for (var i = 0; i < chaves.length; i++) {
+            var item = achar(roteiro, "alca:us:A.qml#9@" + chaves[i]);
+            r.push(item !== null);
+        }
+        return r.join("|");
     }
     function ligarAcao() {
         ponteFalsa.chamadas = [];

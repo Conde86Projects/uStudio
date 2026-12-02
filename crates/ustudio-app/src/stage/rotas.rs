@@ -112,6 +112,11 @@ pub(super) fn separar_acao(chave: &str) -> Option<(&str, &str, usize)> {
     Some((objeto, barra, indice.parse().ok()?))
 }
 
+/// O texto sem espaço em branco: quebra de linha e recuo diferentes não fazem o array "escrito à mão".
+fn sem_espacos(t: &str) -> String {
+    t.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
 /// As ações de uma barra do PageHeader no formato `icone|texto|destino` (uma por linha), só quando o array
 /// é exatamente o que o painel (Ações) escreve: o que foi escrito à mão (outras propriedades, outro código)
 /// não volta igual do serializador, e então só se edita no código.
@@ -122,7 +127,7 @@ pub(super) fn acoes_da_barra(doc: &ustudio_core::qml_source::QmlDocument, obj: u
     let prop = o.props.iter().find(|p| p.name == nome).ok_or_else(|| format!("o cabeçalho não tem {nome}"))?;
     let lido = acoes_de(&prop.text).ok_or_else(|| A_MAO.to_string())?;
     let recuo = format!("{}{}", o.indent, passo_de(&o.indent));
-    let igual = serializar_acoes(&lido, &recuo, passo_de(&o.indent)).is_ok_and(|s| s.trim() == prop.text.trim());
+    let igual = serializar_acoes(&lido, &recuo, passo_de(&o.indent)).is_ok_and(|s| sem_espacos(&s) == sem_espacos(&prop.text));
     if !igual {
         return Err(A_MAO.to_string());
     }

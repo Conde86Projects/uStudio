@@ -13583,3 +13583,47 @@ fn mapa_liga_mousearea_e_action_do_cabecalho() {
     assert_eq!(std::fs::read_to_string(&arq).expect("intacto"), a_mao);
     assert!(!super::mapa_em(&estado).expect("mapa à mão").contains("acao|"), "à mão não ganha alça");
 }
+
+/// Action de mesmo texto no mesmo cabeçalho (e nas duas barras): cada uma tem a própria chave e ligar mexe só
+/// na escolhida. Array de uma Action quebrado em linhas ainda é o formato do painel (só o espaçamento muda).
+/// Action só com `iconName` (sem `text`/`onTriggered`) não está no formato: o array todo fica só no código.
+#[test]
+fn acoes_de_mesmo_texto_ganham_chaves_proprias_e_so_icone_fica_no_codigo() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("rotas-acao-igual");
+    let pagina = |id: &str| format!("import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {{\n    id: {id}\n}}\n");
+    std::fs::write(origem.join("pages/Sobre.qml"), pagina("sobre")).expect("Sobre");
+    std::fs::write(origem.join("pages/Outra.qml"), pagina("outra")).expect("Outra");
+    let acao = |destino: &str| format!("Action {{ iconName: \"info\"; text: i18n.tr(\"Igual\"); onTriggered: {{ pageStack.push(Qt.resolvedUrl(\"{destino}\")) }} }}");
+    let feito = format!(
+        "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {{\n    id: loginPage\n    header: PageHeader {{\n        id: topo\n        leadingActionBar.actions: [\n            {}\n        ]\n        trailingActionBar.actions: [\n            {},\n            {}\n        ]\n    }}\n}}\n",
+        acao("Sobre.qml"),
+        acao("Sobre.qml"),
+        acao("Sobre.qml")
+    );
+    let arq = origem.join("pages/LoginPage.qml");
+    std::fs::write(&arq, &feito).expect("página");
+    let mut estado = estado_local(origem.clone());
+    let n = estado.todos.iter().find(|i| i.id.as_deref() == Some("topo")).expect("topo").chave.rsplit('#').next().expect("n").to_string();
+    let mapa = super::mapa_em(&estado).expect("mapa");
+    for chave in ["leading.0", "trailing.0", "trailing.1"] {
+        assert!(mapa.contains(&format!("acao|LoginPage.qml|us:LoginPage.qml#{n}@{chave}|info|Igual|Sobre.qml")), "{chave}: {mapa}");
+    }
+    super::ligar_pagina_em(&mut estado, &format!("us:LoginPage.qml#{n}@trailing.1"), "clicked", "Outra").expect("liga a segunda");
+    let texto = std::fs::read_to_string(&arq).expect("lê");
+    assert_eq!(texto.matches("Outra.qml").count(), 1, "só a escolhida muda: {texto}");
+    assert_eq!(texto.matches("Sobre.qml").count(), 2, "{texto}");
+    assert!(texto.find("Outra.qml") > texto.find("trailingActionBar"), "e é a de trailing: {texto}");
+    super::desfazer_em(&mut estado).expect("desfaz");
+    assert_eq!(std::fs::read_to_string(&arq).expect("relê"), feito, "byte a byte");
+    // Só `iconName`: fora do formato.
+    let so_icone = feito.replace(&acao("Sobre.qml"), "Action { iconName: \"add\" }");
+    std::fs::write(&arq, &so_icone).expect("só ícone");
+    let mut estado = estado_local(origem.clone());
+    assert!(!super::mapa_em(&estado).expect("mapa 2").contains("acao|"), "sem alça nem seta");
+    let n = estado.todos.iter().find(|i| i.id.as_deref() == Some("topo")).expect("topo").chave.rsplit('#').next().expect("n").to_string();
+    let recusa = super::ligar_pagina_em(&mut estado, &format!("us:LoginPage.qml#{n}@leading.0"), "clicked", "Outra").expect_err("só ícone");
+    assert!(recusa.contains("escritas à mão"), "{recusa}");
+    assert_eq!(std::fs::read_to_string(&arq).expect("intacto"), so_icone);
+}
+
