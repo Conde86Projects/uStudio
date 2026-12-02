@@ -119,6 +119,7 @@ MouseArea {
 
     Rectangle {
         id: moldura
+        objectName: "moldura"
         visible: false
         color: "transparent"
         border.color: estilo.acento
@@ -341,6 +342,26 @@ MouseArea {
         escolhido = item;
         if (!item) {
             moldura.visible = false;
+            return;
+        }
+        // Repetidor: não tem tamanho nem filhos; a moldura cerca os itens que ele gerou.
+        if (tipoDe(item) === "Repeater") {
+            var l = Infinity, t0 = Infinity, r = -Infinity, b = -Infinity;
+            for (var i = 0; i < item.count; i++) {
+                var f = item.itemAt(i);
+                if (!f) continue;
+                var a0 = f.mapToItem(selecao, 0, 0);
+                var a1 = f.mapToItem(selecao, f.width, f.height);
+                l = Math.min(l, a0.x); t0 = Math.min(t0, a0.y);
+                r = Math.max(r, a1.x); b = Math.max(b, a1.y);
+            }
+            moldura.visible = l !== Infinity;
+            if (moldura.visible) {
+                moldura.x = l;
+                moldura.y = t0;
+                moldura.width = r - l;
+                moldura.height = b - t0;
+            }
             return;
         }
         // Componente: a moldura cerca também o que ele desenha para fora.

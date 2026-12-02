@@ -190,7 +190,7 @@ O tema do app fica no menu ☀/☾ da barra do canvas (T3.7).
 
 Para usar o componente numa página, arraste-o da Paleta › **Meus componentes** (T3.3).
 
-Na página, a instância do componente é uma peça só: as etiquetas mostram só o nome dela (não as peças de dentro) e clicar em qualquer parte de dentro seleciona a instância, inclusive o que ela desenha para fora do próprio retângulo (a moldura cerca esse conteúdo também, e o clique não cai mais no componente que está por baixo; peças com `z` maior ficam por cima; itens de uma lista rolados para fora dela não roubam o clique da peça de baixo) (as peças internas só se editam abrindo o componente, pelo nome na aba, por ↑ Pai até a raiz ou por duplo clique na instância).
+Na página, a instância do componente é uma peça só: as etiquetas mostram só o nome dela (não as peças de dentro) e clicar em qualquer parte de dentro seleciona a instância, inclusive o que ela desenha para fora do próprio retângulo (a moldura cerca esse conteúdo também, e o clique não cai mais no componente que está por baixo; peças com `z` maior ficam por cima; itens de uma lista rolados para fora dela não roubam o clique da peça de baixo; o Repetidor, que não tem tamanho, ganha a moldura em volta dos itens que gerou) (as peças internas só se editam abrindo o componente, pelo nome na aba, por ↑ Pai até a raiz ou por duplo clique na instância).
 
 ### T3.2 Árvore
 

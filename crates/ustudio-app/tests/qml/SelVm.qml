@@ -23,6 +23,7 @@ Item {
             if (c === "us:A.qml#4") return "cartao · Cartao · A.qml:30";
             if (c === "us:A.qml#7") return "solto · Cartao · A.qml:34";
             if (c === "us:A.qml#6") return "etiqueta · Label · A.qml:32";
+            if (c === "us:A.qml#10") return "rep · Repeater · A.qml:40";
             return "caixa · Rectangle · A.qml:12";
         }
         // Contador mutado (não reatribuído): lê-lo não vira dependência do
@@ -86,6 +87,21 @@ Item {
                 width: 60
                 height: 30
                 color: "gray"
+            }
+        }
+        // Repetidor de 3 itens: ele não tem tamanho, os itens ficam na Row.
+        Row {
+            x: 130
+            y: 275
+            spacing: 4
+            Repeater {
+                objectName: "us:A.qml#10"
+                model: 3
+                Rectangle {
+                    width: 18
+                    height: 18
+                    color: "gray"
+                }
             }
         }
         // Instância de componente de altura 0 que desenha para fora do retângulo.
@@ -159,6 +175,17 @@ Item {
         camada.chaveSel = "";
         camada.cliqueEm(40, 245);
         var r = camada.chaveSel;
+        camada.chaveSel = "";
+        return r;
+    }
+    // A moldura do Repetidor cerca os 3 itens: x 130..202 (3 × 18 + 2 × 4), y 275..293.
+    function molduraDoRepetidor() {
+        camada.selecionar("us:A.qml#10");
+        var m = null;
+        for (var i = 0; i < camada.children.length; i++) {
+            if (camada.children[i].objectName === "moldura") m = camada.children[i];
+        }
+        var r = m.visible + ":" + m.x + "," + m.y + " " + m.width + "x" + m.height;
         camada.chaveSel = "";
         return r;
     }

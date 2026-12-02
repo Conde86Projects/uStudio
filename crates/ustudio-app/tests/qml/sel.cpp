@@ -45,6 +45,7 @@ int main(int argc, char **argv) {
             "true||excluir us:A.qml#2|caixa · Rectangle excluído (Desfazer volta).");
     relatar("lista-rolada-nao-rouba-clique", chamar(raiz, "cliqueNaListaRolada"), "us:A.qml#4");
     relatar("clique-no-que-sobra-do-componente", chamar(raiz, "cliqueNoQueSobra"), "us:A.qml#7");
+    relatar("moldura-do-repetidor", chamar(raiz, "molduraDoRepetidor"), "true:130,275 62x18");
     // Botão direito no vazio não pede menu nem seleciona.
     raiz->setProperty("menu", "");
     QTest::mouseClick(&view, Qt::RightButton, {}, QPoint(380, 280));
