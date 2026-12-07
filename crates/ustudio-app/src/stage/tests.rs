@@ -14136,3 +14136,30 @@ fn app_vars_cria_usa_remove_e_desfaz_byte_a_byte() {
     estado.sessao.desfazer().expect("desfaz remoção");
     assert_eq!(ler(&app), com);
 }
+
+/// Condição com variável do app numa `Action` do cabeçalho: o `if (AppVars.x)` entra no
+/// `onTriggered`, o `import` do singleton vem no mesmo passo e o Desfazer devolve os bytes.
+#[test]
+fn condicao_do_app_na_action_poe_o_import_no_mesmo_passo() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let origem = copia_amostra("appvars-action");
+    std::fs::write(origem.join("pages/Outra.qml"), "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {\n}\n").expect("Outra");
+    let pagina = "import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {\n    id: loginPage\n    header: PageHeader {\n        id: topo\n        trailingActionBar.actions: [Action { iconName: \"info\"; text: i18n.tr(\"Sobre\"); onTriggered: { pageStack.push(Qt.resolvedUrl(\"Outra.qml\")) } }]\n    }\n}\n";
+    let arq = origem.join("pages/LoginPage.qml");
+    std::fs::write(&arq, pagina).expect("página");
+    std::fs::write(origem.join("AppVars.qml"), "pragma Singleton\nimport QtQuick 2.12\n\nQtObject {\n    property bool logado: false\n}\n").expect("app");
+    std::fs::write(origem.join("qmldir"), "singleton AppVars 1.0 AppVars.qml\n").expect("qmldir");
+    let mut estado = estado_local(origem);
+    let topo = chave_de(&estado, "topo");
+    let acao = format!("{topo}@trailing.0");
+    super::condicionar_em(&mut estado, &acao, "triggered", "AppVars.logado", true).expect("condição do app");
+    let t = std::fs::read_to_string(&arq).expect("lê");
+    assert!(t.contains("if (AppVars.logado)") && t.contains("import \"..\"\n"), "{t}");
+    assert_eq!(t.matches("import \"..\"").count(), 1);
+    ustudio_core::qml_source::parse(&arq, &t).expect("parse limpo");
+    let mapa = super::mapa_em(&estado).expect("mapa");
+    assert!(mapa.contains("|AppVars.logado|"), "{mapa}");
+    // O import e a condição são um passo só.
+    super::desfazer_em(&mut estado).expect("desfaz");
+    assert_eq!(std::fs::read_to_string(&arq).expect("lê"), pagina);
+}

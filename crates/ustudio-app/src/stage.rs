@@ -1398,22 +1398,32 @@ fn travado(estado: &EstadoCanvas) -> Result<(), String> {
     }
 }
 
+/// Uso de `AppVars.x` numa página sem o import do singleton: grava a edição **e** o import num
+/// passo só do Desfazer e devolve `true`. `false` = nada a fazer aqui (a edição segue o caminho normal).
+fn grava_com_import_do_app(estado: &mut EstadoCanvas, alvo: &Alvo, op: &ustudio_core::qml_source::EditOp) -> Result<bool, String> {
+    if !format!("{op:?}").contains("AppVars.") {
+        return Ok(false);
+    }
+    let texto = std::fs::read_to_string(&alvo.caminho).map_err(|e| format!("ler: {e}"))?;
+    let Some(import) = appvars::import_do_app(estado, &alvo.caminho, &texto) else { return Ok(false) };
+    let doc = parse(&alvo.caminho, &texto).map_err(|e| format!("parse: {e}"))?;
+    let mut novo = ustudio_core::qml_source::apply(&doc, op)
+        .and_then(|p| p.aplicar(&texto))
+        .map_err(|e| format!("editar: {e}"))?;
+    novo.insert_str(import.0, &import.2);
+    registrar(estado, &alvo.caminho, &novo)?;
+    Ok(true)
+}
+
 /// Edita pela sessão (trava, pilha por arquivo e hash ficam lá) e reestagia.
 fn aplicar_e_gravar(
     estado: &mut EstadoCanvas,
     alvo: &Alvo,
-    doc: &QmlDocument,
+    _doc: &QmlDocument,
     op: &ustudio_core::qml_source::EditOp,
 ) -> Result<(), String> {
-    // Uso de `AppVars.x` numa página sem o import do singleton: o import vai no mesmo passo.
-    if format!("{op:?}").contains("AppVars.") {
-        if let Some(import) = appvars::import_do_app(estado, &alvo.caminho, &doc.text) {
-            let mut novo = ustudio_core::qml_source::apply(doc, op)
-                .and_then(|p| p.aplicar(&doc.text))
-                .map_err(|e| format!("editar: {e}"))?;
-            novo.insert_str(import.0, &import.2);
-            return registrar(estado, &alvo.caminho, &novo);
-        }
+    if grava_com_import_do_app(estado, alvo, op)? {
+        return Ok(());
     }
     let op = op.clone();
     estado
@@ -1432,6 +1442,9 @@ fn aplicar_e_gravar_mesclando(
     op: &ustudio_core::qml_source::EditOp,
     mescla: &str,
 ) -> Result<(), String> {
+    if grava_com_import_do_app(estado, alvo, op)? {
+        return Ok(());
+    }
     let op = op.clone();
     estado
         .sessao
