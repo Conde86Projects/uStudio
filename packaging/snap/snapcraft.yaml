@@ -5,7 +5,7 @@
 name: ustudio
 title: uStudio
 base: core24
-version: '0.4.2'
+version: '0.5.1'
 summary: Studio for creating Ubuntu Touch apps
 description: |
   Visual designer that edits the real QML source, an emulator that runs
