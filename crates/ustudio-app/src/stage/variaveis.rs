@@ -8,7 +8,7 @@
 use super::*;
 
 /// Tipos de variável que o mapa oferece (os do QML que um botão mexe).
-const TIPOS: &[&str] = &["bool", "int", "real", "string"];
+pub(super) const TIPOS: &[&str] = &["bool", "int", "real", "string"];
 
 /// Palavras que não servem de nome de variável (do QML/JavaScript).
 const RESERVADAS: &[&str] = &[
@@ -40,7 +40,7 @@ fn inicial(tipo: &str) -> &'static str {
 
 /// Nome de variável válido: identificador que começa em minúscula ou `_`,
 /// só ASCII, e que não é palavra do QML.
-fn nome_de_variavel_valido(nome: &str) -> bool {
+pub(super) fn nome_de_variavel_valido(nome: &str) -> bool {
     let mut letras = nome.chars();
     let comeca = letras.next().is_some_and(|c| c.is_ascii_lowercase() || c == '_');
     comeca && nome.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !RESERVADAS.contains(&nome)
@@ -82,6 +82,9 @@ pub fn criar_variavel_em(
         || doc.objects.iter().any(|o| o.id.as_deref() == Some(nome));
     if em_uso {
         return Err(format!("{nome} já existe na página (ou é uma propriedade dela): escolha outro nome"));
+    }
+    if super::appvars::ler_app_vars(estado).iter().any(|(n, _, _)| n == nome) {
+        return Err(format!("{nome} já é variável do app: escolha outro nome"));
     }
     let alvo = Alvo { caminho, indice: 0, tipo: raiz.type_name.clone(), id: raiz.id.clone() };
     let op = EditOp::SetProperty {

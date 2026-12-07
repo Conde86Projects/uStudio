@@ -358,21 +358,23 @@ fn reescrever_condicao(texto_doc: &str, codigo: &str, membro: &str, primeira: us
     })
 }
 
-/// A condição só aceita variável `bool` declarada na página.
-fn exigir_variavel(doc: &ustudio_core::qml_source::QmlDocument, m: &Mudanca) -> Result<(), String> {
+/// A condição só aceita variável `bool` declarada na página (ou, com `AppVars.`, no app).
+fn exigir_variavel(estado: &EstadoCanvas, doc: &ustudio_core::qml_source::QmlDocument, m: &Mudanca) -> Result<(), String> {
     let (Mudanca::Condicionar(v, _) | Mudanca::TrocarVariavel(v)) = m else { return Ok(()) };
-    match doc.declaracoes.iter().find(|d| d.nome == *v) {
-        None => Err(format!("a página não tem a variável {v}")),
-        Some(d) if d.tipo != "bool" => Err(format!("{v} é {}: a condição só aceita bool", d.tipo)),
-        Some(_) => Ok(()),
-    }
+    // `AppVars.logado` é do app; sem prefixo, da página.
+    let app = v.strip_prefix("AppVars.").map(|n| appvars::ler_app_vars(estado).into_iter().find(|(nome, _, _)| nome == n).map(|(_, tipo, _)| tipo));
+    let tipo = match app {
+        Some(t) => t.ok_or_else(|| format!("o app não tem a variável {v}"))?,
+        None => doc.declaracoes.iter().find(|d| d.nome == *v).map(|d| d.tipo.clone()).ok_or_else(|| format!("a página não tem a variável {v}"))?,
+    };
+    if tipo == "bool" { Ok(()) } else { Err(format!("{v} é {tipo}: a condição só aceita bool")) }
 }
 
 /// Aplica o gesto à Action (a linha `icone|texto|destino`, ou com `|condicao|destino do senão`).
 fn editar_condicao_acao(estado: &mut EstadoCanvas, chave: &str, m: &Mudanca) -> Result<(String, String), String> {
     let (objeto, barra, indice) = separar_acao(chave).ok_or("chave de ação inválida")?;
     let (_, doc, obj) = alvo_por_chave(estado, objeto)?;
-    exigir_variavel(&doc, m)?;
+    exigir_variavel(estado, &doc, m)?;
     let mut acoes = acoes_da_barra(&doc, obj, barra)?;
     let linha = acoes.get_mut(indice).ok_or_else(|| format!("o cabeçalho não tem a ação {}", indice + 1))?;
     let p: Vec<String> = linha.split('|').map(str::to_string).collect();
@@ -401,7 +403,7 @@ fn editar_condicao(estado: &mut EstadoCanvas, chave: &str, sinal: &str, m: &Muda
         return editar_condicao_acao(estado, chave, m);
     }
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
-    exigir_variavel(&doc, m)?;
+    exigir_variavel(estado, &doc, m)?;
     let nome_handler = Catalogo::nome_handler(sinal);
     let handler = doc.objeto(obj).handlers.iter().find(|h| h.signal == nome_handler).ok_or("este botão não navega: ligue a uma página antes")?;
     let membro = recuo_do_membro(&doc.text, handler.span.start);

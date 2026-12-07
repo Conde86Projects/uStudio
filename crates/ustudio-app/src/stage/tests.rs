@@ -13964,3 +13964,110 @@ fn mapa_qtlocation_insere_com_plugin_e_edita() {
         ustudio_core::qml_source::parse(&arq, &texto).expect("a página segue parseando");
     }
 }
+
+/// Todos os arquivos sob a pasta, `(caminho relativo, bytes)`, para provar que uma recusa não tocou em nada.
+fn bytes_da_pasta(dir: &Path) -> Vec<(String, String)> {
+    let mut v: Vec<(String, String)> = ustudio_core::projeto::qml_sob(dir)
+        .into_iter()
+        .chain([dir.join("qmldir")])
+        .filter_map(|p| Some((p.strip_prefix(dir).ok()?.display().to_string(), std::fs::read_to_string(&p).ok()?)))
+        .collect();
+    v.sort();
+    v
+}
+
+/// Variável do app, núcleo: cria `AppVars.qml` (2.12) e a linha do `qmldir` sem sobrescrever o que
+/// existe; o `Theme.qml` novo também sai com 2.12.
+#[test]
+fn app_vars_cria_e_preserva_qmldir() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut estado = estado_de_app_livre("appvars-cria", &[("app/Main.qml", PAGINA_VAZIA)]);
+    super::appvars::garantir_app_vars(&mut estado).expect("cria");
+    let arq = estado.origem.join("AppVars.qml");
+    assert_eq!(std::fs::read_to_string(&arq).expect("arq"), "pragma Singleton\nimport QtQuick 2.12\n\nQtObject {\n}\n");
+    assert_eq!(std::fs::read_to_string(estado.origem.join("qmldir")).expect("qmldir"), "singleton AppVars 1.0 AppVars.qml\n");
+    let antes = bytes_da_pasta(&estado.origem);
+    super::appvars::garantir_app_vars(&mut estado).expect("idempotente");
+    assert_eq!(bytes_da_pasta(&estado.origem), antes);
+    // qmldir de outro app, sem quebra de linha no fim: ganha uma linha, o resto fica byte a byte.
+    let mut estado = estado_de_app_livre("appvars-qmldir", &[("app/qmldir", "singleton Cores 1.0 Cores.qml\nBotao 1.0 Botao.qml"), ("app/Main.qml", PAGINA_VAZIA)]);
+    super::appvars::garantir_app_vars(&mut estado).expect("acrescenta");
+    assert_eq!(
+        std::fs::read_to_string(estado.origem.join("qmldir")).expect("qmldir"),
+        "singleton Cores 1.0 Cores.qml\nBotao 1.0 Botao.qml\nsingleton AppVars 1.0 AppVars.qml\n"
+    );
+    // O Theme.qml novo usa o mesmo QtQuick do resto (o UT 20.04 é mais velho que 5.15).
+    let mut estado = estado_de_app_livre("appvars-tema", &[("app/Main.qml", PAGINA_VAZIA)]);
+    super::tema::garantir_tema_singleton(&mut estado).expect("tema");
+    assert!(std::fs::read_to_string(estado.origem.join("Theme.qml")).expect("tema").contains("import QtQuick 2.12\n"));
+}
+
+/// Cada situação que o uStudio não reconhece é recusada com arquivo e linha, sem mudar um byte.
+#[test]
+fn app_vars_recusa_sem_tocar_em_nada() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let singleton = "pragma Singleton\nimport QtQuick 2.12\n\nQtObject {\n    property bool logado: false\n}\n";
+    type Caso<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a str);
+    let casos: [Caso; 5] = [
+        ("modulo", &[("app/qmldir", "module Meu\nplugin meu\n")], "qmldir:1"),
+        ("outro-arquivo", &[("app/qmldir", "singleton AppVars 1.0 Outro.qml\n")], "qmldir:1"),
+        ("nao-singleton", &[("app/qmldir", "AppVars 1.0 AppVars.qml\n")], "qmldir:1"),
+        ("sem-registro", &[("app/AppVars.qml", singleton)], "não está no qmldir"),
+        (
+            "com-funcao",
+            &[("app/qmldir", "singleton AppVars 1.0 AppVars.qml\n"), ("app/AppVars.qml", "pragma Singleton\nimport QtQuick 2.12\n\nQtObject {\n    property bool logado: false\n    function sair() { logado = false }\n}\n")],
+            "AppVars.qml:6",
+        ),
+    ];
+    for (nome, arquivos, quer) in casos {
+        let mut todos = vec![("app/Main.qml", PAGINA_VAZIA)];
+        todos.extend_from_slice(arquivos);
+        let mut estado = estado_de_app_livre(&format!("appvars-{nome}"), &todos);
+        let antes = bytes_da_pasta(&estado.origem);
+        let e = super::appvars::garantir_app_vars(&mut estado).expect_err(nome);
+        assert!(e.contains(quer), "{nome}: {e}");
+        assert_eq!(bytes_da_pasta(&estado.origem), antes, "{nome}: tocou no projeto");
+    }
+    // O que já está no formato do uStudio é adotado.
+    let mut estado = estado_de_app_livre("appvars-adota", &[("app/Main.qml", PAGINA_VAZIA), ("app/qmldir", "singleton AppVars 1.0 AppVars.qml\n"), ("app/AppVars.qml", singleton)]);
+    let antes = bytes_da_pasta(&estado.origem);
+    super::appvars::garantir_app_vars(&mut estado).expect("adota");
+    assert_eq!(bytes_da_pasta(&estado.origem), antes);
+}
+
+/// Leitura, Mapa, colisão de nomes e busca de uso da variável do app.
+#[test]
+fn app_vars_aparece_no_mapa_recusa_colisao_e_acha_uso() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let pagina = "import QtQuick 2.12\nimport Lomiri.Components 1.3\nimport \"..\"\n\nPage {\n    property bool termos: false\n    Button {\n        id: entra\n        onClicked: pageStack.push(Qt.resolvedUrl(\"Sobre.qml\"))\n    }\n    Label { text: AppVars.logado2 + \" \" + AppVars.logado }\n}\n";
+    let app = "pragma Singleton\nimport QtQuick 2.12\n\nQtObject {\n    property bool logado: false\n    property int tentativas: 0\n}\n";
+    let origem = copia_amostra("appvars-mapa");
+    std::fs::write(origem.join("pages/LoginPage.qml"), pagina).expect("página");
+    std::fs::write(origem.join("AppVars.qml"), app).expect("app");
+    std::fs::write(origem.join("qmldir"), "singleton AppVars 1.0 AppVars.qml\n").expect("qmldir");
+    let mut estado = estado_local(origem);
+    let mapa = super::mapa_em(&estado).expect("mapa");
+    assert!(mapa.lines().any(|l| l == "varapp|logado|bool|false") && mapa.lines().any(|l| l == "varapp|tentativas|int|0"), "{mapa}");
+    // Colisão nos dois sentidos.
+    let e = super::appvars::colisao_do_app(&estado, "termos").expect_err("é de página");
+    assert!(e.contains("já é variável de LoginPage.qml"), "{e}");
+    let e = super::appvars::colisao_do_app(&estado, "logado").expect_err("é do app");
+    assert!(e.contains("já é variável do app"), "{e}");
+    super::appvars::colisao_do_app(&estado, "livre").expect("nome livre");
+    let antes = bytes_da_pasta(&estado.origem);
+    let e = super::criar_variavel_em(&mut estado, "LoginPage.qml", "tentativas", "int").expect_err("página com nome do app");
+    assert!(e.contains("já é variável do app"), "{e}");
+    assert_eq!(bytes_da_pasta(&estado.origem), antes);
+    // Uso: palavra inteira (`AppVars.logado2` não é `AppVars.logado`), com arquivo e linha.
+    assert_eq!(super::appvars::primeiro_uso(&estado, "logado").as_deref(), Some("pages/LoginPage.qml:11"));
+    assert_eq!(super::appvars::primeiro_uso(&estado, "tentativas"), None);
+    // A condição da seta aceita `AppVars.logado` (bool) e recusa a int e a que o app não tem.
+    let chave = chave_de(&estado, "entra");
+    super::condicionar_em(&mut estado, &chave, "clicked", "AppVars.logado", true).expect("condição do app");
+    let mapa = super::mapa_em(&estado).expect("mapa 2");
+    assert!(mapa.contains(&format!("|{chave}|push|AppVars.logado|se")), "{mapa}");
+    let e = super::condicionar_em(&mut estado, &chave, "clicked", "AppVars.tentativas", true).expect_err("int");
+    assert!(e.contains("só aceita bool"), "{e}");
+    let e = super::condicionar_em(&mut estado, &chave, "clicked", "AppVars.fantasma", true).expect_err("sem variável");
+    assert!(e.contains("o app não tem a variável AppVars.fantasma"), "{e}");
+}

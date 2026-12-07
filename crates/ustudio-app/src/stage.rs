@@ -1811,6 +1811,7 @@ mod previa;
 mod painel;
 mod rotas;
 mod tema;
+mod appvars;
 mod variaveis;
 
 pub use codigo::*;
@@ -3249,6 +3250,10 @@ pub fn mapa_em(estado: &EstadoCanvas) -> Result<String, String> {
         for d in doc.declaracoes.iter().filter(|d| matches!(d.tipo.as_str(), "bool" | "int" | "real" | "string")) {
             linhas.push(format!("var|{pagina}|{}|{}|{}", d.nome, d.tipo, d.padrao.replace('|', "/")));
         }
+    }
+    // Variáveis do app (`AppVars.qml`): uma faixa própria, fora de qualquer página.
+    for (nome, tipo, padrao) in appvars::ler_app_vars(estado) {
+        linhas.push(format!("varapp|{nome}|{tipo}|{}", padrao.replace('|', "/")));
     }
     // Diálogos e folhas da página, com quem os abre (`dialog1.open()`).
     for (pagina, doc) in &paginas {

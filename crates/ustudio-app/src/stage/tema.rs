@@ -202,7 +202,7 @@ pub(super) fn garantir_tema_singleton(estado: &mut EstadoCanvas) -> Result<(), S
     use ustudio_core::qml_source::EditOp;
     let caminho = caminho_tema(estado);
     if !caminho.is_file() {
-        let esqueleto = "pragma Singleton\nimport QtQuick 2.15\n\nQtObject {\n    property bool escuro: false\n}\n";
+        let esqueleto = "pragma Singleton\nimport QtQuick 2.12\n\nQtObject {\n    property bool escuro: false\n}\n";
         parse(&caminho, esqueleto).map_err(|e| format!("molde: {e}"))?;
         crate::sessao::gravar_atomico(&caminho, esqueleto).map_err(|e| format!("gravar: {e}"))?;
     } else {
@@ -225,16 +225,7 @@ pub(super) fn garantir_tema_singleton(estado: &mut EstadoCanvas) -> Result<(), S
         }
         registrar(estado, &caminho, &novo)?;
     }
-    let qmldir = estado.origem.join("qmldir");
-    let atual = std::fs::read_to_string(&qmldir).unwrap_or_default();
-    if !atual.lines().any(|l| l.split_whitespace().take(2).eq(["singleton", "Theme"])) {
-        let mut texto = atual;
-        if !texto.is_empty() && !texto.ends_with('\n') {
-            texto.push('\n');
-        }
-        texto.push_str("singleton Theme 1.0 Theme.qml\n");
-        crate::sessao::gravar_atomico(&qmldir, &texto).map_err(|e| format!("gravar qmldir: {e}"))?;
-    }
+    registrar_singleton(estado, "Theme")?;
     let main = caminho_main(estado);
     if let Ok(texto) = std::fs::read_to_string(&main) {
         if !texto.contains("target: Theme") {
@@ -251,6 +242,22 @@ pub(super) fn garantir_tema_singleton(estado: &mut EstadoCanvas) -> Result<(), S
         }
     }
     Ok(())
+}
+
+/// Acrescenta `singleton <nome> 1.0 <nome>.qml` no fim do `qmldir` (cria o arquivo; nunca
+/// reescreve o que já está lá; já registrado não repete).
+pub(super) fn registrar_singleton(estado: &EstadoCanvas, nome: &str) -> Result<(), String> {
+    let qmldir = estado.origem.join("qmldir");
+    let atual = std::fs::read_to_string(&qmldir).unwrap_or_default();
+    if atual.lines().any(|l| l.split_whitespace().take(2).eq(["singleton", nome])) {
+        return Ok(());
+    }
+    let mut texto = atual;
+    if !texto.is_empty() && !texto.ends_with('\n') {
+        texto.push('\n');
+    }
+    texto.push_str(&format!("singleton {nome} 1.0 {nome}.qml\n"));
+    crate::sessao::gravar_atomico(&qmldir, &texto).map_err(|e| format!("gravar qmldir: {e}"))
 }
 
 /// Grava cores do app `(nome, claro, escuro)` num passo só do desfazer:

@@ -1983,3 +1983,14 @@
 "Zoom mínimo" = "Minimum zoom"
 "Zoom máximo" = "Maximum zoom"
 "Arrastar e dar zoom com os dedos" = "Drag and zoom with the fingers"
+
+# Variável do app (AppVars.qml)
+"AppVars.qml:{}: `{}` não é do formato do uStudio (só `property` bool, int, real ou string com valor literal)" = "AppVars.qml:{}: `{}` is not in uStudio's format (only `property` bool, int, real or string with a literal value)"
+"qmldir:{}: `{}`: esta pasta é um módulo QML, o uStudio não mexe no qmldir dela" = "qmldir:{}: `{}`: this folder is a QML module, uStudio does not touch its qmldir"
+"qmldir:{}: `{}`: AppVars já está registrado de outro jeito" = "qmldir:{}: `{}`: AppVars is already registered some other way"
+"AppVars.qml já existe e não é do uStudio (não está no qmldir): o uStudio não mexe nele" = "AppVars.qml already exists and is not uStudio's (it is not in the qmldir): uStudio leaves it alone"
+"ler AppVars.qml: {}" = "read AppVars.qml: {}"
+"gravar AppVars.qml: {}" = "write AppVars.qml: {}"
+"{} já é variável do app: escolha outro nome" = "{} is already an app variable: pick another name"
+"{} já é variável de {}: escolha outro nome" = "{} is already a variable of {}: pick another name"
+"o app não tem a variável {}" = "the app has no variable {}"

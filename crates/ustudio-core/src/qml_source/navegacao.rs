@@ -70,15 +70,17 @@ impl Condicao {
         format!("{}{}", if self.valor { "" } else { "!" }, self.variavel)
     }
 
-    /// Lê `logado` ou `!logado` (só um identificador, nada de expressão).
+    /// Lê `logado` ou `!logado` (só um identificador, nada de expressão); a variável do app leva
+    /// o prefixo: `AppVars.logado`.
     #[must_use]
     pub fn de_texto(texto: &str) -> Option<Self> {
         let t = texto.trim();
         let (valor, nome) = t.strip_prefix('!').map_or((true, t), |r| (false, r.trim_start()));
-        let mut chars = nome.chars();
+        let simples = nome.strip_prefix("AppVars.").unwrap_or(nome);
+        let mut chars = simples.chars();
         let primeiro = chars.next()?;
         let ok = (primeiro.is_ascii_alphabetic() || primeiro == '_') && chars.all(|c| c.is_ascii_alphanumeric() || c == '_');
-        (ok && !matches!(nome, "true" | "false" | "null" | "undefined")).then(|| Self { variavel: nome.to_string(), valor })
+        (ok && !matches!(simples, "true" | "false" | "null" | "undefined")).then(|| Self { variavel: nome.to_string(), valor })
     }
 }
 
@@ -184,6 +186,15 @@ mod tests {
 
     fn push(d: &str) -> Nav {
         Nav::Push(d.to_string())
+    }
+
+    #[test]
+    fn condicao_aceita_variavel_do_app_com_prefixo() {
+        let c = Condicao::de_texto("!AppVars.logado").expect("do app");
+        assert_eq!((c.variavel.as_str(), c.valor, c.texto().as_str()), ("AppVars.logado", false, "!AppVars.logado"));
+        assert!(Condicao::de_texto("AppVars.true").is_none() && Condicao::de_texto("AppVars.a.b").is_none() && Condicao::de_texto("Outro.x").is_none());
+        let (r, _) = ramos_do_handler("if (AppVars.logado) pageStack.pop()");
+        assert_eq!(r[0].condicao.variavel, "AppVars.logado");
     }
 
     #[test]
