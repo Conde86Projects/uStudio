@@ -30,7 +30,11 @@ mod tests {
 
     #[test]
     fn gravar_atomico_nao_corta_o_original() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        // root ignora permissão de pasta: é o caso do runner do GitLab,
+        // que roda como root no container, então a pasta travada não
+        // recusa nada para ele (mesmo idiom de /proc/self de stage.rs).
+        let sou_root = std::fs::metadata("/proc/self").map(|m| m.uid() == 0).unwrap_or(false);
         let dir = std::env::temp_dir().join(format!("ustudio-atomico-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("pasta");
@@ -40,10 +44,20 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&arq).expect("lê"), "novo\n");
         assert_eq!(std::fs::read_dir(&dir).expect("lista").count(), 1, "sem temporário");
         // Pasta sem escrita: o temporário não nasce, o original não muda.
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).expect("trava");
-        assert!(gravar_atomico(&arq, "perdido\n").is_err(), "recusa");
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("solta");
-        assert_eq!(std::fs::read_to_string(&arq).expect("relê"), "novo\n", "intacto");
+        // Só vale para usuário comum; root escreve nela do mesmo jeito.
+        if !sou_root {
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).expect("trava");
+            assert!(gravar_atomico(&arq, "perdido\n").is_err(), "recusa");
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("solta");
+            assert_eq!(std::fs::read_to_string(&arq).expect("relê"), "novo\n", "intacto");
+        }
+        // Recusa que vale até como root: a "pasta" do arquivo é um arquivo
+        // comum, então o temporário não nasce e o original não muda.
+        let bloqueio = dir.join("bloqueio");
+        std::fs::write(&bloqueio, "x\n").expect("bloqueio");
+        let dentro = bloqueio.join("A.qml");
+        assert!(gravar_atomico(&dentro, "perdido\n").is_err(), "recusa");
+        assert_eq!(std::fs::read_to_string(&bloqueio).expect("relê"), "x\n", "intacto");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

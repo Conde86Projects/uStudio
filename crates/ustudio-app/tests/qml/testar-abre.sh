@@ -8,7 +8,7 @@ RAIZ=$(cd "$AQUI/../../../.." && pwd)
 SAIDA=$(mktemp -d "${TMPDIR:-/tmp}/ustudio-teste-abre.XXXXXX")
 trap 'rm -rf "$SAIDA"' EXIT
 cd "$RAIZ"
-cargo build -q -p ustudio-app 2>/dev/null || { echo "FAIL build"; exit 1; }
+cargo build -q -p ustudio-app || { echo "FAIL build"; exit 1; }
 reprovado=0
 for tela in designer inicio ambiente novo busca dispositivos emulador ajustes console mapa padroes cores; do
     arg="--tela=$tela"

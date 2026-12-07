@@ -15,6 +15,8 @@ qml:
   image: ubuntu:24.04
   before_script:
     - apt-get update -qq
-    - apt-get install -y -qq g++ pkg-config qtbase5-dev qtdeclarative5-dev qml-module-qtquick2 qml-module-qtquick-controls2 qml-module-qtquick-window2
+    - apt-get install -y -qq g++ pkg-config curl qtbase5-dev qtdeclarative5-dev qml-module-qtquick2 qml-module-qtquick-controls2 qml-module-qtquick-window2
+    - curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+    - . "$HOME/.cargo/env"
   script:
     - for s in crates/ustudio-app/tests/qml/testar*.sh; do echo "== $s"; bash "$s" || exit 1; done
