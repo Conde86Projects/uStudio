@@ -95,7 +95,7 @@ int main(int argc, char **argv) {
     // Condição na seta: rótulos, painel (variáveis bool, For, destinos), gestos e o clique de verdade num chip.
     relatar("rotulos-condicionais", chamar(raiz, "rotulosCondicionais").toString(), "se logado · entra|senão · entra|↩ se não logado · sai");
     relatar("painel-opcoes", chamar(raiz, "opcoesDoPainel").toString(), "logado,B.qml,B.qml|quando:logado,for:verdadeiro,se:B.qml,senao:B.qml|true|false");
-    relatar("painel-sem-variavel", chamar(raiz, "painelDaSetaSemVariavel").toString(), "true|Crie uma variável Sim/Não no + da página para usar uma condição.");
+    relatar("painel-sem-variavel", chamar(raiz, "painelDaSetaSemVariavel").toString(), "false|Crie uma variável Sim/Não no + da página para usar uma condição.");   // o app tem uma Sim/Não: a condição já é possível
     relatar("painel-gestos", chamar(raiz, "gestosDoPainel").toString(),
             "condicao|us:A.qml#7|clicked|variavel|termos,condicao|us:A.qml#7|clicked|remover|,condicao|us:A.qml#7|clicked|inverter|,"
             "condicao|us:A.qml#7|clicked|destino|voltar,condicao|us:A.qml#7|clicked|tirar-senao|,condicao|us:A.qml#7|clicked|senao|voltar,"
@@ -118,6 +118,14 @@ int main(int argc, char **argv) {
     // 2j: o + cria a variável com nome e tipo.
     relatar("zoom", chamar(raiz, "zoomTeste").toString(), "1.25|1.25|2|0.25|1");
     relatar("criar-variavel", chamar(raiz, "criarVariavelPeloForm").toString(), "criar|A.qml|ativo|real|0");
+    // Variáveis do app: faixa, criar/tirar com "@app", alça solta no chip (de peça de outra página), painel.
+    relatar("app-faixa", chamar(raiz, "faixaDoApp").toString(), "true|true|true|true");
+    relatar("app-criar", chamar(raiz, "criarVariavelDoApp").toString(), "criar|@app|token|bool|Variável token criada no app.");
+    relatar("app-tirar", chamar(raiz, "tirarVariavelDoApp").toString(), "removervar|@app|sessao|Variável ");
+    relatar("app-botao-no-chip", chamar(raiz, "botaoNoChipDoApp").toString(), "true|3");
+    relatar("app-alternar", chamar(raiz, "ligarAoApp").toString(), "variavel|us:B.qml#1|clicked|AppVars.sessao|alternar");
+    relatar("app-chave-em-int", chamar(raiz, "chaveNoChipDoAppInt").toString(), "false|0|Interruptor");
+    relatar("app-painel", chamar(raiz, "painelComApp").toString(), "sempre,logado,termos,app · sessao|quando:AppVars.sessao|se não sessao (app)|se sessao (app)|se logado");
     // 3: golden depois — arrasto move e a seta sobrevive.
     relatar("depois", chamar(raiz, "moverDepois").toString(), "120,80|5");
     // 4: miniatura fiel monta; sem URL cai na caixa.

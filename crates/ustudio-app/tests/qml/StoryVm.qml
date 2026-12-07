@@ -13,7 +13,7 @@ Item {
         id: ponteFalsa
         signal paginaChanged
         function storyboard() {
-            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nseta|A.qml|B.qml|troca · onClicked|us:A.qml#5|trocar\nseta|A.qml|B.qml|entra · onClicked|us:A.qml#7|push|logado|se\nseta|A.qml|B.qml|entra · onClicked|us:A.qml#7|push|logado|senao\nseta|B.qml|A.qml|go · onClicked|us:B.qml#1|push||\nvolta|A.qml|sai · onClicked|us:A.qml#8|!logado|se\nvolta|A.qml|voltaBtn · onClicked|us:A.qml#6\nvolta|A.qml|Sair · onTriggered|us:A.qml#9@trailing.2\nalerta|destino-quebrado|B.qml → Fantasma.qml\novl|A.qml|dialog1|Dialog|ir · onClicked\novl|A.qml|bottomedge1|BottomEdge|\nvar|A.qml|logado|bool|false\nvar|A.qml|n|int|0\nvar|A.qml|termos|bool|false\nvar|B.qml|outra|string|\nacao|A.qml|us:A.qml#9@trailing.0|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.1|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.2|back|Sair|voltar\nacao|A.qml|us:A.qml#9@leading.0|star|Original|B.qml";
+            return "pag|A.qml|1|3|0\npag|B.qml|0|1|1\nseta|A.qml|B.qml|ir · onClicked|us:A.qml#1\nseta|B.qml|Fantasma.qml|x|us:B.qml#2\nseta|A.qml|B.qml|troca · onClicked|us:A.qml#5|trocar\nseta|A.qml|B.qml|entra · onClicked|us:A.qml#7|push|logado|se\nseta|A.qml|B.qml|entra · onClicked|us:A.qml#7|push|logado|senao\nseta|B.qml|A.qml|go · onClicked|us:B.qml#1|push||\nvolta|A.qml|sai · onClicked|us:A.qml#8|!logado|se\nvolta|A.qml|voltaBtn · onClicked|us:A.qml#6\nvolta|A.qml|Sair · onTriggered|us:A.qml#9@trailing.2\nalerta|destino-quebrado|B.qml → Fantasma.qml\novl|A.qml|dialog1|Dialog|ir · onClicked\novl|A.qml|bottomedge1|BottomEdge|\nvar|A.qml|logado|bool|false\nvar|A.qml|n|int|0\nvar|A.qml|termos|bool|false\nvar|B.qml|outra|string|\nvarapp|sessao|bool|false\nvarapp|total|int|0\nacao|A.qml|us:A.qml#9@trailing.0|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.1|info|Sobre|B.qml\nacao|A.qml|us:A.qml#9@trailing.2|back|Sair|voltar\nacao|A.qml|us:A.qml#9@leading.0|star|Original|B.qml";
         }
         function miniatura(n) {
             return n === "A.qml" ? Qt.resolvedUrl("MiniFiel.qml") : "";
@@ -229,6 +229,35 @@ Item {
         roteiro.soltarArrasto(p);
         var menu = achar(roteiro, "menuAcoesVariavel");
         return menu.visible + "|" + (menu.visible ? menu.acoes.length : 0);
+    }
+    // Variáveis do app: faixa fixa com chips, criar e tirar com "@app", soltar a alça, painel e rótulo.
+    function faixaDoApp() {
+        return (achar(roteiro, "faixaApp") !== null) + "|" + (achar(roteiro, "chip:@app:sessao") !== null) + "|" + (achar(roteiro, "chip:@app:total") !== null)
+            + "|" + (achar(roteiro, "novaVariavel:@app") !== null);
+    }
+    function criarVariavelDoApp() {
+        ponteFalsa.chamadas = [];
+        roteiro.abrirForm("@app", { x: 10, y: 8 });
+        achar(roteiro, "campoNomeVariavel").text = "token";
+        roteiro.criarVariavel();
+        return ponteFalsa.chamadas.join(",") + "|" + camadaFalsa.mensagem;
+    }
+    function tirarVariavelDoApp() {
+        ponteFalsa.chamadas = [];
+        roteiro.removerVar("@app", "sessao");
+        return ponteFalsa.chamadas.join(",") + "|" + camadaFalsa.mensagem.slice(0, 9);
+    }
+    function botaoNoChipDoApp() { return soltarNoChip("us:B.qml#1", "Button", "chip:@app:sessao"); }
+    function chaveNoChipDoAppInt() { return soltarNoChip("us:B.qml#1", "Switch", "chip:@app:total") + "|" + camadaFalsa.mensagem.slice(0, 11); }
+    function ligarAoApp() {
+        ponteFalsa.chamadas = [];
+        roteiro.aplicarAcao("alternar");
+        return ponteFalsa.chamadas.join(",");
+    }
+    function painelComApp() {
+        var q = roteiro.opcoesQuando({ cond: "!AppVars.sessao" }, roteiro.variaveisBool("A.qml").concat(roteiro.variaveisBoolApp()));
+        var marcada = q.filter(function (o) { return o.marcado; })[0];
+        return q.map(function (o) { return o.rotulo; }).join(",") + "|" + marcada.id + "|" + roteiro.textoCondicao("!AppVars.sessao") + "|" + roteiro.textoCondicao("AppVars.sessao") + "|" + roteiro.textoCondicao("logado");
     }
     function botaoNoChipBool() { return soltarNoChip("us:A.qml#2", "Button", "chip:A.qml:logado"); }
     function chaveNoChipBool() { return soltarNoChip("us:A.qml#2", "Switch", "chip:A.qml:logado"); }

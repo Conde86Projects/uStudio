@@ -27,6 +27,8 @@ Item {
     property var janela: null
     property var nos: []
     property var setas: []
+    // Variáveis do app (AppVars.qml): `{ nome, tipo, inicial }`, fora de qualquer página.
+    property var varsApp: []
     property var alertas: []
     property string erro: ""
 
@@ -157,7 +159,7 @@ Item {
         arrasto = null;
         previa.requestPaint();
         if (Math.abs(p.x - x0) + Math.abs(p.y - y0) < 6) return;   // foi só um clique
-        var chip = chipSob(conteudo, p);
+        var chip = chipSob(conteudo, p) || chipSob(faixaApp, p);
         if (chip) {
             oferecerAcoes(chave, tipo, chip, p);
             return;
@@ -201,7 +203,7 @@ Item {
     function abrirBotoes(chip, p) {
         var lista = [];
         for (var i = 0; i < nos.length; i++) {
-            if (nos[i].nome !== chip.pagina) continue;
+            if (nos[i].nome !== chip.pagina && chip.pagina !== "@app") continue;
             var a = no_alcas(nos[i].nome);
             for (var k = 0; k < a.length; k++) lista.push({ chave: a[k].chave, tipo: a[k].tipo });
             for (var o = 0; o < nos[i].ovls.length; o++)
@@ -297,6 +299,14 @@ Item {
         return saida;
     }
 
+    // As Sim/Não do app, com o prefixo que o código usa (`AppVars.logado`).
+    function variaveisBoolApp() {
+        var saida = [];
+        for (var i = 0; i < varsApp.length; i++)
+            if (varsApp[i].tipo === "bool") saida.push("AppVars." + varsApp[i].nome);
+        return saida;
+    }
+
     function abrirPainelSeta(seta, p) {
         menuVar.visible = false;
         chaveNova = "";
@@ -334,7 +344,7 @@ Item {
         var r = [];
         if (vars.length > 0) r.push({ id: "quando:sempre", secao: "quando", arg: "", rotulo: Idioma.tr("sempre"), marcado: e.cond === "" });
         for (var i = 0; i < vars.length; i++)
-            r.push({ id: "quando:" + vars[i], secao: "quando", arg: vars[i], rotulo: vars[i], marcado: e.cond.replace("!", "") === vars[i] });
+            r.push({ id: "quando:" + vars[i], secao: "quando", arg: vars[i], rotulo: vars[i].indexOf("AppVars.") === 0 ? Idioma.tr("app · %1").arg(vars[i].slice(8)) : vars[i], marcado: e.cond.replace("!", "") === vars[i] });
         return r;
     }
 
@@ -427,7 +437,7 @@ Item {
     }
 
     function oferecerAcoes(chave, tipoPeca, chip, p) {
-        if (paginaDaChave(chave) !== chip.pagina) {
+        if (chip.pagina !== "@app" && paginaDaChave(chave) !== chip.pagina) {
             avisar(Idioma.tr("A variável %1 é da página %2: a peça tem que ser da mesma página.").arg(chip.nomeVar).arg(chip.pagina));
             return;
         }
@@ -437,7 +447,7 @@ Item {
             return;
         }
         menuVar.chave = chave;
-        menuVar.variavel = chip.nomeVar;
+        menuVar.variavel = chip.pagina === "@app" ? "AppVars." + chip.nomeVar : chip.nomeVar;
         menuVar.acoes = acoes;
         menuVar.px = Math.min(p.x, Math.max(0, conteudo.width - menuVar.width));
         menuVar.py = p.y;
@@ -486,7 +496,8 @@ Item {
             avisar(Idioma.msg(r));
             return;
         }
-        avisar(Idioma.tr("Variável %1 criada na página %2.").arg(r.slice(3)).arg(paginaForm));
+        avisar(paginaForm === "@app" ? Idioma.tr("Variável %1 criada no app.").arg(r.slice(3))
+                                     : Idioma.tr("Variável %1 criada na página %2.").arg(r.slice(3)).arg(paginaForm));
         paginaForm = "";
         if (visible) recarregar();
     }
@@ -498,7 +509,8 @@ Item {
             avisar(Idioma.msg(r));
             return;
         }
-        avisar(Idioma.tr("Variável %1 tirada da página %2 (Desfazer volta).").arg(nome).arg(pagina));
+        avisar(pagina === "@app" ? Idioma.tr("Variável %1 tirada do app (Desfazer volta).").arg(nome)
+                                 : Idioma.tr("Variável %1 tirada da página %2 (Desfazer volta).").arg(nome).arg(pagina));
         if (visible) recarregar();
     }
 
@@ -584,7 +596,11 @@ Item {
 
     // `logado` vira "se logado" e `!logado` "se não logado".
     function textoCondicao(cond) {
-        return cond.charAt(0) === "!" ? Idioma.tr("se não %1").arg(cond.slice(1)) : Idioma.tr("se %1").arg(cond);
+        var negado = cond.charAt(0) === "!";
+        var nome = negado ? cond.slice(1) : cond;
+        if (nome.indexOf("AppVars.") === 0)
+            return (negado ? Idioma.tr("se não %1 (app)") : Idioma.tr("se %1 (app)")).arg(nome.slice(8));
+        return negado ? Idioma.tr("se não %1").arg(nome) : Idioma.tr("se %1").arg(nome);
     }
 
     // Rótulo da seta: "se logado · entrar", "senão · entrar" ou o de sempre; ⇄ quando troca a página.
@@ -700,6 +716,7 @@ Item {
         var ss = [];
         var als = [];
         var vs = {};
+        var vapp = [];
         var ovs = {};
         var acs = {};
         var vts = {};
@@ -733,6 +750,8 @@ Item {
             } else if (p[0] === "acao") {
                 if (!(p[1] in acs)) acs[p[1]] = [];
                 acs[p[1]].push({ chave: p[2], icone: p[3], texto: p[4], destino: p[5] });
+            } else if (p[0] === "varapp") {
+                vapp.push({ nome: p[1], tipo: p[2], inicial: p[3] });
             } else if (p[0] === "var") {
                 if (!(p[1] in vs)) vs[p[1]] = [];
                 vs[p[1]].push({ nome: p[2], tipo: p[3], inicial: p[4] });
@@ -752,6 +771,7 @@ Item {
             if (ss[b].de in idx && ss[b].para in idx) desenhadas.push(ss[b]);
         }
         nos = ns;
+        varsApp = vapp;
         setas = desenhadas;
         alertas = als;
         tela.requestPaint();
@@ -788,6 +808,95 @@ Item {
         anchors.right: parent.right
         height: 40
         color: estilo.fundoBarra
+    }
+    // Variáveis do app: uma faixa fixa fora das páginas (vale para todas). Soltar a alça de uma peça
+    // num chip liga os dois, como no chip da página; o código leva o prefixo `AppVars.`.
+    Rectangle {
+        id: faixaApp
+        objectName: "faixaApp"
+        z: 48
+        anchors.top: faixaBotoes.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 28
+        color: estilo.cartao
+        Text {
+            id: tituloApp
+            x: 8
+            anchors.verticalCenter: parent.verticalCenter
+            text: Idioma.tr("Variáveis do app")
+            color: estilo.textoSecundario
+            font.pixelSize: estilo.tamanhoMiudo
+        }
+        Flow {
+            x: tituloApp.width + 16
+            width: parent.width - x - 8
+            height: parent.height
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+            clip: true
+            Rectangle {
+                objectName: "novaVariavel:@app"
+                width: 22
+                height: 20
+                radius: 10
+                color: estilo.cartao
+                border.color: estilo.acento
+                Text { anchors.centerIn: parent; text: "+"; color: estilo.acento; font.bold: true }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: mapa.abrirForm("@app", Qt.point(Math.max(0, mapToItem(conteudo, mouse.x, 0).x), 8))
+                }
+            }
+            Repeater {
+                model: mapa.varsApp
+                delegate: Rectangle {
+                    objectName: "chip:@app:" + modelData.nome
+                    property string pagina: "@app"
+                    property string nomeVar: modelData.nome
+                    property string tipoVar: modelData.tipo
+                    width: Math.min(rotuloChipApp.implicitWidth + 12, 160) + 14
+                    height: 20
+                    radius: 4
+                    color: estilo.cartao
+                    border.color: estilo.linha
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: {
+                            var p = Qt.point(Math.max(0, mapToItem(conteudo, mouse.x, 0).x), 8);
+                            if (mouse.button === Qt.RightButton)
+                                mapa.menuRemover(p, Idioma.tr("Remover a variável %1").arg(nomeVar), function () { mapa.removerVar("@app", nomeVar); });
+                            else
+                                mapa.abrirBotoes(parent, p);
+                        }
+                    }
+                    Text {
+                        id: rotuloChipApp
+                        x: 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 24
+                        elide: Text.ElideRight
+                        text: modelData.nome + " · " + mapa.nomeTipo(modelData.tipo)
+                        color: estilo.texto
+                        font.pixelSize: estilo.tamanhoMiudo
+                    }
+                    Text {
+                        objectName: "tirarVar:@app:" + modelData.nome
+                        x: parent.width - 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "×"
+                        color: estilo.textoSecundario
+                        font.pixelSize: estilo.tamanhoMiudo + 3
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            onClicked: mapa.removerVar("@app", modelData.nome)
+                        }
+                    }
+                }
+            }
+        }
     }
     Row {
         z: 50
@@ -859,7 +968,7 @@ Item {
 
     Flickable {
         id: flick
-        anchors.top: faixaBotoes.bottom
+        anchors.top: faixaApp.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -1380,7 +1489,7 @@ Item {
                 property real px: 0
                 property real py: 0
                 readonly property var e: mapa.painelEstado
-                readonly property var variaveis: mapa.variaveisBool(e.pagina)
+                readonly property var variaveis: mapa.variaveisBool(e.pagina).concat(mapa.variaveisBoolApp())
                 visible: mapa.painelChave !== "" && e.achou
                 x: px
                 y: py
