@@ -17,7 +17,8 @@ sabe voltar e trocar de página, e a paleta ganhou mais peças.
   uma ação passa a mudar o destino para "voltar".
 - **Mais peças na paleta:** Retângulo, Área de toque, Repetidor, Carregador e
   Temporizador (grupo Sistema: intervalo, rodando, repetir, disparar ao iniciar).
-  O Temporizador novo nasce parado.
+  O Temporizador novo nasce parado. Mapa (grupo Mídia): centro, zoom e gestos;
+  precisa de `qml-module-qtlocation` e, sem ele, a página some do Canvas com o aviso.
 - **Peças que já existiam ganharam linhas:** Campo de texto (**Foco ao tocar**,
   **Renderização**), Área de texto (**Renderização** e o sinal de toque em link),
   Diálogo (**Distância até quem abriu**) e Caixa de seleção (sinal de mudança da
@@ -61,7 +62,8 @@ sabe voltar e trocar de página, e a paleta ganhou mais peças.
   changes its destination to "go back".
 - **More pieces in the palette:** Rectangle, Touch area, Repeater, Loader and Timer
   (System group: interval, running, repeat, trigger on start). The new Timer starts
-  stopped.
+  stopped. Map (Media group): center, zoom and gestures; it needs
+  `qml-module-qtlocation` and, without it, the page disappears from the Canvas with a notice.
 - **Existing pieces got rows:** Text field (**Focus on press**, **Rendering**),
   Text area (**Rendering** and the link-tap signal), Dialog (**Distance to
   caller**) and Check box (checked-change signal).
