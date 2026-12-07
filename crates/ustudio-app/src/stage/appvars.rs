@@ -19,6 +19,14 @@ pub(super) fn caminho_app_vars(estado: &EstadoCanvas) -> PathBuf {
     estado.origem.join("AppVars.qml")
 }
 
+/// O `import` do singleton que falta na página `caminho` (`"."` na pasta dos QML, `".."`,
+/// `"../.."`… nas de dentro), como o `edicao_import` o devolve; `None` se já tem.
+pub(super) fn import_do_app(estado: &EstadoCanvas, caminho: &Path, texto: &str) -> Option<(usize, usize, String)> {
+    let fundo = caminho.parent()?.strip_prefix(&estado.origem).ok()?.components().count();
+    let rel = if fundo == 0 { ".".to_string() } else { vec![".."; fundo].join("/") };
+    super::geradores::edicao_import(texto, &format!("import \"{rel}\""))
+}
+
 /// O arquivo só tem o que o uStudio escreve: `pragma`, `import`, `QtObject {`, comentário e
 /// `property bool|int|real|string nome: <literal>`.
 fn formato_do_ustudio(texto: &str) -> Result<(), String> {
@@ -72,7 +80,6 @@ fn registro_no_qmldir(qmldir: &str) -> Result<bool, String> {
 /// # Erros
 ///
 /// Qualquer situação da tabela do plano que não seja criar ou adotar; nada é tocado.
-#[cfg_attr(not(test), allow(dead_code))] // a escrita (criar/remover/ligar) chama no próximo commit
 pub(super) fn garantir_app_vars(estado: &mut EstadoCanvas) -> Result<(), String> {
     let qmldir = std::fs::read_to_string(estado.origem.join("qmldir")).unwrap_or_default();
     let registrado = registro_no_qmldir(&qmldir)?;
@@ -117,7 +124,6 @@ pub(super) fn pagina_com_variavel(estado: &EstadoCanvas, nome: &str) -> Option<S
 
 /// Recusa o nome que o outro lado já usa: variável do app que é de uma página, ou o contrário.
 /// Com o prefixo `AppVars.` o QML não confunde, mas o Mapa e o painel ficariam ambíguos.
-#[cfg_attr(not(test), allow(dead_code))] // a escrita da variável do app chama no próximo commit
 pub(super) fn colisao_do_app(estado: &EstadoCanvas, nome: &str) -> Result<(), String> {
     if ler_app_vars(estado).iter().any(|(n, _, _)| n == nome) {
         return Err(format!("{nome} já é variável do app: escolha outro nome"));
@@ -130,7 +136,6 @@ pub(super) fn colisao_do_app(estado: &EstadoCanvas, nome: &str) -> Result<(), St
 
 /// Primeiro uso de `AppVars.<nome>` (palavra inteira) em qualquer `.qml` do projeto, como
 /// `arquivo:linha`, sem contar a própria declaração (que não leva o prefixo).
-#[cfg_attr(not(test), allow(dead_code))] // o × da variável do app chama no próximo commit
 pub(super) fn primeiro_uso(estado: &EstadoCanvas, nome: &str) -> Option<String> {
     let alvo = format!("{NOME}.{nome}");
     for caminho in crate::projeto::qml_sob(&estado.origem) {

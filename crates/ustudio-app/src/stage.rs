@@ -1402,9 +1402,19 @@ fn travado(estado: &EstadoCanvas) -> Result<(), String> {
 fn aplicar_e_gravar(
     estado: &mut EstadoCanvas,
     alvo: &Alvo,
-    _doc: &QmlDocument,
+    doc: &QmlDocument,
     op: &ustudio_core::qml_source::EditOp,
 ) -> Result<(), String> {
+    // Uso de `AppVars.x` numa página sem o import do singleton: o import vai no mesmo passo.
+    if format!("{op:?}").contains("AppVars.") {
+        if let Some(import) = appvars::import_do_app(estado, &alvo.caminho, &doc.text) {
+            let mut novo = ustudio_core::qml_source::apply(doc, op)
+                .and_then(|p| p.aplicar(&doc.text))
+                .map_err(|e| format!("editar: {e}"))?;
+            novo.insert_str(import.0, &import.2);
+            return registrar(estado, &alvo.caminho, &novo);
+        }
+    }
     let op = op.clone();
     estado
         .sessao

@@ -14071,3 +14071,68 @@ fn app_vars_aparece_no_mapa_recusa_colisao_e_acha_uso() {
     let e = super::condicionar_em(&mut estado, &chave, "clicked", "AppVars.fantasma", true).expect_err("sem variável");
     assert!(e.contains("o app não tem a variável AppVars.fantasma"), "{e}");
 }
+
+/// Variável do app, escrita: criar no `AppVars.qml` e remover (um passo cada, o Desfazer devolve os
+/// bytes), recusar em uso (`arquivo:linha`) e usar numa peça com o `import` no mesmo passo, em
+/// páginas na raiz, em `pages/` e em `pages/sub/`.
+#[test]
+fn app_vars_cria_usa_remove_e_desfaz_byte_a_byte() {
+    let _guarda = SERIE.lock().unwrap_or_else(|e| e.into_inner());
+    let (origem, mut estado) = pagina_de_variaveis("appvars-escrita");
+    let pagina = |rel: &str| {
+        format!("import QtQuick 2.12\nimport Lomiri.Components 1.3\n\nPage {{\n    Button {{\n        id: botao\n        onClicked: console.log(\"{rel}\")\n    }}\n    Switch {{\n        id: chave\n    }}\n}}\n")
+    };
+    std::fs::create_dir_all(origem.join("pages/sub")).expect("sub");
+    for rel in ["RaizPage.qml", "pages/LoginPage.qml", "pages/sub/FundoPage.qml"] {
+        std::fs::write(origem.join(rel), pagina(rel)).expect("página");
+    }
+    let mut estado2 = estado_local(origem.clone());
+    std::mem::swap(&mut estado, &mut estado2);
+    // Criar: o arquivo e o qmldir nascem, a propriedade entra num passo; nome repetido e colisão recusam.
+    super::criar_variavel_em(&mut estado, "@app", "logado", "bool").expect("cria");
+    super::criar_variavel_em(&mut estado, "@app", "tentativas", "int").expect("cria int");
+    let app = origem.join("AppVars.qml");
+    let ler = |p: &Path| std::fs::read_to_string(p).expect("lê");
+    assert_eq!(ler(&app), "pragma Singleton\nimport QtQuick 2.12\n\nQtObject {\n    property bool logado: false\n    property int tentativas: 0\n}\n");
+    assert_eq!(ler(&origem.join("qmldir")), "singleton AppVars 1.0 AppVars.qml\n");
+    assert!(super::criar_variavel_em(&mut estado, "@app", "logado", "bool").expect_err("repetida").contains("já é variável do app"));
+    estado.sessao.desfazer().expect("desfaz int");
+    assert!(!ler(&app).contains("tentativas"));
+    estado.sessao.refazer().expect("refaz int");
+    assert!(ler(&app).contains("tentativas"));
+    // Usar em peça de qualquer página: prefixo no código e o import certo, no mesmo passo.
+    for (rel, import) in [("RaizPage.qml", "import \".\"\n"), ("pages/LoginPage.qml", "import \"..\"\n"), ("pages/sub/FundoPage.qml", "import \"../..\"\n")] {
+        let arq = origem.join(rel);
+        let antes = ler(&arq);
+        let nome = rel.rsplit('/').next().expect("nome");
+        let chave = estado.todos.iter().filter(|i| i.id.as_deref() == Some("botao")).map(|i| i.chave.clone()).find(|c| c.contains(nome)).expect("botão");
+        super::ligar_variavel_em(&mut estado, &chave, "clicked", "AppVars.logado", "alternar").expect(rel);
+        let depois = ler(&arq);
+        assert!(depois.contains("AppVars.logado = !AppVars.logado") && depois.contains(import), "{rel}: {depois}");
+        let sw = estado.todos.iter().filter(|i| i.id.as_deref() == Some("chave")).map(|i| i.chave.clone()).find(|c| c.contains(nome)).expect("switch");
+        super::ligar_variavel_em(&mut estado, &sw, "checked", "AppVars.logado", "valor").expect("valor");
+        let t = ler(&arq);
+        assert!(t.contains("checked: AppVars.logado") && t.contains("AppVars.logado = checked"), "{t}");
+        assert_eq!(t.matches(import).count(), 1, "o import não repete: {t}");
+        // Desfazer: cada gesto é um passo; voltando todos, os bytes originais.
+        while ler(&arq) != antes {
+            estado.sessao.desfazer().expect("desfaz");
+        }
+        assert_eq!(ler(&arq), antes);
+        super::ligar_variavel_em(&mut estado, &chave, "clicked", "AppVars.logado", "alternar").expect("de novo");
+    }
+    // Tipo errado e variável que o app não tem.
+    let chave = chave_de(&estado, "botao");
+    assert!(super::ligar_variavel_em(&mut estado, &chave, "clicked", "AppVars.tentativas", "alternar").expect_err("int").contains("só para variável bool"));
+    assert!(super::ligar_variavel_em(&mut estado, &chave, "clicked", "AppVars.fantasma", "alternar").expect_err("sem").contains("o app não tem a variável"));
+    // Remover em uso recusa com arquivo:linha e não toca; sem uso remove, e o Desfazer devolve.
+    let antes = bytes_da_pasta(&origem);
+    let e = super::remover_variavel_em(&mut estado, "@app", "logado").expect_err("em uso");
+    assert!(e.contains("ainda é usada em") && e.contains(".qml:"), "{e}");
+    assert_eq!(bytes_da_pasta(&origem), antes);
+    let com = ler(&app);
+    super::remover_variavel_em(&mut estado, "@app", "tentativas").expect("remove");
+    assert!(!ler(&app).contains("tentativas"));
+    estado.sessao.desfazer().expect("desfaz remoção");
+    assert_eq!(ler(&app), com);
+}

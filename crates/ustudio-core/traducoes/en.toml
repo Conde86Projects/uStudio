@@ -1994,3 +1994,4 @@
 "{} já é variável do app: escolha outro nome" = "{} is already an app variable: pick another name"
 "{} já é variável de {}: escolha outro nome" = "{} is already a variable of {}: pick another name"
 "o app não tem a variável {}" = "the app has no variable {}"
+"{} ainda é usada em {}: tire o uso antes" = "{} is still used in {}: remove the use first"

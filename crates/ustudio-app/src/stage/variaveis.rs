@@ -7,6 +7,9 @@
 
 use super::*;
 
+/// "Página" que, nas pontes, quer dizer o `AppVars.qml` (variável do app).
+pub(super) const APP: &str = "@app";
+
 /// Tipos de variável que o mapa oferece (os do QML que um botão mexe).
 pub(super) const TIPOS: &[&str] = &["bool", "int", "real", "string"];
 
@@ -69,6 +72,9 @@ pub fn criar_variavel_em(
     if !nome_de_variavel_valido(nome) {
         return Err(format!("nome de variável inválido (minúscula, letras, números e _): {nome}"));
     }
+    if pagina == APP {
+        return criar_variavel_do_app(estado, nome, tipo);
+    }
     let caminho = arquivo_da_pagina(estado, pagina)?;
     let arquivo = pagina;
     let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler {arquivo}: {e}"))?;
@@ -92,6 +98,22 @@ pub fn criar_variavel_em(
         name: format!("property {tipo} {nome}"),
         value: inicial(tipo).to_string(),
     };
+    aplicar_e_gravar(estado, &alvo, &doc, &op)
+}
+
+/// `property <tipo> <nome>: <inicial>` no `AppVars.qml` (criado e registrado se falta), num passo.
+fn criar_variavel_do_app(estado: &mut EstadoCanvas, nome: &str, tipo: &str) -> Result<(), String> {
+    use ustudio_core::qml_source::{EditOp, ObjectRef};
+    super::appvars::colisao_do_app(estado, nome)?;
+    super::appvars::garantir_app_vars(estado)?;
+    let caminho = super::appvars::caminho_app_vars(estado);
+    let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler AppVars.qml: {e}"))?;
+    let doc = parse(&caminho, &texto).map_err(|e| format!("parse AppVars.qml: {e}"))?;
+    if doc.declaracoes.iter().any(|d| d.nome == nome) {
+        return Err(format!("{nome} já é variável do app: escolha outro nome"));
+    }
+    let alvo = Alvo { caminho, indice: 0, tipo: "QtObject".to_string(), id: None };
+    let op = EditOp::SetProperty { obj: ObjectRef::Path(Vec::new()), name: format!("property {tipo} {nome}"), value: inicial(tipo).to_string() };
     aplicar_e_gravar(estado, &alvo, &doc, &op)
 }
 
@@ -136,12 +158,20 @@ pub fn ligar_variavel_em(
         return Err("a ação do cabeçalho só navega para páginas".to_string());
     }
     let (alvo, doc, obj) = alvo_por_chave(estado, chave)?;
-    let tipo = doc
-        .declaracoes
-        .iter()
-        .find(|d| d.nome == variavel)
-        .map(|d| d.tipo.clone())
-        .ok_or_else(|| format!("a página desta peça não tem a variável {variavel}"))?;
+    // `AppVars.logado` é do app (vale em peça de qualquer página); sem prefixo, da página.
+    let tipo = match variavel.strip_prefix("AppVars.") {
+        Some(n) => super::appvars::ler_app_vars(estado)
+            .into_iter()
+            .find(|(nome, _, _)| nome == n)
+            .map(|(_, t, _)| t)
+            .ok_or_else(|| format!("o app não tem a variável {variavel}"))?,
+        None => doc
+            .declaracoes
+            .iter()
+            .find(|d| d.nome == variavel)
+            .map(|d| d.tipo.clone())
+            .ok_or_else(|| format!("a página desta peça não tem a variável {variavel}"))?,
+    };
     if acao == "valor" {
         if tipo != "bool" {
             return Err(format!("valor liga o checked a uma variável bool ({variavel} é {tipo})"));
@@ -161,8 +191,16 @@ pub fn ligar_variavel_em(
 /// página ainda usa o nome (o código ficaria quebrado): o aviso diz a linha.
 pub fn remover_variavel_em(estado: &mut EstadoCanvas, pagina: &str, nome: &str) -> Result<(), String> {
     travado(estado)?;
-    let caminho = arquivo_da_pagina(estado, pagina)?;
-    let arquivo = pagina;
+    let (caminho, arquivo) = if pagina == APP {
+        super::appvars::garantir_app_vars(estado)?;
+        // Usada por qualquer `.qml` (página, `Main.qml`, condição de seta), não só pelo arquivo dela.
+        if let Some(uso) = super::appvars::primeiro_uso(estado, nome) {
+            return Err(format!("{nome} ainda é usada em {uso}: tire o uso antes"));
+        }
+        (super::appvars::caminho_app_vars(estado), "AppVars.qml")
+    } else {
+        (arquivo_da_pagina(estado, pagina)?, pagina)
+    };
     let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("ler {arquivo}: {e}"))?;
     let palavras = |l: &str| l.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).map(str::to_string).collect::<Vec<_>>();
     let decl = |l: &str| {
