@@ -56,6 +56,12 @@ sudo apt install qml-module-qtquick-localstorage
 
 Caso do **Mapa** (QtLocation): `import QtLocation 5.12` pede só `qml-module-qtlocation` (o centro do mapa vai em `center.latitude`/`center.longitude`, sem `QtPositioning`). Sem ele, a **página inteira** some do canvas, não só o mapa; com o módulo mas sem internet, o mapa vira um retângulo cinza (os tiles do OpenStreetMap vêm da rede).
 
+## Variável do app: não persiste
+
+**O que acontece.** A variável do app (`AppVars.qml`) vale enquanto o app está aberto; ao fechar, volta ao valor inicial. No canvas ela também volta ao valor inicial a cada edição (cada versão do staging carrega o singleton de novo).
+
+**O que fazer.** Para guardar um login de verdade, use `Settings` ou o banco local (`QtQuick.LocalStorage`). A variável do app serve à navegação e à lógica de sessão. Não há como renomear uma variável do app pelo uStudio, e o `import` do singleton ainda não foi conferido no UT 20.04 (a regra antiga do Qt 5 pedia `import "."` até na pasta do `qmldir`, por isso o uStudio sempre o escreve).
+
 ## Notch não desenhado na moldura
 
 A moldura do canvas mostra a proporção e o tamanho da tela do aparelho,

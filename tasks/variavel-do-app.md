@@ -1,6 +1,6 @@
 # Variável do app (compartilhada entre páginas)
 
-> Estado: **plano, nada implementado** (2026-12-02). Fase 1 pedida: só este documento.
+> Estado: **implementado** em `d26cdee` (núcleo), `ee8a87a` (escrita), `af30cfe` (QML) e o commit de doc. Desvio do plano: o painel da seta lista as do app na mesma linha "Quando" (`app · x`), não em duas.
 
 ## Objetivo
 

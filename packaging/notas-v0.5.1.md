@@ -15,6 +15,9 @@ sabe voltar e trocar de página, e a paleta ganhou mais peças.
 - **Alça nas ações do cabeçalho e na Área de toque:** dá para ligar uma ação do
   cabeçalho, ou uma área de toque, a uma página arrastando a alça. O × da seta de
   uma ação passa a mudar o destino para "voltar".
+- **Variáveis do app:** uma faixa no alto do Mapa guarda variáveis que todas as
+  páginas leem e gravam (`AppVars.logado`). Solte a alça de um botão ou Interruptor
+  num chip, ou escolha a variável do app em **Quando** na seta ("se logado (app)").
 - **Mais peças na paleta:** Retângulo, Área de toque, Repetidor, Carregador e
   Temporizador (grupo Sistema: intervalo, rodando, repetir, disparar ao iniciar).
   O Temporizador novo nasce parado. Mapa (grupo Mídia): centro, zoom e gestos;
@@ -32,10 +35,13 @@ sabe voltar e trocar de página, e a paleta ganhou mais peças.
 
 **O que ainda não faz (leia antes de perguntar):**
 
-- **A condição usa só variável Sim/Não da própria página.** Variável de outra
-  página (por exemplo, "logado" guardado numa página e lido em outra) fica para o
-  recurso de variável compartilhada. Se a página não tem variável Sim/Não, o painel
-  diz para criar uma no **+** da página.
+- **A condição usa variável Sim/Não da própria página ou do app.** Variável de
+  outra página não é lida: para "logado" gravado numa página e lido em outra, use
+  uma variável do app. Se não há nenhuma Sim/Não, o painel diz para criar uma no **+**.
+- **A variável do app não guarda o valor ao fechar o app** (para um login de verdade
+  use `Settings` ou o banco local), não dá para renomeá-la pelo uStudio, e o
+  uStudio recusa, sem mexer em nada, uma pasta que já tem `AppVars` ou um `qmldir`
+  de módulo QML.
 - **Condição só no formato do uStudio:** `v` ou `!v`, um `if` e um `else`, cada um
   numa linha. Um `if` escrito à mão (`&&`, `||`, `else if`, ou mais de uma navegação
   no mesmo botão) continua aparecendo como seta, mas **sem a condição**; se você
@@ -60,6 +66,9 @@ sabe voltar e trocar de página, e a paleta ganhou mais peças.
 - **Handle on header actions and on the Touch area:** link a header action, or a
   touch area, to a page by dragging the handle. The × on an action's arrow now
   changes its destination to "go back".
+- **App variables:** a strip at the top of the Map holds variables that every page
+  reads and writes (`AppVars.logado`). Drop a button's or Switch's handle on a chip,
+  or pick the app variable under **When** on an arrow ("if logado (app)").
 - **More pieces in the palette:** Rectangle, Touch area, Repeater, Loader and Timer
   (System group: interval, running, repeat, trigger on start). The new Timer starts
   stopped. Map (Media group): center, zoom and gestures; it needs
@@ -76,10 +85,14 @@ sabe voltar e trocar de página, e a paleta ganhou mais peças.
 
 **What it does not do yet (read before asking):**
 
-- **The condition uses only a Yes/No variable of the page itself.** A variable from
-  another page (say, "logado" kept on one page and read on another) waits for the
-  shared-variable feature. If the page has no Yes/No variable, the panel tells you
-  to create one with the page's **+**.
+- **The condition uses a Yes/No variable of the page itself or of the app.** A
+  variable of another page is not read: for "logado" written on one page and read on
+  another, use an app variable. If there is no Yes/No variable, the panel tells you
+  to create one with the **+**.
+- **An app variable does not keep its value when the app closes** (for a real login
+  use `Settings` or the local database), cannot be renamed from uStudio, and uStudio
+  refuses, touching nothing, a folder that already has `AppVars` or a QML-module
+  `qmldir`.
 - **Conditions only in uStudio's format:** `v` or `!v`, one `if` and one `else`,
   each on its own line. A hand-written `if` (`&&`, `||`, `else if`, or more than one
   navigation in the same button) still shows as an arrow, but **without the
