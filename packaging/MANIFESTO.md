@@ -15,7 +15,11 @@ página e variáveis do app, e a paleta ganhou mais peças. Notas completas
   Mapa (QtLocation, precisa de `qml-module-qtlocation` no computador).
 - **Painel:** número negativo aparece como valor; modelo-objeto
   (`ListModel { … }`) em texto fixo, com "Trocar por valor".
-- **Snap:** ainda não gerado para a 0.5.1 (o de 0.4.2 não vale: outra versão).
+- **Snap:** `ustudio_0.5.1_amd64.snap` (SHA256
+  `d3d55ed990f41a47ce021f61600952c33e5ff81b6cbef9c8e253a03a2042309a`),
+  `classic`, base `core24`, `grade: stable`; passa no `testar.sh` (tela virtual,
+  Wayland, X11, ícones, filhos sem `LD_LIBRARY_PATH`). Fora da Snap Store:
+  `sudo snap install --dangerous --classic`. Ver `packaging/snap/README.md`.
 
 - Versão: 0.5.1 (app == cli, travado pelo `montar.sh`)
 - SHA256: 2e7fb2bf92a01e58f3e1dede1d9269f6eb9454388dcd0eb5b052d7d10bd8810c
